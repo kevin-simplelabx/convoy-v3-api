@@ -11,7 +11,7 @@ RSpec.describe "Convoy App shuttles" do
 
   let!(:f) do
     within_tenant(company) do
-      client = create(:client, name: "Google Asia Pacific", email_domains: %w[google.com])
+      client = create(:client, name: "Google Asia Pacific", live_domains: %w[google.com])
       site = client.sites.create!(company_id: company.id, name: "Mapletree Business City")
       type = create(:vehicle_type, seats: 23)
       bus1 = create(:vehicle, plate: "PC8841T", make: "Mitsubishi", model: "Rosa")
@@ -92,7 +92,7 @@ RSpec.describe "Convoy App shuttles" do
         meta = create(:trip, client: other, title: "Meta Shuttle", days: [ 1 ], end_mode: "never")
         meta.update_columns(kind: "corporate_shuttle") # rubocop:disable Rails/SkipsModelValidations
       end
-      within_tenant(other_company) { create(:client, name: "Google Other Co", email_domains: %w[google.com]) }
+      within_tenant(other_company) { create(:client, name: "Google Other Co", live_domains: %w[google.com]) }
       expect(shuttles(rider)[:routes].pluck(:name)).to eq([ "MBC Campus Shuttle" ])
     end
   end
@@ -103,7 +103,7 @@ RSpec.describe "Convoy App shuttles" do
       data = shuttles(r)
       expect(data[:tags]).to eq([ "All", "Pinned", "Campus", "Mapletree Business City", "Staff" ])
       card = data[:routes].first
-      expect(card).to include(name: "MBC Campus Shuttle", pinned: false, tags: a_collection_containing_exactly("Mapletree Business City", "Campus", "Staff"))
+      expect(card).to include(name: "MBC Campus Shuttle", by: "SimpleDrive", pinned: false, tags: a_collection_containing_exactly("Mapletree Business City", "Campus", "Staff"))
       expect(card[:directions]).to eq([ { direction: 1, name: "Morning", timings: 2, first: "07:30", last: "08:30" }, { direction: 2, name: "Evening", timings: 1, first: "18:00", last: "18:00" } ])
       expect(card[:now]).to eq(state: "next", time: "07:30")
 

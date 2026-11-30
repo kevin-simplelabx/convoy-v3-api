@@ -7,6 +7,7 @@
 #  accepts_personal_bookings :boolean          default(FALSE), not null
 #  business_units_enabled    :boolean          default(FALSE), not null
 #  code                      :string(6)        not null
+#  corporate_shuttle_enabled :boolean          default(TRUE), not null
 #  country                   :string           default("SG"), not null
 #  country_set_at            :datetime
 #  date_format               :string           default("dmy"), not null
@@ -20,6 +21,7 @@
 #  ops_hours                 :string
 #  ops_phone                 :string
 #  ops_whatsapp              :string
+#  pay_visibility            :string           default("live"), not null
 #  pickup_grace_minutes      :integer          default(2), not null
 #  route_list_import_enabled :boolean          default(TRUE), not null
 #  school_run_enabled        :boolean          default(TRUE), not null
@@ -31,6 +33,8 @@
 #  theme_color               :string
 #  time_format               :string           default("24"), not null
 #  timezone                  :string           default("Asia/Singapore"), not null
+#  verified_at               :datetime
+#  website                   :string
 #  created_at                :datetime         not null
 #  updated_at                :datetime         not null
 #  country_set_by_id         :bigint

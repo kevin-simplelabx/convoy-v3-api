@@ -4,7 +4,7 @@ require "rails_helper"
 # user's email (booking link); the person answers Accept / Not Me; overdue work emails pause links; the office can remove.
 RSpec.describe "Convoy App organisations" do
   let!(:company) { create(:company, name: "SimpleDrive") }
-  let!(:google) { within_tenant(company) { create(:client, name: "Google Asia Pacific", email_domains: %w[google.com]) } }
+  let!(:google) { within_tenant(company) { create(:client, name: "Google Asia Pacific", live_domains: %w[google.com]) } }
   let!(:school) { within_tenant(company) { create(:client, name: "St. Stephen's School") } }
   let(:rachel) { app_user(mobile: "9188 2045") }
   let(:account) { rachel[0] }
@@ -69,24 +69,22 @@ RSpec.describe "Convoy App organisations" do
     it "finds a domain a client added after the email was verified, when Organisations opens" do
       add_work("rachel@dbs.com")
       expect(organisations[:invitations]).to eq([])
-      within_tenant(company) { create(:client, name: "DBS Bank", email_domains: %w[dbs.com]) }
+      within_tenant(company) { create(:client, name: "DBS Bank", live_domains: %w[dbs.com]) }
       expect(organisations[:invitations].pluck(:organisation)).to eq([ "DBS Bank" ])
     end
 
     it "does not offer clients of a suspended company, a discarded client, or an individual" do
       other = create(:company, status: "suspended")
-      within_tenant(other) { create(:client, name: "Suspended Co", email_domains: %w[google.com]) }
-      within_tenant(company) do
-        google.discard!
-        create(:client, name: "Person", kind: "individual", phone: "+6591234567", email_domains: %w[google.com])
-      end
+      within_tenant(other) { create(:client, name: "Suspended Co", live_domains: %w[google.com]) }
+      within_tenant(company) { google.discard! }
+      within_tenant(create(:company)) { create(:client, name: "Person", kind: "individual", phone: "+6591234567", live_domains: %w[google.com]) }
       add_work
       expect(json.dig(:data, :invitations)).to eq([])
     end
 
     it "offers the same person once per client, across several companies" do
       other = create(:company, name: "Eastern Coaches")
-      within_tenant(other) { create(:client, name: "Google Singapore", email_domains: %w[google.com]) }
+      within_tenant(other) { create(:client, name: "Google Singapore", live_domains: %w[google.com]) }
       add_work
       expect(json.dig(:data, :invitations).pluck(:organisation, :company)).to contain_exactly([ "Google Asia Pacific", "SimpleDrive" ], [ "Google Singapore", "Eastern Coaches" ])
       organisations
@@ -177,7 +175,7 @@ RSpec.describe "Convoy App organisations" do
     end
 
     it "finds nothing new while paused" do
-      within_tenant(company) { create(:client, name: "Google Singapore", email_domains: %w[google.com]) }
+      within_tenant(create(:company)) { create(:client, name: "Google Singapore", live_domains: %w[google.com]) }
       expect(organisations[:invitations].pluck(:organisation)).to eq([ "Google Asia Pacific" ])
     end
   end
@@ -216,6 +214,79 @@ RSpec.describe "Convoy App organisations" do
       sign_in_as(create(:user, company: create(:company)))
       get api_v1_client_riders_path(google)
       expect(response).to have_http_status(:not_found)
+    end
+  end
+
+  describe "Staff Access: Live domains only (C4)" do
+    let(:staff) { create(:user, company:) }
+    let(:rider) { ActsAsTenant.without_tenant { ClientRider.sole } }
+    let(:live_row) { ClientEmailDomain.find_by!(client: google, domain: "google.com") }
+
+    it "does not link a domain still waiting for the client or for Convoy, nor a declined one" do
+      dbs = within_tenant(company) { create(:client, name: "DBS Bank") }
+      within_tenant(company) do
+        create(:client_email_domain, client: dbs, domain: "dbs.com")
+        create(:client_email_domain, :confirmed, client: dbs, domain: "dbs.com.sg")
+        create(:client_email_domain, client: dbs, domain: "posb.com", status: "declined")
+      end
+      %w[a@dbs.com a@dbs.com.sg a@posb.com].each { add_work(it) }
+      expect(organisations[:invitations]).to eq([])
+      ClientEmailDomain.find_by!(domain: "dbs.com.sg").update!(status: "live")
+      add_work("a@dbs.com.sg") # re-verify (Match also runs when Organisations opens)
+      expect(organisations[:invitations].pluck(:organisation, :matched_email)).to eq([ [ "DBS Bank", "a@dbs.com.sg" ] ])
+    end
+
+    it "removing a Live domain ends accepted links at once and drops invitations; Live again invites them again" do
+      add_work
+      post accept_path("shuttle", rider.id), headers: app_as(token), as: :json
+      david, david_token = app_user(mobile: "9177 3301", name: %w[David Tan])
+      add_work("david@google.com", as: david_token)
+      declined_by = app_user(mobile: "9166 7720", name: %w[Priya Nair])
+      add_work("priya@google.com", as: declined_by[1])
+      post decline_path("shuttle", ActsAsTenant.without_tenant { ClientRider.find_by!(app_account: declined_by[0]) }.id), headers: app_as(declined_by[1]), as: :json
+
+      sign_in_as(staff)
+      delete api_v1_client_email_domain_path(google, live_row)
+      expect(response).to have_http_status(:no_content)
+
+      riders = ActsAsTenant.without_tenant { ClientRider.order(:id).pluck(:matched_email, :status) }
+      expect(riders).to eq([ [ "rachel.tan@google.com", "ended" ], [ "priya@google.com", "declined" ] ]) # David's invitation dropped
+      expect(organisations).to include(invitations: [], links: [])
+      get "/api/v1/app/shuttles", headers: app_as(token)
+      expect(json.dig(:data, :employers)).to eq([])
+      get api_v1_client_riders_path(google)
+      expect(json[:data].pluck(:status)).to contain_exactly("ended", "declined")
+
+      within_tenant(company) { create(:client_email_domain, :live, client: google, domain: "google.com") }
+      expect(organisations[:invitations]).to contain_exactly(a_hash_including(organisation: "Google Asia Pacific", status: "invited"))
+      expect(rider.reload).to have_attributes(status: "invited", responded_at: nil)
+      expect(account.notifications.where(kind: "invite_employer").count).to eq(2)
+      get api_v1_convoy_app_organisations_path, headers: app_as(declined_by[1])
+      expect(json.dig(:data, :invitations)).to eq([]) # Not Me stays
+      expect(ActsAsTenant.without_tenant { ClientRider.where(app_account: david).count }).to eq(0)
+    end
+
+    it "ends only the links of that domain" do
+      within_tenant(company) { create(:client_email_domain, :live, client: google, domain: "alphabet.com") }
+      add_work
+      _other, other_token = app_user(mobile: "9177 3301", name: %w[David Tan])
+      add_work("david@alphabet.com", as: other_token)
+      ActsAsTenant.without_tenant { ClientRider.update_all(status: "accepted") }
+      sign_in_as(staff)
+      delete api_v1_client_email_domain_path(google, live_row)
+      statuses = ActsAsTenant.without_tenant { ClientRider.pluck(:matched_email, :status).to_h }
+      expect(statuses).to eq("rachel.tan@google.com" => "ended", "david@alphabet.com" => "accepted")
+    end
+
+    it "moves the link to the person's other Live domain of the same client instead of ending it" do
+      within_tenant(company) { create(:client_email_domain, :live, client: google, domain: "alphabet.com") }
+      add_work
+      add_work("rachel@alphabet.com")
+      post accept_path("shuttle", rider.id), headers: app_as(token), as: :json
+      sign_in_as(staff)
+      delete api_v1_client_email_domain_path(google, live_row)
+      expect(rider.reload).to have_attributes(status: "accepted", matched_email: "rachel@alphabet.com")
+      expect(organisations(as: token)[:links]).to contain_exactly(a_hash_including(organisation: "Google Asia Pacific", matched_email: "rachel@alphabet.com"))
     end
   end
 

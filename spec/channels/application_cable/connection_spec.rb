@@ -2,8 +2,8 @@ require "rails_helper"
 
 # WebSocket sign-in: a one-time ticket of a Driver app or Convoy App sign-in opens /cable; anything else is refused.
 RSpec.describe ApplicationCable::Connection, type: :channel do
-  let(:driver_jwt) { DriverApp::IssueToken.call(account: DriverAccount.create!(phone: "+6591234567")).last }
-  let(:app_jwt) { ConvoyApp::IssueToken.call(account: AppAccount.create!(first_name: "Rachel", last_name: "Tan", terms_accepted_at: Time.current)).last }
+  let(:driver_jwt) { DriverApp::IssueToken.call(account: DriverAccount.create!(phone: "+6591234567"), method: :code, device: DriverApp::Device.new(id: "spec-phone", name: nil, platform: nil, country: "SG")).last }
+  let(:app_jwt) { ConvoyApp::IssueToken.call(account: AppAccount.create!(first_name: "Rachel", last_name: "Tan", terms_accepted_at: Time.current), method: :code, device: ConvoyApp::Device.new(id: "spec-phone", name: nil, platform: nil)).last }
 
   it "opens with a Driver app or a Convoy App ticket, once" do
     ticket = CableTicket.issue!(driver_jwt)

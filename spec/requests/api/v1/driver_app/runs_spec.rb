@@ -174,8 +174,9 @@ RSpec.describe "Driver app runs" do
       # the child photo (Convoy App child linked to the rider); none when the rider has no linked child
       expect(d.dig(:passengers, 0, :photo)).to include(:url, :thumb_url)
       expect(d[:passengers].drop(1).pluck(:photo)).to eq([ nil, nil ])
-      expect(DriverApp::RiderPass.rid(company.id, d.dig(:passengers, 0, :qr_code))).to eq("S-1")
-      expect(DriverApp::RiderPass.rid(company.id + 1, d.dig(:passengers, 0, :qr_code))).to be_nil
+      # the static CVR1 pass is gone (B10): has_pass = the child is signed in on their own phone (rotating pass)
+      expect(d[:passengers]).to all(satisfy { !it.key?(:qr_code) })
+      expect(d[:passengers].pluck(:has_pass)).to eq([ false, false, false ])
       expect(d[:before_you_go][:not_riding]).to eq([ { id: "S-2", name: "Child 2", point: "Blk 101 Bedok North", state: "bus_not_required", reason: "Unwell. Fever" } ])
       expect(d[:expected_pax]).to eq(2)
       expect(d[:contacts]).to eq([ { role: "attendant", name: "Mdm Rosnah", phone: "+6591112233", note: "Travels on the bus" },

@@ -84,24 +84,14 @@ RSpec.describe "Convoy App household" do
       expect(response).to have_http_status(:unauthorized)
     end
 
-    it "gives the form lists: relationships, medical tags, levels and the schools Convoy runs buses for (once per name, active companies)" do
-      active = create(:company)
-      suspended = create(:company, status: "suspended")
-      ActsAsTenant.with_tenant(active) do
-        school = School.create!(name: "St. Stephen's School")
-        SchoolLevel.create!(school:, name: "P1", position: 1)
-      end
-      ActsAsTenant.with_tenant(create(:company)) { School.create!(name: "st. stephen's school") } # the same school at a second company
-      ActsAsTenant.with_tenant(suspended) { School.create!(name: "Closed School") }
-
+    it "gives the form lists: relationships, medical tags and levels (schools come from GET /app/schools)" do
       get options_api_v1_convoy_app_household_path, headers: app_as(token)
       data = json[:data]
       expect(data[:relationships]).to eq([ "Mother", "Father", "Grandparent", "Relative", "Domestic Helper", "Family Friend" ])
       expect(data[:medical_tags]).to include("Asthma", "Heart condition")
       expect(data).to include(genders: %w[girl boy], level_year: Date.current.year + 1)
-      expect(data[:schools].pluck(:name)).to eq([ "St. Stephen's School" ])
-      expect(data[:schools].first[:levels]).to eq([ "P1" ])
       expect(data[:default_levels].first).to eq("Primary 1")
+      expect(data).not_to have_key(:schools)
     end
   end
 
@@ -114,7 +104,7 @@ RSpec.describe "Convoy App household" do
       post api_v1_convoy_app_household_dependants_path,
            params: { dependant: child.merge(photo:, medical_tags: [ "Asthma", "Eczema" ], medical_note: "Inhaler in the bag") }, headers: app_as(token)
       expect(response).to have_http_status(:created), json.inspect
-      expect(json[:data]).to include(name: "Ethan Tan", first_name: "Ethan", level: "Primary 4", school: { id: nil, name: "Bedok Green Primary School" },
+      expect(json[:data]).to include(name: "Ethan Tan", first_name: "Ethan", level: "Primary 4", school: { id: nil, name: "Bedok Green Primary School", listed: false },
                                      medical_tags: %w[Asthma Eczema], status: { code: "no_bus", label: "No Bus Yet", tone: "neutral" })
       expect(json[:data][:photo][:url]).to start_with("/api/v1/downloads/")
 
@@ -123,9 +113,10 @@ RSpec.describe "Convoy App household" do
     end
 
     it "takes a school from the list and keeps its name" do
-      school = ActsAsTenant.with_tenant(create(:company)) { School.create!(name: "St. Stephen's School") }
+      school = DirectorySchool.create!(name: "St. Stephen's School", source: "seed")
       api(:post, api_v1_convoy_app_household_dependants_path, dependant: child.except(:school_name).merge(school_id: school.id))
-      expect(json[:data][:school]).to eq(id: school.id, name: "St. Stephen's School")
+      expect(json[:data][:school]).to eq(id: school.id, name: "St. Stephen's School", listed: true)
+      expect(json[:data][:school_note]).to be_nil
 
       api(:post, api_v1_convoy_app_household_dependants_path, dependant: child.except(:school_name).merge(school_id: 0))
       expect(response).to have_http_status(:unprocessable_content)
@@ -494,7 +485,7 @@ RSpec.describe "Convoy App household" do
 
       delete api_v1_convoy_app_identity_path(json[:data].find { it[:kind] == "email" }[:id]), headers: app_as(token)
       expect(response).to have_http_status(:unprocessable_content)
-      expect(json[:error][:message]).to eq("Used by Invoices and receipts. Add another first, then switch")
+      expect(json[:error][:message]).to eq("Used to sign in. Add another first, then switch") # personal: change only (R8)
     end
 
     it "discards a Family left without an adult when the purge job removes the last account" do

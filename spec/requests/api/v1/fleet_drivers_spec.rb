@@ -102,7 +102,7 @@ RSpec.describe "Fleet drivers" do
     it "shows what the driver shared, masked until asked, and sets the customer-facing name" do
       id = tenant do
         d = create(:driver, name: "Siti")
-        d.create_kyc_profile!(company:, id_number: "S1234567D", residential_status: "Singapore Citizen",
+        d.create_kyc_profile!(company:, id_number: "S1234567D", residential_status: "Citizen",
                               date_of_birth: Date.new(1980, 12, 1), vocational_licence_expires_on: Date.current + 30)
         d.id
       end

@@ -26,8 +26,8 @@ RSpec.describe "Convoy App CCA bus" do
     h.members.create!(app_account: david[0], status: :active, relationship: "Father", invited_via: :manual, joined_at: 1.day.ago)
     h
   end
-  let!(:ethan) { home.dependants.create!(name: "Ethan Tan", birth_date: "2017-03-14", level: "P4", school_id: f[:school].id, school_name: "St. Stephen's School") }
-  let!(:lucas) { home.dependants.create!(name: "Lucas Tan", birth_date: "2020-08-02", level: "P1", school_id: f[:school].id, school_name: "St. Stephen's School") }
+  let!(:ethan) { home.dependants.create!(name: "Ethan Tan", birth_date: "2017-03-14", level: "P4", school_name: "St. Stephen's School") }
+  let!(:lucas) { home.dependants.create!(name: "Lucas Tan", birth_date: "2020-08-02", level: "P1", school_name: "St. Stephen's School") }
   let!(:tan) do
     within_tenant(company) do
       fam = f[:school].families.create!(code: "FAM-0001", name: "TAN Family", name_mode: "custom", household_id: home.id)

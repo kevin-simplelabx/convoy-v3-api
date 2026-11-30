@@ -17,6 +17,9 @@ RSpec.describe "Convoy Admin" do
 
     patch api_v1_company_path(id), params: { company: { external_vehicle_cap: 25, school_run_enabled: false } }, as: :json
     expect(json[:data]).to include(external_vehicle_cap: 25, school_run_enabled: false)
+    expect(json[:data]).to include(corporate_shuttle_enabled: true)
+    patch api_v1_company_path(id), params: { company: { corporate_shuttle_enabled: false } }, as: :json
+    expect(json[:data]).to include(corporate_shuttle_enabled: false)
 
     patch api_v1_session_path, params: { company_id: company.id }, as: :json
     get api_v1_companies_path

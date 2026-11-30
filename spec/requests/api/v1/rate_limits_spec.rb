@@ -46,4 +46,24 @@ RSpec.describe "Rate limits" do
     19.times { post lookup_api_v1_portal_session_path, params: { email: "nobody@x.sg" }, as: :json }
     expect(response).to have_http_status(:too_many_requests)
   end
+
+  it "limits Driver app Change Password and boarding pass scans per driver, not per IP" do
+    company = create(:company)
+    within_tenant(company) { %w[+6591234567 +6598765432].each { create(:driver, phone: it) } }
+    token = driver_token("91234567")
+    other = driver_token("98765432")
+
+    change = ->(t) { patch api_v1_driver_app_password_path, params: { current_password: "wrong", password: "New-pass1" }, headers: as(t), as: :json }
+    10.times { change.(token) }
+    expect(response).to have_http_status(:unprocessable_content)
+    change.(token)
+    expect(response).to have_http_status(:too_many_requests)
+    change.(other) # same IP, another driver
+    expect(response).to have_http_status(:unprocessable_content)
+
+    61.times { post "/api/v1/driver/runs/1/scan", params: { text: "x" }, headers: as(token), as: :json }
+    expect(response).to have_http_status(:too_many_requests)
+    post "/api/v1/driver/runs/1/scan", params: { text: "x" }, headers: as(other), as: :json
+    expect(response).not_to have_http_status(:too_many_requests)
+  end
 end

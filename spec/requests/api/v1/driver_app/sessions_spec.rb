@@ -1,7 +1,8 @@
 require "rails_helper"
 
-# Convoy Driver app sign-in: mobile → one-time code (always 123456 for now) → token; the account is created by the first
-# code and takes every company record with that mobile; one phone at a time; Switch Company; invitations; email sign-in.
+# Convoy Driver app sign-in: region + mobile (with "+") → one-time code (always 123456 for now) → token; the account is
+# created by the first code and takes every company record with that mobile; several phones at once; Switch Company;
+# invitations; email sign-in. New device, passwords, Logged-in Devices, biometric: account_security_spec.
 RSpec.describe "Driver app sign-in" do
   let(:simpledrive) { create(:company, name: "SimpleDrive") }
   let(:island) { create(:company, name: "Island Coaches") }
@@ -11,9 +12,9 @@ RSpec.describe "Driver app sign-in" do
   end
   let!(:invite) { within_tenant(island) { create(:driver, name: "Ahmad bin Rahman", phone: "+6591234567", status: :pending) } }
 
-  def sign_in(phone: "9123 4567", device: "Pixel 8")
-    post code_api_v1_driver_app_session_path, params: { phone: }, as: :json
-    post api_v1_driver_app_session_path, params: { phone:, code: "123456", device_name: device }, as: :json
+  def sign_in(phone: "+65 9123 4567", device: "Pixel 8", device_id: "phone-#{device}")
+    post code_api_v1_driver_app_session_path, params: { phone:, country: "SG" }, as: :json
+    post api_v1_driver_app_session_path, params: { phone:, code: "123456", device_name: device, device_id:, country: "SG" }, as: :json
     expect(response).to have_http_status(:ok), json.inspect
     json.dig(:data, :token)
   end
@@ -23,25 +24,33 @@ RSpec.describe "Driver app sign-in" do
   def app_sessions = ActsAsTenant.without_tenant { DriverAppSession.order(:id).to_a }
 
   it "creates the account with the first code, links the company records and picks the only company" do
-    post code_api_v1_driver_app_session_path, params: { phone: "12" }, as: :json
+    post code_api_v1_driver_app_session_path, params: { phone: "+12", country: "SG" }, as: :json
     expect(json.dig(:error, :message)).to eq("Enter a valid mobile number")
+    post code_api_v1_driver_app_session_path, params: { phone: "9123 4567", country: "SG" }, as: :json
+    expect(json.dig(:error, :details, :phone)).to eq([ "is not a valid mobile number" ])
+    post code_api_v1_driver_app_session_path, params: { phone: "+65 9123 4567", country: "VN" }, as: :json
+    expect(json.dig(:error, :message)).to eq("Pick your region")
 
-    post code_api_v1_driver_app_session_path, params: { phone: "9123 4567" }, as: :json
-    expect(json[:data]).to eq(phone: "+6591234567", phone_display: "+65 9123 4567", new_account: true)
+    post code_api_v1_driver_app_session_path, params: { phone: "+65 9123 4567", country: "SG" }, as: :json
+    expect(json[:data]).to eq(phone: "+6591234567", phone_display: "+65 9123 4567", new_account: true, expires_in: 1800)
 
-    post api_v1_driver_app_session_path, params: { phone: "+65 9123 4567", code: "000000" }, as: :json
+    sign_in_params = { phone: "+65 9123 4567", code: "123456", device_name: "Pixel 8", device_id: "pixel-1", platform: "android", country: "MY" }
+    post api_v1_driver_app_session_path, params: sign_in_params.merge(code: "000000"), as: :json
     expect(json.dig(:error, :message)).to eq("That code is not right. Check the SMS and try again")
-    post api_v1_driver_app_session_path, params: { phone: "+65 9123 4567", code: "123456", device_name: "Pixel 8" }, as: :json
+    post api_v1_driver_app_session_path, params: sign_in_params.except(:device_id), as: :json
+    expect(json.dig(:error, :details, :device_id)).to eq([ "can't be blank" ])
+    post api_v1_driver_app_session_path, params: sign_in_params, as: :json
     expect(response).to have_http_status(:ok), json.inspect
     data = json[:data]
-    expect(data).to include(token_type: "Bearer", account: hash_including(phone: "+6591234567", password_set: false))
+    expect(data).to include(token_type: "Bearer", account: hash_including(phone: "+6591234567", password_set: false, country: "MY", email_verified: false),
+                            this_phone: { biometric: false, sign_in_method: "code" })
     expect(data[:memberships].map { [ it[:key], it[:status], it[:kind] ] })
       .to eq([ [ "driver-#{own.id}", "active", "own" ], [ "driver-#{invite.id}", "pending", "own" ], [ "operator_driver-#{managed.id}", "pending", "managed" ] ])
     expect(data[:memberships].last).to include(employer_name: "Hup Seng", managed_by: "SimpleDrive")
     expect(data[:current]).to include(key: "driver-#{own.id}", company: hash_including(name: "SimpleDrive"))
     expect(app_sessions.map { [ it.driver_id, it.signed_out_at ] }).to eq([ [ own.id, nil ] ])
 
-    post api_v1_driver_app_session_path, params: { phone: "91234567", code: "123456" }, as: :json
+    post api_v1_driver_app_session_path, params: sign_in_params, as: :json
     expect(json.dig(:error, :message)).to eq("That code has expired. Send a new one")
 
     token = data[:token]
@@ -56,21 +65,24 @@ RSpec.describe "Driver app sign-in" do
     expect(response).to have_http_status(:unauthorized)
   end
 
-  it "keeps one phone signed in at a time" do
+  it "keeps several phones signed in; Log Out ends only this phone" do
     first = sign_in(device: "Old phone")
     second = sign_in(device: "New phone")
 
-    get api_v1_driver_app_session_path, headers: bearer(first)
-    expect(response).to have_http_status(:unauthorized)
-    get api_v1_driver_app_session_path, headers: bearer(second)
-    expect(response).to have_http_status(:ok)
-    expect(app_sessions.map { it.signed_out_at.present? }).to eq([ true, false ])
+    [ first, second ].each do |token|
+      get api_v1_driver_app_session_path, headers: bearer(token)
+      expect(response).to have_http_status(:ok)
+    end
+    expect(app_sessions.map { it.signed_out_at.present? }).to eq([ false, false ])
+    expect(DriverAccount.last.phones.count).to eq(2)
 
     delete api_v1_driver_app_session_path, headers: bearer(second)
     expect(response).to have_http_status(:no_content)
-    expect(app_sessions.last.signed_out_at).to be_present
+    expect(app_sessions.map { it.signed_out_at.present? }).to eq([ false, true ])
     get api_v1_driver_app_session_path, headers: bearer(second)
     expect(response).to have_http_status(:unauthorized)
+    get api_v1_driver_app_session_path, headers: bearer(first)
+    expect(response).to have_http_status(:ok)
   end
 
   it "accepts and declines invitations, switches company and disconnects" do
@@ -134,24 +146,41 @@ RSpec.describe "Driver app sign-in" do
     later = within_tenant(island) { create(:operator_driver, phone: "+65 9123 4567", status: :pending) }
     expect(later.driver_account).to eq(account)
 
-    post email_api_v1_driver_app_session_path, params: { email: "ahmad@mail.com", password: "wrong" }, as: :json
+    device = { device_id: "phone-Pixel 8", country: "SG" }
+    post email_api_v1_driver_app_session_path, params: { email: "ahmad@mail.com", password: "wrong", **device }, as: :json
     expect(response).to have_http_status(:unauthorized)
-    post email_api_v1_driver_app_session_path, params: { email: " ahmad@mail.com", password: "Driver123!" }, as: :json
+    post email_api_v1_driver_app_session_path, params: { email: " ahmad@mail.com", password: "Driver123!", **device }, as: :json
     expect(response).to have_http_status(:ok)
     expect(json.dig(:data, :memberships).size).to eq(4)
   end
 
   it "limits codes to 5 an hour per mobile" do
-    5.times { post code_api_v1_driver_app_session_path, params: { phone: "91234567" }, as: :json }
+    5.times { post code_api_v1_driver_app_session_path, params: { phone: "+6591234567", country: "SG" }, as: :json }
     expect(response).to have_http_status(:ok)
-    post code_api_v1_driver_app_session_path, params: { phone: "91234567" }, as: :json
+    post code_api_v1_driver_app_session_path, params: { phone: "+6591234567", country: "SG" }, as: :json
     expect(json.dig(:error, :message)).to eq("Too many codes asked for. Try again in an hour")
+  end
+
+  it "keeps a code for 30 minutes and 5 tries" do
+    sign_in_params = { phone: "+6591234567", code: "123456", device_name: "Pixel 8", device_id: "pixel-1", country: "SG" }
+    post code_api_v1_driver_app_session_path, params: { phone: "+6591234567", country: "SG" }, as: :json
+    travel 31.minutes do
+      post api_v1_driver_app_session_path, params: sign_in_params, as: :json
+      expect(json.dig(:error, :message)).to eq("That code has expired. Send a new one")
+    end
+
+    post code_api_v1_driver_app_session_path, params: { phone: "+6591234567", country: "SG" }, as: :json
+    travel 29.minutes do
+      5.times { post api_v1_driver_app_session_path, params: sign_in_params.merge(code: "000000"), as: :json }
+      post api_v1_driver_app_session_path, params: sign_in_params, as: :json
+      expect(json.dig(:error, :message)).to eq("That code has expired. Send a new one")
+    end
   end
 
   it "has no hourly code limit when OTP_LIMITS_OFF=1 (staging)" do
     allow(ENV).to receive(:[]).and_call_original
     allow(ENV).to receive(:[]).with("OTP_LIMITS_OFF").and_return("1")
-    6.times { post code_api_v1_driver_app_session_path, params: { phone: "91234567" }, as: :json }
+    6.times { post code_api_v1_driver_app_session_path, params: { phone: "+6591234567", country: "SG" }, as: :json }
     expect(response).to have_http_status(:ok)
   end
 end

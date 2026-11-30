@@ -22,9 +22,10 @@ RSpec.describe "Driver app notifications" do
     sign_in_as(create(:user, :admin, company:))
   end
 
+  # Without the Welcome line every new account gets (connection_requests_spec); these specs are about trips and notices.
   def bell(token)
     get api_v1_driver_app_notifications_path, headers: as(token)
-    json
+    json.tap { |body| body[:data].reject! { it[:kind] == "welcome" } }
   end
 
   def lines(token) = bell(token)[:data].map { [ it[:kind], it[:body] ] }
@@ -41,7 +42,7 @@ RSpec.describe "Driver app notifications" do
     kumar = driver_token("91234567")
     expect(lines(kumar)).to eq([ [ "run_assigned", "Google Shuttle on tomorrow, 08:00. Open it to see the stops." ],
                                  [ "run_assigned", "Google Shuttle on today, 08:00. Open it to see the stops." ] ])
-    expect(bell(kumar)[:meta]).to eq(unread: 2)
+    expect(bell(kumar)[:meta]).to include(unread: 3) # the Welcome line is unread too
 
     integration_session.bearer_token = nil
     sign_in_as(create(:user, :admin, company:))
@@ -145,10 +146,10 @@ RSpec.describe "Driver app notifications" do
 
     get api_v1_driver_app_notice_path(ack.id), headers: as(kumar)
     expect(json[:data]).to include(needs_ack: true, acknowledged_at: nil, from_name: "SimpleDrive Operations")
-    expect(bell(kumar)[:meta]).to eq(unread: 1)
+    expect(bell(kumar)[:meta]).to include(unread: 1)
     post acknowledge_api_v1_driver_app_notice_path(ack.id), headers: as(kumar)
     expect(json[:data]).to include(needs_ack: false, acknowledged_at: be_present)
-    expect(bell(kumar)[:meta]).to eq(unread: 0)
+    expect(bell(kumar)[:meta]).to include(unread: 0)
     expect(bell(kumar).dig(:data, 0, :notice, :acknowledged_at)).to be_present
     expect(within_tenant(company) { ack.recipients.find_by(driver: f[:kumar]).acknowledged_at }).to be_present
 

@@ -25,9 +25,7 @@ RSpec.describe "Driver app profile" do
 
   before do
     travel_to today.in_time_zone.change(hour: 10)
-    post code_api_v1_driver_app_session_path, params: { phone: "91234567" }, as: :json
-    post api_v1_driver_app_session_path, params: { phone: "91234567", code: "123456" }, as: :json
-    integration_session.bearer_token = json.dig(:data, :token)
+    integration_session.bearer_token = driver_token("91234567")
   end
 
   def account = DriverAccount.last
@@ -36,18 +34,18 @@ RSpec.describe "Driver app profile" do
   it "fills Personal Details, locks what Singpass verified, adds the NRIC once and shares the copy with the company" do
     get api_v1_driver_app_profile_path
     expect(json[:data]).to include(phone: "+6591234567", phone_verified: true, id_number: nil, singpass: { verified: false, verified_at: nil, fields: [] })
-    expect(json.dig(:data, :completeness)).to include(done: 1, total: 6)
+    expect(json.dig(:data, :completeness)).to include(done: 1, total: 7, required_done: false)
     expect(json.dig(:data, :metrics)).to eq(this_company: { trips: 2, hours: 2.0, km: 50.0 }, all_time: { trips: 2, hours: 2.0, km: 50.0 })
 
     patch api_v1_driver_app_profile_path, params: { profile: { name: "Ahmad bin Rahman", date_of_birth: "1982-03-14", nationality: "Singaporean",
-                                                               residential_status: "Singapore Citizen", id_number: "s8212345a",
+                                                               residential_status: "Citizen", id_number: "s8212345a",
                                                                address: "Blk 310 Tampines St 33 #07-114", postal_code: "520310",
                                                                photo: fixture_file_upload("photo.png", "image/png") } }
     expect(response).to have_http_status(:ok), json.inspect
     expect(json[:data]).to include(name: "Ahmad bin Rahman", id_number: "S****345A", id_label: "NRIC",
                                    full_address: "Blk 310 Tampines St 33 #07-114, Singapore 520310", photo: hash_including(:url, :thumb_url))
     expect(json.dig(:data, :completeness, :done)).to eq(4)
-    expect(kyc).to have_attributes(id_number: "S8212345A", residential_status: "Singapore Citizen", date_of_birth: Date.new(1982, 3, 14),
+    expect(kyc).to have_attributes(id_number: "S8212345A", residential_status: "Citizen", date_of_birth: Date.new(1982, 3, 14),
                                    address: "Blk 310 Tampines St 33 #07-114, Singapore 520310")
 
     patch api_v1_driver_app_profile_path, params: { profile: { id_number: "S8299999Z" } }, as: :json
@@ -64,17 +62,31 @@ RSpec.describe "Driver app profile" do
 
   it "sets the email and password, then needs the current password to change them" do
     patch email_api_v1_driver_app_profile_path, params: { email: "Ahmad@Mail.com", password: "short" }, as: :json
-    expect(json.dig(:error, :details, :password)).to eq([ "Password needs at least 8 characters" ])
+    expect(json.dig(:error, :details, :password))
+      .to eq([ "Password needs at least 8 characters", "Password needs an upper case letter, a number, and a special character" ])
+    allow(ENV).to receive(:[]).and_call_original
+    allow(ENV).to receive(:[]).with("DRIVER_SHOW_CODE").and_return("1")
     patch email_api_v1_driver_app_profile_path, params: { email: "Ahmad@Mail.com", password: "Driver123!", password_confirmation: "Driver123!" }, as: :json
-    expect(json[:data]).to include(email: "ahmad@mail.com", password_set: true)
+    expect(json[:data]).to include(email: "ahmad@mail.com", password_set: true, email_verified: false, email_code: hash_including(expires_in: 1800))
     expect(kyc.email).to eq("ahmad@mail.com")
+    expect(ActionMailer::Base.deliveries).to be_empty # sent in the background
+
+    post email_verify_api_v1_driver_app_profile_path, params: { code: "000000" }, as: :json
+    expect(json.dig(:error, :message)).to eq("That code is not right. Check the email and try again")
+    post email_code_api_v1_driver_app_profile_path
+    expect(json[:data]).to include(email_masked: "a***d@mail.com", dev_code: match(/\A\d{6}\z/))
+    post email_verify_api_v1_driver_app_profile_path, params: { code: json.dig(:data, :dev_code) }, as: :json
+    expect(json[:data]).to include(email_verified: true)
+    post email_code_api_v1_driver_app_profile_path
+    expect(json.dig(:error, :message)).to eq("This email is already verified")
 
     patch email_api_v1_driver_app_profile_path, params: { email: "new@mail.com", password: "Another123!", current_password: "wrong" }, as: :json
     expect(json.dig(:error, :message)).to eq("Your current password is not right")
-    patch email_api_v1_driver_app_profile_path, params: { email: "new@mail.com", password: "Another123!", current_password: "Driver123!" }, as: :json
-    expect(json.dig(:data, :email)).to eq("new@mail.com")
+    patch email_api_v1_driver_app_profile_path, params: { email: "new@mail.com", current_password: "Driver123!" }, as: :json
+    expect(json[:data]).to include(email: "new@mail.com", email_verified: false)
+    expect(account.valid_password?("Driver123!")).to be(true)
 
-    post email_api_v1_driver_app_session_path, params: { email: "new@mail.com", password: "Another123!" }, as: :json
+    post email_api_v1_driver_app_session_path, params: { email: "new@mail.com", password: "Driver123!", device_id: "spec-phone-6591234567", country: "SG" }, as: :json
     expect(response).to have_http_status(:ok)
   end
 
@@ -101,7 +113,9 @@ RSpec.describe "Driver app profile" do
     expect(response).to have_http_status(:no_content)
     get api_v1_driver_app_profile_path
     expect(json.dig(:data, :licences).pluck(:kind)).to eq(%w[dl vl])
-    expect(json.dig(:data, :completeness, :items).find { it[:key] == "licences" }).to eq(key: "licences", done: true)
+    expect(json.dig(:data, :completeness, :items).select { it[:key].end_with?("licence") }).to eq(
+      [ { key: "driving_licence", done: true, required: false }, { key: "vocational_licence", done: true, required: false } ]
+    )
 
     other_account = DriverAccount.create!(phone: "+6598765432")
     foreign = other_account.licences.create!(kind: "dl")

@@ -3,9 +3,9 @@ require "rails_helper"
 # Convoy App live screens: streams follow what ConvoyApp::Watch reads (screens themselves: home_spec, bookings_spec).
 RSpec.describe TrackChannel do
   let(:account) { AppAccount.create!(first_name: "Rachel", last_name: "Tan", terms_accepted_at: Time.current) }
-  let(:jwt) { ConvoyApp::IssueToken.call(account:).last }
+  let(:jwt) { ConvoyApp::IssueToken.call(account:, method: :code, device: ConvoyApp::Device.new(id: "spec-phone", name: nil, platform: nil)).last }
 
-  before { stub_connection(driver_jwt: nil, app_jwt: jwt) }
+  before { stub_connection(driver_jwt: nil, app_jwt: jwt, child_session: nil) }
 
   it "streams each run on the screen, and positions only where the screen shows the bus" do
     allow(ConvoyApp::Watch).to receive(:call).and_return({ runs: [ 7, 8 ], positions: [ 8 ] })
@@ -49,5 +49,31 @@ RSpec.describe TrackChannel do
     jwt.update!(exp: 1.minute.ago)
     subscription.send(:check_sign_in)
     expect(closed).to eq([ { reason: "unauthorized", reconnect: false } ])
+  end
+
+  describe "a child session (Watch Live)" do
+    let(:session) do
+      household = Household.create!(name: "Tan Family", postal: "460412", block: "412", street: "Bedok North Ave 2", billing_same: true)
+      child = household.dependants.create!(name: "Ethan Tan", birth_date: "2014-03-14", school_name: "St. Stephen's School", level: "Primary 6")
+      ChildSession.new(dependant: child, signed_in_by_name: "Rachel Tan", device_digest: ChildSession.device_digest("p")).tap do |s|
+        s.assign_token
+        s.assign_pass_key
+        s.save!
+      end
+    end
+
+    before { stub_connection(driver_jwt: nil, app_jwt: nil, child_session: session) }
+
+    it "watches only child_live: its own bus, the position once the map is open" do
+      allow(ConvoyApp::Watch).to receive(:child_live).and_return({ runs: [ 9 ], positions: [ 9 ] })
+      subscribe(screen: "child_live")
+      expect(ConvoyApp::Watch).to have_received(:child_live).with(session)
+      expect(subscription.streams).to contain_exactly("run:9", "run:9:position")
+    end
+
+    it "rejects a parent's screen" do
+      subscribe(screen: "school_live", bus: "3-2026-11-03")
+      expect(subscription).to be_rejected
+    end
   end
 end

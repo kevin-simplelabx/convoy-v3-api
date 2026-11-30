@@ -44,15 +44,15 @@ RSpec.describe "Driver app push" do
       expect(DriverDevice.where(push_token: "fcm-kumar")).to be_empty
     end
 
-    it "goes with the sign-in: Sign Out and a sign-in on another phone remove it" do
+    it "goes with the sign-in: Sign Out removes it, a sign-in on another phone keeps it (one token per phone)" do
       token = driver_token("91234567")
       register(token)
       delete api_v1_driver_app_session_path, headers: as(token)
       expect(DriverDevice.count).to eq(0)
 
-      register(driver_token("91234567"))
-      driver_token("91234567")
-      expect(DriverDevice.count).to eq(0)
+      register(driver_token("91234567"), "fcm-phone-1")
+      register(driver_token("91234567", device_id: "second-phone"), "fcm-phone-2")
+      expect(DriverDevice.pluck(:push_token)).to contain_exactly("fcm-phone-1", "fcm-phone-2")
     end
 
     it "refuses an unknown platform and a missing token" do
@@ -73,7 +73,7 @@ RSpec.describe "Driver app push" do
         bell_line(kumar)
         bell_line(eastern, kind: "vehicle_switch", title: "Vehicle switch today", body: "Switch to PD4472H from 06:30 today.")
       end
-      lines = DriverNotification.unscoped.order(:id).to_a
+      lines = DriverNotification.unscoped.where.not(kind: "welcome").order(:id).to_a
       expect(fake_push.sent).to eq([
         { token: "fcm-kumar", title: "Gate closed", body: "Drop off at the main gate.",
           data: { type: "driver_notification", id: lines[0].id.to_s, kind: "notice", company_id: company.id.to_s, membership: "driver-#{kumar.id}" } },
@@ -113,7 +113,7 @@ RSpec.describe "Driver app push" do
       expect(DriverDevice.count).to eq(0)
       perform_enqueued_jobs { bell_line(kumar) }
       expect(fake_push.sent).to be_empty
-      expect(DriverNotification.unscoped.pluck(:pushed_at)).to all(be_nil)
+      expect(DriverNotification.unscoped.where.not(kind: "welcome").pluck(:pushed_at)).to all(be_nil)
     end
 
     it "queues nothing while paused (the seed)" do

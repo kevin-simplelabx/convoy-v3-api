@@ -105,6 +105,31 @@ RSpec.describe "Driver app disposal" do
     expect(json.dig(:data, :disposal)).to include(km: 32, extension_minutes: 30, released_by: "Alex Hwang")
   end
 
+  it "force ends a disposal on the road: the block closes with its runs, no odometer, and the trip ends as forced" do
+    occ, tomorrow = f[:runs]
+    token = driver_token("91234567")
+    travel_to Time.zone.local(2026, 11, 3, 11, 50)
+    act(token, occ, :start)
+    act(token, occ, :arrive, position: 0)
+    act(token, occ, :disposal_start, start_odometer: 45_210)
+    act(token, occ, :disposal_run_start, from_road: "Bayfront Avenue")
+
+    travel_to Time.zone.local(2026, 11, 3, 13, 30)
+    act(token, occ, :force_end, reason: "Vehicle breakdown")
+    expect(json.dig(:error, :code)).to eq("call_operations")
+    act(token, occ, :force_end, reason: "Vehicle breakdown", called_operations: true)
+    expect(response).to have_http_status(:ok), json.inspect
+    expect(record).to include(ended_at: be_present, end_odometer: nil, km: nil)
+    expect(record[:runs].last).to include(ended_at: be_present)
+    expect(record[:clock]).to include(used_minutes: 90)
+    within_tenant(company) { expect(occ.reload).to have_attributes(driver_end: "forced", driver_end_reason: "Vehicle breakdown", status: "completed") }
+
+    act(token, occ, :disposal_end, end_odometer: 45_300)
+    expect(json.dig(:error, :code)).to eq("ended")
+    get api_v1_driver_app_run_path(tomorrow.id), headers: as(token)
+    expect(json.dig(:data, :disposal, :suggested_start_odometer)).to be_nil
+  end
+
   it "keeps the agreed start when the coordinator is late" do
     occ = f[:runs].first
     token = driver_token("91234567")

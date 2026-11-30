@@ -42,7 +42,7 @@ RSpec.describe "Driver app driving" do
   def error = json.dig(:error, :code)
 
   it "drives a counted run: start, count, leave, complete with feedback; the same action twice is done once" do
-    within_tenant(company) { Trip.find(create_trip.trip_id).update_columns(head_count: true) }
+    within_tenant(company) { Trip.find(create_trip.trip_id).update_columns(kind: "corporate_shuttle", head_count: true) }
     occ = within_tenant(company) { TripOccurrence.find_by!(date: day) }
     token = driver_token("91234567")
 
@@ -69,7 +69,8 @@ RSpec.describe "Driver app driving" do
     act(token, occ, :arrive, position: 0)
     act(token, occ, :leave, position: 0)
     expect([ error, json.dig(:error, :message) ]).to eq([ "count_needed", "Count the passengers at Jurong East MRT first" ])
-    act(token, occ, :count, position: 0, boarded: 7, alighted: 0)
+    act(token, occ, :count, position: 0, boarded: 9, alighted: 0)
+    act(token, occ, :count, position: 0, boarded: 7, alighted: 0) # a re-count replaces the first (R18), never adds
     act(token, occ, :leave, position: 0)
     expect(json[:data]).to include(status: "started")
     expect(json.dig(:data, :points, 0, :record)).to include(boarded: 7, alighted: 0, on_board: 7, left_early: nil, skip_reason: nil, departed_at: be_present)
@@ -90,7 +91,7 @@ RSpec.describe "Driver app driving" do
       expect(occ).to have_attributes(driver_end: "completed", started_at: Time.zone.local(2026, 11, 3, 7, 30), max_delay_minutes: -2)
       expect(occ.stop_events.order(:position).pluck(:position, :on_board, :source)).to eq([ [ 0, 7, "driver_app" ], [ 2, 0, "driver_app" ] ])
       expect(occ.driver_report).to have_attributes(note: "Clementi pick-up B is blocked by roadworks", driver_name: "Kumar")
-      expect(DriverAppAction.where(occurrence_id: occ.id).pluck(:kind)).to eq(%w[start arrive count leave arrive complete])
+      expect(DriverAppAction.where(occurrence_id: occ.id).pluck(:kind)).to eq(%w[start arrive count count leave arrive complete])
     end
 
     travel_to Time.zone.local(2026, 11, 4, 9, 0)
@@ -98,6 +99,19 @@ RSpec.describe "Driver app driving" do
     sign_in_as(create(:user, :admin, company:))
     get api_v1_trip_history_run_path(occ.id)
     expect(json[:data]).to include(on_time: "on_time")
+  end
+
+  it "never asks for a count on an ad hoc trip, even when the form sends head_count" do
+    occ = create_trip(head_count: true)
+    within_tenant(company) { expect(Trip.find(occ.trip_id).head_count).to be(false) }
+    token = driver_token("91234567")
+    travel_to Time.zone.local(2026, 11, 3, 7, 30)
+    get api_v1_driver_app_runs_path, params: { from: day.iso8601, to: day.iso8601 }, headers: as(token)
+    expect(json[:data].first).to include(requires: nil)
+    act(token, occ, :start)
+    act(token, occ, :arrive, position: 0)
+    act(token, occ, :leave, position: 0)
+    expect(json[:data]).to include(status: "started")
   end
 
   it "ends a run the job completed before the driver started it, and keeps one on the road drivable until the driver ends it" do
@@ -229,9 +243,8 @@ RSpec.describe "Driver app driving" do
       act(token, occ, :arrive, position: 0)
       act(token, occ, :leave, position: 0)
       expect([ error, json.dig(:error, :details) ]).to eq([ "attendance_needed", { missing: 1, names: [ "Child 1" ] } ])
-      pass = DriverApp::RiderPass.code(company.id, "S-1")
       act(token, occ, :attendance, marks: [ { id: "S-1", state: "boarded", method: "qr", lat: 1.33, lng: 103.93 } ])
-      expect(json.dig(:data, :passengers, 0)).to include(state: "boarded", qr_code: pass)
+      expect(json.dig(:data, :passengers, 0)).to include(state: "boarded", board_method: "qr", board_off_point: false)
       act(token, occ, :attendance, marks: [ { id: "S-9", state: "boarded" } ])
       expect([ error, json.dig(:error, :message) ]).to eq([ "not_on_trip", "S-9 is not on this trip" ])
       act(token, occ, :leave, position: 0)
@@ -248,7 +261,7 @@ RSpec.describe "Driver app driving" do
 
       within_tenant(company) do
         events = occ.stop_events.reload.order(:position).pluck(:position, :boarded, :alighted, :on_board, :left_early_missing, :skipped_by)
-        expect(events).to eq([ [ 0, 1, 0, 1, nil, nil ], [ 1, 0, 0, 1, 1, nil ], [ 2, nil, nil, 1, nil, "plan" ], [ 3, nil, 1, 0, nil, nil ] ])
+        expect(events).to eq([ [ 0, 1, 0, 1, nil, nil ], [ 1, 0, 0, 1, 1, nil ], [ 2, nil, nil, 1, nil, "plan" ], [ 3, 0, 1, 0, nil, nil ] ])
         expect(OccurrencePassenger.find_by(passenger_key: "S-1")).to have_attributes(board_method: "qr", board_lat: 1.33, marked_by: "Kumar")
       end
 
@@ -269,6 +282,40 @@ RSpec.describe "Driver app driving" do
       expect(list.dig(:stops, 0, :students, 0)).to include(name: "Child 1", board_method: "qr", by: "Kumar", boarded_at: be_present, alighted_at: be_present)
       expect(list.dig(:stops, 0, :students, 1)).to include(reason: "Unwell")
       expect(json[:data]).to include(on_time: "on_time")
+    end
+
+
+    it "keeps where each child got on and off: counts come from the records, saving again replaces, undoing an alight goes back to boarded" do
+      occ = within_tenant(company) { route.occurrences.find_by!(date: day) }
+      token = driver_token("91234567")
+      travel_to Time.zone.local(2026, 11, 3, 6, 0)
+      act(token, occ, :start)
+      act(token, occ, :arrive, position: 0)
+      act(token, occ, :attendance, marks: [ { id: "S-1", state: "boarded" } ])
+      expect(json.dig(:data, :passengers, 0)).to include(board_position: 0, alight_position: nil)
+      act(token, occ, :leave, position: 0)
+
+      act(token, occ, :arrive, position: 1)
+      act(token, occ, :attendance, marks: [ { id: "S-3", state: "boarded" }, { id: "S-1", state: "boarded" } ]) # S-1 saved again
+      expect(json[:data][:passengers].to_h { [ it[:id], it[:board_position] ] }).to include("S-1" => 0, "S-3" => 1)
+      act(token, occ, :leave, position: 1)
+      act(token, occ, :skip_stop, position: 2, reason: "Nobody here")
+      expect(json[:data][:points].first(3).map { it[:record].values_at(:boarded, :alighted, :on_board) }).to eq([ [ 1, 0, 1 ], [ 1, 0, 2 ], [ nil, nil, 2 ] ])
+
+      # a correction from All Passengers: S-3 got off at point 2 after all, then the driver undoes it
+      act(token, occ, :attendance, marks: [ { id: "S-3", state: "alighted", position: 2 } ])
+      expect(json.dig(:data, :passengers, 2)).to include(state: "alighted", board_position: 1, alight_position: 2)
+      expect(json[:data][:points].first(3).map { it[:record].values_at(:boarded, :alighted, :on_board) }).to eq([ [ 1, 0, 1 ], [ 1, 0, 2 ], [ nil, nil, 2 ] ])
+      act(token, occ, :attendance, marks: [ { id: "S-3", state: "expected", position: 2 } ])
+      expect(json.dig(:data, :passengers, 2)).to include(state: "boarded", board_position: 1, alight_position: nil, alighted_at: nil)
+
+      act(token, occ, :arrive, position: 3)
+      act(token, occ, :complete)
+      expect(json[:data][:passengers].to_h { [ it[:id], [ it[:state], it[:board_position], it[:alight_position] ] ] })
+        .to include("S-1" => [ "alighted", 0, 3 ], "S-3" => [ "alighted", 1, 3 ])
+      expect(json[:data][:points].map { it[:record]&.values_at(:boarded, :alighted, :on_board) }).to eq([ [ 1, 0, 1 ], [ 1, 0, 2 ], [ nil, nil, 2 ], [ 0, 2, 0 ] ])
+      act(token, occ, :attendance, marks: [ { id: "S-3", state: "boarded", position: 9 } ])
+      expect(json.dig(:error, :details, :position)).to eq([ "is not a point of this trip" ])
     end
   end
 

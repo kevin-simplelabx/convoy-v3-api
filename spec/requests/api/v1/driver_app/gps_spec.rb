@@ -44,7 +44,7 @@ RSpec.describe "Driver app GPS" do
     start(token)
     now = Time.current
     send_points(token, point(now - 20, 1.30, 103.80, accuracy_m: 8, battery_pct: 77), point(now - 10, 1.31, 103.79, accuracy_m: 35))
-    expect(json[:data]).to eq(recorded: 2, run_id: occ.id, vehicle: { id: f[:bus].id, plate: "PD3318K" }, arrived: [])
+    expect(json[:data]).to eq(recorded: 2, run_id: occ.id, vehicle: { id: f[:bus].id, plate: "PD3318K" }, arrived: [], shift: true)
     send_points(token, point(now - 60, 1.29, 103.81)) # an older batch, sent late after being offline
     within_tenant(company) do
       expect(occ.positions.count).to eq(3)

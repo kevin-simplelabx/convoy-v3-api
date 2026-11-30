@@ -60,7 +60,8 @@ RSpec.describe "Convoy App account" do
 
     it "is purged after 30 days with its identities and sign-ins; the moves log stays" do
       other = create(:app_account, first_name: "David", mobile: "+6591773301", email: "david@gmail.com")
-      app_add_identity(token, kind: "mobile", value: "9177 3301", replace: true)
+      app_add_identity(token, kind: "email", value: "rachel@gmail.com")
+      app_change_identity(token, account, kind: "mobile", value: "9177 3301")
       expect(AppIdentityMove.last.to_app_account_id).to eq(account.id)
       delete api_v1_convoy_app_profile_path, headers: app_as(token)
 
@@ -72,6 +73,19 @@ RSpec.describe "Convoy App account" do
       expect(AppIdentity.where(app_account_id: account.id)).to be_empty
       expect(AppJwt.where(app_account_id: account.id)).to be_empty
       expect(AppIdentityMove.last).to have_attributes(to_app_account_id: nil, from_app_account_id: other.id)
+    end
+
+    it "takes the person's name and email off the Company Leads they were named on, keeping the lead" do
+      app_add_identity(token, kind: "email", value: "rachel@acme.com.sg", tag: "work")
+      suggested = CompanyLead.create!(domain: "acme.com.sg", company_name: "Acme", named_name: "Rachel Tan", named_via: "rachel@acme.com.sg", asked_at: Time.current)
+      requested = CompanyLead.create!(domain: "acme.com.sg", company_name: "Acme", named_name: "Rachel Tan", named_via: "old@acme.com.sg", asked_at: Time.current)
+      AccessRequest.create!(app_account: account, email: "old@acme.com.sg", domain: "acme.com.sg", company_name: "Acme", company_lead: requested)
+      someone = CompanyLead.create!(domain: "acme.com.sg", company_name: "Acme", named_name: "Ken", named_via: "ken@acme.com.sg", asked_at: Time.current)
+      delete api_v1_convoy_app_profile_path, headers: app_as(token)
+      travel 31.days
+      AppAccountsPurgeJob.perform_now
+      expect([ suggested, requested ].map { it.reload.attributes.values_at("named_name", "named_via", "company_name") }).to all(eq([ nil, nil, "Acme" ]))
+      expect(someone.reload.named_name).to eq("Ken")
     end
 
     it "skips an account that signed in again while the job was running" do
@@ -108,7 +122,7 @@ RSpec.describe "Convoy App account" do
     it "clears expired sign-ins (with their push tokens) and old codes by the recurring command" do
       old = account.jwts.create!(jti: SecureRandom.uuid, exp: 1.hour.ago)
       AppDevice.create!(app_account: account, app_jwt: old, platform: "ios", push_token: "old-phone")
-      AppSignInCode.issue!("+6591773301", purpose: :sign_in)
+      AppSignInCode.issue!("+6591773301", purpose: :login)
       travel 3.days
       command = YAML.load_file(Rails.root.join("config/recurring.yml"), aliases: true).dig("production", "clear_expired_sign_ins", "command")
       eval(command) # rubocop:disable Security/Eval

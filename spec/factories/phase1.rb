@@ -21,6 +21,12 @@ FactoryBot.define do
   factory :client do
     company { ActsAsTenant.current_tenant || association(:company) }
     sequence(:name) { |n| "Client #{n}" }
+
+    # Staff Access domains already Live (Convoy App staff shuttle links): create(:client, live_domains: %w[google.com])
+    transient { live_domains { [] } }
+    after(:create) do |client, ev|
+      ev.live_domains.each { create(:client_email_domain, :live, client:, domain: it) }
+    end
   end
 
   factory :operator do

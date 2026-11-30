@@ -8,11 +8,11 @@ class FakePush
     @gone = []
   end
 
-  def deliver(token:, title:, body:, data:)
+  def deliver(token:, title:, body:, data:, silent: false)
     raise Push::Error, "FCM 503" if fail
     return :unregistered if gone.include?(token)
 
-    @sent << { token:, title:, body:, data: }
+    @sent << { token:, title:, body:, data:, **(silent ? { silent: } : {}) }
     :sent
   end
 end

@@ -24,6 +24,39 @@ RSpec.describe "Trips" do
 
   before { sign_in_as(user) }
 
+  describe "Corporate Shuttle add-on" do
+    let(:shuttle_attrs) do
+      base.merge(kind: "corporate_shuttle", days: [ 1, 2, 3, 4, 5 ], end_mode: "never", vehicle_slots_attributes: nil,
+                 runs_attributes: [ { direction: 1, position: 0, times: %w[07:30 08:15] } ])
+    end
+
+    it "refuses a new Corporate Shuttle with 422 when switched off, but still edits an existing one" do
+      post api_v1_trips_path, params: { trip: shuttle_attrs }, as: :json
+      expect(response).to have_http_status(:created), json.inspect
+      shuttle_id = json.dig(:data, :id)
+      post api_v1_trips_path, params: { trip: base }, as: :json
+      ad_hoc_id = json.dig(:data, :id)
+
+      company.update!(corporate_shuttle_enabled: false)
+      get api_v1_session_path
+      expect(json.dig(:data, :company, :addons, :corporate_shuttle)).to be(false)
+
+      post api_v1_trips_path, params: { trip: shuttle_attrs }, as: :json
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(json.dig(:error, :message)).to eq("Corporate Shuttle is not enabled for this company")
+
+      patch api_v1_trip_path(shuttle_id), params: { trip: { title: "Office Shuttle 2" } }, as: :json
+      expect(response).to have_http_status(:ok), json.inspect
+      expect(json.dig(:data, :title)).to eq("Office Shuttle 2")
+
+      patch api_v1_trip_path(ad_hoc_id), params: { trip: { kind: "corporate_shuttle" } }, as: :json
+      expect(response).to have_http_status(:unprocessable_content)
+
+      post api_v1_trips_path, params: { trip: base }, as: :json
+      expect(response).to have_http_status(:created)
+    end
+  end
+
   it "creates a trip with its stops, buses and standby" do
     post api_v1_trips_path, params: { trip: base }, as: :json
     expect(response).to have_http_status(:created)

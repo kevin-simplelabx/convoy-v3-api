@@ -74,7 +74,7 @@ RSpec.describe "Fleet operator driver invites" do
     get details_api_v1_operator_driver_path(id)
     expect(json[:data]).to include(driver: hash_including(id:, operator_name: "Hup Seng", kyc_shared: false), kyc: nil)
 
-    tenant { OperatorDriver.find(id).create_kyc_profile!(company:, id_number: "G1234567N", residential_status: "Work Permit", date_of_birth: Date.new(1990, 1, 5)) }
+    tenant { OperatorDriver.find(id).create_kyc_profile!(company:, id_number: "G1234567N", residential_status: "Work Pass", date_of_birth: Date.new(1990, 1, 5)) }
     get details_api_v1_operator_driver_path(id)
     expect(json.dig(:data, :kyc)).to include(id_number: "G****567N", age: 36)
     expect(tenant { DriverKycProfile.last.audits.where.not(comment: nil).count }).to eq(0)

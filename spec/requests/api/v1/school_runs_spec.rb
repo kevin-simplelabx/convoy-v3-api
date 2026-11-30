@@ -153,13 +153,13 @@ RSpec.describe "School Runs" do
   describe "add-ons" do
     it "shows the add-ons to the company's own users" do
       get api_v1_session_path
-      expect(json.dig(:data, :company, :addons)).to eq(school_run: true, import_route_list: true)
+      expect(json.dig(:data, :company, :addons)).to eq(school_run: true, corporate_shuttle: true, import_route_list: true)
     end
 
     it "answers 403 for School Run trips and route lists when the add-ons are off" do
       company.update!(school_run_enabled: false, route_list_import_enabled: false)
       get api_v1_session_path
-      expect(json.dig(:data, :company, :addons)).to eq(school_run: false, import_route_list: false)
+      expect(json.dig(:data, :company, :addons)).to eq(school_run: false, corporate_shuttle: true, import_route_list: false)
 
       post api_v1_trips_path, params: { trip: school_run }, as: :json
       expect(response).to have_http_status(:forbidden)

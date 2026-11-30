@@ -34,7 +34,7 @@ RSpec.describe "Convoy App home, alerts and live tracking" do
     h.members.create!(app_account: david[0], status: :active, relationship: "Father", invited_via: :manual, joined_at: 1.day.ago)
     h
   end
-  let!(:ethan) { home.dependants.create!(name: "Ethan Tan", birth_date: "2017-03-14", level: "P4", school_id: f[:school].id, school_name: "St. Stephen's School") }
+  let!(:ethan) { home.dependants.create!(name: "Ethan Tan", birth_date: "2017-03-14", level: "P4", school_name: "St. Stephen's School") }
   let!(:family) do
     within_tenant(company) do
       fam = Family.create!(school: f[:school], household: home, code: "FAM-0001", name: "Tan Family")
@@ -306,7 +306,7 @@ RSpec.describe "Convoy App home, alerts and live tracking" do
     # Two riding children with their bills: Home, Activity, the School page and Fees read them without a query per child
     # (Bullet raises in specs on an N+1).
     it "reads two riding children without a query per child" do
-      lucas = home.dependants.create!(name: "Lucas Tan", birth_date: "2019-05-01", level: "P2", school_id: f[:school].id, school_name: "St. Stephen's School")
+      lucas = home.dependants.create!(name: "Lucas Tan", birth_date: "2019-05-01", level: "P2", school_name: "St. Stephen's School")
       within_tenant(company) do
         f[:school].riders.create!(rid: "L-2", name: "Lucas Tan", grade: "P2", postal: "460412", am: true, pm: true, source: "manual")
         SchoolRouteRider.create!(school_route: f[:route], stop: f[:stops][2], rid: "L-2")
@@ -328,9 +328,16 @@ RSpec.describe "Convoy App home, alerts and live tracking" do
       home.members.create!(app_account: newbie[0], status: :invited, relationship: "Relative", invited_via: :manual, invited_by: rachel[0])
       api(api_v1_convoy_app_home_path, token: newbie[1])
       d = json[:data]
-      expect(d).to include(get_started: true, up_next: [])
+      expect(d).to include(get_started: true, has_work_email: false, up_next: [])
       expect(d[:greeting][:text]).to eq("Welcome, Mei")
       expect(d.dig(:invitations, :family)).to contain_exactly(a_hash_including(family: "Tan Family", invited_by: "Rachel Tan", relationship: "Relative"))
+    end
+
+    it "says has_work_email once any work email is on the account, even one no employer uses" do
+      mei = app_user(mobile: "8123 4567", name: %w[Mei Tan])
+      app_add_identity(mei[1], kind: "email", value: "mei@nowhere-corp.com", tag: "work")
+      api(api_v1_convoy_app_home_path, token: mei[1])
+      expect(json[:data]).to include(has_work_email: true)
     end
 
     it "lists the child's legs under Now, Upcoming and Past" do

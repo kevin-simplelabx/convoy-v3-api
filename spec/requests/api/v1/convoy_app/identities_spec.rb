@@ -38,7 +38,7 @@ RSpec.describe "Convoy App identities" do
 
     it "answers the code step with what to verify" do
       post code_api_v1_convoy_app_identities_path, params: { kind: "email", value: "Rachel@Google.com", tag: "work" }, headers: app_as(token), as: :json
-      expect(json[:data]).to eq(kind: "email", value: "rachel@google.com", display: "rachel@google.com", tag: "work", replace: false)
+      expect(json[:data]).to eq(kind: "email", value: "rachel@google.com", display: "rachel@google.com", tag: "work", replace: false, expires_in: 600)
     end
 
     it "never takes a personal mail provider as a work email" do
@@ -57,6 +57,7 @@ RSpec.describe "Convoy App identities" do
 
     it "takes one personal email and one mobile, unless it is a change" do
       app_add_identity(token, kind: "email", value: "rachel@gmail.com")
+      expect(json.dig(:data, :identity, :sign_in)).to be(true)
       app_add_identity(token, kind: "email", value: "rachel@outlook.com")
       expect(json.dig(:error, :message)).to eq("Only one personal email. Use Change Personal Email")
       app_add_identity(token, kind: "mobile", value: "9177 3301")
@@ -66,8 +67,9 @@ RSpec.describe "Convoy App identities" do
     end
 
     it "treats a mobile as personal whatever tag was sent and checks the format" do
-      app_add_identity(token, kind: "mobile", value: "9177 3301", tag: "work", replace: true)
-      expect(json.dig(:data, :identity)).to include(tag: "personal", value: "+6591773301")
+      fresh = app_token(email: "new@google.com")
+      app_add_identity(fresh, kind: "mobile", value: "9166 0001", tag: "work")
+      expect(json.dig(:data, :identity)).to include(tag: "personal", value: "+6591660001")
       app_add_identity(token, kind: "mobile", value: "6123 4567", replace: true)
       expect(json.dig(:error, :message)).to eq("Enter an 8-digit Singapore mobile number")
       app_add_identity(token, kind: "email", value: "nope", tag: "personal")
@@ -77,12 +79,13 @@ RSpec.describe "Convoy App identities" do
     end
 
     it "needs the right code, and a code for this value" do
-      post verify_api_v1_convoy_app_identities_path, params: { kind: "email", value: "rachel@gmail.com", code: "123456" }, headers: app_as(token), as: :json
+      add = { kind: "email", value: "rachel@gmail.com", password: app_password }
+      post verify_api_v1_convoy_app_identities_path, params: add.merge(code: "123456"), headers: app_as(token), as: :json
       expect(json.dig(:error, :message)).to eq("That code has expired. Send a new one")
-      post code_api_v1_convoy_app_identities_path, params: { kind: "email", value: "rachel@gmail.com" }, headers: app_as(token), as: :json
-      post verify_api_v1_convoy_app_identities_path, params: { kind: "email", value: "rachel@gmail.com", code: "654321" }, headers: app_as(token), as: :json
+      post code_api_v1_convoy_app_identities_path, params: add, headers: app_as(token), as: :json
+      post verify_api_v1_convoy_app_identities_path, params: add.merge(code: "654321"), headers: app_as(token), as: :json
       expect(json.dig(:error, :message)).to eq("That code is not right. Try again")
-      post verify_api_v1_convoy_app_identities_path, params: { kind: "email", value: "other@gmail.com", code: "123456" }, headers: app_as(token), as: :json
+      post verify_api_v1_convoy_app_identities_path, params: add.merge(value: "other@gmail.com", code: "123456"), headers: app_as(token), as: :json
       expect(json.dig(:error, :message)).to eq("That code has expired. Send a new one")
       expect(values).to eq([ %w[mobile personal +6591882045] ])
     end
@@ -104,32 +107,93 @@ RSpec.describe "Convoy App identities" do
   end
 
   describe "change" do
-    it "replaces the personal email" do
-      app_add_identity(token, kind: "email", value: "rachel@gmail.com")
+    before { app_add_identity(token, kind: "email", value: "rachel@gmail.com") }
+
+    it "replaces the personal email after Confirm it is you, and tells the old email" do
       app_add_identity(token, kind: "email", value: "rachel@outlook.com", replace: true)
-      expect(json.dig(:data, :outcome)).to eq("changed")
+      expect(json.dig(:error, :code)).to eq("confirm_needed")
+
+      expect { app_change_identity(token, account, kind: "email", value: "rachel@outlook.com") }
+        .to have_enqueued_mail(AppMailer, :email_changed).with("rachel@gmail.com", "rachel@outlook.com")
+      expect(json[:data]).to include(outcome: "changed", told: "rachel@gmail.com")
       expect(values).to match_array([ %w[mobile personal +6591882045], %w[email personal rachel@outlook.com] ])
     end
 
-    it "changes the mobile when it is the only identity: still one identity, no empty moment" do
-      app_add_identity(token, kind: "mobile", value: "9177 3301", replace: true)
-      expect(json[:data]).to include(outcome: "changed")
-      expect(json.dig(:data, :identities).map { it[:value] }).to eq([ "+6591773301" ])
-      expect(values).to eq([ %w[mobile personal +6591773301] ])
+    it "changes the mobile: no empty moment, the old number is told, the new one logs in" do
+      allow(ConvoyApp::Sms).to receive(:deliver)
+      app_change_identity(token, account, kind: "mobile", value: "9177 3301")
+      expect(json[:data]).to include(outcome: "changed", told: "+65 9188 2045")
+      expect(ConvoyApp::Sms).to have_received(:deliver).with("+6591882045", /now uses \+65 9177 3301/)
+      expect(values).to match_array([ %w[mobile personal +6591773301], %w[email personal rachel@gmail.com] ])
       expect(AppIdentityMove.count).to eq(0)
       expect(app_token(mobile: "9177 3301")).to be_present
       expect(json.dig(:data, :account, :id)).to eq(account.id)
     end
+
+    it "confirms with the password or Face ID too; a token is for that identity and dies with the change" do
+      email = account.identities.find_by(kind: "email")
+      mobile = account.identities.find_by(kind: "mobile")
+      post confirm_api_v1_convoy_app_identities_path, params: { identity_id: mobile.id, password: "Wrong123" }, headers: app_as(token), as: :json
+      expect(json.dig(:error, :code)).to eq("wrong_password")
+      post confirm_api_v1_convoy_app_identities_path, params: { identity_id: mobile.id }, headers: app_as(token), as: :json
+      expect(json.dig(:error, :code)).to eq("confirm_needed")
+      post confirm_api_v1_convoy_app_identities_path, params: { identity_id: mobile.id, password: app_password }, headers: app_as(token), as: :json
+      mobile_token = json.dig(:data, :confirm_token)
+      expect(json.dig(:data, :expires_in)).to eq(600)
+
+      app_add_identity(token, kind: "email", value: "rachel@outlook.com", replace: true, confirm_token: mobile_token)
+      expect(json.dig(:error, :code)).to eq("confirm_needed") # confirmed the mobile, not the email
+      app_add_identity(token, kind: "mobile", value: "9177 3301", replace: true, confirm_token: mobile_token)
+      expect(json.dig(:data, :outcome)).to eq("changed")
+      app_add_identity(token, kind: "mobile", value: "9166 0001", replace: true, confirm_token: mobile_token)
+      expect(json.dig(:error, :code)).to eq("confirm_needed") # the number it confirmed has gone
+
+      key = OpenSSL::PKey::EC.generate("prime256v1")
+      account.jwts.last.app_phone.biometric_on!(Base64.strict_encode64(key.public_to_der))
+      post challenge_api_v1_convoy_app_session_path, params: { device_id: "spec-phone" }, as: :json
+      challenge = json.dig(:data, :challenge)
+      post confirm_api_v1_convoy_app_identities_path, params: { identity_id: email.id, challenge:, signature: "bad" }, headers: app_as(token), as: :json
+      expect(json.dig(:error, :code)).to eq("biometric_failed")
+      post challenge_api_v1_convoy_app_session_path, params: { device_id: "spec-phone" }, as: :json
+      challenge = json.dig(:data, :challenge)
+      signature = Base64.strict_encode64(key.sign("SHA256", challenge))
+      post confirm_api_v1_convoy_app_identities_path, params: { identity_id: email.id, challenge:, signature: }, headers: app_as(token), as: :json
+      expect(json.dig(:data, :confirm_token)).to be_present
+    end
+  end
+
+  it "asks for a personal email before Change Mobile, and the first personal email sets the password" do
+    post code_api_v1_convoy_app_identities_path, params: { kind: "mobile", value: "9177 3301", replace: true }, headers: app_as(token), as: :json
+    expect(json[:error]).to include(code: "email_needed",
+                                    message: "Add a personal email first, so you can still log in while you change your number")
+
+    post code_api_v1_convoy_app_identities_path, params: { kind: "email", value: "rachel@gmail.com" }, headers: app_as(token), as: :json
+    expect(json.dig(:error, :message)).to eq("Enter a password")
+    post code_api_v1_convoy_app_identities_path, params: { kind: "email", value: "rachel@gmail.com", password: "short1" }, headers: app_as(token), as: :json
+    expect(json[:error]).to include(message: "Set a password that meets every rule", details: { password: [ "needs at least 8 characters" ] })
+    post code_api_v1_convoy_app_identities_path, params: { kind: "email", value: "rachel@gmail.com", password: "longenough", password_confirmation: "other" },
+                                                 headers: app_as(token), as: :json
+    expect(json.dig(:error, :details)).to eq(password: [ "needs a number" ], password_confirmation: [ "doesn't match Password" ])
+
+    app_add_identity(token, kind: "email", value: "rachel@gmail.com", password: "Rachel2026")
+    expect(json.dig(:data, :login)).to eq(password_set: true, personal_mobile: true, personal_email: true, work_only: false)
+    expect(account.reload.valid_password?("Rachel2026")).to be(true)
+    # a work email never asks for one
+    fresh = app_token(email: "new@google.com")
+    app_add_identity(fresh, kind: "email", value: "new@dbs.com", tag: "work", password: nil)
+    expect(json.dig(:data, :outcome)).to eq("added")
   end
 
   describe "a mobile of another account" do
     let!(:david) { create(:app_account, first_name: "David", mobile: "+6591773301", email: "david@gmail.com") }
 
+    before { app_add_identity(token, kind: "email", value: "rachel@gmail.com") }
+
     it "moves to whoever verifies it, records the move and tells the old owner by email" do
-      expect { app_add_identity(token, kind: "mobile", value: "9177 3301", replace: true) }
+      expect { app_change_identity(token, account, kind: "mobile", value: "9177 3301") }
         .to have_enqueued_mail(AppMailer, :identity_moved).with("david@gmail.com", "+65 9177 3301")
       expect(json[:data]).to include(outcome: "moved", identity: hash_including(value: "+6591773301"))
-      expect(values).to eq([ %w[mobile personal +6591773301] ])
+      expect(values).to match_array([ %w[mobile personal +6591773301], %w[email personal rachel@gmail.com] ])
       expect(david.reload.identities.map(&:value)).to eq([ "david@gmail.com" ])
       expect(AppIdentityMove.last).to have_attributes(kind: "mobile", value: "+6591773301", from_app_account_id: david.id, to_app_account_id: account.id,
                                                       moved_at: be_present)
@@ -138,7 +202,7 @@ RSpec.describe "Convoy App identities" do
     it "leaves the old account with no identity when it was its only one: it stays signed in and is told to add one" do
       only = create(:app_account, first_name: "Only", mobile: "+6598765432")
       only_token = app_token(mobile: "9876 5432")
-      app_add_identity(token, kind: "mobile", value: "9876 5432", replace: true)
+      app_change_identity(token, account, kind: "mobile", value: "9876 5432")
       expect(json.dig(:data, :outcome)).to eq("moved")
       expect(only.reload.identities).to be_empty
 
@@ -154,7 +218,7 @@ RSpec.describe "Convoy App identities" do
     end
 
     it "signs the new owner in, not the old one, from then on" do
-      app_add_identity(token, kind: "mobile", value: "9177 3301", replace: true)
+      app_change_identity(token, account, kind: "mobile", value: "9177 3301")
       app_token(mobile: "9177 3301")
       expect(json.dig(:data, :account, :id)).to eq(account.id)
     end
@@ -206,23 +270,43 @@ RSpec.describe "Convoy App identities" do
   end
 
   describe "remove" do
-    it "refuses the only identity, and one in use" do
+    it "keeps the work email a Work-tab account was made with, even with another work email (R8, as the HTML)" do
+      staff = app_token(email: "nicole.wong@google.com")
+      app_add_identity(staff, kind: "email", value: "nicole.wong@mapletree.com.sg", tag: "work")
+      expect(json.dig(:data, :identities).to_h { [ it[:value], it[:sign_in] ] })
+        .to eq("nicole.wong@google.com" => true, "nicole.wong@mapletree.com.sg" => false)
+      first, second = AppIdentity.where(value: %w[nicole.wong@google.com nicole.wong@mapletree.com.sg]).order(:id)
+      delete api_v1_convoy_app_identity_path(first), headers: app_as(staff)
+      expect(json.dig(:error, :message)).to eq("Used to sign in. Add another first, then switch")
+      delete api_v1_convoy_app_identity_path(second), headers: app_as(staff)
+      expect(response).to have_http_status(:ok), json.inspect
+    end
+
+    it "refuses a sign-in contact (the personal mobile and email, the last one left) and one in use" do
       delete api_v1_convoy_app_identity_path(account.identities.first), headers: app_as(token)
       expect(response).to have_http_status(:unprocessable_content)
       expect(json.dig(:error, :message)).to eq("Used to sign in. Add another first, then switch")
 
       app_add_identity(token, kind: "email", value: "rachel@gmail.com")
-      mobile = account.identities.find_by(kind: "mobile")
-      allow(ConvoyApp::Identities::Uses).to receive(:call).and_wrap_original do |m, **args|
-        m.call(**args).merge(mobile.id => [ "Tan Family" ])
+      app_add_identity(token, kind: "email", value: "rachel@google.com", tag: "work")
+      expect(json.dig(:data, :identities).to_h { [ it[:value], it[:sign_in] ] })
+        .to eq("rachel@gmail.com" => true, "rachel@google.com" => false, "+6591882045" => true)
+      account.identities.where(tag: "personal").find_each do |identity|
+        delete api_v1_convoy_app_identity_path(identity), headers: app_as(token)
+        expect(json.dig(:error, :message)).to eq("Used to sign in. Add another first, then switch")
       end
-      delete api_v1_convoy_app_identity_path(mobile), headers: app_as(token)
-      expect(json.dig(:error, :message)).to eq("Used by Tan Family. Add another first, then switch")
-      expect(account.identities.count).to eq(2)
+
+      work = account.identities.find_by(tag: "work")
+      allow(ConvoyApp::Identities::Uses).to receive(:call).and_wrap_original do |m, **args|
+        m.call(**args).merge(work.id => [ "Google shuttle" ])
+      end
+      delete api_v1_convoy_app_identity_path(work), headers: app_as(token)
+      expect(json.dig(:error, :message)).to eq("Used by Google shuttle. Add another first, then switch")
+      expect(account.identities.count).to eq(3)
     end
 
-    it "removes one of several and answers the rest" do
-      app_add_identity(token, kind: "email", value: "rachel@gmail.com")
+    it "removes a work email and answers the rest" do
+      app_add_identity(token, kind: "email", value: "rachel@google.com", tag: "work")
       email = account.identities.find_by(kind: "email")
       delete api_v1_convoy_app_identity_path(email), headers: app_as(token)
       expect(response).to have_http_status(:ok)
@@ -241,19 +325,21 @@ RSpec.describe "Convoy App identities" do
   describe "codes" do
     it "keeps a sign-in code for a value from cancelling a pending Add Mobile code (codes scoped by purpose and account)" do
       create(:app_account, first_name: "David", mobile: "+6591773301")
-      post code_api_v1_convoy_app_identities_path, params: { kind: "mobile", value: "9177 3301", replace: true }, headers: app_as(token), as: :json
-      # someone asks a sign-in code for the same mobile
+      app_add_identity(token, kind: "email", value: "rachel@gmail.com")
+      confirm_token = app_confirm(token, account.identities.find_by(kind: "mobile"))
+      post code_api_v1_convoy_app_identities_path, params: { kind: "mobile", value: "9177 3301", replace: true, confirm_token: }, headers: app_as(token), as: :json
+      # someone asks a log-in code for the same mobile
       post code_api_v1_convoy_app_session_path, params: { mobile: "9177 3301" }, as: :json
-      expect(AppSignInCode.where(target: "+6591773301", used_at: nil).pluck(:purpose)).to match_array(%w[verify sign_in])
+      expect(AppSignInCode.where(target: "+6591773301", used_at: nil).pluck(:purpose)).to match_array(%w[change login])
 
-      post verify_api_v1_convoy_app_identities_path, params: { kind: "mobile", value: "9177 3301", replace: true, code: "123456" },
+      post verify_api_v1_convoy_app_identities_path, params: { kind: "mobile", value: "9177 3301", replace: true, confirm_token:, code: "123456" },
                                                      headers: app_as(token), as: :json
       expect(response).to have_http_status(:ok), json.inspect
       expect(json.dig(:data, :outcome)).to eq("moved")
     end
 
     it "replaces an older code of the same account and purpose" do
-      2.times { post code_api_v1_convoy_app_identities_path, params: { kind: "email", value: "rachel@gmail.com" }, headers: app_as(token), as: :json }
+      2.times { post code_api_v1_convoy_app_identities_path, params: { kind: "email", value: "rachel@gmail.com", password: app_password }, headers: app_as(token), as: :json }
       expect(AppSignInCode.where(target: "rachel@gmail.com", used_at: nil).count).to eq(1)
     end
 
@@ -269,13 +355,14 @@ RSpec.describe "Convoy App identities" do
     end
 
     it "limits codes to 5 an hour per mobile or email, then allows again" do
-      5.times { post code_api_v1_convoy_app_identities_path, params: { kind: "email", value: "rachel@gmail.com" }, headers: app_as(token), as: :json }
+      params = { kind: "email", value: "rachel@gmail.com", password: app_password }
+      5.times { post code_api_v1_convoy_app_identities_path, params:, headers: app_as(token), as: :json }
       expect(response).to have_http_status(:ok)
-      post code_api_v1_convoy_app_identities_path, params: { kind: "email", value: "rachel@gmail.com" }, headers: app_as(token), as: :json
+      post code_api_v1_convoy_app_identities_path, params:, headers: app_as(token), as: :json
       expect(response).to have_http_status(:unprocessable_content)
       expect(json.dig(:error, :message)).to eq("Too many codes asked for. Try again in an hour")
       travel 61.minutes
-      post code_api_v1_convoy_app_identities_path, params: { kind: "email", value: "rachel@gmail.com" }, headers: app_as(token), as: :json
+      post code_api_v1_convoy_app_identities_path, params:, headers: app_as(token), as: :json
       expect(response).to have_http_status(:ok)
     end
   end
@@ -285,11 +372,12 @@ RSpec.describe "Convoy App identities" do
       other = create(:app_account, first_name: "Seeded")
       mobile = AppIdentity.create!(app_account: other, kind: "mobile", tag: "personal", value: "9177 3301", verified_at: Time.current)
       email = AppIdentity.create!(app_account: other, kind: "email", tag: "personal", value: " Seeded@Gmail.COM ", verified_at: Time.current)
+      other.update!(password: app_password, password_set_at: Time.current)
       expect(mobile.value).to eq("+6591773301")
       expect(email).to have_attributes(value: "seeded@gmail.com", domain: "gmail.com")
       app_token(mobile: "+65 9177 3301")
       expect(json.dig(:data, :account, :id)).to eq(other.id)
-      app_token(email: "seeded@gmail.com")
+      app_token(email: "Seeded@gmail.com", password: app_password)
       expect(json.dig(:data, :account, :id)).to eq(other.id)
     end
 
