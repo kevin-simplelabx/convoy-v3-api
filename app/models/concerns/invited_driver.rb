@@ -1,6 +1,6 @@
 # Shared by own drivers (Driver) and drivers of managed operators (OperatorDriver): invited with a name and mobile,
 # they answer in the Convoy Driver app (an admin records the answer for now).
-#   pending  → active (accept) | declined (decline)
+#   pending  → active (accept) | declined (decline, or expire: not answered within REQUEST_HOURS, shown as Expired)
 #   active   → past (remove)
 #   declined, past → pending (invite again)
 # The mobile is stored in E.164 (+6591234567) and can only change while the invite is pending; it is unique among
@@ -11,6 +11,8 @@ module InvitedDriver
   extend ActiveSupport::Concern
 
   STATUSES = %w[pending active declined past].freeze
+  # A connection request (invite) can be answered for this long, then it is declined by itself.
+  REQUEST_HOURS = 48
 
   included do
     include AASM
@@ -22,6 +24,7 @@ module InvitedDriver
     belongs_to :last_vehicle, class_name: "Vehicle", optional: true
     belongs_to :driver_account, optional: true
     belongs_to :display_set_by, class_name: "User", optional: true
+    belongs_to :requested_by, class_name: "User", optional: true
     has_many :invites, -> { order(:created_at) }, as: :invitable, class_name: "DriverInvite", dependent: :destroy
     has_one :kyc_profile, as: :driver, class_name: "DriverKycProfile", dependent: :destroy
 
@@ -33,6 +36,7 @@ module InvitedDriver
 
       event(:accept) { transitions from: :pending, to: :active, after: :mark_joined }
       event(:decline) { transitions from: :pending, to: :declined, after: :mark_responded }
+      event(:expire) { transitions from: :pending, to: :declined, after: :mark_expired }
       event(:remove) { transitions from: :active, to: :past, after: :mark_left }
       event(:reinvite) { transitions from: %i[declined past], to: :pending, after: :mark_invited }
     end
@@ -44,10 +48,15 @@ module InvitedDriver
     validate :phone_unique_while_live
     validate :phone_locked, on: :update
 
+    # Set by DriverApp::ChangeMobile: the driver changed their number in the app, so the company's record follows.
+    attr_accessor :phone_changed_by_driver
+
     before_create { self.invited_at ||= Time.current }
+    before_save :set_expiry, if: -> { pending? && (new_record? || will_save_change_to_invited_at? || will_save_change_to_status?) }
     before_save :link_driver_account, if: :will_save_change_to_phone?
 
     scope :live, -> { kept.where(status: %w[pending active]) }
+    scope :request_due, ->(now = Time.current) { kept.pending.where(expires_at: ..now) }
   end
 
   # Tab counts: { pending:, active:, declined:, past: } (every tab present).
@@ -67,14 +76,29 @@ module InvitedDriver
 
   def phone_display = Phonelib.parse(phone).then { |p| p.valid? ? p.international : phone }
 
-  # Record an invite (or a resend) to the driver's mobile.
+  # The request ran out without an answer: declined by the clock (the company sees Expired).
+  def expired? = declined? && expired_at.present?
+
+  # Record an invite (or a resend) to the driver's mobile; the app shows it as a connection request.
   def record_invite!(kind:, user:, message:)
-    invites.create!(company_id:, kind:, phone:, message:, sent_by: user)
+    update_columns(requested_by_id: user.id) if user && requested_by_id != user.id # rubocop:disable Rails/SkipsModelValidations
+    invites.create!(company_id:, kind:, phone:, message:, sent_by: user).tap { DriverApp::ConnectionRequests.sent(self) }
   end
 
   private
 
   def mark_responded = self.responded_at = Time.current
+
+  def mark_expired
+    mark_responded
+    self.expired_at = responded_at
+  end
+
+  # 48 hours from the invite; a driver put back to pending without a new invited_at starts a fresh 48 hours.
+  def set_expiry
+    from = new_record? || will_save_change_to_invited_at? ? invited_at : nil
+    self.expires_at = (from || Time.current) + REQUEST_HOURS.hours
+  end
 
   def mark_joined
     mark_responded
@@ -91,7 +115,7 @@ module InvitedDriver
   end
 
   def mark_invited
-    assign_attributes(invited_at: Time.current, responded_at: nil, joined_at: nil, left_at: nil)
+    assign_attributes(invited_at: Time.current, responded_at: nil, joined_at: nil, left_at: nil, expired_at: nil)
   end
 
   def phone_unique_while_live
@@ -102,6 +126,8 @@ module InvitedDriver
   end
 
   def phone_locked
+    return if phone_changed_by_driver
+
     errors.add(:phone, "can only be changed by the driver in the Convoy Driver app") if phone_changed? && status_was != "pending"
   end
 end

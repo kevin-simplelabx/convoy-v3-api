@@ -56,8 +56,7 @@ module Api
       def find_client = policy_scope(Client).kept.find(params[:id])
 
       def client_params
-        params.expect(client: [ :kind, :name, :uen, :contact_name, :phone, :email, :billing_address, :on_time_allowance, :school_id, :school_calendar_id,
-                                { email_domains: [] } ])
+        params.expect(client: [ :kind, :name, :uen, :contact_name, :phone, :email, :billing_address, :on_time_allowance, :school_id, :school_calendar_id ])
       end
     end
   end

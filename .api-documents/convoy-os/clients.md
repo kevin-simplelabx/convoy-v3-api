@@ -12,7 +12,7 @@ a Convoy Admin can only read.
 
 1. [Managed Clients](#1-managed-clients)
 2. [Sites, customers, vehicles and pick-up points](#2-sites-customers-vehicles-and-pick-up-points)
-3. [Client Users](#3-client-users)
+3. [Client Users](#3-client-users) (3.1 Staff Riders, 3.2 Staff Access)
 4. [Values reference](#4-values-reference)
 5. [Client Portal sign-in](#5-client-portal-sign-in)
 6. [Changes to existing endpoints (02/11/2026)](#6-changes-to-existing-endpoints-02112026)
@@ -39,7 +39,7 @@ Add: `POST /clients`. Edit: `PATCH /clients/:id`.
 ```json
 { "client": { "kind": "company", "name": "St. Stephen's School", "uen": "T08GB0047K", "contact_name": "Mrs Lee",
               "billing_address": "20 Siglap View", "phone": "+65 6241 1243", "email": "transport@ststephens.edu.sg",
-              "school_id": 3, "school_calendar_id": 7, "email_domains": ["google.com"] } }
+              "school_id": 3, "school_calendar_id": 7 } }
 ```
 
 - `kind`: `company`, `individual` (name label "Full Name"; no UEN / contact), `transport_company` (Main Contractor).
@@ -52,17 +52,14 @@ Add: `POST /clients`. Edit: `PATCH /clients/:id`.
 - **School Calendar** (only with a school): `school_calendar_id`, a calendar with `kind: school` (`422` "Pick a school calendar").
   It is the school's calendar: its holidays stop the school's buses (they re-sync in the background).
 - Changing `kind` away from `company` unlinks the school.
-- **Email Domains** (optional, `company` clients; `email_domains: []` when none): the work-email domains of the client's staff,
-  for the Convoy App staff shuttle. A person whose verified work email is on one of them is **invited** to the client's shuttle
-  and accepts in the app (§ 3.1). Typed as chips or comma text; `@Google.com` is cleaned to `google.com`. `422` "Email domains
-  include google, which is not a domain like google.com" / "Email domains include gmail.com, a personal mail provider". Leave the
-  field out of a `PATCH` to keep the domains.
+- Work email domains are **not** client fields any more: the **Staff Access** card holds them (§ 3.2). An `email_domains`
+  sent here is ignored.
 - Response: the record (§ 1.3), `201` when added.
 
 ### 1.3 Record page: `GET /clients/:id`
 
 The row fields plus `school { id, name }`, `school_calendar { id, name }`, `sites`, `end_customers`, `pickup_points`
-(§ 2), `email_domains`. Details card: Client Is, Client Code (`code`), UEN, Contact Person, Phone, Email, Billing Address, School, School Calendar
+(§ 2). Details card: Client Is, Client Code (`code`), UEN, Contact Person, Phone, Email, Billing Address, School, School Calendar
 (show only those with a value).
 
 **On-Time Allowance** (−1 / +1, 0–15 minutes): `PATCH /clients/:id { client: { on_time_allowance: 4 } }`. Text: "Within 4 min".
@@ -158,9 +155,9 @@ Portal (Settings › Users), shown read-only here. The list's Users column: `use
 
 ### 3.1 Staff Riders (Convoy App): `GET /clients/:client_id/riders`
 
-People the Convoy App matched to the client's `email_domains` (a verified work email on one of them). A row is an
-invitation: the person taps Accept / Not Me in the app; nobody is linked without it. **No HTML screen exists yet** (see
-§ 7); these two calls are ready for one.
+People the Convoy App matched to the client's **Live** Staff Access domains (§ 3.2; a verified work email on one of them).
+A row is an invitation: the person taps Accept / Not Me in the app; nobody is linked without it. **No HTML screen exists
+yet** (see § 7); these two calls are ready for one.
 
 | Action | Call |
 | --- | --- |
@@ -168,9 +165,71 @@ invitation: the person taps Accept / Not Me in the app; nobody is linked without
 | Remove (ends the link in the app at once; confirm "Remove <name> from <client>'s staff shuttle?") | `DELETE /clients/:client_id/riders/:id` → `204` |
 
 Rider: `{ id, client_id, name, matched_email, status, responded_at, created_at }`; `status` is `invited` (not answered),
-`accepted`, `declined` (Not Me) or `removed`. A removed rider stays in the list as history and is **not invited again** by the
+`accepted`, `declined` (Not Me), `removed` or `ended` (the domain stopped being Live: hidden in the app at once, invited
+again if the domain is Live again). A rider who also has a verified work email on another Live domain of the client
+keeps the link; `matched_email` changes to it. A removed rider stays in the list as history and is **not invited again** by the
 same domain. `422` "This rider is already removed". Removing a **client user** (§ 3) also ends that person's booking link
 in the app (a teacher found by their work email); no extra call.
+
+### 3.1a Access requests from the Convoy App: `GET /access_requests`
+
+People who made a Convoy App account with a work email that links nothing yet and tapped **Request Access**. The request
+reaches **every** transport company with a client holding that domain on Staff Access (any status except declined).
+**No HTML screen exists yet**; the list is ready for one (read only, paged, newest first; `?client_id=` filters).
+
+```json
+{ "id": 7, "name": "Jason Lee", "email": "jason.lee@marinabaysands.com", "domain": "marinabaysands.com",
+  "company_name": "Marina Bay Sands", "message": "I take the evening shuttle.", "created_at": "2026-11-28T09:00:00+08:00",
+  "client": { "id": 14, "name": "Marina Bay Sands" } }
+```
+
+### 3.2 Staff Access (Convoy App staff shuttle domains)
+
+Card on a client record, after On-Time Allowance. **Show it only for `company` clients when the company has the Corporate
+Shuttle add-on** (`company.addons.corporate_shuttle`; `meta.available` / `meta.reason` of the list say the same). Staff with
+an email at a **Live** domain see this client's shuttles in the Convoy App (after a code to that email). Three gates: Convoy
+switches Corporate Shuttle on, the client's contact confirms from an email sent to their address at that domain, then
+Convoy Admin approves ([convoy-admin § 1.1](convoy-admin.md#11-staff-access-requests)).
+
+| Action | Call |
+| --- | --- |
+| List (newest first) | `GET /clients/:client_id/email_domains` → `{ data: [row], meta: { available, reason } }`; `reason`: `null`, `corporate_shuttle_off`, `not_company_client` |
+| Add Domain › **Send Confirmation** | `POST /clients/:client_id/email_domains { email_domain: { domain, contact_name, contact_email } }` → `201 { data: row }`; flash "Confirmation sent to <contact_email>" |
+| **Resend** (only `can_resend`) | `POST /clients/:client_id/email_domains/:id/resend` → `{ data: row }`; flash "Confirmation sent again to <contact_email>". A new link goes out; the old link stops working |
+| **Remove** (bin, any status) | `DELETE /clients/:client_id/email_domains/:id` → `204`. Confirm first: "Stop showing <client>’s shuttles to @<domain>? Staff who linked by this domain lose the shuttles in the Convoy App." Flash "@<domain> removed" |
+
+Row:
+
+```json
+{ "id": 4, "client_id": 12, "domain": "google.com", "status": "sent", "status_label": "Waiting for the client to confirm",
+  "contact_name": "Grace Lim", "contact_email": "grace.lim@google.com", "sent_at": "2026-11-30T09:00:00+08:00", "sent_by": "SimpleDrive Ops",
+  "confirmed_at": null, "decided_at": null, "decided_by": null, "reason": null, "can_resend": true }
+```
+
+| `status` | Badge (`status_label`) | Line under the domain |
+| --- | --- | --- |
+| `sent` | Waiting for the client to confirm (orange) | "Email sent to <contact_email> on <sent_at>" + Resend |
+| `confirmed` | Waiting for Convoy to approve (blue) | "Confirmed by <contact_name> on <confirmed_at>" |
+| `live` | Live (green) | "Live since <decided_at>" |
+| `declined` | Declined (red) | "Declined by Convoy: <reason>"; when the client's contact said no, `decided_by` = the contact and `reason` = "Client said this is not right" |
+
+- **Who Can See the Shuttles**: "Anyone With These Email Domains" is the only choice; "Only People on a Staff List" is shown
+  disabled ("A staff list comes later"). Nothing to send.
+- `422` (one message at a time, as the HTML): "Enter the email domain, for example google.com" · "Personal email providers
+  cannot be a company domain" · "Enter the contact person at the client who confirms it" · "The contact must have an email at
+  <domain>, so only someone inside the company can confirm" · "<domain> is already on a client of yours" (any client of the
+  company, unless declined; other transport companies may hold the same domain) · "Corporate Shuttle is not enabled for this
+  company" · "Staff Access is only for company clients" · "Only a domain waiting for the client to confirm can be sent again".
+  `domain` may start with `@` and any case: it is saved as `google.com`.
+- Convoy Admin: list only (`403` on changes). Remove works even with Corporate Shuttle off.
+- **Staging only**: Send Confirmation and Resend also return `dev_confirm_url` (the link in the email; staging mail only
+  reaches test domains). Open it to try the client's side.
+
+**The email and the confirmation page** (no FE work): the contact gets "<company> wants to show its shuttles to everyone with
+an email at <domain> in the Convoy App. Confirm?" with a link to a small page the **API renders**
+(`GET /domain_confirmations/:token`, on the API host). The page has **Confirm** (→ `confirmed`) and **This Is Not Right**
+(→ `declined`). The link works once, for 7 days; an expired link asks the contact to have the company resend it.
+Opening the page changes nothing.
 
 ## 4. Values reference
 
@@ -208,7 +267,7 @@ Client users added here (§ 3) sign in there.
 ## 7. Not built yet
 
 - Connected Clients (Coming Soon in the prototype).
-- A Staff Riders screen and an Email Domains field in the OS HTML (the API of § 1.2 / § 3.1 is ready; the prototype has neither).
+- A Staff Riders screen in the OS HTML (the API of § 3.1 is ready; the prototype has none).
 - Everything inside the Client Portal after sign-in (bookings, approvals, invoices, live map) and managing users from the Portal.
 - Real email sending (the sign-in code is only shown on dev / staging, see § 5).
 - Portal API after sign-in (no Portal data endpoints yet besides the session).

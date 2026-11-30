@@ -1,6 +1,6 @@
 # Disposal driving actions (part of DriverApp::Drive, same client_id and at rules). After Start and Arrive at the
 # meeting point:
-#   disposal_start      start odometer (+ dash photo); start: agreed (default) or now (only before the agreed time, when
+#   disposal_start      start odometer (+ dash photo), puts the driver On Shift, gps_off (Continue Without GPS); start: agreed (default) or now (only before the agreed time, when
 #                       the coordinator asked to start early); a late coordinator does not move the block
 #   disposal_run_start  a run the coordinator directs (the road where it starts)
 #   disposal_run_end    the run is over (the road, passengers when the trip counts them)
@@ -27,6 +27,7 @@ module DriverApp
                             started_at: @at, early_start: early, late_minutes: [ ((@at - agreed) / 60).floor, 0 ].max,
                             start_odometer: odometer(:start_odometer), start_photo: @params[:start_photo].presence)
       event.update!(departed_at: event.departed_at || @at, source: "driver_app")
+      went_on_shift("disposal_start")
     end
 
     def disposal_run_start

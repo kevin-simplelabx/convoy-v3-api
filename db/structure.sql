@@ -90,6 +90,46 @@ ALTER SEQUENCE public.academic_years_id_seq OWNED BY public.academic_years.id;
 
 
 --
+-- Name: access_requests; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.access_requests (
+    id bigint NOT NULL,
+    app_account_id bigint NOT NULL,
+    email character varying NOT NULL,
+    domain character varying NOT NULL,
+    company_name character varying NOT NULL,
+    message text,
+    name character varying,
+    company_id bigint,
+    client_id bigint,
+    company_lead_id bigint,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT access_requests_routed CHECK (((company_id IS NOT NULL) OR (company_lead_id IS NOT NULL)))
+);
+
+
+--
+-- Name: access_requests_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.access_requests_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: access_requests_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.access_requests_id_seq OWNED BY public.access_requests.id;
+
+
+--
 -- Name: allowlisted_jwts; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -145,6 +185,10 @@ CREATE TABLE public.app_accounts (
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
     shuttle_alerts_paused_until date,
+    encrypted_password character varying DEFAULT ''::character varying NOT NULL,
+    password_set_at timestamp with time zone,
+    joined_via character varying,
+    CONSTRAINT app_accounts_joined_via CHECK (((joined_via)::text = ANY (ARRAY[('mobile'::character varying)::text, ('email'::character varying)::text, ('work'::character varying)::text]))),
     CONSTRAINT app_accounts_name_order CHECK (((name_order)::text = ANY (ARRAY[('first'::character varying)::text, ('last'::character varying)::text])))
 );
 
@@ -278,6 +322,51 @@ ALTER SEQUENCE public.app_identity_moves_id_seq OWNED BY public.app_identity_mov
 
 
 --
+-- Name: app_issue_reports; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.app_issue_reports (
+    id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    school_id bigint,
+    household_id bigint,
+    dependant_id bigint,
+    app_account_id bigint,
+    code character varying NOT NULL,
+    rid character varying,
+    child_name character varying NOT NULL,
+    trip character varying NOT NULL,
+    category character varying NOT NULL,
+    details text NOT NULL,
+    photo character varying,
+    reported_by_name character varying NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT app_issue_reports_category CHECK (((category)::text = ANY (ARRAY[('late'::character varying)::text, ('no_show'::character varying)::text, ('missed_stop'::character varying)::text, ('conduct'::character varying)::text, ('safety'::character varying)::text, ('lost_item'::character varying)::text, ('other'::character varying)::text]))),
+    CONSTRAINT app_issue_reports_trip CHECK (((trip)::text = ANY (ARRAY[('am'::character varying)::text, ('pm'::character varying)::text, ('other'::character varying)::text])))
+);
+
+
+--
+-- Name: app_issue_reports_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.app_issue_reports_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: app_issue_reports_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.app_issue_reports_id_seq OWNED BY public.app_issue_reports.id;
+
+
+--
 -- Name: app_jwts; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -290,7 +379,9 @@ CREATE TABLE public.app_jwts (
     name character varying,
     last_used_at timestamp(6) without time zone,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    sign_in_method character varying,
+    app_phone_id bigint
 );
 
 
@@ -361,6 +452,46 @@ ALTER SEQUENCE public.app_notifications_id_seq OWNED BY public.app_notifications
 
 
 --
+-- Name: app_phones; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.app_phones (
+    id bigint NOT NULL,
+    app_account_id bigint NOT NULL,
+    device_digest character varying NOT NULL,
+    name character varying,
+    platform character varying,
+    last_signed_in_at timestamp with time zone,
+    biometric_public_key text,
+    biometric_enabled_at timestamp with time zone,
+    challenge_digest character varying,
+    challenge_expires_at timestamp with time zone,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT app_phones_platform CHECK (((platform)::text = ANY (ARRAY[('ios'::character varying)::text, ('android'::character varying)::text])))
+);
+
+
+--
+-- Name: app_phones_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.app_phones_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: app_phones_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.app_phones_id_seq OWNED BY public.app_phones.id;
+
+
+--
 -- Name: app_saved_points; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -403,7 +534,7 @@ ALTER SEQUENCE public.app_saved_points_id_seq OWNED BY public.app_saved_points.i
 CREATE TABLE public.app_sign_in_codes (
     id bigint NOT NULL,
     target character varying NOT NULL,
-    purpose character varying DEFAULT 'sign_in'::character varying NOT NULL,
+    purpose character varying NOT NULL,
     app_account_id bigint,
     code_digest character varying NOT NULL,
     expires_at timestamp(6) without time zone NOT NULL,
@@ -411,7 +542,8 @@ CREATE TABLE public.app_sign_in_codes (
     used_at timestamp(6) without time zone,
     ip character varying,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT app_sign_in_codes_purpose CHECK (((purpose)::text = ANY (ARRAY[('login'::character varying)::text, ('sign_up'::character varying)::text, ('new_device'::character varying)::text, ('work'::character varying)::text, ('reset'::character varying)::text, ('confirm'::character varying)::text, ('change'::character varying)::text])))
 );
 
 
@@ -1093,13 +1225,15 @@ CREATE TABLE public.booking_trip_standbys (
     company_id bigint NOT NULL,
     booking_trip_id bigint NOT NULL,
     leg character varying DEFAULT 'out'::character varying NOT NULL,
-    location character varying NOT NULL,
+    location character varying,
     minutes integer DEFAULT 10 NOT NULL,
     lat numeric(10,7),
     lng numeric(10,7),
     note text,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    same boolean DEFAULT false NOT NULL,
+    CONSTRAINT booking_trip_standbys_place CHECK ((same OR (location IS NOT NULL)))
 );
 
 
@@ -1612,7 +1746,8 @@ CREATE TABLE public.cable_tickets (
     expires_at timestamp(6) without time zone NOT NULL,
     used_at timestamp(6) without time zone,
     created_at timestamp(6) without time zone NOT NULL,
-    CONSTRAINT cable_tickets_one_sign_in CHECK ((num_nonnulls(driver_jwt_id, app_jwt_id) = 1))
+    child_session_id bigint,
+    CONSTRAINT cable_tickets_one_owner CHECK ((num_nonnulls(driver_jwt_id, app_jwt_id, child_session_id) = 1))
 );
 
 
@@ -1901,6 +2036,171 @@ CREATE SEQUENCE public.cca_standing_days_id_seq
 --
 
 ALTER SEQUENCE public.cca_standing_days_id_seq OWNED BY public.cca_standing_days.id;
+
+
+--
+-- Name: child_notifications; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.child_notifications (
+    id bigint NOT NULL,
+    dependant_id bigint NOT NULL,
+    company_id bigint,
+    notice_id bigint,
+    occurrence_id bigint,
+    occurrence_date date,
+    kind character varying NOT NULL,
+    title character varying NOT NULL,
+    body character varying NOT NULL,
+    target character varying,
+    dedupe_key character varying NOT NULL,
+    read_at timestamp(6) without time zone,
+    pushed_at timestamp(6) without time zone,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT child_notifications_kind CHECK (((kind)::text = ANY ((ARRAY['near'::character varying, 'at_stop'::character varying, 'late'::character varying, 'change_today'::character varying, 'coming_up'::character varying, 'notice'::character varying, 'parent_ok'::character varying])::text[]))),
+    CONSTRAINT child_notifications_target CHECK (((target IS NULL) OR ((target)::text = ANY (ARRAY[('watch_live'::character varying)::text, ('home'::character varying)::text, ('stops'::character varying)::text]))))
+);
+
+
+--
+-- Name: child_notifications_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.child_notifications_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: child_notifications_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.child_notifications_id_seq OWNED BY public.child_notifications.id;
+
+
+--
+-- Name: child_sessions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.child_sessions (
+    id bigint NOT NULL,
+    dependant_id bigint NOT NULL,
+    signed_in_by_id bigint,
+    signed_in_by_name character varying NOT NULL,
+    token_digest character varying NOT NULL,
+    device_digest character varying NOT NULL,
+    device_name character varying,
+    platform character varying,
+    pass_id character varying NOT NULL,
+    pass_secret text NOT NULL,
+    last_used_at timestamp(6) without time zone,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    push_token character varying,
+    notify_near boolean DEFAULT true NOT NULL,
+    notify_changes boolean DEFAULT true NOT NULL,
+    CONSTRAINT child_sessions_platform CHECK (((platform)::text = ANY (ARRAY[('ios'::character varying)::text, ('android'::character varying)::text])))
+);
+
+
+--
+-- Name: child_sessions_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.child_sessions_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: child_sessions_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.child_sessions_id_seq OWNED BY public.child_sessions.id;
+
+
+--
+-- Name: child_sign_in_codes; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.child_sign_in_codes (
+    id bigint NOT NULL,
+    dependant_id bigint NOT NULL,
+    household_member_id bigint,
+    code_digest character varying NOT NULL,
+    expires_at timestamp(6) without time zone NOT NULL,
+    used_at timestamp(6) without time zone,
+    cancelled_at timestamp(6) without time zone,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
+-- Name: child_sign_in_codes_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.child_sign_in_codes_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: child_sign_in_codes_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.child_sign_in_codes_id_seq OWNED BY public.child_sign_in_codes.id;
+
+
+--
+-- Name: child_skip_requests; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.child_skip_requests (
+    id bigint NOT NULL,
+    dependant_id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    school_id bigint NOT NULL,
+    rid character varying NOT NULL,
+    date date NOT NULL,
+    session character varying DEFAULT 'pm'::character varying NOT NULL,
+    reason character varying NOT NULL,
+    school_rider_absence_id bigint,
+    answered_at timestamp(6) without time zone,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT child_skip_requests_reason CHECK (((reason)::text = ANY ((ARRAY['family'::character varying, 'activity'::character varying, 'unwell'::character varying, 'other'::character varying])::text[]))),
+    CONSTRAINT child_skip_requests_session CHECK (((session)::text = 'pm'::text))
+);
+
+
+--
+-- Name: child_skip_requests_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.child_skip_requests_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: child_skip_requests_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.child_skip_requests_id_seq OWNED BY public.child_skip_requests.id;
 
 
 --
@@ -2242,6 +2542,51 @@ ALTER SEQUENCE public.client_bookable_vehicle_types_id_seq OWNED BY public.clien
 
 
 --
+-- Name: client_email_domains; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.client_email_domains (
+    id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    client_id bigint NOT NULL,
+    domain character varying NOT NULL,
+    contact_name character varying NOT NULL,
+    contact_email character varying NOT NULL,
+    status character varying DEFAULT 'sent'::character varying NOT NULL,
+    sent_at timestamp(6) without time zone NOT NULL,
+    sent_by_id bigint,
+    confirmed_at timestamp(6) without time zone,
+    decided_at timestamp(6) without time zone,
+    decided_by_id bigint,
+    decided_by_name character varying,
+    reason character varying,
+    token_digest character varying,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT client_email_domains_status CHECK (((status)::text = ANY (ARRAY[('sent'::character varying)::text, ('confirmed'::character varying)::text, ('live'::character varying)::text, ('declined'::character varying)::text])))
+);
+
+
+--
+-- Name: client_email_domains_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.client_email_domains_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: client_email_domains_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.client_email_domains_id_seq OWNED BY public.client_email_domains.id;
+
+
+--
 -- Name: client_end_customers; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -2545,7 +2890,7 @@ CREATE TABLE public.client_riders (
     removed_by_id bigint,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
-    CONSTRAINT client_riders_status CHECK (((status)::text = ANY (ARRAY[('invited'::character varying)::text, ('accepted'::character varying)::text, ('declined'::character varying)::text, ('removed'::character varying)::text])))
+    CONSTRAINT client_riders_status CHECK (((status)::text = ANY (ARRAY[('invited'::character varying)::text, ('accepted'::character varying)::text, ('declined'::character varying)::text, ('removed'::character varying)::text, ('ended'::character varying)::text])))
 );
 
 
@@ -2751,7 +3096,6 @@ CREATE TABLE public.clients (
     brand_logo character varying,
     brand_logo_ratio numeric(5,2),
     brand_color character varying,
-    email_domains character varying[] DEFAULT '{}'::character varying[] NOT NULL,
     app_account_id bigint
 );
 
@@ -2810,7 +3154,11 @@ CREATE TABLE public.companies (
     ops_email character varying,
     depot_address text,
     accepts_personal_bookings boolean DEFAULT false NOT NULL,
-    pickup_grace_minutes integer DEFAULT 2 NOT NULL
+    pickup_grace_minutes integer DEFAULT 2 NOT NULL,
+    corporate_shuttle_enabled boolean DEFAULT true NOT NULL,
+    verified_at timestamp(6) without time zone,
+    website character varying,
+    pay_visibility character varying DEFAULT 'live'::character varying NOT NULL
 );
 
 
@@ -2921,7 +3269,8 @@ CREATE TABLE public.company_leads (
     source character varying DEFAULT 'Convoy app'::character varying NOT NULL,
     asked_at timestamp(6) without time zone NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    message text
 );
 
 
@@ -3088,7 +3437,6 @@ CREATE TABLE public.dependants (
     household_id bigint NOT NULL,
     name character varying NOT NULL,
     birth_date date NOT NULL,
-    school_id bigint,
     school_name character varying NOT NULL,
     level character varying NOT NULL,
     gender character varying,
@@ -3099,6 +3447,8 @@ CREATE TABLE public.dependants (
     discarded_at timestamp(6) without time zone,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
+    directory_school_id bigint,
+    school_check_id bigint,
     CONSTRAINT dependants_gender CHECK (((gender IS NULL) OR ((gender)::text = ANY (ARRAY[('girl'::character varying)::text, ('boy'::character varying)::text]))))
 );
 
@@ -3120,6 +3470,44 @@ CREATE SEQUENCE public.dependants_id_seq
 --
 
 ALTER SEQUENCE public.dependants_id_seq OWNED BY public.dependants.id;
+
+
+--
+-- Name: directory_schools; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.directory_schools (
+    id bigint NOT NULL,
+    name character varying NOT NULL,
+    name_key character varying NOT NULL,
+    other_names character varying[] DEFAULT '{}'::character varying[] NOT NULL,
+    search_text text NOT NULL,
+    source character varying NOT NULL,
+    created_by_id bigint,
+    discarded_at timestamp(6) without time zone,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT directory_schools_source CHECK (((source)::text = ANY (ARRAY[('seed'::character varying)::text, ('company'::character varying)::text, ('school_check'::character varying)::text, ('admin'::character varying)::text])))
+);
+
+
+--
+-- Name: directory_schools_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.directory_schools_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: directory_schools_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.directory_schools_id_seq OWNED BY public.directory_schools.id;
 
 
 --
@@ -3326,7 +3714,12 @@ CREATE TABLE public.driver_accounts (
     postal_code character varying,
     photo character varying,
     singpass_verified_at timestamp(6) without time zone,
-    singpass_fields character varying[] DEFAULT '{}'::character varying[] NOT NULL
+    singpass_fields character varying[] DEFAULT '{}'::character varying[] NOT NULL,
+    on_shift boolean DEFAULT true NOT NULL,
+    shift_changed_at timestamp with time zone,
+    country character varying,
+    email_verified_at timestamp with time zone,
+    deletion_requested_at timestamp with time zone
 );
 
 
@@ -3425,6 +3818,45 @@ ALTER SEQUENCE public.driver_app_sessions_id_seq OWNED BY public.driver_app_sess
 
 
 --
+-- Name: driver_codes; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.driver_codes (
+    id bigint NOT NULL,
+    purpose character varying NOT NULL,
+    target character varying NOT NULL,
+    driver_account_id bigint,
+    code_digest character varying NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    attempts integer DEFAULT 0 NOT NULL,
+    used_at timestamp with time zone,
+    ip character varying,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT driver_codes_purpose CHECK (((purpose)::text = ANY (ARRAY[('sign_in'::character varying)::text, ('new_device'::character varying)::text, ('reset_password'::character varying)::text, ('verify_email'::character varying)::text, ('confirm'::character varying)::text, ('change_mobile_email'::character varying)::text, ('change_mobile'::character varying)::text, ('delete_account'::character varying)::text])))
+);
+
+
+--
+-- Name: driver_codes_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.driver_codes_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: driver_codes_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.driver_codes_id_seq OWNED BY public.driver_codes.id;
+
+
+--
 -- Name: driver_devices; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -3436,7 +3868,7 @@ CREATE TABLE public.driver_devices (
     push_token character varying NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
-    CONSTRAINT driver_devices_platform CHECK (((platform)::text = ANY ((ARRAY['ios'::character varying, 'android'::character varying])::text[])))
+    CONSTRAINT driver_devices_platform CHECK (((platform)::text = ANY (ARRAY[('ios'::character varying)::text, ('android'::character varying)::text])))
 );
 
 
@@ -3514,6 +3946,9 @@ CREATE TABLE public.driver_jwts (
     driver_app_session_id bigint,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
+    sign_in_method character varying,
+    country character varying,
+    driver_phone_id bigint,
     CONSTRAINT driver_jwts_one_membership CHECK ((num_nonnulls(driver_id, operator_driver_id) <= 1))
 );
 
@@ -3599,7 +4034,9 @@ CREATE TABLE public.driver_licences (
     card_front character varying,
     card_back character varying,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    card_version character varying,
+    captured_at timestamp with time zone
 );
 
 
@@ -3620,6 +4057,42 @@ CREATE SEQUENCE public.driver_licences_id_seq
 --
 
 ALTER SEQUENCE public.driver_licences_id_seq OWNED BY public.driver_licences.id;
+
+
+--
+-- Name: driver_locations; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.driver_locations (
+    id bigint NOT NULL,
+    driver_account_id bigint NOT NULL,
+    lat double precision NOT NULL,
+    lng double precision NOT NULL,
+    gps_signal character varying,
+    recorded_at timestamp with time zone NOT NULL,
+    still_here_at timestamp with time zone,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
+-- Name: driver_locations_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.driver_locations_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: driver_locations_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.driver_locations_id_seq OWNED BY public.driver_locations.id;
 
 
 --
@@ -3708,7 +4181,7 @@ ALTER SEQUENCE public.driver_notices_id_seq OWNED BY public.driver_notices.id;
 
 CREATE TABLE public.driver_notifications (
     id bigint NOT NULL,
-    company_id bigint NOT NULL,
+    company_id bigint,
     driver_id bigint,
     operator_driver_id bigint,
     kind character varying NOT NULL,
@@ -3722,7 +4195,8 @@ CREATE TABLE public.driver_notifications (
     pushed_at timestamp(6) without time zone,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
-    CONSTRAINT driver_notifications_one_driver CHECK ((num_nonnulls(driver_id, operator_driver_id) = 1))
+    driver_account_id bigint,
+    CONSTRAINT driver_notifications_one_driver CHECK ((num_nonnulls(driver_id, operator_driver_id, driver_account_id) = 1))
 );
 
 
@@ -3760,7 +4234,10 @@ CREATE TABLE public.driver_pay_month_lines (
     amount numeric(12,2),
     text character varying,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    key character varying,
+    paid_units numeric(12,2),
+    unit_rate numeric(12,2)
 );
 
 
@@ -3894,6 +4371,47 @@ ALTER SEQUENCE public.driver_pay_schemes_id_seq OWNED BY public.driver_pay_schem
 
 
 --
+-- Name: driver_phones; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.driver_phones (
+    id bigint NOT NULL,
+    driver_account_id bigint NOT NULL,
+    device_digest character varying NOT NULL,
+    name character varying,
+    platform character varying,
+    country character varying,
+    last_signed_in_at timestamp with time zone,
+    biometric_public_key text,
+    biometric_enabled_at timestamp with time zone,
+    challenge_digest character varying,
+    challenge_expires_at timestamp with time zone,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT driver_phones_platform CHECK (((platform)::text = ANY (ARRAY[('ios'::character varying)::text, ('android'::character varying)::text])))
+);
+
+
+--
+-- Name: driver_phones_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.driver_phones_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: driver_phones_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.driver_phones_id_seq OWNED BY public.driver_phones.id;
+
+
+--
 -- Name: driver_point_allocations; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -4007,27 +4525,25 @@ ALTER SEQUENCE public.driver_point_lots_id_seq OWNED BY public.driver_point_lots
 
 
 --
--- Name: driver_sign_in_codes; Type: TABLE; Schema: public; Owner: -
+-- Name: driver_shift_events; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE TABLE public.driver_sign_in_codes (
+CREATE TABLE public.driver_shift_events (
     id bigint NOT NULL,
-    phone character varying NOT NULL,
-    code_digest character varying NOT NULL,
-    expires_at timestamp(6) without time zone NOT NULL,
-    attempts integer DEFAULT 0 NOT NULL,
-    used_at timestamp(6) without time zone,
-    ip character varying,
+    driver_account_id bigint NOT NULL,
+    on_shift boolean NOT NULL,
+    at timestamp with time zone NOT NULL,
+    source character varying NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL
 );
 
 
 --
--- Name: driver_sign_in_codes_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+-- Name: driver_shift_events_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
 
-CREATE SEQUENCE public.driver_sign_in_codes_id_seq
+CREATE SEQUENCE public.driver_shift_events_id_seq
     START WITH 1
     INCREMENT BY 1
     NO MINVALUE
@@ -4036,10 +4552,10 @@ CREATE SEQUENCE public.driver_sign_in_codes_id_seq
 
 
 --
--- Name: driver_sign_in_codes_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+-- Name: driver_shift_events_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
-ALTER SEQUENCE public.driver_sign_in_codes_id_seq OWNED BY public.driver_sign_in_codes.id;
+ALTER SEQUENCE public.driver_shift_events_id_seq OWNED BY public.driver_shift_events.id;
 
 
 --
@@ -4100,7 +4616,10 @@ CREATE TABLE public.drivers (
     discarded_at timestamp(6) without time zone,
     driver_account_id bigint,
     joined_at timestamp(6) without time zone,
-    left_at timestamp(6) without time zone
+    left_at timestamp(6) without time zone,
+    expires_at timestamp(6) without time zone,
+    expired_at timestamp(6) without time zone,
+    requested_by_id bigint
 );
 
 
@@ -5917,7 +6436,9 @@ CREATE TABLE public.occurrence_passengers (
     marked_by character varying,
     source character varying DEFAULT 'driver_app'::character varying NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    board_position integer,
+    alight_position integer
 );
 
 
@@ -6284,7 +6805,10 @@ CREATE TABLE public.operator_drivers (
     discarded_at timestamp(6) without time zone,
     driver_account_id bigint,
     joined_at timestamp(6) without time zone,
-    left_at timestamp(6) without time zone
+    left_at timestamp(6) without time zone,
+    expires_at timestamp(6) without time zone,
+    expired_at timestamp(6) without time zone,
+    requested_by_id bigint
 );
 
 
@@ -8534,6 +9058,76 @@ ALTER SEQUENCE public.school_bills_id_seq OWNED BY public.school_bills.id;
 
 
 --
+-- Name: school_bus_bay_photos; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.school_bus_bay_photos (
+    id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    school_bus_bay_id bigint NOT NULL,
+    photo character varying NOT NULL,
+    "position" integer DEFAULT 0 NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
+-- Name: school_bus_bay_photos_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.school_bus_bay_photos_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: school_bus_bay_photos_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.school_bus_bay_photos_id_seq OWNED BY public.school_bus_bay_photos.id;
+
+
+--
+-- Name: school_bus_bays; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.school_bus_bays (
+    id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    school_id bigint NOT NULL,
+    name character varying,
+    street_view_url character varying,
+    where_to_wait text,
+    updated_by_id bigint,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
+-- Name: school_bus_bays_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.school_bus_bays_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: school_bus_bays_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.school_bus_bays_id_seq OWNED BY public.school_bus_bays.id;
+
+
+--
 -- Name: school_bus_size_rates; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -8573,6 +9167,81 @@ CREATE SEQUENCE public.school_bus_size_rates_id_seq
 --
 
 ALTER SEQUENCE public.school_bus_size_rates_id_seq OWNED BY public.school_bus_size_rates.id;
+
+
+--
+-- Name: school_check_asks; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.school_check_asks (
+    id bigint NOT NULL,
+    school_check_id bigint NOT NULL,
+    name character varying NOT NULL,
+    app_account_id bigint,
+    household_id bigint,
+    dependant_id bigint,
+    source character varying DEFAULT 'Convoy app'::character varying NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
+-- Name: school_check_asks_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.school_check_asks_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: school_check_asks_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.school_check_asks_id_seq OWNED BY public.school_check_asks.id;
+
+
+--
+-- Name: school_checks; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.school_checks (
+    id bigint NOT NULL,
+    key character varying NOT NULL,
+    name character varying NOT NULL,
+    status character varying DEFAULT 'to_check'::character varying NOT NULL,
+    directory_school_id bigint,
+    note text,
+    decided_by_id bigint,
+    decided_at timestamp(6) without time zone,
+    asks_count integer DEFAULT 0 NOT NULL,
+    last_asked_at timestamp(6) without time zone,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT school_checks_status CHECK (((status)::text = ANY (ARRAY[('to_check'::character varying)::text, ('added'::character varying)::text, ('same'::character varying)::text, ('not_school'::character varying)::text])))
+);
+
+
+--
+-- Name: school_checks_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.school_checks_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: school_checks_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.school_checks_id_seq OWNED BY public.school_checks.id;
 
 
 --
@@ -9169,7 +9838,8 @@ CREATE TABLE public.school_rider_absences (
     note character varying,
     reported_by character varying,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    app_account_id bigint
 );
 
 
@@ -9912,7 +10582,8 @@ CREATE TABLE public.stop_photo_submissions (
     source character varying DEFAULT 'app'::character varying NOT NULL,
     batch_index integer,
     batch_size integer,
-    recorded_by_id bigint
+    recorded_by_id bigint,
+    app_account_id bigint
 );
 
 
@@ -10264,6 +10935,10 @@ CREATE TABLE public.trip_occurrences (
     end_on_board integer,
     contractor_app_choice character varying,
     contractor_app_chosen_at timestamp with time zone,
+    standby_arrived_at timestamp with time zone,
+    standby_left_at timestamp with time zone,
+    standby_skipped_at timestamp with time zone,
+    gps_off_at timestamp with time zone,
     CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
     CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text])))
 )
@@ -10344,6 +11019,10 @@ CREATE TABLE public.trip_occurrences_y2026m09 (
     end_on_board integer,
     contractor_app_choice character varying,
     contractor_app_chosen_at timestamp with time zone,
+    standby_arrived_at timestamp with time zone,
+    standby_left_at timestamp with time zone,
+    standby_skipped_at timestamp with time zone,
+    gps_off_at timestamp with time zone,
     CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
     CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text])))
 );
@@ -10409,6 +11088,10 @@ CREATE TABLE public.trip_occurrences_y2026m10 (
     end_on_board integer,
     contractor_app_choice character varying,
     contractor_app_chosen_at timestamp with time zone,
+    standby_arrived_at timestamp with time zone,
+    standby_left_at timestamp with time zone,
+    standby_skipped_at timestamp with time zone,
+    gps_off_at timestamp with time zone,
     CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
     CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text])))
 );
@@ -10474,6 +11157,10 @@ CREATE TABLE public.trip_occurrences_y2026m11 (
     end_on_board integer,
     contractor_app_choice character varying,
     contractor_app_chosen_at timestamp with time zone,
+    standby_arrived_at timestamp with time zone,
+    standby_left_at timestamp with time zone,
+    standby_skipped_at timestamp with time zone,
+    gps_off_at timestamp with time zone,
     CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
     CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text])))
 );
@@ -10539,6 +11226,10 @@ CREATE TABLE public.trip_occurrences_y2026m12 (
     end_on_board integer,
     contractor_app_choice character varying,
     contractor_app_chosen_at timestamp with time zone,
+    standby_arrived_at timestamp with time zone,
+    standby_left_at timestamp with time zone,
+    standby_skipped_at timestamp with time zone,
+    gps_off_at timestamp with time zone,
     CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
     CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text])))
 );
@@ -10604,6 +11295,10 @@ CREATE TABLE public.trip_occurrences_y2027m01 (
     end_on_board integer,
     contractor_app_choice character varying,
     contractor_app_chosen_at timestamp with time zone,
+    standby_arrived_at timestamp with time zone,
+    standby_left_at timestamp with time zone,
+    standby_skipped_at timestamp with time zone,
+    gps_off_at timestamp with time zone,
     CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
     CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text])))
 );
@@ -10669,6 +11364,10 @@ CREATE TABLE public.trip_occurrences_y2027m02 (
     end_on_board integer,
     contractor_app_choice character varying,
     contractor_app_chosen_at timestamp with time zone,
+    standby_arrived_at timestamp with time zone,
+    standby_left_at timestamp with time zone,
+    standby_skipped_at timestamp with time zone,
+    gps_off_at timestamp with time zone,
     CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
     CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text])))
 );
@@ -10734,6 +11433,10 @@ CREATE TABLE public.trip_occurrences_y2027m03 (
     end_on_board integer,
     contractor_app_choice character varying,
     contractor_app_chosen_at timestamp with time zone,
+    standby_arrived_at timestamp with time zone,
+    standby_left_at timestamp with time zone,
+    standby_skipped_at timestamp with time zone,
+    gps_off_at timestamp with time zone,
     CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
     CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text])))
 );
@@ -10994,7 +11697,7 @@ CREATE TABLE public.trip_standbys (
     id bigint NOT NULL,
     company_id bigint NOT NULL,
     trip_id bigint NOT NULL,
-    location character varying NOT NULL,
+    location character varying,
     minutes integer DEFAULT 10 NOT NULL,
     lat numeric(10,7),
     lng numeric(10,7),
@@ -11002,7 +11705,9 @@ CREATE TABLE public.trip_standbys (
     note text,
     street_view_url character varying,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    same boolean DEFAULT false NOT NULL,
+    CONSTRAINT trip_standbys_place CHECK ((same OR (location IS NOT NULL)))
 );
 
 
@@ -12270,6 +12975,13 @@ ALTER TABLE ONLY public.academic_years ALTER COLUMN id SET DEFAULT nextval('publ
 
 
 --
+-- Name: access_requests id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.access_requests ALTER COLUMN id SET DEFAULT nextval('public.access_requests_id_seq'::regclass);
+
+
+--
 -- Name: allowlisted_jwts id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -12305,6 +13017,13 @@ ALTER TABLE ONLY public.app_identity_moves ALTER COLUMN id SET DEFAULT nextval('
 
 
 --
+-- Name: app_issue_reports id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_issue_reports ALTER COLUMN id SET DEFAULT nextval('public.app_issue_reports_id_seq'::regclass);
+
+
+--
 -- Name: app_jwts id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -12316,6 +13035,13 @@ ALTER TABLE ONLY public.app_jwts ALTER COLUMN id SET DEFAULT nextval('public.app
 --
 
 ALTER TABLE ONLY public.app_notifications ALTER COLUMN id SET DEFAULT nextval('public.app_notifications_id_seq'::regclass);
+
+
+--
+-- Name: app_phones id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_phones ALTER COLUMN id SET DEFAULT nextval('public.app_phones_id_seq'::regclass);
 
 
 --
@@ -12578,6 +13304,34 @@ ALTER TABLE ONLY public.cca_standing_days ALTER COLUMN id SET DEFAULT nextval('p
 
 
 --
+-- Name: child_notifications id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.child_notifications ALTER COLUMN id SET DEFAULT nextval('public.child_notifications_id_seq'::regclass);
+
+
+--
+-- Name: child_sessions id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.child_sessions ALTER COLUMN id SET DEFAULT nextval('public.child_sessions_id_seq'::regclass);
+
+
+--
+-- Name: child_sign_in_codes id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.child_sign_in_codes ALTER COLUMN id SET DEFAULT nextval('public.child_sign_in_codes_id_seq'::regclass);
+
+
+--
+-- Name: child_skip_requests id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.child_skip_requests ALTER COLUMN id SET DEFAULT nextval('public.child_skip_requests_id_seq'::regclass);
+
+
+--
 -- Name: client_approval_flows id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -12645,6 +13399,13 @@ ALTER TABLE ONLY public.client_billing_contacts ALTER COLUMN id SET DEFAULT next
 --
 
 ALTER TABLE ONLY public.client_bookable_vehicle_types ALTER COLUMN id SET DEFAULT nextval('public.client_bookable_vehicle_types_id_seq'::regclass);
+
+
+--
+-- Name: client_email_domains id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.client_email_domains ALTER COLUMN id SET DEFAULT nextval('public.client_email_domains_id_seq'::regclass);
 
 
 --
@@ -12802,6 +13563,13 @@ ALTER TABLE ONLY public.dependants ALTER COLUMN id SET DEFAULT nextval('public.d
 
 
 --
+-- Name: directory_schools id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.directory_schools ALTER COLUMN id SET DEFAULT nextval('public.directory_schools_id_seq'::regclass);
+
+
+--
 -- Name: disabled_vehicle_types id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -12851,6 +13619,13 @@ ALTER TABLE ONLY public.driver_app_sessions ALTER COLUMN id SET DEFAULT nextval(
 
 
 --
+-- Name: driver_codes id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.driver_codes ALTER COLUMN id SET DEFAULT nextval('public.driver_codes_id_seq'::regclass);
+
+
+--
 -- Name: driver_devices id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -12883,6 +13658,13 @@ ALTER TABLE ONLY public.driver_kyc_profiles ALTER COLUMN id SET DEFAULT nextval(
 --
 
 ALTER TABLE ONLY public.driver_licences ALTER COLUMN id SET DEFAULT nextval('public.driver_licences_id_seq'::regclass);
+
+
+--
+-- Name: driver_locations id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.driver_locations ALTER COLUMN id SET DEFAULT nextval('public.driver_locations_id_seq'::regclass);
 
 
 --
@@ -12935,6 +13717,13 @@ ALTER TABLE ONLY public.driver_pay_schemes ALTER COLUMN id SET DEFAULT nextval('
 
 
 --
+-- Name: driver_phones id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.driver_phones ALTER COLUMN id SET DEFAULT nextval('public.driver_phones_id_seq'::regclass);
+
+
+--
 -- Name: driver_point_allocations id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -12956,10 +13745,10 @@ ALTER TABLE ONLY public.driver_point_lots ALTER COLUMN id SET DEFAULT nextval('p
 
 
 --
--- Name: driver_sign_in_codes id; Type: DEFAULT; Schema: public; Owner: -
+-- Name: driver_shift_events id; Type: DEFAULT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.driver_sign_in_codes ALTER COLUMN id SET DEFAULT nextval('public.driver_sign_in_codes_id_seq'::regclass);
+ALTER TABLE ONLY public.driver_shift_events ALTER COLUMN id SET DEFAULT nextval('public.driver_shift_events_id_seq'::regclass);
 
 
 --
@@ -13733,10 +14522,38 @@ ALTER TABLE ONLY public.school_bills ALTER COLUMN id SET DEFAULT nextval('public
 
 
 --
+-- Name: school_bus_bay_photos id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.school_bus_bay_photos ALTER COLUMN id SET DEFAULT nextval('public.school_bus_bay_photos_id_seq'::regclass);
+
+
+--
+-- Name: school_bus_bays id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.school_bus_bays ALTER COLUMN id SET DEFAULT nextval('public.school_bus_bays_id_seq'::regclass);
+
+
+--
 -- Name: school_bus_size_rates id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.school_bus_size_rates ALTER COLUMN id SET DEFAULT nextval('public.school_bus_size_rates_id_seq'::regclass);
+
+
+--
+-- Name: school_check_asks id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.school_check_asks ALTER COLUMN id SET DEFAULT nextval('public.school_check_asks_id_seq'::regclass);
+
+
+--
+-- Name: school_checks id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.school_checks ALTER COLUMN id SET DEFAULT nextval('public.school_checks_id_seq'::regclass);
 
 
 --
@@ -14281,6 +15098,14 @@ ALTER TABLE ONLY public.academic_years
 
 
 --
+-- Name: access_requests access_requests_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.access_requests
+    ADD CONSTRAINT access_requests_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: allowlisted_jwts allowlisted_jwts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -14321,6 +15146,14 @@ ALTER TABLE ONLY public.app_identity_moves
 
 
 --
+-- Name: app_issue_reports app_issue_reports_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_issue_reports
+    ADD CONSTRAINT app_issue_reports_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: app_jwts app_jwts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -14334,6 +15167,14 @@ ALTER TABLE ONLY public.app_jwts
 
 ALTER TABLE ONLY public.app_notifications
     ADD CONSTRAINT app_notifications_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: app_phones app_phones_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_phones
+    ADD CONSTRAINT app_phones_pkey PRIMARY KEY (id);
 
 
 --
@@ -14641,6 +15482,38 @@ ALTER TABLE ONLY public.cca_standing_days
 
 
 --
+-- Name: child_notifications child_notifications_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.child_notifications
+    ADD CONSTRAINT child_notifications_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: child_sessions child_sessions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.child_sessions
+    ADD CONSTRAINT child_sessions_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: child_sign_in_codes child_sign_in_codes_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.child_sign_in_codes
+    ADD CONSTRAINT child_sign_in_codes_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: child_skip_requests child_skip_requests_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.child_skip_requests
+    ADD CONSTRAINT child_skip_requests_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: client_approval_flows client_approval_flows_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -14718,6 +15591,14 @@ ALTER TABLE ONLY public.client_billing_contacts
 
 ALTER TABLE ONLY public.client_bookable_vehicle_types
     ADD CONSTRAINT client_bookable_vehicle_types_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: client_email_domains client_email_domains_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.client_email_domains
+    ADD CONSTRAINT client_email_domains_pkey PRIMARY KEY (id);
 
 
 --
@@ -14897,6 +15778,14 @@ ALTER TABLE ONLY public.dependants
 
 
 --
+-- Name: directory_schools directory_schools_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.directory_schools
+    ADD CONSTRAINT directory_schools_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: disabled_vehicle_types disabled_vehicle_types_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -14953,6 +15842,14 @@ ALTER TABLE ONLY public.driver_app_sessions
 
 
 --
+-- Name: driver_codes driver_codes_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.driver_codes
+    ADD CONSTRAINT driver_codes_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: driver_devices driver_devices_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -14990,6 +15887,14 @@ ALTER TABLE ONLY public.driver_kyc_profiles
 
 ALTER TABLE ONLY public.driver_licences
     ADD CONSTRAINT driver_licences_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: driver_locations driver_locations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.driver_locations
+    ADD CONSTRAINT driver_locations_pkey PRIMARY KEY (id);
 
 
 --
@@ -15049,6 +15954,14 @@ ALTER TABLE ONLY public.driver_pay_schemes
 
 
 --
+-- Name: driver_phones driver_phones_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.driver_phones
+    ADD CONSTRAINT driver_phones_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: driver_point_allocations driver_point_allocations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -15073,11 +15986,11 @@ ALTER TABLE ONLY public.driver_point_lots
 
 
 --
--- Name: driver_sign_in_codes driver_sign_in_codes_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: driver_shift_events driver_shift_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.driver_sign_in_codes
-    ADD CONSTRAINT driver_sign_in_codes_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.driver_shift_events
+    ADD CONSTRAINT driver_shift_events_pkey PRIMARY KEY (id);
 
 
 --
@@ -16033,11 +16946,43 @@ ALTER TABLE ONLY public.school_bills
 
 
 --
+-- Name: school_bus_bay_photos school_bus_bay_photos_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.school_bus_bay_photos
+    ADD CONSTRAINT school_bus_bay_photos_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: school_bus_bays school_bus_bays_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.school_bus_bays
+    ADD CONSTRAINT school_bus_bays_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: school_bus_size_rates school_bus_size_rates_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.school_bus_size_rates
     ADD CONSTRAINT school_bus_size_rates_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: school_check_asks school_check_asks_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.school_check_asks
+    ADD CONSTRAINT school_check_asks_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: school_checks school_checks_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.school_checks
+    ADD CONSTRAINT school_checks_pkey PRIMARY KEY (id);
 
 
 --
@@ -16989,6 +17934,34 @@ CREATE INDEX index_academic_years_on_school_id_and_starts_on_and_ends_on ON publ
 
 
 --
+-- Name: index_access_requests_on_app_account_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_access_requests_on_app_account_id ON public.access_requests USING btree (app_account_id);
+
+
+--
+-- Name: index_access_requests_on_client_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_access_requests_on_client_id ON public.access_requests USING btree (client_id);
+
+
+--
+-- Name: index_access_requests_on_company_id_and_created_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_access_requests_on_company_id_and_created_at ON public.access_requests USING btree (company_id, created_at);
+
+
+--
+-- Name: index_access_requests_on_company_lead_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_access_requests_on_company_lead_id ON public.access_requests USING btree (company_lead_id);
+
+
+--
 -- Name: index_allowlisted_jwts_on_company_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -17101,10 +18074,59 @@ CREATE INDEX index_app_identity_moves_on_value ON public.app_identity_moves USIN
 
 
 --
+-- Name: index_app_issue_reports_on_app_account_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_app_issue_reports_on_app_account_id ON public.app_issue_reports USING btree (app_account_id);
+
+
+--
+-- Name: index_app_issue_reports_on_company_id_and_code; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_app_issue_reports_on_company_id_and_code ON public.app_issue_reports USING btree (company_id, code);
+
+
+--
+-- Name: index_app_issue_reports_on_company_id_and_created_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_app_issue_reports_on_company_id_and_created_at ON public.app_issue_reports USING btree (company_id, created_at);
+
+
+--
+-- Name: index_app_issue_reports_on_dependant_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_app_issue_reports_on_dependant_id ON public.app_issue_reports USING btree (dependant_id);
+
+
+--
+-- Name: index_app_issue_reports_on_household_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_app_issue_reports_on_household_id ON public.app_issue_reports USING btree (household_id);
+
+
+--
+-- Name: index_app_issue_reports_on_school_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_app_issue_reports_on_school_id ON public.app_issue_reports USING btree (school_id);
+
+
+--
 -- Name: index_app_jwts_on_app_account_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX index_app_jwts_on_app_account_id ON public.app_jwts USING btree (app_account_id);
+
+
+--
+-- Name: index_app_jwts_on_app_phone_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_app_jwts_on_app_phone_id ON public.app_jwts USING btree (app_phone_id);
 
 
 --
@@ -17182,6 +18204,20 @@ CREATE INDEX index_app_notifications_on_trip_id ON public.app_notifications USIN
 --
 
 CREATE INDEX index_app_notifications_unread ON public.app_notifications USING btree (app_account_id) WHERE (read_at IS NULL);
+
+
+--
+-- Name: index_app_phones_biometric; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_app_phones_biometric ON public.app_phones USING btree (device_digest) WHERE (biometric_public_key IS NOT NULL);
+
+
+--
+-- Name: index_app_phones_on_app_account_id_and_device_digest; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_app_phones_on_app_account_id_and_device_digest ON public.app_phones USING btree (app_account_id, device_digest);
 
 
 --
@@ -17843,6 +18879,13 @@ CREATE INDEX index_cable_tickets_on_app_jwt_id ON public.cable_tickets USING btr
 
 
 --
+-- Name: index_cable_tickets_on_child_session_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_cable_tickets_on_child_session_id ON public.cable_tickets USING btree (child_session_id);
+
+
+--
 -- Name: index_cable_tickets_on_driver_jwt_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -17997,6 +19040,125 @@ CREATE INDEX index_cca_standing_days_on_school_rider_id ON public.cca_standing_d
 
 
 --
+-- Name: index_child_notifications_on_company_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_child_notifications_on_company_id ON public.child_notifications USING btree (company_id);
+
+
+--
+-- Name: index_child_notifications_on_created_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_child_notifications_on_created_at ON public.child_notifications USING btree (created_at);
+
+
+--
+-- Name: index_child_notifications_on_dependant_id_and_created_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_child_notifications_on_dependant_id_and_created_at ON public.child_notifications USING btree (dependant_id, created_at);
+
+
+--
+-- Name: index_child_notifications_on_dependant_id_and_dedupe_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_child_notifications_on_dependant_id_and_dedupe_key ON public.child_notifications USING btree (dependant_id, dedupe_key);
+
+
+--
+-- Name: index_child_notifications_on_notice_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_child_notifications_on_notice_id ON public.child_notifications USING btree (notice_id);
+
+
+--
+-- Name: index_child_sessions_on_dependant_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_child_sessions_on_dependant_id ON public.child_sessions USING btree (dependant_id);
+
+
+--
+-- Name: index_child_sessions_on_device_digest; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_child_sessions_on_device_digest ON public.child_sessions USING btree (device_digest);
+
+
+--
+-- Name: index_child_sessions_on_pass_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_child_sessions_on_pass_id ON public.child_sessions USING btree (pass_id);
+
+
+--
+-- Name: index_child_sessions_on_push_token; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_child_sessions_on_push_token ON public.child_sessions USING btree (push_token) WHERE (push_token IS NOT NULL);
+
+
+--
+-- Name: index_child_sessions_on_signed_in_by_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_child_sessions_on_signed_in_by_id ON public.child_sessions USING btree (signed_in_by_id);
+
+
+--
+-- Name: index_child_sessions_on_token_digest; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_child_sessions_on_token_digest ON public.child_sessions USING btree (token_digest);
+
+
+--
+-- Name: index_child_sign_in_codes_on_code_digest; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_child_sign_in_codes_on_code_digest ON public.child_sign_in_codes USING btree (code_digest);
+
+
+--
+-- Name: index_child_sign_in_codes_on_dependant_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_child_sign_in_codes_on_dependant_id ON public.child_sign_in_codes USING btree (dependant_id);
+
+
+--
+-- Name: index_child_sign_in_codes_on_household_member_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_child_sign_in_codes_on_household_member_id ON public.child_sign_in_codes USING btree (household_member_id);
+
+
+--
+-- Name: index_child_sign_in_codes_one_open; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_child_sign_in_codes_one_open ON public.child_sign_in_codes USING btree (dependant_id) WHERE ((used_at IS NULL) AND (cancelled_at IS NULL));
+
+
+--
+-- Name: index_child_skip_requests_on_dependant_id_and_date_and_session; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_child_skip_requests_on_dependant_id_and_date_and_session ON public.child_skip_requests USING btree (dependant_id, date, session);
+
+
+--
+-- Name: index_child_skip_requests_on_school_id_and_rid_and_date; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_child_skip_requests_on_school_id_and_rid_and_date ON public.child_skip_requests USING btree (school_id, rid, date);
+
+
+--
 -- Name: index_client_approval_flows_on_client_id_and_client_site_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -18120,6 +19282,55 @@ CREATE INDEX index_client_bookable_vehicle_types_on_company_id ON public.client_
 --
 
 CREATE INDEX index_client_bookable_vehicle_types_on_vehicle_type_id ON public.client_bookable_vehicle_types USING btree (vehicle_type_id);
+
+
+--
+-- Name: index_client_email_domains_live; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_client_email_domains_live ON public.client_email_domains USING btree (domain) WHERE ((status)::text = 'live'::text);
+
+
+--
+-- Name: index_client_email_domains_on_client_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_client_email_domains_on_client_id ON public.client_email_domains USING btree (client_id);
+
+
+--
+-- Name: index_client_email_domains_on_decided_by_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_client_email_domains_on_decided_by_id ON public.client_email_domains USING btree (decided_by_id);
+
+
+--
+-- Name: index_client_email_domains_on_sent_by_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_client_email_domains_on_sent_by_id ON public.client_email_domains USING btree (sent_by_id);
+
+
+--
+-- Name: index_client_email_domains_on_status_and_sent_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_client_email_domains_on_status_and_sent_at ON public.client_email_domains USING btree (status, sent_at);
+
+
+--
+-- Name: index_client_email_domains_on_token_digest; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_client_email_domains_on_token_digest ON public.client_email_domains USING btree (token_digest) WHERE (token_digest IS NOT NULL);
+
+
+--
+-- Name: index_client_email_domains_open; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_client_email_domains_open ON public.client_email_domains USING btree (company_id, domain) WHERE ((status)::text <> 'declined'::text);
 
 
 --
@@ -18501,13 +19712,6 @@ CREATE INDEX index_clients_on_discarded_at ON public.clients USING btree (discar
 
 
 --
--- Name: index_clients_on_email_domains; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_clients_on_email_domains ON public.clients USING gin (email_domains);
-
-
---
 -- Name: index_clients_on_rate_card_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -18648,6 +19852,13 @@ CREATE INDEX index_dependants_live_on_household_id ON public.dependants USING bt
 
 
 --
+-- Name: index_dependants_on_directory_school_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_dependants_on_directory_school_id ON public.dependants USING btree (directory_school_id);
+
+
+--
 -- Name: index_dependants_on_household_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -18655,10 +19866,31 @@ CREATE INDEX index_dependants_on_household_id ON public.dependants USING btree (
 
 
 --
--- Name: index_dependants_on_school_id; Type: INDEX; Schema: public; Owner: -
+-- Name: index_dependants_on_school_check_id; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX index_dependants_on_school_id ON public.dependants USING btree (school_id);
+CREATE INDEX index_dependants_on_school_check_id ON public.dependants USING btree (school_check_id);
+
+
+--
+-- Name: index_directory_schools_kept_on_name; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_directory_schools_kept_on_name ON public.directory_schools USING btree (name) WHERE (discarded_at IS NULL);
+
+
+--
+-- Name: index_directory_schools_on_created_by_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_directory_schools_on_created_by_id ON public.directory_schools USING btree (created_by_id);
+
+
+--
+-- Name: index_directory_schools_on_name_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_directory_schools_on_name_key ON public.directory_schools USING btree (name_key);
 
 
 --
@@ -18739,6 +19971,13 @@ CREATE INDEX index_document_reads_on_user_id ON public.document_reads USING btre
 
 
 --
+-- Name: index_driver_accounts_on_deletion_requested; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_driver_accounts_on_deletion_requested ON public.driver_accounts USING btree (deletion_requested_at) WHERE (deletion_requested_at IS NOT NULL);
+
+
+--
 -- Name: index_driver_accounts_on_email; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -18785,6 +20024,20 @@ CREATE INDEX index_driver_app_sessions_on_driver_id_and_signed_in_at ON public.d
 --
 
 CREATE INDEX index_driver_app_sessions_on_tracking_device_id ON public.driver_app_sessions USING btree (tracking_device_id);
+
+
+--
+-- Name: index_driver_codes_on_driver_account_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_driver_codes_on_driver_account_id ON public.driver_codes USING btree (driver_account_id);
+
+
+--
+-- Name: index_driver_codes_on_target_and_purpose_and_created_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_driver_codes_on_target_and_purpose_and_created_at ON public.driver_codes USING btree (target, purpose, created_at);
 
 
 --
@@ -18844,6 +20097,13 @@ CREATE INDEX index_driver_jwts_on_driver_id ON public.driver_jwts USING btree (d
 
 
 --
+-- Name: index_driver_jwts_on_driver_phone_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_driver_jwts_on_driver_phone_id ON public.driver_jwts USING btree (driver_phone_id);
+
+
+--
 -- Name: index_driver_jwts_on_exp; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -18886,6 +20146,13 @@ CREATE INDEX index_driver_licences_on_driver_account_id ON public.driver_licence
 
 
 --
+-- Name: index_driver_locations_on_driver_account_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_driver_locations_on_driver_account_id ON public.driver_locations USING btree (driver_account_id);
+
+
+--
 -- Name: index_driver_notice_recipients_on_driver_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -18911,6 +20178,13 @@ CREATE UNIQUE INDEX index_driver_notice_recipients_unique ON public.driver_notic
 --
 
 CREATE INDEX index_driver_notices_on_company_id ON public.driver_notices USING btree (company_id);
+
+
+--
+-- Name: index_driver_notifications_on_driver_account_id_and_created_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_driver_notifications_on_driver_account_id_and_created_at ON public.driver_notifications USING btree (driver_account_id, created_at) WHERE (driver_account_id IS NOT NULL);
 
 
 --
@@ -18974,6 +20248,13 @@ CREATE UNIQUE INDEX index_driver_pay_schemes_on_driver_id_and_starts_on ON publi
 --
 
 CREATE INDEX index_driver_pay_schemes_on_pay_scheme_id ON public.driver_pay_schemes USING btree (pay_scheme_id);
+
+
+--
+-- Name: index_driver_phones_on_driver_account_id_and_device_digest; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_driver_phones_on_driver_account_id_and_device_digest ON public.driver_phones USING btree (driver_account_id, device_digest);
 
 
 --
@@ -19047,10 +20328,10 @@ CREATE INDEX index_driver_point_lots_on_pay_bonus_id ON public.driver_point_lots
 
 
 --
--- Name: index_driver_sign_in_codes_on_phone_and_created_at; Type: INDEX; Schema: public; Owner: -
+-- Name: index_driver_shift_events_on_driver_account_id_and_at; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX index_driver_sign_in_codes_on_phone_and_created_at ON public.driver_sign_in_codes USING btree (phone, created_at);
+CREATE INDEX index_driver_shift_events_on_driver_account_id_and_at ON public.driver_shift_events USING btree (driver_account_id, at);
 
 
 --
@@ -19114,6 +20395,20 @@ CREATE INDEX index_drivers_on_last_vehicle_id ON public.drivers USING btree (las
 --
 
 CREATE UNIQUE INDEX index_drivers_on_live_phone ON public.drivers USING btree (company_id, phone) WHERE (((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('active'::character varying)::text])) AND (discarded_at IS NULL));
+
+
+--
+-- Name: index_drivers_on_requested_by_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_drivers_on_requested_by_id ON public.drivers USING btree (requested_by_id);
+
+
+--
+-- Name: index_drivers_pending_expires_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_drivers_pending_expires_at ON public.drivers USING btree (expires_at) WHERE (((status)::text = 'pending'::text) AND (discarded_at IS NULL));
 
 
 --
@@ -19999,6 +21294,13 @@ CREATE INDEX index_operator_drivers_on_operator_id ON public.operator_drivers US
 
 
 --
+-- Name: index_operator_drivers_on_requested_by_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_operator_drivers_on_requested_by_id ON public.operator_drivers USING btree (requested_by_id);
+
+
+--
 -- Name: index_operator_drivers_on_vehicle_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -20010,6 +21312,13 @@ CREATE INDEX index_operator_drivers_on_vehicle_id ON public.operator_drivers USI
 --
 
 CREATE UNIQUE INDEX index_operator_drivers_one_per_vehicle ON public.operator_drivers USING btree (vehicle_id) WHERE (vehicle_id IS NOT NULL);
+
+
+--
+-- Name: index_operator_drivers_pending_expires_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_operator_drivers_pending_expires_at ON public.operator_drivers USING btree (expires_at) WHERE (((status)::text = 'pending'::text) AND (discarded_at IS NULL));
 
 
 --
@@ -20888,10 +22197,94 @@ CREATE UNIQUE INDEX index_school_bills_one_per_school_period ON public.school_bi
 
 
 --
+-- Name: index_school_bus_bay_photos_on_school_bus_bay_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_school_bus_bay_photos_on_school_bus_bay_id ON public.school_bus_bay_photos USING btree (school_bus_bay_id);
+
+
+--
+-- Name: index_school_bus_bays_on_school_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_school_bus_bays_on_school_id ON public.school_bus_bays USING btree (school_id);
+
+
+--
+-- Name: index_school_bus_bays_on_updated_by_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_school_bus_bays_on_updated_by_id ON public.school_bus_bays USING btree (updated_by_id);
+
+
+--
 -- Name: index_school_bus_size_rates_on_school_id_and_bus_type; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE UNIQUE INDEX index_school_bus_size_rates_on_school_id_and_bus_type ON public.school_bus_size_rates USING btree (school_id, bus_type);
+
+
+--
+-- Name: index_school_check_asks_on_app_account_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_school_check_asks_on_app_account_id ON public.school_check_asks USING btree (app_account_id);
+
+
+--
+-- Name: index_school_check_asks_on_dependant_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_school_check_asks_on_dependant_id ON public.school_check_asks USING btree (dependant_id);
+
+
+--
+-- Name: index_school_check_asks_on_household_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_school_check_asks_on_household_id ON public.school_check_asks USING btree (household_id);
+
+
+--
+-- Name: index_school_check_asks_on_school_check_id_and_created_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_school_check_asks_on_school_check_id_and_created_at ON public.school_check_asks USING btree (school_check_id, created_at);
+
+
+--
+-- Name: index_school_check_asks_on_school_check_id_and_dependant_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_school_check_asks_on_school_check_id_and_dependant_id ON public.school_check_asks USING btree (school_check_id, dependant_id);
+
+
+--
+-- Name: index_school_checks_on_decided_by_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_school_checks_on_decided_by_id ON public.school_checks USING btree (decided_by_id);
+
+
+--
+-- Name: index_school_checks_on_directory_school_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_school_checks_on_directory_school_id ON public.school_checks USING btree (directory_school_id);
+
+
+--
+-- Name: index_school_checks_on_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_school_checks_on_key ON public.school_checks USING btree (key);
+
+
+--
+-- Name: index_school_checks_on_status_and_asks_count_and_last_asked_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_school_checks_on_status_and_asks_count_and_last_asked_at ON public.school_checks USING btree (status, asks_count DESC, last_asked_at DESC);
 
 
 --
@@ -21046,6 +22439,13 @@ CREATE UNIQUE INDEX index_school_policy_versions_on_school_id_and_version ON pub
 --
 
 CREATE UNIQUE INDEX index_school_registrations_on_academic_year_id ON public.school_registrations USING btree (academic_year_id);
+
+
+--
+-- Name: index_school_rider_absences_on_app_account_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_school_rider_absences_on_app_account_id ON public.school_rider_absences USING btree (app_account_id);
 
 
 --
@@ -21487,6 +22887,13 @@ CREATE INDEX index_shuttle_usuals_on_trip_stop_id ON public.shuttle_usuals USING
 --
 
 CREATE INDEX index_stop_photo_requests_on_stop_point_id_and_status ON public.stop_photo_requests USING btree (stop_point_id, status);
+
+
+--
+-- Name: index_stop_photo_submissions_on_app_account_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_stop_photo_submissions_on_app_account_id ON public.stop_photo_submissions USING btree (app_account_id);
 
 
 --
@@ -24247,6 +25654,14 @@ ALTER TABLE ONLY public.school_bills
 
 
 --
+-- Name: school_check_asks fk_rails_08b5ce28cd; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.school_check_asks
+    ADD CONSTRAINT fk_rails_08b5ce28cd FOREIGN KEY (app_account_id) REFERENCES public.app_accounts(id) ON DELETE SET NULL;
+
+
+--
 -- Name: booking_approval_acts fk_rails_08e9d68b17; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -24311,6 +25726,14 @@ ALTER TABLE ONLY public.occurrence_correction_stops
 
 
 --
+-- Name: child_notifications fk_rails_0cfe0a0cbe; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.child_notifications
+    ADD CONSTRAINT fk_rails_0cfe0a0cbe FOREIGN KEY (dependant_id) REFERENCES public.dependants(id) ON DELETE CASCADE;
+
+
+--
 -- Name: bus_requests fk_rails_0d0ecdfb35; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -24324,6 +25747,14 @@ ALTER TABLE ONLY public.bus_requests
 
 ALTER TABLE ONLY public.families
     ADD CONSTRAINT fk_rails_0d61a8e498 FOREIGN KEY (household_id) REFERENCES public.households(id) ON DELETE SET NULL;
+
+
+--
+-- Name: school_rider_absences fk_rails_0dc4e750f1; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.school_rider_absences
+    ADD CONSTRAINT fk_rails_0dc4e750f1 FOREIGN KEY (app_account_id) REFERENCES public.app_accounts(id) ON DELETE SET NULL;
 
 
 --
@@ -24463,6 +25894,14 @@ ALTER TABLE ONLY public.client_end_customers
 
 
 --
+-- Name: school_bus_bays fk_rails_135f7551f1; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.school_bus_bays
+    ADD CONSTRAINT fk_rails_135f7551f1 FOREIGN KEY (company_id) REFERENCES public.companies(id);
+
+
+--
 -- Name: trips fk_rails_13d0b8ef01; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -24532,6 +25971,14 @@ ALTER TABLE ONLY public.trip_run_slots
 
 ALTER TABLE ONLY public.school_plans
     ADD CONSTRAINT fk_rails_15ef7f4bd2 FOREIGN KEY (created_by_id) REFERENCES public.users(id);
+
+
+--
+-- Name: app_issue_reports fk_rails_16343cc8ca; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_issue_reports
+    ADD CONSTRAINT fk_rails_16343cc8ca FOREIGN KEY (school_id) REFERENCES public.schools(id) ON DELETE SET NULL;
 
 
 --
@@ -24639,6 +26086,14 @@ ALTER TABLE ONLY public.client_approval_flows
 
 
 --
+-- Name: driver_jwts fk_rails_19448813e6; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.driver_jwts
+    ADD CONSTRAINT fk_rails_19448813e6 FOREIGN KEY (driver_phone_id) REFERENCES public.driver_phones(id) ON DELETE SET NULL;
+
+
+--
 -- Name: trip_price_cells fk_rails_1acd52e654; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -24687,6 +26142,14 @@ ALTER TABLE ONLY public.occurrence_correction_stops
 
 
 --
+-- Name: child_sessions fk_rails_1cefeb4b76; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.child_sessions
+    ADD CONSTRAINT fk_rails_1cefeb4b76 FOREIGN KEY (signed_in_by_id) REFERENCES public.household_members(id) ON DELETE SET NULL;
+
+
+--
 -- Name: replacement_notifications fk_rails_1d4ad3b4da; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -24700,6 +26163,14 @@ ALTER TABLE ONLY public.replacement_notifications
 
 ALTER TABLE ONLY public.replacements
     ADD CONSTRAINT fk_rails_1d4ec37f27 FOREIGN KEY (operator_driver_id) REFERENCES public.operator_drivers(id);
+
+
+--
+-- Name: school_bus_bays fk_rails_1d96dc1b06; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.school_bus_bays
+    ADD CONSTRAINT fk_rails_1d96dc1b06 FOREIGN KEY (school_id) REFERENCES public.schools(id) ON DELETE CASCADE;
 
 
 --
@@ -24732,6 +26203,14 @@ ALTER TABLE ONLY public.setup_locks
 
 ALTER TABLE ONLY public.maintenance_visits
     ADD CONSTRAINT fk_rails_1e55c0c00e FOREIGN KEY (vehicle_id) REFERENCES public.vehicles(id);
+
+
+--
+-- Name: school_check_asks fk_rails_1e6023de80; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.school_check_asks
+    ADD CONSTRAINT fk_rails_1e6023de80 FOREIGN KEY (household_id) REFERENCES public.households(id) ON DELETE SET NULL;
 
 
 --
@@ -24820,6 +26299,14 @@ ALTER TABLE ONLY public.client_invoice_sends
 
 ALTER TABLE ONLY public.document_reads
     ADD CONSTRAINT fk_rails_210a1ba5bb FOREIGN KEY (user_id) REFERENCES public.users(id);
+
+
+--
+-- Name: access_requests fk_rails_210c259420; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.access_requests
+    ADD CONSTRAINT fk_rails_210c259420 FOREIGN KEY (client_id) REFERENCES public.clients(id);
 
 
 --
@@ -25319,6 +26806,14 @@ ALTER TABLE ONLY public.app_notifications
 
 
 --
+-- Name: app_phones fk_rails_36c999c7c7; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_phones
+    ADD CONSTRAINT fk_rails_36c999c7c7 FOREIGN KEY (app_account_id) REFERENCES public.app_accounts(id) ON DELETE CASCADE;
+
+
+--
 -- Name: cca_bookings fk_rails_3771471671; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -25372,6 +26867,14 @@ ALTER TABLE ONLY public.school_payouts
 
 ALTER TABLE ONLY public.cca_credits
     ADD CONSTRAINT fk_rails_39552483c1 FOREIGN KEY (cca_booking_id) REFERENCES public.cca_bookings(id) ON DELETE SET NULL;
+
+
+--
+-- Name: child_skip_requests fk_rails_39b73a3bce; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.child_skip_requests
+    ADD CONSTRAINT fk_rails_39b73a3bce FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
 
 
 --
@@ -25436,6 +26939,14 @@ ALTER TABLE ONLY public.client_users
 
 ALTER TABLE ONLY public.client_sites
     ADD CONSTRAINT fk_rails_3b956d0844 FOREIGN KEY (created_by_id) REFERENCES public.users(id);
+
+
+--
+-- Name: dependants fk_rails_3b9ecc1530; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.dependants
+    ADD CONSTRAINT fk_rails_3b9ecc1530 FOREIGN KEY (school_check_id) REFERENCES public.school_checks(id) ON DELETE SET NULL;
 
 
 --
@@ -25559,6 +27070,14 @@ ALTER TABLE ONLY public.maintenance_visits
 
 
 --
+-- Name: school_bus_bays fk_rails_3fdee81684; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.school_bus_bays
+    ADD CONSTRAINT fk_rails_3fdee81684 FOREIGN KEY (updated_by_id) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
 -- Name: school_riders fk_rails_3ffa2b6955; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -25583,6 +27102,14 @@ ALTER TABLE ONLY public.booking_cancel_requests
 
 
 --
+-- Name: dependants fk_rails_40823253f6; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.dependants
+    ADD CONSTRAINT fk_rails_40823253f6 FOREIGN KEY (directory_school_id) REFERENCES public.directory_schools(id) ON DELETE SET NULL;
+
+
+--
 -- Name: shuttle_usuals fk_rails_40c47682af; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -25596,6 +27123,14 @@ ALTER TABLE ONLY public.shuttle_usuals
 
 ALTER TABLE ONLY public.replacement_notifications
     ADD CONSTRAINT fk_rails_40ebd31033 FOREIGN KEY (company_id) REFERENCES public.companies(id);
+
+
+--
+-- Name: access_requests fk_rails_4124b646ed; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.access_requests
+    ADD CONSTRAINT fk_rails_4124b646ed FOREIGN KEY (company_id) REFERENCES public.companies(id);
 
 
 --
@@ -25711,6 +27246,14 @@ ALTER TABLE ONLY public.booking_events
 
 
 --
+-- Name: child_notifications fk_rails_4658dd57e4; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.child_notifications
+    ADD CONSTRAINT fk_rails_4658dd57e4 FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+
+--
 -- Name: stop_photo_requests fk_rails_46f53ae8fc; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -25732,6 +27275,14 @@ ALTER TABLE ONLY public.shuttle_alert_settings
 
 ALTER TABLE ONLY public.trip_time_changes
     ADD CONSTRAINT fk_rails_474b871dfa FOREIGN KEY (created_by_id) REFERENCES public.users(id);
+
+
+--
+-- Name: client_email_domains fk_rails_47e2eaf783; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.client_email_domains
+    ADD CONSTRAINT fk_rails_47e2eaf783 FOREIGN KEY (client_id) REFERENCES public.clients(id);
 
 
 --
@@ -25815,6 +27366,14 @@ ALTER TABLE ONLY public.occurrence_trip_summaries
 
 
 --
+-- Name: driver_notifications fk_rails_49e8086241; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.driver_notifications
+    ADD CONSTRAINT fk_rails_49e8086241 FOREIGN KEY (driver_account_id) REFERENCES public.driver_accounts(id) ON DELETE CASCADE;
+
+
+--
 -- Name: trip_stops fk_rails_49eb5c0714; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -25852,6 +27411,14 @@ ALTER TABLE ONLY public.maintenance_invoices
 
 ALTER TABLE ONLY public.booking_attachments
     ADD CONSTRAINT fk_rails_4bc31dd3f8 FOREIGN KEY (uploaded_by_client_user_id) REFERENCES public.client_users(id);
+
+
+--
+-- Name: child_skip_requests fk_rails_4c65239fcb; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.child_skip_requests
+    ADD CONSTRAINT fk_rails_4c65239fcb FOREIGN KEY (dependant_id) REFERENCES public.dependants(id) ON DELETE CASCADE;
 
 
 --
@@ -26215,6 +27782,14 @@ ALTER TABLE ONLY public.maintenance_lines
 
 
 --
+-- Name: school_bus_bay_photos fk_rails_5a55c254ea; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.school_bus_bay_photos
+    ADD CONSTRAINT fk_rails_5a55c254ea FOREIGN KEY (company_id) REFERENCES public.companies(id);
+
+
+--
 -- Name: operator_pay_batch_lines fk_rails_5a6580df3a; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -26383,11 +27958,43 @@ ALTER TABLE ONLY public.message_terms
 
 
 --
+-- Name: drivers fk_rails_615eef98c6; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.drivers
+    ADD CONSTRAINT fk_rails_615eef98c6 FOREIGN KEY (requested_by_id) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
 -- Name: vehicle_teams fk_rails_620cfa77f0; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.vehicle_teams
     ADD CONSTRAINT fk_rails_620cfa77f0 FOREIGN KEY (company_id) REFERENCES public.companies(id);
+
+
+--
+-- Name: access_requests fk_rails_626c91b210; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.access_requests
+    ADD CONSTRAINT fk_rails_626c91b210 FOREIGN KEY (company_lead_id) REFERENCES public.company_leads(id);
+
+
+--
+-- Name: directory_schools fk_rails_62b9227975; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.directory_schools
+    ADD CONSTRAINT fk_rails_62b9227975 FOREIGN KEY (created_by_id) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: school_bus_bay_photos fk_rails_62e4175504; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.school_bus_bay_photos
+    ADD CONSTRAINT fk_rails_62e4175504 FOREIGN KEY (school_bus_bay_id) REFERENCES public.school_bus_bays(id) ON DELETE CASCADE;
 
 
 --
@@ -26479,6 +28086,14 @@ ALTER TABLE ONLY public.client_teams
 
 
 --
+-- Name: school_check_asks fk_rails_6665ff36b5; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.school_check_asks
+    ADD CONSTRAINT fk_rails_6665ff36b5 FOREIGN KEY (school_check_id) REFERENCES public.school_checks(id) ON DELETE CASCADE;
+
+
+--
 -- Name: pay_bonus_excluded_periods fk_rails_66ae344984; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -26508,6 +28123,14 @@ ALTER TABLE ONLY public.bookings
 
 ALTER TABLE ONLY public.portal_sign_in_codes
     ADD CONSTRAINT fk_rails_6774558f0a FOREIGN KEY (portal_account_id) REFERENCES public.portal_accounts(id);
+
+
+--
+-- Name: app_jwts fk_rails_67765dbf8c; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_jwts
+    ADD CONSTRAINT fk_rails_67765dbf8c FOREIGN KEY (app_phone_id) REFERENCES public.app_phones(id) ON DELETE SET NULL;
 
 
 --
@@ -26572,6 +28195,14 @@ ALTER TABLE ONLY public.stops
 
 ALTER TABLE ONLY public.family_riders
     ADD CONSTRAINT fk_rails_6aea621432 FOREIGN KEY (company_id) REFERENCES public.companies(id);
+
+
+--
+-- Name: driver_shift_events fk_rails_6b5f812b8b; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.driver_shift_events
+    ADD CONSTRAINT fk_rails_6b5f812b8b FOREIGN KEY (driver_account_id) REFERENCES public.driver_accounts(id) ON DELETE CASCADE;
 
 
 --
@@ -26652,6 +28283,14 @@ ALTER TABLE ONLY public.pay_simulator_templates
 
 ALTER TABLE ONLY public.trips
     ADD CONSTRAINT fk_rails_6df0f7663f FOREIGN KEY (booking_trip_id) REFERENCES public.booking_trips(id);
+
+
+--
+-- Name: child_sign_in_codes fk_rails_6df46cbdc6; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.child_sign_in_codes
+    ADD CONSTRAINT fk_rails_6df46cbdc6 FOREIGN KEY (household_member_id) REFERENCES public.household_members(id) ON DELETE SET NULL;
 
 
 --
@@ -26775,6 +28414,14 @@ ALTER TABLE ONLY public.school_payouts
 
 
 --
+-- Name: school_checks fk_rails_72800d7a11; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.school_checks
+    ADD CONSTRAINT fk_rails_72800d7a11 FOREIGN KEY (decided_by_id) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
 -- Name: school_payout_adjustments fk_rails_72ecd5829c; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -26836,6 +28483,14 @@ ALTER TABLE ONLY public.vehicle_driver_schedules
 
 ALTER TABLE ONLY public.school_payment_methods
     ADD CONSTRAINT fk_rails_74ae3c9c9f FOREIGN KEY (company_id) REFERENCES public.companies(id);
+
+
+--
+-- Name: driver_phones fk_rails_751a799d4a; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.driver_phones
+    ADD CONSTRAINT fk_rails_751a799d4a FOREIGN KEY (driver_account_id) REFERENCES public.driver_accounts(id) ON DELETE CASCADE;
 
 
 --
@@ -27079,6 +28734,14 @@ ALTER TABLE ONLY public.trip_time_changes
 
 
 --
+-- Name: app_issue_reports fk_rails_80c1fb396d; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_issue_reports
+    ADD CONSTRAINT fk_rails_80c1fb396d FOREIGN KEY (app_account_id) REFERENCES public.app_accounts(id) ON DELETE SET NULL;
+
+
+--
 -- Name: school_payout_adjustments fk_rails_80fd8ab835; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -27148,6 +28811,14 @@ ALTER TABLE ONLY public.operator_pay_batch_lines
 
 ALTER TABLE ONLY public.booking_trips
     ADD CONSTRAINT fk_rails_83e768deff FOREIGN KEY (rejected_by_client_user_id) REFERENCES public.client_users(id);
+
+
+--
+-- Name: child_notifications fk_rails_83f26796d0; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.child_notifications
+    ADD CONSTRAINT fk_rails_83f26796d0 FOREIGN KEY (notice_id) REFERENCES public.notices(id) ON DELETE SET NULL;
 
 
 --
@@ -27519,6 +29190,14 @@ ALTER TABLE ONLY public.fuel_alerts
 
 
 --
+-- Name: access_requests fk_rails_93e06b79ef; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.access_requests
+    ADD CONSTRAINT fk_rails_93e06b79ef FOREIGN KEY (app_account_id) REFERENCES public.app_accounts(id) ON DELETE CASCADE;
+
+
+--
 -- Name: school_bus_size_rates fk_rails_95c2f456a3; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -27831,14 +29510,6 @@ ALTER TABLE ONLY public.routing_runs
 
 
 --
--- Name: dependants fk_rails_a108180961; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.dependants
-    ADD CONSTRAINT fk_rails_a108180961 FOREIGN KEY (school_id) REFERENCES public.schools(id) ON DELETE SET NULL;
-
-
---
 -- Name: school_bill_lines fk_rails_a28ab5a28b; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -28100,6 +29771,14 @@ ALTER TABLE ONLY public.school_bills
 
 ALTER TABLE ONLY public.notification_emails
     ADD CONSTRAINT fk_rails_adfef0df41 FOREIGN KEY (company_id) REFERENCES public.companies(id);
+
+
+--
+-- Name: cable_tickets fk_rails_ae134b9f41; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cable_tickets
+    ADD CONSTRAINT fk_rails_ae134b9f41 FOREIGN KEY (child_session_id) REFERENCES public.child_sessions(id) ON DELETE CASCADE;
 
 
 --
@@ -28503,6 +30182,14 @@ ALTER TABLE ONLY public.trip_price_cells
 
 
 --
+-- Name: child_skip_requests fk_rails_be134b2f1a; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.child_skip_requests
+    ADD CONSTRAINT fk_rails_be134b2f1a FOREIGN KEY (school_rider_absence_id) REFERENCES public.school_rider_absences(id) ON DELETE SET NULL;
+
+
+--
 -- Name: occurrence_passengers fk_rails_bfe622b408; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -28687,6 +30374,14 @@ ALTER TABLE ONLY public.rate_card_vehicle_types
 
 
 --
+-- Name: app_issue_reports fk_rails_c8699fe2af; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_issue_reports
+    ADD CONSTRAINT fk_rails_c8699fe2af FOREIGN KEY (company_id) REFERENCES public.companies(id);
+
+
+--
 -- Name: stops fk_rails_c8abb56843; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -28716,6 +30411,14 @@ ALTER TABLE ONLY public.client_riders
 
 ALTER TABLE ONLY public.rate_card_amounts
     ADD CONSTRAINT fk_rails_ca10ae8d37 FOREIGN KEY (rate_card_id) REFERENCES public.rate_cards(id);
+
+
+--
+-- Name: school_check_asks fk_rails_ca1ff9f249; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.school_check_asks
+    ADD CONSTRAINT fk_rails_ca1ff9f249 FOREIGN KEY (dependant_id) REFERENCES public.dependants(id) ON DELETE SET NULL;
 
 
 --
@@ -28871,6 +30574,14 @@ ALTER TABLE ONLY public.route_charges
 
 
 --
+-- Name: client_email_domains fk_rails_ce1ffab692; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.client_email_domains
+    ADD CONSTRAINT fk_rails_ce1ffab692 FOREIGN KEY (company_id) REFERENCES public.companies(id);
+
+
+--
 -- Name: households fk_rails_ce55c43aee; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -28916,6 +30627,14 @@ ALTER TABLE ONLY public.bus_requests
 
 ALTER TABLE ONLY public.occurrence_corrections
     ADD CONSTRAINT fk_rails_cfc2b2ca6a FOREIGN KEY (company_id) REFERENCES public.companies(id);
+
+
+--
+-- Name: child_skip_requests fk_rails_d040b06f9e; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.child_skip_requests
+    ADD CONSTRAINT fk_rails_d040b06f9e FOREIGN KEY (school_id) REFERENCES public.schools(id) ON DELETE CASCADE;
 
 
 --
@@ -29215,6 +30934,22 @@ ALTER TABLE ONLY public.route_list_version_stops
 
 
 --
+-- Name: client_email_domains fk_rails_dc2f176ad0; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.client_email_domains
+    ADD CONSTRAINT fk_rails_dc2f176ad0 FOREIGN KEY (decided_by_id) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: client_email_domains fk_rails_dc3b5651f2; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.client_email_domains
+    ADD CONSTRAINT fk_rails_dc3b5651f2 FOREIGN KEY (sent_by_id) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
 -- Name: vehicle_loan_payments fk_rails_dc3bc2a5c6; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -29279,6 +31014,22 @@ ALTER TABLE ONLY public.route_list_version_students
 
 
 --
+-- Name: child_sign_in_codes fk_rails_dede70c13d; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.child_sign_in_codes
+    ADD CONSTRAINT fk_rails_dede70c13d FOREIGN KEY (dependant_id) REFERENCES public.dependants(id) ON DELETE CASCADE;
+
+
+--
+-- Name: school_checks fk_rails_deefa2bd97; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.school_checks
+    ADD CONSTRAINT fk_rails_deefa2bd97 FOREIGN KEY (directory_school_id) REFERENCES public.directory_schools(id) ON DELETE SET NULL;
+
+
+--
 -- Name: rate_card_distance_bands fk_rails_df0e5761d1; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -29300,6 +31051,14 @@ ALTER TABLE ONLY public.client_approval_flows
 
 ALTER TABLE ONLY public.driver_point_lots
     ADD CONSTRAINT fk_rails_e0316fb9f8 FOREIGN KEY (pay_bonus_id) REFERENCES public.pay_bonuses(id);
+
+
+--
+-- Name: stop_photo_submissions fk_rails_e04e1a0a1a; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.stop_photo_submissions
+    ADD CONSTRAINT fk_rails_e04e1a0a1a FOREIGN KEY (app_account_id) REFERENCES public.app_accounts(id) ON DELETE SET NULL;
 
 
 --
@@ -29535,6 +31294,14 @@ ALTER TABLE ONLY public.vehicle_log_cards
 
 
 --
+-- Name: driver_codes fk_rails_ea29d36c0b; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.driver_codes
+    ADD CONSTRAINT fk_rails_ea29d36c0b FOREIGN KEY (driver_account_id) REFERENCES public.driver_accounts(id) ON DELETE CASCADE;
+
+
+--
 -- Name: routing_settings fk_rails_ea850ef1c5; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -29719,6 +31486,14 @@ ALTER TABLE ONLY public.external_vehicle_submissions
 
 
 --
+-- Name: driver_locations fk_rails_f0e8e283d4; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.driver_locations
+    ADD CONSTRAINT fk_rails_f0e8e283d4 FOREIGN KEY (driver_account_id) REFERENCES public.driver_accounts(id) ON DELETE CASCADE;
+
+
+--
 -- Name: app_notifications fk_rails_f0f4d90804; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -29799,6 +31574,14 @@ ALTER TABLE ONLY public.vehicle_finance_entries
 
 
 --
+-- Name: child_sessions fk_rails_f345076c9d; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.child_sessions
+    ADD CONSTRAINT fk_rails_f345076c9d FOREIGN KEY (dependant_id) REFERENCES public.dependants(id) ON DELETE CASCADE;
+
+
+--
 -- Name: school_policy_versions fk_rails_f3490479bd; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -29847,6 +31630,14 @@ ALTER TABLE ONLY public.driver_pay_months
 
 
 --
+-- Name: app_issue_reports fk_rails_f4c27f177f; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_issue_reports
+    ADD CONSTRAINT fk_rails_f4c27f177f FOREIGN KEY (dependant_id) REFERENCES public.dependants(id) ON DELETE SET NULL;
+
+
+--
 -- Name: client_invoices fk_rails_f51154a7fe; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -29860,6 +31651,14 @@ ALTER TABLE ONLY public.client_invoices
 
 ALTER TABLE ONLY public.fuel_entries
     ADD CONSTRAINT fk_rails_f512993488 FOREIGN KEY (fuel_company_id) REFERENCES public.fuel_companies(id);
+
+
+--
+-- Name: operator_drivers fk_rails_f52db3faa0; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.operator_drivers
+    ADD CONSTRAINT fk_rails_f52db3faa0 FOREIGN KEY (requested_by_id) REFERENCES public.users(id) ON DELETE SET NULL;
 
 
 --
@@ -30028,6 +31827,14 @@ ALTER TABLE ONLY public.route_charges
 
 ALTER TABLE ONLY public.driver_jwts
     ADD CONSTRAINT fk_rails_fdb8670e57 FOREIGN KEY (driver_account_id) REFERENCES public.driver_accounts(id);
+
+
+--
+-- Name: app_issue_reports fk_rails_fdbc7ee199; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_issue_reports
+    ADD CONSTRAINT fk_rails_fdbc7ee199 FOREIGN KEY (household_id) REFERENCES public.households(id) ON DELETE SET NULL;
 
 
 --
@@ -30213,6 +32020,42 @@ ALTER TABLE public.trip_occurrences
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261201110200'),
+('20261201110100'),
+('20261201110000'),
+('20261201100100'),
+('20261201100000'),
+('20261201090200'),
+('20261201090100'),
+('20261201090000'),
+('20261130230200'),
+('20261130230100'),
+('20261130230000'),
+('20261130220000'),
+('20261130210200'),
+('20261130210100'),
+('20261130210000'),
+('20261130200100'),
+('20261130200000'),
+('20261130190100'),
+('20261130190000'),
+('20261130180200'),
+('20261130180100'),
+('20261130180000'),
+('20261130170000'),
+('20261130160000'),
+('20261130150200'),
+('20261130150100'),
+('20261130150000'),
+('20261130140200'),
+('20261130140100'),
+('20261130140000'),
+('20261130130100'),
+('20261130130000'),
+('20261130120000'),
+('20261130110100'),
+('20261130110000'),
+('20261130100000'),
 ('20261123120000'),
 ('20261123100000'),
 ('20261119110000'),

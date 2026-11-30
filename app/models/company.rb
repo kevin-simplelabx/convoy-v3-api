@@ -7,6 +7,7 @@
 #  accepts_personal_bookings :boolean          default(FALSE), not null
 #  business_units_enabled    :boolean          default(FALSE), not null
 #  code                      :string(6)        not null
+#  corporate_shuttle_enabled :boolean          default(TRUE), not null
 #  country                   :string           default("SG"), not null
 #  country_set_at            :datetime
 #  date_format               :string           default("dmy"), not null
@@ -20,6 +21,7 @@
 #  ops_hours                 :string
 #  ops_phone                 :string
 #  ops_whatsapp              :string
+#  pay_visibility            :string           default("live"), not null
 #  pickup_grace_minutes      :integer          default(2), not null
 #  route_list_import_enabled :boolean          default(TRUE), not null
 #  school_run_enabled        :boolean          default(TRUE), not null
@@ -31,6 +33,8 @@
 #  theme_color               :string
 #  time_format               :string           default("24"), not null
 #  timezone                  :string           default("Asia/Singapore"), not null
+#  verified_at               :datetime
+#  website                   :string
 #  created_at                :datetime         not null
 #  updated_at                :datetime         not null
 #  country_set_by_id         :bigint
@@ -53,6 +57,8 @@ class Company < ApplicationRecord
   mount_uploader :logo, ImageUploader
 
   include SyncsOccurrences
+  # Only the Driver app pay setting is audited (HR > Audit Log).
+  audited only: :pay_visibility
 
   has_many :users, dependent: :restrict_with_error
   has_many :country_requests, class_name: "CompanyCountryRequest", dependent: :restrict_with_error
@@ -67,6 +73,9 @@ class Company < ApplicationRecord
 
   enum :status, { active: "active", suspended: "suspended" }, validate: true
   enum :observed_holidays, { off: "off", work: "work" }, prefix: :observed, validate: true
+  # HR > Earnings > Show Pay to Drivers in the Driver App: live = this month (in progress) and confirmed months,
+  # confirmed = confirmed months only, off = My Earnings hidden.
+  enum :pay_visibility, { live: "live", confirmed: "confirmed", off: "off" }, prefix: :pay, validate: true
 
   normalizes :code, with: ->(v) { v.to_s.strip.upcase }
 
@@ -81,8 +90,16 @@ class Company < ApplicationRecord
   validates :timezone, inclusion: { in: ActiveSupport::TimeZone::MAPPING.values.uniq | TZInfo::Timezone.all_identifiers }
   validates :theme_color, format: { with: /\A#\h{6}\z/ }, allow_blank: true
   validates :external_vehicle_cap, numericality: { only_integer: true, greater_than_or_equal_to: 0 }
+  validates :website, format: { with: %r{\Ahttps?://\S+\z}i, message: "must start with http:// or https://" }, allow_blank: true
   validates :ops_email, format: { with: URI::MailTo::EMAIL_REGEXP }, allow_blank: true
   validates :ops_phone, :ops_whatsapp, phone: { possible: true, allow_blank: true }
+
+  # Convoy has checked the company's business registration (set by Convoy Admin; the Driver app shows Verified).
+  def verified? = verified_at.present?
+
+  def verified=(value)
+    self.verified_at = ActiveModel::Type::Boolean.new.cast(value) ? (verified_at || Time.current) : nil
+  end
 
   # Country: picked once, then locked (a change is a CompanyCountryRequest Convoy approves).
   def country_locked? = country_set_at.present?

@@ -14,7 +14,6 @@
 #  default_po         :string
 #  discarded_at       :datetime
 #  email              :string
-#  email_domains      :string           default([]), not null, is an Array
 #  kind               :string           default("company"), not null
 #  late_cancel_hours  :integer          default(24), not null
 #  name               :string           not null
@@ -35,7 +34,6 @@
 #  index_clients_on_company_id_and_code                 (company_id,code) UNIQUE
 #  index_clients_on_company_id_and_name_not_individual  (company_id,name) UNIQUE WHERE ((discarded_at IS NULL) AND ((kind)::text <> 'individual'::text))
 #  index_clients_on_discarded_at                        (discarded_at)
-#  index_clients_on_email_domains                       (email_domains) USING gin
 #  index_clients_on_rate_card_id                        (rate_card_id)
 #  index_clients_one_individual_per_account             (company_id,app_account_id) UNIQUE WHERE ((app_account_id IS NOT NULL) AND (discarded_at IS NULL))
 #
@@ -48,7 +46,6 @@
 # A Managed Client: a company, an individual, or a transport company that gives us work (we are the sub-contractor).
 class Client < ApplicationRecord
   include TenantScoped
-  include TagList
   audited
   has_associated_audits
   include Discard::Model
@@ -63,6 +60,8 @@ class Client < ApplicationRecord
   has_many :bookable_vehicle_types, class_name: "ClientBookableVehicleType", dependent: :delete_all
   has_many :users, class_name: "ClientUser", dependent: :restrict_with_error
   has_many :riders, class_name: "ClientRider", dependent: :delete_all, inverse_of: :client
+  # Staff Access: work email domains whose staff see this client's shuttles in the Convoy App (Live ones only).
+  has_many :email_domains, class_name: "ClientEmailDomain", dependent: :delete_all, inverse_of: :client
   has_many :teams, class_name: "ClientTeam", dependent: :delete_all
   belongs_to :rate_card, optional: true
   has_many :bill_funds, -> { kept.order(:position, :name) }, class_name: "ClientBillFund", inverse_of: :client
@@ -72,15 +71,11 @@ class Client < ApplicationRecord
   # Client Portal › Logo and Colour: the logo (with its width / height for the strip) and a colour line.
   mount_uploader :brand_logo, BrandLogoUploader
 
-  # Work-email domains ('google.com'): a verified work email on one invites that person to this client's staff shuttle.
-  tag_list :email_domains
-
   enum :kind, { company: "company", individual: "individual", transport_company: "transport_company" }, validate: true
 
   accepts_nested_attributes_for :sites, :end_customers, :pickup_points, allow_destroy: true
 
   before_validation :assign_code, on: :create
-  before_validation :clean_email_domains
   normalizes :email, with: ->(v) { v.to_s.strip.downcase.presence }
   normalizes :uen, with: ->(v) { Uen.normalize(v) }
   normalizes :name, with: ->(v) { v.to_s.squish }
@@ -98,7 +93,6 @@ class Client < ApplicationRecord
   validates :late_cancel_hours, numericality: { only_integer: true, in: 0..720 }
   validates :brand_color, format: { with: /\A#\h{6}\z/, message: "Enter the colour as a hex code like #004F59" }, allow_nil: true
   validate :individual_reachable
-  validate :email_domains_valid
 
   before_save :measure_brand_logo, if: :brand_logo_changed?
 
@@ -125,21 +119,6 @@ class Client < ApplicationRecord
 
   def assign_code
     self.code ||= format("CL%05d", CompanySequence.next!(:client_code))
-  end
-
-  # "@Google.com" / " google.com " -> "google.com".
-  def clean_email_domains
-    self.email_domains = email_domains.map { it.to_s.strip.delete_prefix("@").downcase }
-  end
-
-  def email_domains_valid
-    email_domains.each do |domain|
-      if !domain.match?(/\A[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+\z/)
-        errors.add(:email_domains, "include #{domain}, which is not a domain like google.com")
-      elsif ConvoyApp.free_mail?(domain)
-        errors.add(:email_domains, "include #{domain}, a personal mail provider")
-      end
-    end
   end
 
   def measure_brand_logo

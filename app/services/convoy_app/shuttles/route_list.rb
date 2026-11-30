@@ -27,7 +27,7 @@ module ConvoyApp
           pins = ShuttlePin.where(app_account_id: @account.id).pluck(:trip_id)
           usual = UsualOf.for(@account, employer.client)
           today_runs = runs_today(trips, today)
-          cards = trips.map { card(it, pins.include?(it.id), usual, today_runs[it.id] || []) }
+          cards = trips.map { card(it, employer, pins.include?(it.id), usual, today_runs[it.id] || []) }
           { employers: employers.map(&:json), employer: employer.json, usual: usual_json(usual, trips), tags: chips(cards), tag: @tag,
             routes: filter(cards).sort_by { [ it[:pinned] ? 0 : 1, it[:name].downcase, it[:id] ] } }
         end
@@ -49,8 +49,8 @@ module ConvoyApp
         TripOccurrence.where(trip_id: trips.map(&:id), date: today).visible.includes(:stop_events).order(:starts_at).to_a.group_by(&:trip_id)
       end
 
-      def card(trip, pinned, usual, runs)
-        { id: trip.id, name: trip.title, label: trip.label, tags: Shuttles.tags(trip), pinned:, no_fixed_bus: trip.no_fixed_bus,
+      def card(trip, employer, pinned, usual, runs)
+        { id: trip.id, name: trip.title, by: employer.company.name, label: trip.label, tags: Shuttles.tags(trip), pinned:, no_fixed_bus: trip.no_fixed_bus,
           directions: Shuttles.directions(trip).map { summary(trip, it) }, now: now_text(runs),
           usual: usual.trip_id == trip.id ? usual_line(trip, usual) : nil }
       end

@@ -52,6 +52,7 @@ on a disposal: use these instead.
 - `start`: `agreed` (default) or `now`. **Now** counts only before the agreed time, when the coordinator asked to start
   early: the block then starts now. After the agreed time the block always starts at the agreed time (a late coordinator
   does not move it); `late_minutes` says how late.
+- Also puts the driver **On Shift** (as Start does, [gps § 5](gps.md#5-on-shift--off-shift-put-drivershift)) and takes `gps_off: true` (Continue Without GPS in the "GPS is off" dialog, [driving § 2](driving.md#2-start-the-trip-post-driverrunsidstart)); the first time is kept on the run.
 - `422` code `not_arrived` before arriving; `started` when already started; `details.start_odometer`.
 
 ## 3. Runs
@@ -85,6 +86,15 @@ that operations was told), step 2 (the client signs and types their name). No of
   `released_by` (`details.released_by`).
 - An open run ends; the last point is recorded; the trip ends (`status: "ended"`). The summary ("Disposal 5h 0m, 32 km,
   released by Alex Hwang") goes to the office as the driver's feedback unless `feedback` is sent.
+
+### 5.1 Force end a disposal
+
+`POST /driver/runs/:id/force_end` ([driving § 10](driving.md#10-force-end-trip-post-driverrunsidforce_end): `reason`,
+`called_operations: true`) works on a disposal at any time after Start. With the block started it closes it like End
+Disposal, but without the odometer: an open run ends, `record.ended_at` = `at`, `used_minutes` / `overtime_minutes` are
+fixed from the block clock, `end_odometer`, `end_photo`, `km`, `released_by` stay null. The run shows `driver_end.kind:
+"forced"` and Trip History "Force ended: <reason>". Not started yet: the trip simply ends. The office may fill in the
+km later (not built).
 
 ## 6. The block clock
 

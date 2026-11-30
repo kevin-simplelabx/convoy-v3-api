@@ -23,10 +23,11 @@ household.members.find_or_create_by!(app_account: mei_ling) do |m|
   m.assign_attributes(status: :invited, relationship: "Grandparent", invited_via: :manual, invited_by: rachel, invite_phone: mei_ling_mobile)
 end
 
-school = ActsAsTenant.without_tenant { School.find_by(name: "St. Stephen's School") }
+school = DirectorySchool.listed("St. Stephen's School")
 [ [ "Ethan Tan", Date.new(2016, 3, 14), "Primary 4", "boy", "S4-0412" ], [ "Lucas Tan", Date.new(2021, 8, 2), "Primary 1", "boy", nil ] ].each do |name, dob, level, gender, sid|
   child = household.dependants.find_or_initialize_by(name:)
-  child.update!(birth_date: dob, level:, gender:, student_id: sid, school_id: school&.id, school_name: "St. Stephen's School") if child.new_record?
+  child.update!(birth_date: dob, level:, gender:, student_id: sid, school_name: "St. Stephen's School") if child.new_record?
+  child.update!(directory_school: school) if child.directory_school_id.nil?
 end
 # Ethan's photo: the child photo the driver sees on his School Bus runs (Driver app › Attendance).
 ethan = household.dependants.find_by!(name: "Ethan Tan")

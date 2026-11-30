@@ -8,6 +8,8 @@
 #  display_name      :string
 #  display_photo     :string
 #  display_set_at    :datetime
+#  expired_at        :datetime
+#  expires_at        :datetime
 #  invited_at        :datetime
 #  joined_at         :datetime
 #  left_at           :datetime
@@ -22,6 +24,7 @@
 #  display_set_by_id :bigint
 #  driver_account_id :bigint
 #  last_vehicle_id   :bigint
+#  requested_by_id   :bigint
 #
 # Indexes
 #
@@ -31,6 +34,8 @@
 #  index_drivers_on_driver_account_id      (driver_account_id)
 #  index_drivers_on_last_vehicle_id        (last_vehicle_id)
 #  index_drivers_on_live_phone             (company_id,phone) UNIQUE WHERE (((status)::text = ANY ((ARRAY['pending'::character varying, 'active'::character varying])::text[])) AND (discarded_at IS NULL))
+#  index_drivers_on_requested_by_id        (requested_by_id)
+#  index_drivers_pending_expires_at        (expires_at) WHERE (((status)::text = 'pending'::text) AND (discarded_at IS NULL))
 #
 # Foreign Keys
 #
@@ -38,6 +43,7 @@
 #  fk_rails_...  (display_set_by_id => users.id)
 #  fk_rails_...  (driver_account_id => driver_accounts.id)
 #  fk_rails_...  (last_vehicle_id => vehicles.id)
+#  fk_rails_...  (requested_by_id => users.id) ON DELETE => nullify
 #
 # An own driver: added with name and mobile (an invite); they set up their own Convoy Driver account.
 # Invite states and mobile rules: InvitedDriver.

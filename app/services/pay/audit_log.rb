@@ -4,9 +4,9 @@ module Pay
   class AuditLog < ApplicationService
     ITEMS = { "PayRatePlan" => "rate_plan", "PayScheme" => "pay_scheme", "PayBonus" => "campaign_bonus", "PayReward" => "reward",
               "DriverPayScheme" => "driver_assignment", "DriverVehicleType" => "driver_assignment", "DriverPayMonth" => "driver_pay",
-              "DriverPointLot" => "points", "DriverPointDeduction" => "points" }.freeze
+              "DriverPointLot" => "points", "DriverPointDeduction" => "points", "Company" => "driver_app" }.freeze
     ITEM_LABELS = { "rate_plan" => "Rate Plan", "pay_scheme" => "Pay Scheme", "campaign_bonus" => "Bonus", "reward" => "Reward",
-                    "driver_assignment" => "Driver", "driver_pay" => "Driver Pay", "points" => "Points" }.freeze
+                    "driver_assignment" => "Driver", "driver_pay" => "Driver Pay", "points" => "Points", "driver_app" => "Driver App" }.freeze
     ACTIONS = %w[create update delete lock unlock award deduct confirm reopen].freeze
     LIMIT = 500
 
@@ -29,6 +29,8 @@ module Pay
     def company_scope(types)
       company = ActsAsTenant.current_tenant
       types.map do |t|
+        next Audited::Audit.where(auditable_type: t, auditable_id: company.id, action: "update") if t == "Company" # the pay setting only
+
         ids = t.constantize.unscoped.where(company_id: company.id).select(:id)
         Audited::Audit.where(auditable_type: t, auditable_id: ids)
       end.reduce(:or)

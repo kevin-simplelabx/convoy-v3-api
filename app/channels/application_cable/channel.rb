@@ -12,6 +12,8 @@ module ApplicationCable
 
     # Still signed in (the sign-in row is there and not expired)?
     def signed_in?
+      return ChildSession.exists?(id: connection.child_session.id) if connection.child_session
+
       jwt = connection.driver_jwt || connection.app_jwt
       jwt.present? && jwt.class.exists?(id: jwt.id, exp: Time.current..)
     end

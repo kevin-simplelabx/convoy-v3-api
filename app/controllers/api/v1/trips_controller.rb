@@ -18,6 +18,7 @@ module Api
       def create
         trip = authorize Trip.new
         ensure_school_run_on! if trip_params[:kind] == "school_run"
+        ensure_corporate_shuttle_on! if trip_params[:kind] == "corporate_shuttle"
         result = Trips::Save.call(trip:, attributes: trip_params, return_attributes: return_params, user: current_user)
         render json: {
           data: TripBlueprint.render_as_hash(present(reload(result.trip)), view: :full),
@@ -28,6 +29,7 @@ module Api
       def update
         trip = authorize kept.includes(*FULL).find(params[:id])
         ensure_school_run_on! if trip.school_run? || trip_params[:kind] == "school_run"
+        ensure_corporate_shuttle_on! if trip_params[:kind] == "corporate_shuttle" && !trip.corporate_shuttle?
         Trips::Save.call(trip:, attributes: trip_params, user: current_user)
         render_data reload(trip), TripBlueprint, view: :full
       end
@@ -68,6 +70,11 @@ module Api
       # School Run is a paid add-on: 403 when Convoy Admin has it off for the company.
       def ensure_school_run_on!
         raise Pundit::NotAuthorizedError, "School Run is not enabled for this company" unless current_company.school_run_enabled?
+      end
+
+      # Corporate Shuttle add-on off: no new shuttles (422). Editing a shuttle that already exists stays allowed.
+      def ensure_corporate_shuttle_on!
+        raise ApplicationService::Error, "Corporate Shuttle is not enabled for this company" unless current_company.corporate_shuttle_enabled?
       end
 
       def kept = policy_scope(Trip).kept

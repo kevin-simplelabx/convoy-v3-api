@@ -7,48 +7,67 @@
 # Table name: driver_accounts
 # Database name: primary
 #
-#  id                   :bigint           not null, primary key
-#  address              :text
-#  date_of_birth        :date
-#  email                :string
-#  encrypted_password   :string           default(""), not null
-#  id_number            :text
-#  id_number_masked     :string
-#  last_sign_in_at      :datetime
-#  name                 :string
-#  nationality          :string
-#  password_set_at      :datetime
-#  phone                :string           not null
-#  phone_verified_at    :datetime
-#  photo                :string
-#  postal_code          :string
-#  residential_status   :string
-#  singpass_fields      :string           default([]), not null, is an Array
-#  singpass_verified_at :datetime
-#  created_at           :datetime         not null
-#  updated_at           :datetime         not null
+#  id                    :bigint           not null, primary key
+#  address               :text
+#  country               :string
+#  date_of_birth         :date
+#  deletion_requested_at :timestamptz
+#  email                 :string
+#  email_verified_at     :timestamptz
+#  encrypted_password    :string           default(""), not null
+#  id_number             :text
+#  id_number_masked      :string
+#  last_sign_in_at       :datetime
+#  name                  :string
+#  nationality           :string
+#  on_shift              :boolean          default(TRUE), not null
+#  password_set_at       :datetime
+#  phone                 :string           not null
+#  phone_verified_at     :datetime
+#  photo                 :string
+#  postal_code           :string
+#  residential_status    :string
+#  shift_changed_at      :timestamptz
+#  singpass_fields       :string           default([]), not null, is an Array
+#  singpass_verified_at  :datetime
+#  created_at            :datetime         not null
+#  updated_at            :datetime         not null
 #
 # Indexes
 #
-#  index_driver_accounts_on_email  (email) UNIQUE WHERE (email IS NOT NULL)
-#  index_driver_accounts_on_phone  (phone) UNIQUE
+#  index_driver_accounts_on_deletion_requested  (deletion_requested_at) WHERE (deletion_requested_at IS NOT NULL)
+#  index_driver_accounts_on_email               (email) UNIQUE WHERE (email IS NOT NULL)
+#  index_driver_accounts_on_phone               (phone) UNIQUE
 #
 class DriverAccount < ApplicationRecord
-  RESIDENTIAL_STATUSES = [ "Singapore Citizen", "Permanent Resident", "Employment Pass", "S Pass", "Work Permit", "Other" ].freeze
+  # Residential status options of the app (the first is its default).
+  RESIDENTIAL_STATUSES = [ "Citizen", "Permanent Resident", "Work Pass", "Other" ].freeze
+  # Delete Account: the profile, licences and photos are removed this long after the request unless the driver signs in.
+  DELETION_GRACE = 30.days
   # Personal Details the driver can fill in; the ones Singpass verified (singpass_fields) are locked.
   PROFILE_FIELDS = %w[name date_of_birth nationality residential_status id_number address postal_code].freeze
+  # Regions the app offers before log-in (sent with every sign-in, kept as the account's market).
+  COUNTRIES = %w[SG MY TW TH HK].freeze
+  # Password rules of the Driver app (V2): 8+ characters with a lower case, an upper case, a number and a special character.
+  PASSWORD_RULES = { /[a-z]/ => "a lower case letter", /[A-Z]/ => "an upper case letter", /\d/ => "a number",
+                     /[^A-Za-z0-9]/ => "a special character" }.freeze
 
   devise :database_authenticatable, :jwt_authenticatable, jwt_revocation_strategy: Devise::JWT::RevocationStrategies::Null
 
-  audited except: %i[encrypted_password id_number last_sign_in_at]
+  audited except: %i[encrypted_password id_number last_sign_in_at on_shift shift_changed_at]
 
   mount_uploader :photo, ImageUploader
   encrypts :id_number
 
+  scope :due_for_deletion, -> { where(deletion_requested_at: ..DELETION_GRACE.ago) }
+
   has_many :drivers, dependent: :nullify
   has_many :operator_drivers, dependent: :nullify
   has_many :jwts, class_name: "DriverJwt", dependent: :delete_all
+  has_many :phones, class_name: "DriverPhone", dependent: :delete_all
   has_many :devices, class_name: "DriverDevice", dependent: :delete_all
+  has_many :shift_events, class_name: "DriverShiftEvent", dependent: :delete_all
+  has_one :location, class_name: "DriverLocation", dependent: :delete
   has_many :licences, -> { order(:created_at, :id) }, class_name: "DriverLicence", dependent: :destroy, inverse_of: :driver_account
 
   normalizes :phone, with: PhoneNormalizer
@@ -58,37 +77,67 @@ class DriverAccount < ApplicationRecord
   validates :phone, presence: true, uniqueness: true, phone: { possible: true, allow_blank: true }
   validates :email, uniqueness: true, format: { with: URI::MailTo::EMAIL_REGEXP }, allow_nil: true
   validates :password, length: { within: Devise.password_length, message: "needs at least 8 characters" }, confirmation: true, allow_nil: true
+  validate :password_rules
+  validates :country, inclusion: { in: COUNTRIES }, allow_nil: true
   validates :residential_status, inclusion: { in: RESIDENTIAL_STATUSES }, allow_nil: true
   validates :postal_code, format: { with: /\A\d{6}\z/, message: "must be 6 digits" }, allow_blank: true
   validate :date_of_birth_in_past
 
   normalizes :id_number, with: ->(v) { v.to_s.gsub(/\s+/, "").upcase.presence }
+  after_create :add_welcome
+
   before_save { self.id_number_masked = DriverKycProfile.mask(id_number) if id_number_changed? }
 
+  # The Welcome line at the top of a new account's bell.
+  def add_welcome
+    ActsAsTenant.without_tenant do
+      DriverNotification.create!(driver_account: self, kind: "welcome", title: "Welcome to Convoy",
+                                 body: "You are all set. Transport companies connect with you using your mobile number, and their requests show here.")
+    end
+  end
+
   def password_set? = password_set_at.present?
+
+  def email_verified? = email.present? && email_verified_at.present?
+
+  # "b***o@gmail.com": where an email code went.
+  def email_masked = email && self.class.mask_email(email)
+
+  def self.mask_email(email)
+    name, domain = email.to_s.split("@", 2)
+    "#{name[0]}***#{name[-1] if name.size > 1}@#{domain}"
+  end
 
   def singpass_verified? = singpass_verified_at.present?
 
   def locked_fields = singpass_verified? ? singpass_fields : []
 
   # FIN for pass holders, else NRIC.
-  def id_label = residential_status.to_s.match?(/work permit|employment pass|s pass/i) ? "FIN" : "NRIC"
+  def id_label = residential_status.to_s.match?(/work pass/i) ? "FIN" : "NRIC"
 
   # Address as one line, with the postal code: "Blk 310 Tampines St 33 #07-114, Singapore 520310".
   def full_address = [ address, postal_code && "Singapore #{postal_code}" ].compact_blank.join(", ").presence
 
-  # Complete My Profile: what companies check before they send trips.
+  # Complete My Profile (the "You are in!" checklist, in this order): what companies check before they send trips. Only
+  # Personal Details is required; the rest is recommended. A licence counts when it was captured (no classes needed).
   def completeness
-    items = {
-      phone: phone_verified_at.present?,
-      name: name.present?,
-      date_of_birth: date_of_birth.present?,
-      email_password: email.present? && password_set?,
-      licences: licences.any? { it.kind == "dl" && it.classes.present? } && licences.any? { it.kind == "vl" && it.classes.present? },
-      photo: photo.present?
-    }
-    { done: items.count { _2 }, total: items.size, items: items.map { |key, done| { key:, done: } } }
+    licence = ->(kind) { licences.any? { it.kind == kind && (it.captured? || it.classes.present?) } }
+    items = [
+      [ :phone, phone_verified_at.present?, false ],
+      [ :personal_details, name.present? && date_of_birth.present?, true ],
+      [ :email_password, email.present? && password_set?, false ],
+      [ :driving_licence, licence.("dl"), false ],
+      [ :vocational_licence, licence.("vl"), false ],
+      [ :photo, photo.present?, false ],
+      [ :address, address.present?, false ]
+    ].map { |key, done, required| { key:, done:, required: } }
+    { done: items.count { it[:done] }, total: items.size, required_done: items.select { it[:required] }.all? { it[:done] }, items: }
   end
+
+  def deletion_scheduled? = deletion_requested_at.present?
+
+  # The day the profile is removed unless the driver signs in before.
+  def deletion_on = deletion_requested_at && (deletion_requested_at + DELETION_GRACE).to_date
 
   def phone_display = Phonelib.parse(phone).then { |p| p.valid? ? p.international : phone }
 
@@ -105,10 +154,11 @@ class DriverAccount < ApplicationRecord
   # The membership with this key ("driver-4", "operator_driver-2"), or nil.
   def membership(key) = memberships.find { |m| DriverMembership.key(m) == key.to_s }
 
-  # Company records with this mobile number not yet linked to anyone: they become this person's.
+  # Pending and active company records with this mobile number not yet linked to anyone: they become this person's. Past
+  # ones stay unlinked (a recycled number must not show someone else's history).
   def link_memberships!
     ActsAsTenant.without_tenant do
-      [ Driver, OperatorDriver ].each { |klass| klass.kept.where(phone:, driver_account_id: nil).update_all(driver_account_id: id) } # rubocop:disable Rails/SkipsModelValidations
+      [ Driver, OperatorDriver ].each { |klass| klass.live.where(phone:, driver_account_id: nil).update_all(driver_account_id: id) } # rubocop:disable Rails/SkipsModelValidations
     end
   end
 
@@ -123,6 +173,11 @@ class DriverAccount < ApplicationRecord
   end
 
   private
+
+  def password_rules
+    missing = PASSWORD_RULES.reject { |rule, _| password.to_s.match?(rule) }.values
+    errors.add(:password, "needs #{missing.to_sentence}") if password && missing.any?
+  end
 
   def date_of_birth_in_past
     errors.add(:date_of_birth, "must be in the past") if date_of_birth && date_of_birth >= Date.current

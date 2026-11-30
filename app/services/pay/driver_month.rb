@@ -42,7 +42,7 @@ module Pay
       types = VehicleType.enabled_for(ActsAsTenant.current_tenant).to_a
       TripOccurrence.in_month(@month).visible.where(driver: @driver)
                     .joins("LEFT JOIN vehicles ON vehicles.id = trip_occurrences.vehicle_id").where(vehicles: { operator_id: nil })
-                    .includes(:vehicle, :trip).chronological.map do |occ|
+                    .includes(:vehicle, :trip, school_route: :school).chronological.map do |occ|
         hourly = occ.kind == "disposal" || occ.trip&.trip_value_by_hours?
         hours = hourly ? quarter_hours(occ) : nil
         type_id = terms.vehicle_type_id_on(occ.date) || VehicleType.for_seats(types, occ.vehicle&.seats)&.id

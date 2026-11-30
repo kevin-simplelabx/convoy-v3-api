@@ -194,6 +194,7 @@ with_company("SD") do
     OccurrencePassenger.where(occurrence_id: occ.id, occurrence_date: occ.date).delete_all
     DriverAppAction.where(occurrence_id: occ.id, occurrence_date: occ.date).delete_all
     occ.update_columns(status: "scheduled", started_at: nil, ended_at: nil, driver_end: nil, driver_end_reason: nil, end_on_board: nil, # rubocop:disable Rails/SkipsModelValidations
+                       standby_arrived_at: nil, standby_left_at: nil, standby_skipped_at: nil,
                        cancelled_at: nil, cancelled_by_id: nil, max_delay_minutes: nil, overridden_fields: occ.overridden_fields - [ "status" ])
   end
   # A run of hers still on the road on those days (started in the app and never ended, e.g. a test on staging) blocks
@@ -238,7 +239,11 @@ with_company("SD") do
     reset.(forced)
     t = forced.starts_at
     first = Occurrences::Stops.detailed(forced).reject { it[:waypoint] }.first
-    drive.(forced, "start", :start, t - 5.minutes)
+    drive.(forced, "start", :start, t - 15.minutes)
+    if Occurrences::Standby.open?(forced.reload) # the shuttle's standby bay first (Point 1 is refused until it is left)
+      drive.(forced, "standby-arrive", :standby_arrive, t - 12.minutes)
+      drive.(forced, "standby-leave", :standby_leave, t - 3.minutes)
+    end
     drive.(forced, "arrive-0", :arrive, t, position: first[:position])
     drive.(forced, "leave-0", :leave, t + 2.minutes, position: first[:position], boarded: 9, alighted: 0)
     drive.(forced, "force-end", :force_end, t + 12.minutes, reason: "Accident", called_operations: true,
@@ -265,4 +270,15 @@ with_company("SD") do
       occ.update_columns(started_at: occ.starts_at - 5.minutes, ended_at: ended, driver_end: occ.driver_end || "completed", end_on_board: 0) # rubocop:disable Rails/SkipsModelValidations
     end
   end
+end
+
+# On / Off Shift (V2 24/11): Eric Pang is on shift since a few days with one earlier break; Tony Tan (managed driver) is
+# off shift. Only history that is not there yet is added.
+[ [ "+6592104100", true, [ [ 3.days.ago.change(hour: 7), true ], [ 2.days.ago.change(hour: 19), false ], [ 1.day.ago.change(hour: 6, min: 40), true ] ] ],
+  [ "+6595807810", false, [ [ 2.days.ago.change(hour: 7), true ], [ 1.day.ago.change(hour: 18, min: 30), false ] ] ] ].each do |phone, on, changes|
+  account = DriverAccount.find_by(phone: PhoneNormalizer.call(phone)) or next
+  next if account.shift_events.exists?
+
+  changes.each { |at, state| account.shift_events.create!(on_shift: state, at:, source: "manual") }
+  account.update_columns(on_shift: on, shift_changed_at: changes.last.first) # rubocop:disable Rails/SkipsModelValidations
 end

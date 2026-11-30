@@ -226,9 +226,10 @@ on it; cancelled, skipped and upcoming runs earn nothing.
 | Confirm Month (confirm text in the prototype) | `POST /pay/earnings/:driver_id/confirm?month=2026-10` |
 | Reopen Month (Admin; confirm "Reopen <Month> for <driver>?") | `DELETE /pay/earnings/:driver_id/confirm?month=2026-10` |
 | Click a Trip ID | Scheduler day view of that run (`date`, run `id`) |
+| Show Pay to Drivers in the Driver App (card under the month card; pills) | `PATCH /pay/earnings/visibility { pay_visibility }` |
 
 List row: `{ driver_id, name, month, total, completed, held, vehicle { id, plate }, status, confirmed }`;
-`meta { month, completed, held, total, confirmed, drivers }` ("<confirmed> of <drivers> confirmed").
+`meta { month, completed, held, total, confirmed, drivers, pay_visibility }` ("<confirmed> of <drivers> confirmed").
 `status`: `confirmed` (badge Confirmed), `held` (a run has an issue: Held), `to_confirm` (month ended: To Confirm), `open` (Open).
 `confirmed`: `{ by, at, total }` or `null`. A confirmed month shows the frozen `total`.
 
@@ -240,7 +241,7 @@ Driver (`GET /pay/earnings/:driver_id`, and the answer of Confirm / Reopen) adds
 | `counts` | `{ completed, issue, cancelled, upcoming, running }` (KPIs) |
 | `can_confirm`, `why` | `why`: "The month can be confirmed from 1 Dec 2026", "No pay scheme assigned. Pick one in Drivers", "1 trip has an issue raised. Clear them first" |
 | `breakdown` | Per part of the month: `{ from, to, scheme, rows, amounts, weeks }` (same rows as the simulator; a confirmed month: the frozen rows) |
-| `runs` | `[{ id, date, start_time, end_time, trip_id, trip_label, kind, plate, trip_value, hours, status, issue { reason, at }, amount }]` |
+| `runs` | `[{ id, date, start_time, end_time, trip_id, trip_label, title, kind, plate, trip_value, hours, status, issue { reason, at }, amount }]` (`title`: the trip's title or the school route) |
 
 Run `status`: `completed` (Completed), `issue` (Issue Raised: pay held), `running`, `upcoming`, `cancelled`. `amount` = what the
 run earned (completed runs only). `hours` is set for runs paid by the hour (disposal, or trips priced by the hour), to the
@@ -250,7 +251,27 @@ Confirm `422`: the `why` texts, "<Month> is already confirmed". Once a month is 
 its runs answers `422` "Driver pay for October 2026 is confirmed. Reopen it in HR, Earnings first".
 
 **Export Statement** is printed by the front end from this data (header "Earnings Statement", the breakdown, the runs;
-"Provisional, not yet confirmed" until confirmed).
+"Provisional, not yet confirmed" until confirmed). The Driver app gets the same data for earlier months
+(`statement` of `GET /driver/earnings`, [driver/earnings.md](../driver/earnings.md)) and prints it on the phone.
+
+Breakdown rows carry `key` when they add to the total (`base`, `trip_pay`, `route_pay`, `hour_pay`, `daily_volume`,
+`weekly_target`, `monthly_target`, `after_guarantee`, `top_up`; confirmed bonus lines `bonus`); rows without `key`
+only explain ("Trips Counted", "Counted Towards Guarantee"…). The Salary Simulator rows have the same keys.
+
+### 5.1 Show Pay to Drivers in the Driver App
+
+What drivers see in the Driver app's **My Earnings** (one setting per company; also `pay_visibility` in the company
+payload of `GET /session` and `GET /companies/:id`):
+
+| `pay_visibility` | Pill | Line under the pills |
+| --- | --- | --- |
+| `live` (default) | This Month and Confirmed Months | Drivers see this month as it builds up (marked In progress) and every confirmed month with its statement. |
+| `confirmed` | Confirmed Months Only | Drivers see a month only after you confirm it here, with its statement. |
+| `off` | Don't Show | My Earnings is hidden in the Driver app. |
+
+`PATCH /pay/earnings/visibility { "pay_visibility": "confirmed" }` → `{ data: { pay_visibility } }` (finance permission;
+toast "Driver app pay setting saved"). `422` "Pick This Month and Confirmed Months, Confirmed Months Only or Don't Show".
+Each change is in the Audit Log (item `driver_app`, "Show Pay to Drivers: Confirmed Months Only").
 
 ## 6. Bonuses
 
@@ -372,7 +393,7 @@ assignments, points and confirmed months, newest first (the latest 500 changes).
   "meta": { "page": 1, "limit": 50, "count": 6, "pages": 1,
             "actions": ["create", "update", "delete", "lock", "unlock", "award", "deduct", "confirm", "reopen"],
             "items": { "rate_plan": "Rate Plan", "pay_scheme": "Pay Scheme", "campaign_bonus": "Bonus", "reward": "Reward",
-                       "driver_assignment": "Driver", "driver_pay": "Driver Pay", "points": "Points" } } }
+                       "driver_assignment": "Driver", "driver_pay": "Driver Pay", "points": "Points", "driver_app": "Driver App" } } }
 ```
 
 - Filters: `q` (user, name or details), `action_type` (one of `meta.actions`; labels Created, Updated, Deleted, Locked, Unlocked,

@@ -132,6 +132,9 @@ module OpsControl
         end
         list << Hit.new("miss", 2, "Not at first pick-up. #{mins(-to_go * 60)} min late") if to_go <= -MISS_AFTER
       end
+      if started? && @occ.gps_off_at
+        list << Hit.new("gps_off", 2, "Started without GPS at #{@occ.gps_off_at.in_time_zone.strftime('%H:%M')}")
+      end
       if started? && ping_minutes && ping_minutes >= GPS[0]
         list << Hit.new("gps", ping_minutes >= GPS[1] ? 2 : 1, "No GPS for #{ping_minutes} min")
       end

@@ -7,7 +7,10 @@ Conventions: [README.md](README.md). Paths start with `/api/v1`. Every call here
 (`422` "Pick a company first").
 
 A run is one trip (or School Bus route) on one day, as the company's Scheduler planned it: the driver's runs are the
-runs of the bus they drive that day, plus runs a replacement took from them (shown as **Replaced**). Runs exist up to
+runs of the bus they drive that day, plus runs a replacement took from them (shown as **Replaced**). A run leaves the
+driver's list **only when its driver changes**: when the office changes only the bus (Scheduler › Replace › Vehicle) the run
+stays with the same driver, with `replacement` carrying the new `vehicle_plate` ("Replacement Vehicle: X"); `status` is not
+`replaced` then. Runs exist up to
 120 days ahead; days further out have none yet.
 
 ## Contents
@@ -39,15 +42,24 @@ cards, [vehicle.md § 2](vehicle.md#2-the-switch-vehicle-card-on-drive)). A card
   "trip_label": "TID260921", "title": "SSS AM 1", "label": "AM 1",
   "kind": "school", "kind_label": "School Bus", "direction": "To School",
   "client": { "name": "St. Stephen's School", "via": null },
-  "status": "scheduled", "status_label": "Scheduled", "seen": false, "started_at": null, "ended_at": null, "driver_end": null,
+  "status": "scheduled", "status_label": "Scheduled", "seen": false, "started_at": null, "ended_at": null, "gps_off_at": null, "driver_end": null,
   "points_count": 4, "first_point": "Blk 123 Tampines St 11", "last_point": "St. Stephen's School",
-  "expected_pax": 13, "requires": "attendance", "contractor": null, "vehicle": { "id": 7, "plate": "PD997M" }, "replaced_by": null }
+  "standby": null, "expected_pax": 13, "requires": "attendance", "contractor": null, "vehicle": { "id": 7, "plate": "PD997M" }, "replaced_by": null }
 ```
 
 - `seen: false` → the New badge (until Trip Details is opened, § 5; it comes back when the run's time, bus or driver changes).
 - `client.via`: on a sub-contracted trip, the main contractor ("Google Asia Pacific · via ABC Transport").
+- `standby`: the standby this run needs, or null (none on the trip, a shuttle run not ticked for it, a way back without
+  its own, School Bus, School Run, disposal): `{ same, at_first_point, location, minutes, report_time, pickup_time,
+  times: { arrived_at, left_at, skipped_at } }`. The Drive card's P line: separate → "Standby 06:35 · `location`" until
+  `times.left_at`; `at_first_point` → "Report by `report_time` at Point 1" until Point 1 is arrived. `report_time` =
+  this run's first planned pick-up (`pickup_time`) − `minutes`. See [driving § 14](driving.md#14-standby-area-post-driverrunsidstandby_arrive--standby_leave--standby_skip).
 - `expected_pax`: School Bus = children on the route less Bus Not Required; others = the planned passengers.
-- `requires`: `attendance` (School Bus, School Run: tick names), `count` (shuttles with head count), or null.
+- `requires`: what the app asks at each point (label **Scan** on School Bus, **Attendance** on a School Run with a name list,
+  **Count** otherwise). `attendance` = School Bus, School Run with a name list (tick names; QR scan on School Bus);
+  `count` = School Run **without** a name list (an excursion) and a Corporate Shuttle with Head Count; `null` = Ad Hoc /
+  Charter, Airport Transfer, Disposal: no count step, no "passengers not counted" warning, go straight to Start Trip. Convoy OS
+  has no count option for those kinds (`head_count` is only kept on a Corporate Shuttle).
 - `contractor`: on a sub-contracted trip, the main contractor and its own driver app, else null:
   `{ "name": "Eastern Coaches", "requires_app": true, "choice": "contractor", "chosen_at": "2026-11-03T07:35:00+08:00" }`.
   `name` is also the app's name ("Continue on Eastern Coaches"). `requires_app: true` = the main contractor wants the
@@ -55,6 +67,12 @@ cards, [vehicle.md § 2](vehicle.md#2-the-switch-vehicle-card-on-drive)). A card
   then: `stay` (Stay on Convoy Driver App, drive as usual) or `contractor` (Continue on `name`: the card can say "On
   Eastern Coaches' app"). See [driving § 12](driving.md#12-main-contractor-app-post-driverrunsidapp_choice).
 - `status: "replaced"` → `replaced_by: { driver_name, vehicle_plate }` ("Replaced by Siti · PD4472H"); the run is read-only.
+  **Drive list** (V2 27/11): the app groups the day as a one-line **Finished** group on top (`done / total`, "n completed ·
+  n handed over · n skipped or cancelled", a progress bar, collapsible), then the runs still to drive. Finished = `ended`,
+  `skipped`, `cancelled` and **`replaced`**, which the app labels **Handed Over** (grey chip, "Handed to {`replaced_by.driver_name`}",
+  no standby / report line, never counted as done, left out of the "of n" total; the chip text is the app's, `status_label`
+  stays "Replaced"). Once per run the app shows the note "{time} {name} is now with {driver} · You do not need to drive it."
+  with OK (kept on the device). If the office takes the replacement driver off, the run comes back as `scheduled`.
 - `driver_end`: how the driver ended the run, null until then (and for a run the office ended):
   `{ "kind": "forced", "at": "2026-11-03T14:05:00+08:00", "reason": "Accident", "on_board": 4 }`.
   `kind` `completed` (Complete Trip / End Disposal; `reason` null), `forced` (Force End Trip: "Force ended at 14:05 · Accident ·
@@ -90,8 +108,10 @@ The card fields plus:
                "luggage": { "cabin": 2, "medium": 0, "large": 4, "extra_large": 0, "oversized": 0 } },
   "disposal": { "hours": 4.0, "suggested_start_odometer": 45252, "record": null },
   "series": { "day": 2, "of": 3, "title": "SD26000123" },
-  "standby": { "location": "Expo loading bay", "address": "10 Bayfront Ave", "lat": 1.284, "lng": 103.8607, "minutes": 15,
-               "report_time": "11:45", "note": "Report to the coordinator", "street_view_url": null, "photos": [] },
+  "standby": { "same": false, "at_first_point": false, "location": "Expo loading bay", "minutes": 15, "report_time": "11:45",
+               "pickup_time": "12:00", "times": { "arrived_at": "2026-11-03T11:40:00+08:00", "left_at": null, "skipped_at": null },
+               "address": "10 Bayfront Ave", "lat": 1.284, "lng": 103.8607, "note": "Report to the coordinator",
+               "street_view_url": null, "photos": [] },
   "attachments": [ { "url": "/api/v1/downloads/...", "name": "Route 3 rider list.pdf", "size": 48211, "content_type": "application/pdf" } ],
   "contacts": [ { "role": "requestor", "name": "Priya", "phone": "+6591110000", "note": null },
                 { "role": "guest", "name": "Mr Chen", "phone": "+6592220000", "note": null } ],
@@ -111,8 +131,9 @@ The card fields plus:
       "note": "Allergic to peanuts",
       "photo": { "url": "/api/v1/downloads/eyJfcmFpbHMi...", "thumb_url": "/api/v1/downloads/eyJfcmFpbHMi...", "name": "aaron.jpg",
                  "size": 48213, "content_type": "image/jpeg" },
-      "pickup_position": 0, "dropoff_position": 5, "state": "expected", "reason": null, "qr_code": "CVR1-S-1-3f9a0c1b2d4e",
-      "boarded_at": null, "board_method": null, "alighted_at": null, "alight_method": null, "marked_by": null }
+      "has_pass": true, "pickup_position": 0, "dropoff_position": 5, "state": "expected", "reason": null,
+      "boarded_at": null, "board_method": null, "board_position": null, "board_off_point": false, "alighted_at": null,
+      "alight_method": null, "alight_position": null, "alight_off_point": false, "marked_by": null }
   ],
   "before_you_go": { "not_riding": [ { "id": "S-2", "name": "Emma Lim", "point": "Blk 201 Tampines St 21", "state": "bus_not_required",
                                        "reason": "Unwell. Fever" } ], "skipped_points": [] }
@@ -123,7 +144,11 @@ The card fields plus:
 - `airport.flight_city`: the other city of the flight (may be null): arrival → "From Sydney"; departure → "Flight to
   London · be at the terminal 2.5 hours before".
 - `airport`, `disposal`, `series` (Day `day` of `of` for a booking over several days), `standby`, `replacement`:
-  null when they do not apply. `disposal.record` and the actions: [disposal.md](disposal.md).
+  null when they do not apply.
+- `standby` = the card's (§ 1) plus the place: `address`, `lat` / `lng` (S pin, dashed line to Point 1), `note`,
+  `street_view_url`, `photos` (photo tile, Street View tag). When `at_first_point` there is no S row / S pin: show
+  "Report by `report_time` · `minutes` min before pick-up" on Point 1 (`location` is null for At the First Pick-up Point;
+  a pin within 20 m keeps its saved place, still no S row). `disposal.record` and the actions: [disposal.md](disposal.md).
 - `contractor` (the main contractor's app, with the driver's choice) is a card field (§ 1).
 - `contacts` = Point of Contact, `{ role, name, phone, note }`: on trips the requestor, the guest (when not the requestor)
   and the main contractor's contact; on **School Bus** the route's attendant (`note` = the office's note, e.g. "Travels on
@@ -152,14 +177,25 @@ The card fields plus:
   - `left_early`: `{ "missing": 2, "until": "07:12" }` when the driver left with children not boarded ("left before 07:12,
     2 not boarded"); `until` = the point's planned time + the company's `pickup_grace_minutes` (null when the point has no time).
 
-**Passengers** (School Bus and School Run only; `[]` for other runs): every name with their pick-up and drop-off point
-(`position`), `state` (§ 6) and, on School Bus, `qr_code` = the child's boarding pass (match a scanned code with it;
-"Not on this trip" otherwise). `reason`: why Bus Not Required. `parent_phone` for Call Parent; `parent_phone2` = a
+**Passengers** (School Bus and School Run with a name list; `[]` for other runs): every name with their pick-up and drop-off point
+(`position`), `state` (§ 6) and `has_pass`: the child is signed in on their own phone (Convoy App Child Login), so they can
+show the rotating boarding pass; scan it with [driving § 6.1](driving.md#61-scan-a-boarding-pass-post-driverrunsidscan)
+(the server checks it: the app cannot). Children with `has_pass: false` (and every child when the phone is offline) are
+ticked by hand. Always `false` on School Run. The static `qr_code` of earlier builds is gone.
+`reason`: why Bus Not Required. `parent_phone` for Call Parent; `parent_phone2` = a
 second parent phone (School Run, when the route list has one), or `null` (always on School Bus). `photo` (School Bus):
 the child's photo from the parent's Convoy App (`{ url, thumb_url, name, size, content_type }`, signed links) for the
 child photo view and the list avatar; `null` when the child is not linked to a Convoy App child or has no photo, and
 always `null` on School Run — show the initials then. `boarded_at`, `board_method`,
 `alighted_at`, `alight_method`, `marked_by`: what was recorded (All Passengers).
+`board_position` / `alight_position`: the **point** (`position`) where the child was ticked on / off (null until then);
+`board_off_point` / `alight_off_point`: true when that point is not the child's own pick-up / drop-off point (the parent's
+alert says where, Trip History flags it). They are
+what every count comes from and what Take Attendance prefills on a re-edit: at a point show the children with
+`board_position` = this point as ticked Boarded (also when they alighted later) and those with `alight_position` = this
+point as ticked Alighted. All Passengers groups each point into **Pick up** (children whose `pickup_position` is the point)
+and **Drop off** (`dropoff_position`); a point can have both. Marks made without a place (the office's Passenger List, older
+runs) count at the child's own pick-up / drop-off point.
 
 **Before You Go**: `not_riding` = children not riding today (Bus Not Required from the parent, or marked not boarding) at
 their own stop; `skipped_points` = points that will be skipped ([Edit Route](driving.md#8-edit-route-patch-driverrunsidroute)).
@@ -175,7 +211,7 @@ Send when Trip Details opens → the card with `seen: true`.
 | `kind` / `kind_label` | `school` School Bus, `school_run` School Run, `shuttle` Shuttle, `disposal` Disposal, `airport` Airport Transfer, `adhoc` Ad Hoc |
 | `status` / `status_label` | `scheduled` Scheduled, `on_the_way` On the Way (started, first point not left yet), `started` Started, `ended` Ended, `skipped` Skipped (the driver skipped the trip), `replaced` Replaced, `cancelled` Cancelled |
 | `direction` | `To School`, `To Home` (School Bus, School Run), `Outbound`, `Return` (shuttle, ad hoc return), `One Way`, `Arrival`, `Departure`, `As Directed` |
-| `requires` | `attendance`, `count`, null |
+| `requires` | `attendance`, `count`, null (Ad Hoc / Charter, Airport, Disposal) |
 | `passenger.state` | `expected`, `bus_not_required` (from the parent), `not_boarding` (marked before the trip), `boarded`, `not_boarded` (ticked as not there), `alighted` |
 | `contact.role` | `requestor` Requester, `guest` Guest, `main_contractor` Main Contractor, `attendant` School Attendant, `school_office` School Office |
 | `airport.direction` | `arrival`, `departure` |

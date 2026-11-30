@@ -40,6 +40,20 @@ class TripOccurrenceDecorator < ApplicationDecorator
   def color = trip&.color
   def school = school_route&.plan&.school
 
+  # The drawer's Standby Area row for this run ("At the first pick-up point. Report by 13:45 (15 min before the pick-up)",
+  # or the place | Report by …; "Not needed for this run" when needed is false), with what the driver recorded.
+  def standby_row
+    s = trip&.standby or return nil
+    return nil if school_route_id || trip.school_run?
+
+    info = Occurrences::Standby.for(object)
+    return { needed: false, same: s.same } unless info
+
+    { needed: true, same: s.same, at_first_point: info.at_first_point, location: s.location, address: s.address, note: s.note,
+      lat: s.lat, lng: s.lng, minutes: info.minutes, report_time: info.report_time, pickup_time: info.pickup_time,
+      first_point: info.first_point&.dig(:name), arrived_at: standby_arrived_at, left_at: standby_left_at, skipped_at: standby_skipped_at }
+  end
+
   # Drawer of a School Bus route run: school, plan, regular bus, attendant, stops with riders.
   def route_detail
     return nil unless school_route

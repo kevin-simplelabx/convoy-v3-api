@@ -1,6 +1,8 @@
 # One person in the Convoy App, platform-wide (not per company): their name as everyone sees it (Show My Name As), photo,
-# notification switches and every mobile and email they verified (identities; any of them signs in). Companies keep
-# their own records of the person (riders' guardians, client users, bookings) and link to this account.
+# notification switches and every mobile and email they verified (identities). Log In: the mobile by code, the personal
+# email by password (set only once the account has a personal email), a work email by code (Work tab), or Face ID on a
+# phone that turned it on (phones). Companies keep their own records of the person (riders' guardians, client users,
+# bookings) and link to this account.
 # delete_requested_at = Delete Account asked: removed 30 days later unless they sign in again.
 # == Schema Information
 #
@@ -9,13 +11,16 @@
 #
 #  id                          :bigint           not null, primary key
 #  delete_requested_at         :datetime
+#  encrypted_password          :string           default(""), not null
 #  first_name                  :string
+#  joined_via                  :string
 #  last_name                   :string
 #  last_sign_in_at             :datetime
 #  name_order                  :string           default("first"), not null
 #  notify_email                :boolean          default(TRUE), not null
 #  notify_push                 :boolean          default(TRUE), not null
 #  notify_sms                  :boolean          default(FALSE), not null
+#  password_set_at             :timestamptz
 #  photo                       :string
 #  shuttle_alerts_paused_until :date
 #  terms_accepted_at           :datetime
@@ -28,15 +33,19 @@
 #
 class AppAccount < ApplicationRecord
   DELETE_AFTER = 30.days
+  # Password rules of the Convoy App (V2): 8+ characters with a letter and a number.
+  PASSWORD_RULES = { /[A-Za-z]/ => "a letter", /\d/ => "a number" }.freeze
 
-  devise :jwt_authenticatable, jwt_revocation_strategy: Devise::JWT::RevocationStrategies::Null
+  devise :database_authenticatable, :jwt_authenticatable, jwt_revocation_strategy: Devise::JWT::RevocationStrategies::Null
 
-  audited only: %i[first_name last_name name_order photo notify_push notify_sms notify_email terms_accepted_at delete_requested_at]
+  audited only: %i[first_name last_name name_order photo notify_push notify_sms notify_email terms_accepted_at delete_requested_at
+                   password_set_at]
 
   mount_uploader :photo, ImageUploader
 
   has_many :identities, -> { order(:kind, :tag, :id) }, class_name: "AppIdentity", dependent: :delete_all, inverse_of: :app_account
   has_many :jwts, class_name: "AppJwt", dependent: :delete_all
+  has_many :phones, class_name: "AppPhone", dependent: :delete_all
   has_many :devices, class_name: "AppDevice", dependent: :delete_all
   has_many :household_members, dependent: :delete_all
   has_many :client_riders, dependent: nil # the database cascades; company data is read per company
@@ -47,6 +56,8 @@ class AppAccount < ApplicationRecord
 
   validates :name_order, inclusion: { in: %w[first last] }
   validates :first_name, :last_name, length: { maximum: 60 }
+  validates :password, length: { within: Devise.password_length, message: "needs at least 8 characters" }, confirmation: true, allow_nil: true
+  validate :password_rules
 
   scope :due_for_deletion, -> { where(delete_requested_at: ...DELETE_AFTER.ago) }
   # Nobody can come back to it: no phone signed in, and either no mobile / email left (its last one moved to another
@@ -79,4 +90,19 @@ class AppAccount < ApplicationRecord
   def personal_email = identities.find { it.kind == "email" && it.tag == "personal" }
 
   def work_emails = identities.select(&:work?)
+
+  def password_set? = password_set_at.present?
+
+  # Only work emails (signed up on the Work tab): logs in by code to a work email, no password.
+  def work_only? = identities.any? && identities.none?(&:personal?)
+
+  # What the Log-in card and the Secure-your-account card on Home need.
+  def login_info = { password_set: password_set?, personal_mobile: mobile.present?, personal_email: personal_email.present?, work_only: work_only? }
+
+  private
+
+  def password_rules
+    missing = PASSWORD_RULES.reject { |rule, _| password.to_s.match?(rule) }.values
+    errors.add(:password, "needs #{missing.to_sentence}") if password && missing.any?
+  end
 end

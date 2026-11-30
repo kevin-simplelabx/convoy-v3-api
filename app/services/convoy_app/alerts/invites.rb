@@ -5,10 +5,12 @@ module ConvoyApp
     module Invites
       module_function
 
-      def employer(rider, client)
+      # again: invited again after its domain was Live again (StaffAccess::EndLinks), so a new alert (own key).
+      def employer(rider, client, again: false)
+        key = again ? "invite:shuttle:#{rider.id}:#{rider.updated_at.to_i}" : "invite:shuttle:#{rider.id}"
         Alerts.write([ { app_account_id: rider.app_account_id, kind: "invite_employer", title: "#{client.name} added you to its staff shuttle",
                          body: "Matched by your work email #{rider.matched_email}.", company_id: rider.company_id, target: "organisations",
-                         target_id: rider.id, dedupe_key: "invite:shuttle:#{rider.id}" } ])
+                         target_id: rider.id, dedupe_key: key } ])
       end
 
       def bookings(user)

@@ -99,7 +99,7 @@ module Bookings
     end
 
     def standby(s)
-      s && { location: s.location, minutes: s.minutes, lat: s.lat, lng: s.lng, note: s.note }
+      s && { same: s.same, location: s.location, minutes: s.minutes, lat: s.lat, lng: s.lng, note: s.note }
     end
   end
 end

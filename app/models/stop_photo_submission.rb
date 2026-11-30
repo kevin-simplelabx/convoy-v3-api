@@ -18,17 +18,20 @@
 #  submitted_by_name     :string           not null
 #  created_at            :datetime         not null
 #  updated_at            :datetime         not null
+#  app_account_id        :bigint
 #  company_id            :bigint           not null
 #  recorded_by_id        :bigint
 #  stop_photo_request_id :bigint           not null
 #
 # Indexes
 #
+#  index_stop_photo_submissions_on_app_account_id         (app_account_id)
 #  index_stop_photo_submissions_on_recorded_by_id         (recorded_by_id)
 #  index_stop_photo_submissions_on_stop_photo_request_id  (stop_photo_request_id)
 #
 # Foreign Keys
 #
+#  fk_rails_...  (app_account_id => app_accounts.id) ON DELETE => nullify
 #  fk_rails_...  (company_id => companies.id)
 #  fk_rails_...  (recorded_by_id => users.id)
 #  fk_rails_...  (stop_photo_request_id => stop_photo_requests.id) ON DELETE => cascade
@@ -43,6 +46,7 @@ class StopPhotoSubmission < ApplicationRecord
 
   belongs_to :stop_photo_request, inverse_of: :submissions
   belongs_to :recorded_by, class_name: "User", optional: true
+  belongs_to :app_account, optional: true # the parent who sent it from the Convoy App
 
   validates :role, inclusion: { in: %w[parent driver] }
   validates :status, inclusion: { in: %w[pending accepted rejected] }

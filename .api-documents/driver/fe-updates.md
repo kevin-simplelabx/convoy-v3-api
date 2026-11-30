@@ -2,6 +2,232 @@
 
 Things the app does by itself (no server field or call) and changes the app has to act on. Newest first.
 
+## 30/11/2026 — Scan Boarding Pass: the server checks the rotating pass (V2 29/11: task B10)
+
+Not deployed yet. **Breaking:** `passengers[].qr_code` is gone (the static `CVR1-…` pass is retired).
+
+| # | What to change | Doc |
+| --- | --- | --- |
+| 1 | Scan Boarding Pass: send each scanned QR text to `POST /driver/runs/:id/scan { code, mode, position }` (`mode` = open tab: Pick-up `board`, Drop-off `alight`) and flash `text` in the colour of `tone`; put `set` on the sheet for `passenger_id`. Stop matching codes with `qr_code` on the phone | [driving § 6.1](driving.md#61-scan-a-boarding-pass-post-driverrunsidscan) |
+| 2 | Confirm on the sheet saves scanned children (also from other points) with `attendance`, `method: "qr"` and the sheet's `position`. A child already ticked on the open sheet → show "Already on board" / "Already got off" yourself (the server only knows what is saved) | [driving § 6](driving.md#6-take-attendance-post-driverrunsidattendance) |
+| 3 | Offline: scanning needs the server → "No connection, tick by hand" (`method: "tick"`) | [driving § 6.1](driving.md#61-scan-a-boarding-pass-post-driverrunsidscan) |
+| 3b | Bell: a parent may now set **today's afternoon** Bus Not Required after their child asked (until the afternoon run starts or its planned leaving time, whichever comes first): new `run_changed` line "Passenger change" · "Ethan Tan does not need the bus on SSS PM 1 today, 13:50 (Bus Not Required from the parent)." + push, and `runs_changed` on the socket → refetch the run (the child shows `bus_not_required`; auto-skip may now apply to that point) | [notifications](notifications.md) |
+| 4 | Passengers: new `has_pass` (the child can show a pass; others are ticked by hand) and `board_off_point` / `alight_off_point` (ticked at a point that is not the child's own). Remove the prototype chips ("Tap a code to simulate", "(other point)", "Old code (screenshot)") | [runs § 4](runs.md) |
+
+Try it: Ethan Tan (St. Stephen's AM, Rachel Tan's son) is signed in on his own phone in the seed: his passenger row has
+`has_pass: true`; make his pass text on the server (`ConvoyApp::ChildLogin::Pass.text(ChildSession.find_by(dependant: …))`)
+or from his child session's `pass_key`.
+
+## 30/11/2026 — Auto-skip, Finished group, Complete Trip, disposal Force End (V2 27/11: tasks E2, B13, R19)
+
+Not deployed yet (one server change: Force End on a disposal). No breaking change.
+
+| # | What to change | Doc |
+| --- | --- | --- |
+| 1 | Auto-skip: send `skip_stop` with `auto: true` for a point with nobody today **when the driver leaves the point before it** (not on reaching it); never for the first or last point; the server ignores skipped points when it confirms an arrival | [driving § 5](driving.md#5-skip-a-point-post-driverrunsidskip_stop) |
+| 2 | Drive list: Finished group on top; `status: "replaced"` is shown as **Handed Over** (grey, "Handed to {replaced_by.driver_name}"); a run moved to another bus **with the same driver** stays in the list with "Replacement Vehicle: X" (it leaves only when the driver changes) | [runs § 4](runs.md#4-trip-details-get-driverrunsid) |
+| 3 | Complete Trip: no sheet; the feedback box sits on On Route above the Complete Trip button, which calls `complete` with `feedback` at once | [driving § 9](driving.md#9-complete-the-trip-post-driverrunsidcomplete) |
+| 4 | **Force End Trip now works during a disposal**: `force_end` closes the block with no odometer (`end_odometer` / `km` null); show the same Force End menu item on a disposal | [disposal § 5.1](disposal.md#51-force-end-a-disposal) |
+
+## 30/11/2026 — My Earnings and the statement (V2 24/11: tasks B4–B6)
+
+Not deployed yet. New screen, no breaking change.
+
+- **My Earnings** (Account › Company): `GET /driver/earnings?month=` ([earnings § 2](earnings.md#2-the-month-get-driverearningsmonth)):
+  `months` for the switcher, the card (`total`, `status`, `parts`, `deductions`, `held`), Trips this month by day. Replace
+  the prototype's `earnData` sample; the pay rules have no meal allowance, so the lines are the API `parts`
+  (basic, trip pay, school route pay, hourly pay, incentives, guarantee top-up, bonuses).
+- **The row** follows the company: `earnings { visible, scope, own }` in `GET /driver/config` replaces the prototype's
+  "Company Shows Pay to Drivers" tweak. `scope: "confirmed"` → the note "Your company shows your pay once a month is
+  confirmed." and only confirmed months; `visible: false` → no row (`GET /driver/earnings` answers `403 earnings_hidden`).
+- **Operator drivers and new drivers**: `state` `not_own_driver` / `no_earnings` instead of the card (texts in the doc).
+- **Download Statement (PDF)**: no file from the server. `statement` (earlier months) carries the same data as Convoy OS
+  Export Statement; build the page and print / share it on the phone; `confirmed: null` → "Provisional, not yet confirmed".
+
+| Breaking | Change | Doc |
+| --- | --- | --- |
+| no (new) | `GET /driver/earnings?month=` | [earnings § 2–3](earnings.md#2-the-month-get-driverearningsmonth) |
+| no (new) | `earnings { visible, scope, own }` in `GET /driver/config` | [earnings § 1](earnings.md#1-when-to-show-the-row-get-driverconfig) |
+
+## 30/11/2026 — Connection requests and Company Profile (V2 24/11: tasks A12, A13)
+
+Not deployed yet. **Breaking**: the bell now answers with **no company picked**, and `meta` / every line gains fields (additive);
+Welcome lines appear on every account.
+
+- **The bell without a company** (`GET /driver/notifications`, no `422` "Pick a company first" any more): with no company
+  picked it holds the account's own lines only (connection requests and Welcome). With one picked, those are mixed into
+  that company's lines, newest first. `POST /driver/notifications/:id/read` and `read_all` work on them too.
+- **New kinds** `connection_request` and `welcome` ([notifications § 7](notifications.md#7-connection-requests)). A request has
+  `request { key, state, company { …, verified }, requested_by, sent_at, expires_at, answered_at }`; the card, Decline and Accept
+  use `request.key` with `POST /driver/companies/:key/decline | accept`. The 48-hour countdown runs from `expires_at`.
+- **Important / Recent**: every line has `important` (pending request, unacknowledged Acknowledge notice); `meta.important`
+  counts them. No local filtering needed (the "App permission required" card stays local).
+- **Expiry**: after 48 hours the server declines the request ("This request was automatically declined after 48 hours
+  without response.", `state: "expired"`); the company sees Expired. Accepting late answers `422` "…has expired…": refetch the bell.
+- **Push** for a new / resent request: `data.kind: "connection_request"`, `membership` = the request key. **Do not Switch
+  Company** for it (a pending record cannot be picked): open the bell. Welcome is not pushed.
+- **Company Profile**: `GET /driver/companies/:key` ([auth § 10.5](auth.md#105-company-profile-get-drivercompanieskey)):
+  name, `initial` (no logo yet), `verified`, email, phone, website, and the metrics tiles (`total_trips`, `hours_driven`,
+  `distance_km`, `avg_rating` always `null` → "-"), `connected` / `ended_on`. Works for pending, declined and expired requests too
+  (`metrics: null`: "Your metrics with this company start once you connect…").
+- Declined and expired answers are final: `GET /driver/companies` no longer lists them; the company must send a new request.
+
+| Breaking | Change | Doc |
+| --- | --- | --- |
+| **yes** | `GET /driver/notifications` works with no company; includes account lines (Welcome on every account) | [notifications § 1, § 7](notifications.md#7-connection-requests) |
+| no (new) | `important`, `request`, `meta.important`; kinds `connection_request`, `welcome` | [notifications § 7](notifications.md#7-connection-requests) |
+| no (new) | `GET /driver/companies/:key` Company Profile | [auth § 10.5](auth.md#105-company-profile-get-drivercompanieskey) |
+| no (new) | `422` "…has expired…" on accept / decline after 48 hours | [auth § 10](auth.md#10-companies-invitations-employment-history) |
+
+## 30/11/2026 — Change mobile, Delete Account, licence capture, profile checklist (V2 24/11: tasks A8, A10, B11, R12, R13)
+
+Not deployed yet. **Breaking**: `completeness` keys and counts, `residential_status` values.
+
+- **Change Mobile Number** ([auth § 7.4](auth.md#74-change-mobile-number-drivermobile)): `POST /driver/mobile/code` (needs a verified
+  email: `422` code `email_needed` → "Add an email first" screen, `email_unverified`) → `POST /driver/mobile/number { code, phone }`
+  → `PATCH /driver/mobile { change_token, code }`. Other phones stay signed in; companies see the new number at once.
+- **Delete Account** ([auth § 7.5](auth.md#75-delete-account-driveraccount)): `POST /driver/account/code` → `DELETE /driver/account { code }` →
+  `{ deletion_requested_at, delete_on }`. Every phone is signed out (stop calling with the token), the driver is disconnected from
+  every company. **Logging in within 30 days cancels it**: the sign-in answer has `notice: { kind: "deletion_cancelled",
+  message: "Deletion cancelled" }` (show once). The companies must send new connection requests. The first sign-in on a phone
+  after deleting asks for the email code (phones are forgotten) when the account has a verified email.
+- **Licence capture** ([profile § 4.4](profile.md#44-capture-a-licence-post-driverlicencescapture)): one call, `POST /driver/licences/capture`
+  (multipart) with `kind` `dl|vl`, `card_version` `physical` (front + back) / `digital` (one Singpass screenshot, Singapore
+  region only), `expires_on` (optional for `dl`, required for `vl`). Licence payload gains `card_version`, `captured`,
+  `captured_at` for the View screen. A new submission replaces the photos.
+- **Profile checklist** ([profile § 1](profile.md#1-the-profile-get-driverprofile)): `completeness.items` is now `phone`,
+  `personal_details` (name + date of birth; the only `required: true`), `email_password`, `driving_licence`,
+  `vocational_licence`, `photo`, `address` (7 items, each with `required`); `required_done` = "Later, go to my trips" may show.
+  A captured licence counts without classes. **Breaking**: the keys `name`, `date_of_birth`, `licences` are gone, `total` is 7.
+- **Residential status** values are now `Citizen`, `Permanent Resident`, `Work Pass`, `Other` (default shown: `Citizen`);
+  `id_label` is `FIN` for Work Pass. **Breaking**: `Singapore Citizen`, `Employment Pass`, `S Pass`, `Work Permit` are refused
+  (`422`); existing values were converted. Singpass stays unused (no button).
+
+| Breaking | Change | Doc |
+| --- | --- | --- |
+| **yes** | `completeness.items[].key` list, `total` 7, `required` per item, `required_done` | [profile § 1](profile.md#1-the-profile-get-driverprofile) |
+| **yes** | `residential_status` values; `id_label` FIN = Work Pass | [profile § 7](profile.md#7-values-reference) |
+| no (new) | `POST /driver/mobile/code`, `/number`, `/resend`, `PATCH /driver/mobile` | [auth § 7.4](auth.md#74-change-mobile-number-drivermobile) |
+| no (new) | `POST /driver/account/code`, `DELETE /driver/account`, `notice` in the session answer | [auth § 7.5](auth.md#75-delete-account-driveraccount) |
+| no (new) | `POST /driver/licences/capture`; `card_version`, `captured`, `captured_at` on a licence | [profile § 4.4](profile.md#44-capture-a-licence-post-driverlicencescapture) |
+
+## 30/11/2026 — Region, new device, passwords, Logged-in Devices, biometric log-in (V2 24/11: tasks A6, A7, A9, A11)
+
+Not deployed yet. **Breaking**: every sign-in call needs `country` and `device_id`; numbers need `+`; several phones stay
+signed in; password rules are stricter. Everything is in [auth.md](auth.md) (renumbered: § 1 region and device, § 4 new
+device, § 5 biometric, § 6 Forgot Password, § 7 Account Security).
+
+- **Region** (Select your region): send it as `country` (`SG` `MY` `TW` `TH` `HK`) with `POST /driver/session/code` and
+  every sign-in; the account keeps the latest one (`account.country`). The app still keeps the region itself for dial
+  code, Singpass, maps and Practice Mode; currency, km and dd/mm/yyyy stay fixed.
+- **Mobile numbers must start with `+`** (the region's dial code): `"9123 4567"` is now `422` "Enter a valid mobile number".
+- **`device_id`**: make a random id once per install, keep it in secure storage, send it with every sign-in (also
+  `device_name`, `platform`). Reinstalling the app = a new device.
+- **Codes last 30 minutes** (5 tries): `expires_in` comes with every code answer ("The OTP will be valid for 30 minutes").
+- **New device**: a code or password sign-in may answer `{ next: "new_device", email_masked, pending_token }` instead of a
+  session (account with a verified email, phone never used) → Extra Verification screen → `POST /driver/session/new_device`.
+  Check for `data.token` before treating an answer as signed in.
+- **Add Email now verifies the email**: `PATCH /driver/profile/email` answers `email_code` when the email is new → email OTP
+  step → `POST /driver/profile/email/verify` (Skip for now allowed). `account.email_verified` in the session.
+- **Forgot Password** = 6-digit email code (`/driver/password/code` → `/verify` → `/reset`); the old "Send Link" page is
+  not used. Unknown emails get the same answer. After the reset every phone is logged out: go to Log in with the email.
+- **Change Password**: `PATCH /driver/password` (current + new); other phones are logged out (`signed_out` count).
+- **Password rules**: 8+ with lower, upper, number, special character (same list as the HTML ticks).
+- **Several phones at once** (decision 30/11 reverses "one phone at a time"): a sign-in no longer logs the other phone
+  out; each sign-in has its own push token. **Logged-in Devices** = `GET /driver/sessions`; **Log Out of All Other
+  Devices** = `DELETE /driver/sessions/others`.
+- **Biometric log-in**: EC P-256 key in Secure Enclave / Keystore (biometric-bound, Class 3 on Android), public key to
+  `PUT /driver/biometric` right after a code / password sign-in (later: `confirm_needed` → `POST /driver/biometric/code`
+  then `PUT` with `code`); log in = `POST /driver/session/challenge` → sign → `POST /driver/session/biometric`. `422`
+  `biometric_off` → show "… log-in is not on for this phone yet". The switch state is `this_phone.biometric` in the session.
+  Offer "Log in faster next time?" once per phone (the app remembers it).
+- **Staging**: emailed codes come back as `dev_code`; real email only to `@simplelabx.io` / `@convoy.sg`.
+
+| Breaking | Change | Doc |
+| --- | --- | --- |
+| **yes** | `country` + `device_id` required on `POST /driver/session`, `/session/email`; `country` on `/session/code`; `+` required on `phone` | [auth § 1–3](auth.md#1-region-phone-and-the-sign-in-device) |
+| **yes** | a sign-in may answer `next: "new_device"` (no token) | [auth § 4](auth.md#4-new-device-extra-verification) |
+| **yes** | signing in no longer logs out the other phone; push token per phone | [auth § 7.2](auth.md#72-logged-in-devices-get-driversessions), [notifications § 5.1](notifications.md#51-register-the-push-token-put-driverdevice) |
+| **yes** | password rules 8+ with lower, upper, number, special | [auth § 11](auth.md#11-values-reference) |
+| no (new) | `PATCH /driver/password`, `POST /driver/password/code`, `/verify`, `/reset`, `GET /driver/sessions`, `DELETE /driver/sessions/others` | [auth § 6–7](auth.md#6-forgot-password) |
+| no (new) | `PUT` / `DELETE /driver/biometric`, `POST /driver/biometric/code`, `POST /driver/session/challenge`, `/biometric` | [auth § 5](auth.md#5-biometric-log-in-fingerprint-face-id-face-unlock) |
+| no (new) | `email_code` in `PATCH /driver/profile/email`, `POST /driver/profile/email/verify`, `/code`, `account.email_verified`, `account.country`, `this_phone`, `expires_in` | [profile § 3](profile.md#3-email-and-password-patch-driverprofileemail), [auth § 8](auth.md#8-the-session-get-driversession) |
+
+## 30/11/2026 — On / Off Shift, off-shift reminder and starting without GPS (V2 24/11: tasks B1, B2, B3)
+
+Not deployed yet. All new; nothing existing breaks except the positions answer (one more field).
+
+- **Shift is the driver's, not the company's.** `PUT /driver/shift { on, at }` ([gps § 5](gps.md#5-on-shift--off-shift-put-drivershift)); `shift: { on, changed_at }` in `GET /driver/session`
+  (read it on sign-in and Switch Company, and set the switch from it). `422` code `on_a_trip` when going off during a trip (any company): show "You're on a trip".
+  Start and Start Disposal put the driver on shift themselves (show "You'll go On Shift" before).
+- **GPS numbers from the server** (`GET /driver/config` → `gps.warm_up_seconds` 60, `idle_distance_filter_m` 100, `idle_interval_seconds` 60,
+  `idle_radius_m` 200, `idle_minutes` 30, `network_fix_seconds` 900 = 15 min, the HTML's value, not the note's 5) and `shift_reminder`
+  (`after_trip_minutes` 30, `next_trip_hours` 5, `gaps_minutes` [30, 30, 120, 240], `mute_minutes` 120). The reminders are local
+  notifications; the server sends none.
+- **Off shift nothing is stored**: `POST /driver/positions` answers `recorded: 0, shift: false`. New field `shift` in its answer.
+- **Parked phone**: `POST /driver/shift/still_here { at }` ([gps § 6](gps.md#6-still-here-post-drivershiftstill_here)) instead of repeating a position.
+- **Continue Without GPS**: send `gps_off: true` with `start` / `disposal_start` ([driving § 2](driving.md#2-start-the-trip-post-driverrunsidstart)), once per trip.
+  `gps_off_at` comes back in the run list and Trip Details.
+
+| Breaking | Change | Doc |
+| --- | --- | --- |
+| no (new) | `PUT /driver/shift`, `POST /driver/shift/still_here`, `shift` in the session, `gps` keys + `shift_reminder` in the config, `gps_off` on start / disposal_start, `gps_off_at` on runs | [gps § 5–7](gps.md#5-on-shift--off-shift-put-drivershift) |
+| no | `POST /driver/positions` answer has `shift` | [gps § 2](gps.md#2-send-positions-post-driverpositions) |
+
+## 30/11/2026 — Attendance place and counts, who is counted (V2 24/11: tasks B9, B12)
+
+Not deployed yet. New fields; `requires` changes for some trips.
+
+- **`board_position` / `alight_position`** on each passenger (Trip Details, attendance answer): the point where the child was
+  ticked on / off, null until then. Prefill a re-edit with them: Boarding tab = `board_position` is this point; Alighting tab =
+  children on board plus those with `alight_position` = this point. Saving again **replaces** (`expected` takes a tick off);
+  nothing adds twice. Marks sent without `position` use the point the bus is at.
+- **Undo an alight** = send `boarded` (or `expected` with `position` = the child's `alight_position`): back on the bus, the
+  boarding is kept. `expected` anywhere else clears the child completely.
+- **Counts come from the records**: `record.boarded` / `alighted` / `on_board` of every point are recounted by the server after each
+  attendance call and Complete; do not add them up in the app (take `record` and `before_you_go` as they are). A point
+  can now show `boarded: 0` after Complete.
+- **All Passengers** per point: Pick up (`pickup_position` = point) and Drop off (`dropoff_position` = point); "On Board" in the Drop
+  off list for `state: boarded`, "Boarded" in Pick up for a child who has since alighted.
+- **Re-count replaces** (`POST count`): counting a point again overwrites its numbers (the HTML added them: a bug).
+- **`requires`**: `attendance` School Bus and School Run **with** a name list; `count` School Run **without** a list and Corporate
+  Shuttle with Head Count; **`null`** Ad Hoc / Charter, Airport Transfer, Disposal (no Count step, no "not counted" warning).
+  Card label: Scan (School Bus) / Attendance (other lists) / Count; none when `requires` is null.
+
+| Breaking | Change | Doc |
+| --- | --- | --- |
+| no (new) | `board_position` / `alight_position` on passengers; `position` on attendance marks | [runs § 4](runs.md#4-trip-details-get-driverrunsid), [driving § 6](driving.md#6-take-attendance-post-driverrunsidattendance) |
+| yes (rule) | `requires`: School Run without a list = `count`; ad hoc / charter / airport = `null` | [runs § 1](runs.md#1-drive-the-days-runs-get-driverruns) |
+
+## 30/11/2026 — Standby area (V2 27/11: separate standby + standby at the first pick-up point; tasks B7, B8)
+
+Not deployed yet. New, nothing removed.
+
+- **Run card + Trip Details `standby`** changed shape: `{ same, at_first_point, location, minutes, report_time,
+  pickup_time, times: { arrived_at, left_at, skipped_at } }` (Trip Details adds `address`, `lat`, `lng`, `note`,
+  `street_view_url`, `photos`). `report_time` is now **per run** (a shuttle: that run's first stop; was the trip's start).
+  `standby: null` when this run has no standby step: shuttle runs not ticked in Convoy OS, a way back without its own,
+  disposals. The card now has `standby` too (Drive card P line).
+- **`at_first_point: true`** = no standby leg (Convoy OS "At the First Pick-up Point", or the standby pin within 20 m of
+  Point 1; the server decides, do not measure in the app): no S pin / S row, "Report by {t} at Point 1", Late to report vs
+  Late for pick-up from `report_time` / `pickup_time`. Arrival at Point 1 is the report: nothing extra to send.
+- **New actions** (same `client_id` / `at` rules): `POST /driver/runs/:id/standby_arrive` (Arrive at Standby Location),
+  `standby_leave` (Go to Point 1), `standby_skip` (Skip Standby, only before arriving; also sets `left_at`). Send them;
+  Trip History in Convoy OS shows Reported At / On time / Late / Skipped from them.
+- **Arrive at Point 1 is refused while the separate standby is open** (`standby_open`); the server's geofence ignores Point
+  1 then, and the geofence `enter` for Point 1 is ignored too. New error codes: `standby_open`, `no_standby`,
+  `standby_not_arrived`, `standby_arrived`, `standby_left`, `standby_done`.
+
+| Breaking | Change | Doc |
+| --- | --- | --- |
+| yes (shape) | `standby` object in the run card and Trip Details: new fields, `report_time` per run, null when not needed | [runs § 1](runs.md#1-drive-the-days-runs-get-driverruns), [§ 4](runs.md#4-trip-details-get-driverrunsid) |
+| no (new) | `standby_arrive` / `standby_leave` / `standby_skip` | [driving § 14](driving.md#14-standby-area-post-driverrunsidstandby_arrive--standby_leave--standby_skip) |
+| yes (rule) | Point 1 can't be arrived (hand or geofence) while the separate standby is open | [driving § 3](driving.md#3-arrive-at-a-point-post-driverrunsidarrive), [gps § 3](gps.md#3-geofence-alert-post-driverrunsidgeofence) |
+
+Sample: Eric Pang (`+65 9210 4100`): the 14:00 MBC → Changi T3 transfer (on his bus tomorrow) waits at MBC Tower 1 Bus Bay
+(separate, 15 min); the 16:00 NYP run reports at Point 1 (15 min). Yesterday's three 05:30–07:20 one-off runs show the
+recorded standby in Plan.
+
 ## 25/11/2026 — #20 new Firebase project, #21 token registration at the same moment (no API change)
 
 **Live on staging** (deployed `5575e0f` 25/11; Firebase checked from the server: project `convoy-v3-transport-company`, sign-in OK).

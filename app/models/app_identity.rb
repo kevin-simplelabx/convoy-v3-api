@@ -63,6 +63,14 @@ class AppIdentity < ApplicationRecord
 
   def self.valid_email?(value) = value.to_s.match?(/\A[^@\s]+@[^@\s]+\.[a-z]{2,}\z/i)
 
+  # A sign-in contact can't be removed, only changed (R8): the personal mobile and email, the work email a Work-tab account
+  # was made with (its first work email, as the HTML), and the last identity left.
+  def self.sign_in?(identity, all)
+    return true if identity.personal? || all.size <= 1
+
+    identity.email? && identity.app_account.joined_via == "work" && identity == all.select { it.email? && it.work? }.min_by(&:id)
+  end
+
   # "+65 9188 2045" / the email.
   def display = mobile? ? value.sub(/\A\+65(\d{4})(\d{4})\z/, '+65 \1 \2') : value
 

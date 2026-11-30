@@ -1,6 +1,10 @@
 Rails.application.routes.draw do
   get "up" => "rails/health#show", as: :rails_health_check
 
+  # Staff Access: the page a client's contact opens from the confirmation email (HTML rendered by the API, no sign-in)
+  get "domain_confirmations/:token", to: "domain_confirmations#show", as: :domain_confirmation
+  post "domain_confirmations/:token", to: "domain_confirmations#answer"
+
   devise_for :users, skip: :all
   devise_for :portal_accounts, skip: :all
   devise_for :driver_accounts, skip: :all
@@ -68,6 +72,29 @@ Rails.application.routes.draw do
         resource :session, only: %i[show create update destroy] do
           post :code
           post :email
+          post :new_device
+          post "new_device/code", action: :new_device_code, as: :new_device_code
+          post :challenge
+          post :biometric
+        end
+        # Account Security › Logged-in Devices
+        get "sessions", to: "logged_in_devices#index", as: :sessions
+        delete "sessions/others", to: "logged_in_devices#destroy_others", as: :other_sessions
+        resource :password, only: :update do
+          post :code
+          post :verify
+          post :reset
+        end
+        resource :mobile, only: :update, controller: :mobile do
+          post :code
+          post :number
+          post :resend
+        end
+        resource :account, only: :destroy, controller: :account do
+          post :code
+        end
+        resource :biometric, only: %i[update destroy], controller: :biometric do
+          post :code
         end
         resources :companies, only: :index, param: :key do
           member do
@@ -76,11 +103,16 @@ Rails.application.routes.draw do
             post :disconnect
           end
         end
+        get "companies/:key", to: "companies#show", as: :company_profile
         resource :company, only: :show, controller: :company
         resource :profile, only: %i[show update] do
           patch :email
+          post "email/code", action: :email_code, as: :email_code
+          post "email/verify", action: :email_verify, as: :email_verify
         end
-        resources :licences, only: %i[create update destroy]
+        resources :licences, only: %i[create update destroy] do
+          post :capture, on: :collection
+        end
         resource :vehicle, only: :show, controller: :vehicle do
           get :history
           resources :handovers, only: :create, controller: :vehicle_handovers
@@ -97,11 +129,15 @@ Rails.application.routes.draw do
             post :leave
             post :skip_stop
             post :attendance
+            post :scan
             post :count
             post :complete
             post :force_end
             post :skip
             post :app_choice
+            post :standby_arrive
+            post :standby_leave
+            post :standby_skip
             patch :route
             post :geofence
             post :disposal_start
@@ -112,6 +148,9 @@ Rails.application.routes.draw do
           end
         end
         resources :positions, only: :create
+        resource :shift, only: :update do
+          post :still_here
+        end
         resources :notifications, only: :index do
           post :read, on: :member
           post :read_all, on: :collection
@@ -120,13 +159,48 @@ Rails.application.routes.draw do
           post :acknowledge, on: :member
         end
         resource :config, only: :show, controller: :config
+        resource :earnings, only: :show
       end
       resources :companies, only: %i[index show create update]
 
       # Convoy App (parents, shuttle staff, people who book buses)
       namespace :convoy_app, path: "app" do
         resource :cable_ticket, only: :create
+        # Child mode (Child Login): child session token only
+        namespace :child do
+          resource :session, only: %i[create show]
+          get :pass_key, to: "sessions#pass_key"
+          resource :cable_ticket, only: :create
+          resource :home, only: :show, controller: :home
+          resource :live, only: :show, controller: :live
+          resource :skip_request, only: :create
+          resources :stops, only: :index
+          resource :account, only: %i[show update]
+          resource :push_token, only: %i[update destroy]
+          resources :notifications, only: :index do
+            post :read_all, on: :collection
+          end
+        end
         resource :session, only: %i[show create destroy] do
+          post :code
+          post :email
+          post "work/code", action: :work_code, as: :work_code
+          post :work
+          post :new_device
+          post "new_device/code", action: :new_device_code, as: :new_device_code
+          post :challenge
+          post :biometric
+        end
+        # Create Account (steps 1–2)
+        resource :signup, only: :create do
+          post :code
+        end
+        resource :password, only: :update do
+          post :code
+          post :verify
+          post :reset
+        end
+        resource :biometric, only: %i[update destroy], controller: :biometric do
           post :code
         end
         resource :profile, only: %i[show update destroy]
@@ -134,6 +208,8 @@ Rails.application.routes.draw do
           collection do
             post :code
             post :verify
+            post "confirm/code", action: :confirm_code, as: :confirm_code
+            post :confirm
           end
         end
         resource :device, only: %i[update destroy]
@@ -161,6 +237,8 @@ Rails.application.routes.draw do
           put "routes/:id/alerts", to: "shuttle_alerts#update"
         end
         resources :company_suggestions, only: :create
+        resources :access_requests, only: :create
+        resources :schools, only: :index
         resource :household, only: %i[show create destroy] do
           get :postal
           get :options
@@ -169,6 +247,11 @@ Rails.application.routes.draw do
           post :invites, to: "household_invites#create"
           get :guardians, to: "household_guardians#index"
           put "dependants/:dependant_id/guardians/:member_id", to: "household_guardians#update", as: :dependant_guardian
+          # Child Login (parent side)
+          get "dependants/:dependant_id/child_login", to: "household_child_logins#show", as: :child_login
+          delete "dependants/:dependant_id/child_login", to: "household_child_logins#destroy"
+          post "dependants/:dependant_id/child_login/code", to: "household_child_logins#code", as: :child_login_code
+          delete "dependants/:dependant_id/child_login/code", to: "household_child_logins#cancel_code"
           resources :dependants, only: %i[create update], controller: "household_dependants"
           resources :members, only: :update, controller: "household_members" do
             member do
@@ -205,6 +288,14 @@ Rails.application.routes.draw do
           get :address_change, to: "school_address_changes#show"
           post "address_change/review", to: "school_address_changes#review", as: :address_change_review
           post :address_change, to: "school_address_changes#create"
+          # Phase 4b: Bus Not Required, School Calendar, Contact + Report an Issue, Stop Photos
+          resources :absences, only: %i[index create destroy], controller: "school_absences"
+          get :calendar
+          get :contact, to: "school_contact#show"
+          post :issues, to: "school_contact#create"
+          resources :stop_photos, only: :index, controller: "school_stop_photos" do
+            post :photos, on: :member, action: :create
+          end
         end
         # Bookings: ?account= is a key from GET /app/bookings/accounts ("personal-<company_id>", "link-<client_user_id>")
         get "bookings/accounts", to: "bookings#accounts", as: :booking_accounts
@@ -235,7 +326,15 @@ Rails.application.routes.draw do
       # Convoy Admin
       resources :message_terms, only: %i[index create update destroy]
       get "leads", to: "company_leads#index"
+      resources :staff_access_requests, only: :index do
+        member do
+          patch :approve
+          patch :decline
+        end
+      end
       patch "leads/:id", to: "company_leads#update", as: :lead, constraints: { id: %r{[^/]+} }
+      resources :school_checks, only: %i[index update]
+      resources :directory_schools, only: :index
       scope "discover", controller: :discover, as: :discover do
         get :advertisers
         post :advertisers, action: :create_advertiser
@@ -267,6 +366,9 @@ Rails.application.routes.draw do
         get :setup, on: :member
         resource :levels, controller: :school_levels, only: %i[show update]
         resource :bus_attendants, controller: :school_attendant_policies, only: %i[show update]
+        resource :bus_bay, controller: :school_bus_bays, only: %i[show update] do
+          resources :photos, controller: :school_bus_bay_photos, only: %i[create destroy]
+        end
         resource :policy, controller: :school_policies, only: %i[show create]
         resource :payment_methods, controller: :school_payment_methods, only: %i[show update]
         resource :operator_pay, controller: :school_operator_pays, only: %i[show update] do
@@ -583,6 +685,7 @@ Rails.application.routes.draw do
           end
         end
         get "earnings", to: "pay_earnings#index"
+        patch "earnings/visibility", to: "pay_earnings#visibility", as: :earnings_visibility
         get "earnings/:driver_id", to: "pay_earnings#show", as: :earning
         post "earnings/:driver_id/confirm", to: "pay_earnings#confirm", as: :earning_confirm
         delete "earnings/:driver_id/confirm", to: "pay_earnings#reopen"
@@ -643,10 +746,14 @@ Rails.application.routes.draw do
 
       # Clients
       get "client_users/roles", to: "client_users#roles", as: :client_user_roles
+      resources :access_requests, only: :index # Convoy App Request Access asks routed to this company (no HTML screen yet)
       resources :clients do
         put :bookable_vehicle_types, on: :member
         resources :users, controller: :client_users, only: %i[index create update destroy]
         resources :riders, controller: :client_riders, only: %i[index destroy]
+        resources :email_domains, controller: :client_email_domains, only: %i[index create destroy] do
+          post :resend, on: :member
+        end
         resources :sites, controller: :client_sites, only: %i[index create update destroy]
         resources :end_customers, controller: :client_end_customers, only: %i[index create update destroy]
         resources :pickup_points, controller: :client_pickup_points, only: %i[index create update destroy]

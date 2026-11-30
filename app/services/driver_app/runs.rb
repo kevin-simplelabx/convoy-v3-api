@@ -12,7 +12,7 @@ module DriverApp
     STATUS_LABELS = { "scheduled" => "Scheduled", "on_the_way" => "On the Way", "started" => "Started", "ended" => "Ended",
                       "replaced" => "Replaced", "skipped" => "Skipped", "cancelled" => "Cancelled" }.freeze
     INCLUDES = [ :client, :vehicle, :original_vehicle, :driver, :operator_driver, :stop_events, :replacement, { trip_run: :times },
-                 { trip: [ :client, { stops: :photos }, :route_vias ] }, { school_route: [ { stops: [ :riders, :stop_point, { stop: :points } ] }, { plan: :school } ] } ].freeze
+                 { trip: [ :client, { stops: :photos }, :route_vias, :standby ] }, { school_route: [ { stops: [ :riders, :stop_point, { stop: :points } ] }, { plan: :school } ] } ].freeze
 
     DETAIL_INCLUDES = [ *INCLUDES, :passenger_marks, :driver_report, { disposal: %i[runs extensions] },
                         { trip: [ :client, :route_vias, :attachments, { stops: :photos }, { standby: :photos }, { booking_trip: { booking: :days } } ] },
@@ -31,6 +31,18 @@ module DriverApp
       return Set.new if runs.empty?
 
       scope(member).where(id: runs.map(&:first), date: runs.map(&:last).uniq).pluck(:id).to_set
+    end
+
+    # The run's standby for the driver (null: none, not needed on this run, the way back has none, or a disposal).
+    # at_first_point: no standby leg, the arrival at Point 1 is the report (same, or the pin within 20 m of Point 1).
+    # times: what the driver recorded at a separate standby (skipped also sets left_at).
+    def standby(occ, points: nil)
+      return if occ.kind == "disposal"
+
+      info = Occurrences::Standby.for(occ, points:) or return
+      { same: info.same, at_first_point: info.at_first_point, location: info.record.location, minutes: info.minutes,
+        report_time: info.report_time, pickup_time: info.pickup_time,
+        times: { arrived_at: occ.standby_arrived_at, left_at: occ.standby_left_at, skipped_at: occ.standby_skipped_at } }
     end
 
     # The run's record at a point (built when there is none yet).
@@ -100,10 +112,13 @@ module DriverApp
     # Pay multiplier from Convoy OS: own drivers only, never on a disposal.
     def trip_value(occ, member) = member.is_a?(Driver) && occ.kind != "disposal" && mine?(occ, member) ? occ.trip_value : nil
 
-    # Attendance (names) on School Bus and School Run; a head count on shuttles that ask for one.
+    # Attendance (names) on School Bus and on a School Run with a name list; a head count on a School Run without one (an
+    # excursion) and on a Corporate Shuttle that asks for it; nothing for ad hoc / charter, airport and disposal.
     def requires(occ)
-      if occ.school_route || occ.trip&.school_run? then "attendance"
-      elsif occ.trip&.head_count? then "count"
+      trip = occ.trip
+      if occ.school_route then "attendance"
+      elsif trip&.school_run? then SchoolRuns::Passengers.named?(occ) ? "attendance" : "count"
+      elsif trip&.corporate_shuttle? && trip.head_count? then "count"
       end
     end
   end

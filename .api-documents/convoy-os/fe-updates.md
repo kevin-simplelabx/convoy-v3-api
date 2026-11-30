@@ -4,6 +4,129 @@ Changes to existing Convoy OS endpoints made while building other apps (Convoy D
 on (renamed, removed or changed fields and endpoints). New optional fields are not listed here; they are in the menu
 documents. Newest first. Each item: what changed, before → after, and what the front-end has to do.
 
+## 30/11/2026 — Boarding pass scan and off-point records (tasks B10, D3b)
+
+New optional field; no breaking change.
+- **Trip History › Passenger list** (School Bus): each student has `off_point` (null, or `{ board: { at, usual }, alight:
+  { at, usual } }`) when the attendant ticked or scanned the child on / off at a point that is not their own. Flag the row,
+  e.g. amber "Boarded at Point 1 · Blk 11 Chai Chee (usually Point 3 · Blk 412 Bedok North)". The parent's alert says the
+  place too. `board_method` / `alight_method` `qr` now means the server checked the child's live pass. [trips.md](trips.md).
+- Bus Not Required entries now also answer a child's **Ask My Parent** (the child gets "said OK"); nothing to do in OS.
+
+## 30/11/2026 — Convoy App Phase 4b reaches Convoy OS (task D1) — no change needed
+
+Information only; no Convoy OS endpoint changed shape.
+- **Stop Library › Photo Requests**: parents now really send photos from the Convoy App to open requests for parents
+  (`audience` parents / both, or `parent` for that child). They arrive as submissions with `source: "app"`, `role:
+  "parent"`, `by` = the adult's name, `n` / `of` (1–3 per send) and `annotations` = the arrow the parent placed
+  (`[{x1, y1, x2, y2, color}]`, same as the editor's). A Family can send again only after its photos are accepted or
+  rejected. Accept / Reject as today.
+- **Bus Not Required** set in the app is what the Scheduler passengers, School Live Ops, the Portal and the Driver app
+  already show (`school_rider_absences`); entries are now audited and carry the adult (`reported_by`). App reasons are
+  sick / away / other.
+- **Report an Issue** reports are saved for the company (`app_issue_reports`, code IS-0001); there is no Convoy OS screen
+  or endpoint for them yet (waits for the HTML; backlog).
+
+## 30/11/2026 — Schools to Check and School Bus Bay (WIP C5, C7; V2 29/11)
+
+No breaking change: new page, new tab.
+
+| # | Endpoint / field | Change | Front-end |
+| --- | --- | --- | --- |
+| 1 | `GET /school_checks?tab=`, `PATCH /school_checks/:id`, `GET /directory_schools?q=` (new, Convoy Admin) | Schools to Check | New page in the rail and Convoy Admin menu (school icon), menu count "Schools to Check ({meta.counts.to_check})". [convoy-admin § 6](convoy-admin.md#6-schools-to-check) |
+| 2 | `GET/PUT /schools/:school_id/bus_bay`, `POST/DELETE /schools/:school_id/bus_bay/photos[/:id]` (new) | School Bus Bay | School page: new tab **Bus Bay** between Rider Data and Route Labels, saves on every change; read-only without Stops & Route Plans and for Convoy Admin. [school-bus-setup § 1.4](school-bus-setup.md#14-bus-bay-tab-school-bus-bay) |
+| 3 | `POST /schools` | The new school also joins Convoy's school directory (parents find it in the Convoy App) | Nothing to do |
+
+## 30/11/2026 — Convoy App Request Access (WIP A5; V2 28/11)
+
+No breaking change.
+
+| # | Endpoint / field | Change | Front-end |
+| --- | --- | --- | --- |
+| 1 | `GET /access_requests` (new) | Requests from Convoy App people whose work email domain is on one of your clients | No HTML screen yet; nothing to build now. [clients § 3.1a](clients.md#31a-access-requests-from-the-convoy-app-get-access_requests) |
+| 2 | `GET /leads` `asks[]` | new `message`; Request Access asks have `source: "Convoy app, Request Access"` | Convoy Admin › Company Leads: show the message under the ask. [convoy-admin § 4](convoy-admin.md#4-company-leads) |
+
+## 30/11/2026 — Staff Access (WIP C2–C4; V2 28/11)
+
+**Breaking** for the client record: `email_domains` is gone from the Clients API.
+
+| # | Endpoint / field | Change | Front-end |
+| --- | --- | --- | --- |
+| 1 | `POST/PATCH /clients`, `GET /clients/:id` | `email_domains` removed (ignored when sent, not returned) | Drop any Email Domains field. [clients § 1.2](clients.md#12-add--edit-details) |
+| 2 | `GET/POST /clients/:client_id/email_domains`, `POST …/:id/resend`, `DELETE …/:id` (new) | Staff Access card | Managed Clients › client record: **Staff Access** card after On-Time Allowance, only for `company` clients with `company.addons.corporate_shuttle`. [clients § 3.2](clients.md#32-staff-access-convoy-app-staff-shuttle-domains) |
+| 3 | `GET /staff_access_requests`, `PATCH …/:id/approve`, `PATCH …/:id/decline` (new, Convoy Admin) | Staff Access Requests card | Convoy Admin › Transport Companies: card under the company list, "Waiting: N" from `meta.waiting`. [convoy-admin § 1.1](convoy-admin.md#11-staff-access-requests) |
+| 4 | `GET /clients/:client_id/riders` | `status` may be `ended` (domain no longer Live) | Show as "Ended" if a Staff Riders screen is built. [clients § 3.1](clients.md#31-staff-riders-convoy-app-get-clientsclient_idriders) |
+| 5 | Confirmation email + page | Rendered by the API (`/domain_confirmations/:token`) | Nothing to build. Staging returns `dev_confirm_url` on Send / Resend to try it |
+
+## 30/11/2026 — Show Pay to Drivers (WIP B4–B6; V2 24/11)
+
+New card and fields, no breaking change.
+
+| # | Endpoint / field | Change | Front-end |
+| --- | --- | --- | --- |
+| 1 | `PATCH /pay/earnings/visibility { pay_visibility }` (new); `meta.pay_visibility` of `GET /pay/earnings`; `pay_visibility` in the company payload | `live` (default) / `confirmed` / `off` | HR › Earnings: the **Show Pay to Drivers in the Driver App** card (3 pills + the line under them) under the month card. [hr § 5.1](hr.md#51-show-pay-to-drivers-in-the-driver-app) |
+| 2 | `GET /pay/audit_log` | new item `driver_app` ("Driver App") in `meta.items` | One more Item filter option; nothing else. [hr § 8](hr.md#8-audit-log) |
+| 3 | `GET /pay/earnings/:driver_id` `runs[]`, breakdown rows, simulator rows | new `title` on runs; `key` on rows that add to the total | Export Statement can print the trip title under the Trip ID (as the prototype). [hr § 5](hr.md#5-earnings) |
+
+## 30/11/2026 — Connection requests: Expired, requester, Company website / Verified (WIP A12 / A13; V2 24/11)
+
+New fields, no breaking change; the Drivers and Operator Drivers pages and Company Settings / Convoy Admin gain a few things.
+
+| # | Endpoint / field | Change | Front-end |
+| --- | --- | --- | --- |
+| 1 | Drivers / Operator Drivers rows (`GET /drivers`, `/operator_drivers`, show, invite, resend, reinvite…) | new `expires_at`, `expired`, `expired_at`, `requested_by` | Pending rows: "Expires <expires_at>" (48 hours after the invite). Declined tab: show **Expired** instead of Declined when `expired` is true. [fleet § 2](fleet.md) |
+| 2 | Company (`GET/PATCH /companies`, Convoy Admin view) | new `verified` (boolean, settable by Convoy Admin only) and `verified_at` | Convoy Admin › Transport Companies: a Verified switch (`PATCH /companies/:id { company: { verified } }`). [convoy-admin](convoy-admin.md) |
+| 3 | Company (settings view) | new `website` (http:// or https://) | Company Settings: a Website field next to the operations contacts; drivers see it on the Company Profile. [settings](settings.md) |
+
+## 30/11/2026 — Residential status values (WIP A6 / R12; V2 24/11)
+
+| # | Endpoint / field | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `kyc.residential_status` in Drivers / Operator Drivers › View Details (`GET /drivers/:id/details`, `/operator_drivers/:id/details`) | `Singapore Citizen`, `Employment Pass`, `S Pass`, `Work Permit` → `Citizen`, `Work Pass` (also `Permanent Resident`, `Other`); stored values were converted | Show the string as it comes; drop any lookup keyed by the old values. [fleet § 6](fleet.md) |
+
+## 30/11/2026 — Started without GPS (WIP B3; V2 24/11, R17)
+
+Ops Control and Trip History show a run the driver started with **Continue Without GPS** in the Driver app. Convoy OS shows no On / Off Shift (Q3).
+
+| # | Endpoint / field | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `GET /ops_control` row `alerts[]`, `GET /ops_control/log` | new `kind: "gps_off"` (severity 2, message "Started without GPS at 07:48"), raised within a minute of the start, open until the run ends, acknowledged like the others | Show it as one more alert line; nothing else changes. [ops-control § 2](ops-control.md#2-rules) |
+| 2 | `GET /trip_history/:id` | new `gps_off_at` (null or time) and a Log line "Started without GPS at 07:48" | Show a "Started without GPS" flag by the start time when set. [trips](trips.md) |
+
+## 30/11/2026 — Standby at the first pick-up point (WIP B7, B8)
+
+V2 27/11: Where Does the Bus Wait? (At the First Pick-up Point / Somewhere Else) on the trip form, the Way Back tab and the
+bookings form; Trip History judges reporting apart from the pick-up; the Driver app records the separate standby.
+
+| # | Endpoint / field | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `POST/PATCH /trips` `standby_attributes` (+ `return_trip.standby_attributes`) | `location` required → adds `same` (bool). `same: true` = At the First Pick-up Point: send only `minutes`, the server clears the place, pin, details and photos | Add the choice (default Somewhere Else; saved trips open with what they had); no S pin / S row when `same`. [scheduler § 7.10](scheduler.md#710-standby-area-and-reporting-time-where-does-the-bus-wait) |
+| 2 | `GET /trips/:id` `standby` | adds `same`, `at_first_point` (`same`, or the S pin within 20 m of the first pick-up point) | Show the 20 m line ("…the Driver app treats it as reporting at the first pick-up point") when `at_first_point` and not `same` (or work it out live from the pins, same rule) |
+| 3 | 422 messages (trip form) | adds `Enter the standby location, or turn off Standby Area`, `Enter the standby area for the return, or turn it off`, `Tick at least one run that needs standby, or turn off Standby Area` | Show as flash |
+| 4 | `GET /occurrences/:id` (drawer) | adds `standby` (this run's Standby Area row: `needed`, `same`, `at_first_point`, `report_time` per run, `pickup_time`, place, driver's `arrived_at` / `left_at` / `skipped_at`) | Standby Area row: "At the first pick-up point. Report by 13:45 (15 min before the pick-up)", the place + Report by, or "Not needed for this run" (`needed: false`). [scheduler § 5.1](scheduler.md#51-open-a-run-get-occurrencesid) |
+| 5 | Bookings `standby` / `return_standby` (read + `POST/PATCH /bookings`) | adds `same`; way back with `same` no longer asks for a place (R20, the HTML check was a bug) | Same choice under the Standby switch, both ways; Approve copies it. [trips § 4](trips.md#4-bookings) |
+| 6 | `GET /trip_history/:id` `standby` | `{ location, minutes, report_time, note }` (report = trip start − minutes) → `{ same, at_first_point, minutes, report_time (this run), pickup_time, note, location, arrived_at, reporting { status, minutes } }` + at the first point `pickup { status, minutes }`; separate: `address`, `left_at`, `skipped_at`, `reporting.status` `skipped` | Rebuild the Standby Area and Reporting Time card: at the first point = Standby Area / Reporting Time / Arrived At / Reporting / Pick-up Time / Pick-up; separate = Standby Area / Reporting Time / Reported At / Status ("Skipped" when skipped). `null` = no standby for this run. New log lines come in `log`. [trips § 5](trips.md#record--get-trip_historyid) |
+
+Client Portal, Convoy App and tracking links: unchanged (never get standby or the reporting status).
+
+## 30/11/2026 — Head Count only on Corporate Shuttle (WIP B12)
+
+| # | Endpoint / field | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `POST /trips`, `PATCH /trips/:id` → `head_count` | saved for every kind → kept on `corporate_shuttle` only; the server saves `false` for every other kind | Show the Head Count switch only on a Corporate Shuttle; elsewhere it has no effect |
+
+Details: [scheduler.md](scheduler.md) (trip form fields).
+
+## 30/11/2026 — Corporate Shuttle add-on (WIP C1)
+
+| # | Endpoint / field | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `GET /session`, `POST /session`, `GET /companies/:id` → `company.addons` | `{ school_run, import_route_list }` → adds `corporate_shuttle: bool` (default `true`) | Hide the Corporate Shuttle trip type in the trip form when false (still show it when editing an existing shuttle), and hide the Staff Access card on Managed Clients |
+| 2 | `POST /trips` with `kind: "corporate_shuttle"` (and `PATCH` changing a trip to that kind) | allowed → `422` "Corporate Shuttle is not enabled for this company" when `corporate_shuttle` is off; editing an existing shuttle stays allowed | Hide the kind, so this is not reached |
+| 3 | `PATCH /companies/:id` (Convoy Admin) and the company row | → new field `corporate_shuttle_enabled` | Third switch "Corporate Shuttle" in Transport Companies > Add-ons |
+
+Details: [convoy-admin.md § 1](convoy-admin.md), [trips.md](trips.md).
+
 ## 23/11/2026 — Main contractor's app in the Convoy Driver app (new value and field, no breaking change)
 
 Listed because existing columns get a new value. The driver of a sub-contracted trip with Require Main Contractor App

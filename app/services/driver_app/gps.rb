@@ -4,7 +4,16 @@
 module DriverApp
   module Gps
     PROFILE = { accuracy: "best", interval_seconds: 5, distance_filter_m: 10, heartbeat_seconds: 300, geofence_radius_m: 30,
-                arrive_countdown_seconds: 10, leave_countdown_seconds: 10, after_trip_minutes: 15, max_points: 500 }.freeze
+                arrive_countdown_seconds: 10, leave_countdown_seconds: 10, after_trip_minutes: 15, max_points: 500,
+                # On shift with no trip (V2 24/11/2026): precise warm-up after going on shift; a point per ~100 m, at most one a
+                # minute; after idle_minutes within idle_radius_m the GPS chip goes off (OS geofence + a network fix every
+                # network_fix_seconds + "still here", POST /driver/shift/still_here).
+                warm_up_seconds: 60, idle_distance_filter_m: 100, idle_interval_seconds: 60, idle_radius_m: 200, idle_minutes: 30,
+                network_fix_seconds: 900 }.freeze
+    # "Still working?" reminders: local notifications on the phone, the numbers from here. The first one comes when the next trip is
+    # more than next_trip_hours away and after_trip_minutes have passed; ignored ones repeat after gaps_minutes (the last gap repeats);
+    # "I'm Still Working" mutes them for mute_minutes.
+    SHIFT_REMINDER = { after_trip_minutes: 30, next_trip_hours: 5, gaps_minutes: [ 30, 30, 120, 240 ].freeze, mute_minutes: 120 }.freeze
     RADIUS_M = 30
     SLOW_KMH = 5
     DWELL_SECONDS = 15

@@ -1,9 +1,11 @@
 class CompanyBlueprint < ApplicationBlueprint
   fields :name, :short_name, :display_name, :code, :country, :timezone, :theme_color,
          :date_format, :time_format, :observed_holidays, :business_units_enabled, :status
+  # HR > Earnings > Show Pay to Drivers in the Driver App: live | confirmed | off.
+  field :pay_visibility
 
-  # Paid add-ons Convoy Admin switched on for this company (read-only here): the trip form hides School Run / Import Route List when off.
-  field(:addons) { |company| { school_run: company.school_run_enabled, import_route_list: company.route_list_import_enabled } }
+  # Paid add-ons Convoy Admin switched on for this company (read-only here): the trip form hides School Run / Corporate Shuttle (and the Staff Access card) / Import Route List when off.
+  field(:addons) { |company| { school_run: company.school_run_enabled, corporate_shuttle: company.corporate_shuttle_enabled, import_route_list: company.route_list_import_enabled } }
 
   field(:logo) { |company| company.logo_info }
 
@@ -11,7 +13,7 @@ class CompanyBlueprint < ApplicationBlueprint
   view :settings do
     fields :country_set_at
     # Operations contacts drivers see in the Convoy Driver app (Contact Operations).
-    fields :ops_phone, :ops_hours, :ops_whatsapp, :ops_email, :depot_address
+    fields :ops_phone, :ops_hours, :ops_whatsapp, :ops_email, :website, :depot_address
     # Minutes after a pick-up point's planned time the Driver app waits for the children expected there.
     field :pickup_grace_minutes
 
@@ -28,7 +30,8 @@ class CompanyBlueprint < ApplicationBlueprint
   # company opened for this sign-in).
   view :platform do
     include_view :settings
-    fields :school_run_enabled, :route_list_import_enabled, :external_vehicle_cap, :accepts_personal_bookings, :created_at
+    field(:verified) { |c| c.verified? }
+    fields :verified_at, :school_run_enabled, :corporate_shuttle_enabled, :route_list_import_enabled, :external_vehicle_cap, :accepts_personal_bookings, :created_at
 
     field(:admin) { |c, o| o.dig(:stats, c.id, :admin) }
     field(:schools_count) { |c, o| o.dig(:stats, c.id, :schools).to_i }

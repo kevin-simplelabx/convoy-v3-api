@@ -1,8 +1,10 @@
-# Mobile and Emails, step 2: the code for a mobile / email from step 1 (same kind, tag, value, replace). Adds it verified,
-# replaces the personal one on Change, or renews a work email on Verify Again. A mobile on another account moves here
-# (numbers get reissued; nothing else comes with it and the old owner is told by email); an email on another account is
-# refused (accounts are not joined). A work email (added or verified again) is then matched to employers and schools
-# (Links::Match: invitations only). Returns { identity, outcome: added | changed | reverified | moved }.
+# Mobile and Emails, step 2: the code for a mobile / email from step 1 (same kind, tag, value, replace, confirm_token,
+# password). Adds it verified, replaces the personal one on Change (the old contact is told: "We told …, in case it was
+# not you"), or renews a work email on Verify Again; the first personal email saves the password with it. A mobile on
+# another account moves here (numbers get reissued; nothing else comes with it and the old owner is told by email); an
+# email on another account is refused (accounts are not joined). A work email (added or verified again) is then matched
+# to employers and schools (Links::Match: invitations only).
+# Returns { identity, outcome: added | changed | reverified | moved, told (the old contact's display on a change) }.
 module ConvoyApp
   module Identities
     class Verify < ApplicationService
@@ -15,8 +17,7 @@ module ConvoyApp
       def call
         ok = Check.call(account: @account, **@input)
         input = ok[:target]
-        tag = ok[:tag]
-        AppSignInCode.check!(input.value, @code, purpose: :verify, account: @account)
+        AppSignInCode.check!(input.value, @code, purpose: :change, account: @account)
 
         result = AppAccount.transaction do
           @account.lock!
@@ -33,16 +34,19 @@ module ConvoyApp
             move!(existing)
             outcome = "moved"
           end
-          old = @account.identities.find { it.kind == input.kind && it.personal? } if tag == "personal"
+          old = ok[:replaces]
           if old
             old.destroy!
             outcome = "changed" if outcome == "added"
           end
-          identity = @account.identities.create!(kind: input.kind, tag:, value: input.value, verified_at: Time.current)
-          { identity:, outcome: }
+          identity = @account.identities.create!(kind: input.kind, tag: ok[:tag], value: input.value, verified_at: Time.current)
+          Passwords.save!(@account, ok[:password], nil) if ok[:password]
+          { identity:, outcome:, old: }
         end
         Links::Match.call(account: @account) if result[:identity].email? && result[:identity].work?
-        result
+        old = result.delete(:old)
+        tell_old(old, result[:identity]) if old
+        result.merge(told: old&.display)
       rescue ActiveRecord::RecordNotUnique
         # Check ran before the lock: the same value / work domain was added by another request just now.
         raise Error, "This was added just now. Reload Mobile and Emails"
@@ -56,6 +60,15 @@ module ConvoyApp
         AppIdentityMove.create!(kind: existing.kind, value: existing.value, from_app_account: from, to_app_account: @account, moved_at: Time.current)
         email = from.identities.reload.find(&:email?)
         AppMailer.identity_moved(email.value, existing.display).deliver_later if email
+      end
+
+      # A Change: the old mobile / email hears about it, in case it was not the person.
+      def tell_old(old, identity)
+        if old.email?
+          AppMailer.email_changed(old.value, identity.display).deliver_later
+        else
+          Sms.contact_changed(old.value, identity.display)
+        end
       end
     end
   end

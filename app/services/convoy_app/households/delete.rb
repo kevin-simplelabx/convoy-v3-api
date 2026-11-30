@@ -22,7 +22,7 @@ module ConvoyApp
 
       # Removes the Family (also AppAccountsPurgeJob, when its last adult is gone): its open bus service applications are
       # withdrawn in each company (else the company could still accept one for a child who no longer exists), then the
-      # children, adults, invite links and the household. Call under the household's lock.
+      # children (their Child Login sessions end), adults, invite links and the household. Call under the household's lock.
       def self.discard!(household)
         ConvoyApp::Parents.companies(household).each do |company|
           ConvoyApp::Parents.within(company) do
@@ -34,6 +34,7 @@ module ConvoyApp
             end
           end
         end
+        ConvoyApp::ChildLogin.end_all(household.dependants.map(&:id))
         household.dependants.each(&:discard!)
         household.members.delete_all
         household.invite_links.delete_all

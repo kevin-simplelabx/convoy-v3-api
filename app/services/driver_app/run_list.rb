@@ -1,5 +1,5 @@
 # Run cards for Drive (Today / Tomorrow), Plan (a day) and the floating on-going trip: time, route, direction, client,
-# points, expected passengers, status, New, the main contractor's app. School Bus cards count the route's children less Bus Not Required.
+# points, standby (the P line), expected passengers, status, New, the main contractor's app. School Bus cards count the route's children less Bus Not Required.
 module DriverApp
   class RunList < ApplicationService
     def initialize(member:, runs:)
@@ -10,8 +10,8 @@ module DriverApp
     def call = @runs.map { card(it) }
 
     def card(occ)
-      points = Occurrences::Stops.planned(occ).reject { it[:use] == "via" }
-      points = with_school(occ, points)
+      planned = Occurrences::Stops.planned(occ)
+      points = with_school(occ, planned.reject { it[:use] == "via" })
       vehicle = occ.vehicle
       mine = Runs.mine?(occ, @member)
       status = Runs.status(occ, @member)
@@ -20,9 +20,9 @@ module DriverApp
         trip_label: occ.trip_label, title: occ.school_route&.title || occ.trip&.title, label: occ.school_route&.label || occ.trip&.label,
         kind: Runs.kind(occ), kind_label: Runs::KIND_LABELS[Runs.kind(occ)], direction: Runs.direction(occ), client: Runs.client(occ),
         status:, status_label: Runs::STATUS_LABELS[status], seen: occ.driver_seen_at.present? || !mine,
-        started_at: occ.started_at, ended_at: occ.ended_at, driver_end: driver_end(occ),
+        started_at: occ.started_at, ended_at: occ.ended_at, gps_off_at: occ.gps_off_at, driver_end: driver_end(occ),
         points_count: points.size, first_point: points.first&.dig(:name), last_point: points.last&.dig(:name),
-        expected_pax: expected(occ), requires: Runs.requires(occ), contractor: Runs.contractor(occ), vehicle: vehicle && { id: vehicle.id, plate: vehicle.plate },
+        standby: Runs.standby(occ, points: planned), expected_pax: expected(occ), requires: Runs.requires(occ), contractor: Runs.contractor(occ), vehicle: vehicle && { id: vehicle.id, plate: vehicle.plate },
         replaced_by: (status == "replaced" ? replaced_by(occ) : nil)
       }
     end

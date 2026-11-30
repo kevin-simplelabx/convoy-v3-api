@@ -104,16 +104,18 @@ with_company("SD") do
       Families.link(fam, school, pair.map(&:rid))
       [ fam, pair ]
     end
-    last_week = CcaRides.monday(Date.current) - 7
-    families.each do |fam, pair|
-      picks = pair.flat_map { |k| [ 1, 3 ].map { { child_name: k.name, class_name: k.grade, school_rider: k, date: last_week + it } } }
-      CcaRides::Pay.call(fam, picks:, today: last_week - 3)
-    end
-    CcaRides::NotRunning.call(school, date: last_week + 3, reason: "weather", note: "Lightning risk", user: admin)
-    # Next week's sample rides go on a day the bus runs (CcaRides::Pay refuses a school holiday): the first of Tue..Fri, none in a break.
-    following = CcaRides.monday(Date.current) + 7
+    # Sample rides go only on days the bus runs (CcaRides::Pay refuses a school holiday), so the seed keeps working in a break.
     years = school.academic_years.includes(:holidays, :special_days, :terms).to_a
     runs = ->(date) { (c = CcaRides.calendar(years, date, PublicHoliday.where(date:).index_by(&:date))).nil? || c[:run] }
+    last_week = CcaRides.monday(Date.current) - 7
+    ride_days = [ 1, 3 ].map { last_week + it }.select { runs.(it) }
+    families.each do |fam, pair|
+      picks = pair.flat_map { |k| ride_days.map { { child_name: k.name, class_name: k.grade, school_rider: k, date: it } } }
+      CcaRides::Pay.call(fam, picks:, today: last_week - 3) if picks.any?
+    end
+    CcaRides::NotRunning.call(school, date: ride_days.last, reason: "weather", note: "Lightning risk", user: admin) if ride_days.any?
+    # Next week's sample rides: the first of Tue..Fri the bus runs, none in a break.
+    following = CcaRides.monday(Date.current) + 7
     ride_day = (following + 1..following + 4).find { runs.(it) && !school.cca_off_days.exists?(date: it) }
     families.first(3).each do |fam, pair|
       CcaRides::Pay.call(fam, picks: [ { child_name: pair.first.name, class_name: pair.first.grade, school_rider: pair.first, date: ride_day } ])

@@ -180,6 +180,8 @@ Show the message, and keep the button disabled for `retry_after` seconds (counti
 | Staff sign-in `POST /session` | 10 a minute per IP, 5 a minute per email |
 | Client Portal email step: `POST /portal/session/lookup`, `POST /portal/session/code` | 30 a minute per IP (and 5 codes an hour per account, a `422`) |
 | Client Portal password step: `POST /portal/session`, `POST /portal/session/verify`, `POST /portal/password` | 10 a minute per IP, 5 a minute per email (not for `/portal/password`) |
+| Driver app code / challenge steps: `POST /driver/session/code`, `…/new_device/code`, `…/challenge`, `POST /driver/password/code` | 30 a minute per IP (and 5 codes an hour per mobile / email, a `422`) |
+| Driver app credential checks: `POST /driver/session`, `…/email`, `…/new_device`, `…/biometric`, `POST /driver/password/verify`, `…/reset` | 10 a minute per IP, 5 a minute per mobile or email |
 | Share Form answers `POST /public/share_forms/:token` | 10 an hour per IP |
 | Everything else under `/api` | 300 a minute per IP |
 

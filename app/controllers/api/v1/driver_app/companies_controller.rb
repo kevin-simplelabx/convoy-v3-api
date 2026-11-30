@@ -10,12 +10,29 @@ module Api
           render_data members, DriverMembershipBlueprint, metrics: ::DriverApp::Metrics.call(members: members.reject(&:pending?))
         end
 
+        # GET /driver/companies/:key → the company's profile and the driver's metrics with it. Also for a request the
+        # driver declined or that expired (View Company Profile on a bell line).
+        def show
+          member = request_record(params[:key]) or raise ActiveRecord::RecordNotFound
+          render json: { data: DriverCompanyProfileBlueprint.render_as_hash(::DriverApp::CompanyProfile.call(account: current_account, member:)) }
+        end
+
         # POST /driver/companies/:key/accept | decline | disconnect
         def accept = respond_with_action(:accept)
         def decline = respond_with_action(:decline)
         def disconnect = respond_with_action(:disconnect)
 
         private
+
+        # The driver's record with this key in any status but deleted (memberships leaves out declined ones).
+        def request_record(key)
+          type, id = key.to_s.match(/\A(driver|operator_driver)-(\d+)\z/)&.captures
+          return unless type
+
+          ActsAsTenant.without_tenant do
+            DriverMembership::CLASSES.fetch(type).constantize.kept.includes(:company).find_by(id:, driver_account_id: current_account.id)
+          end
+        end
 
         def respond_with_action(action)
           member = current_account.membership(params[:key])

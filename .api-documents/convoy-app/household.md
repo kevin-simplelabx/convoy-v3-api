@@ -1,14 +1,15 @@
 # Convoy App — Household
 
 Household (the Family): Set Up Your Family, the Household screen (Adults, Children), Add a Child and edit one, Add Family
-Members (Quick Invite and Manual Invite), Asked to Join, Accept / Not Me, adult photos, Authorised Guardians, Delete Family.
+Members (Quick Invite and Manual Invite), Asked to Join, Accept / Not Me, adult photos, Authorised Guardians, Delete Family,
+Child Login (parent side; the child's phone: [child.md](child.md)).
 Conventions: [README.md](README.md); sign-in: [auth.md](auth.md). Paths start with `/api/v1/app`. Every call needs the
-Bearer token and a finished Create Your Account ([auth § 5](auth.md#5-profile_required)).
+Bearer token and a finished Create Your Account ([auth § 12](auth.md#12-profile_required)).
 
 ## Contents
 
 1. [How a Family works](#1-how-a-family-works)
-2. [Set Up Your Family](#2-set-up-your-family): [postal search](#21-postal-code-get-apphouseholdpostalpostal460412), [lists](#22-form-lists-get-apphouseholdoptions), [create](#23-create-post-apphousehold)
+2. [Set Up Your Family](#2-set-up-your-family): [postal search](#21-postal-code-get-apphouseholdpostalpostal460412), [lists](#22-form-lists-get-apphouseholdoptions), [create](#23-create-post-apphousehold), [school search](#24-school-search-get-appschoolsqbedok-gr)
 3. [The Household screen: `GET /app/household`](#3-the-household-screen-get-apphousehold)
 4. [Children](#4-children): [add](#41-add-a-child-post-apphouseholddependants), [edit](#42-edit-a-child-patch-apphouseholddependantsid)
 5. [Add Family Members](#5-add-family-members): [Quick Invite](#51-quick-invite-post-apphouseholdinvite_link), [the person opens the link](#52-the-person-opens-the-link), [Asked to Join](#53-asked-to-join-admin), [Manual Invite](#54-manual-invite), [Accept / Not Me](#55-accept--not-me)
@@ -16,6 +17,7 @@ Bearer token and a finished Create Your Account ([auth § 5](auth.md#5-profile_r
 7. [Authorised Guardians](#7-authorised-guardians)
 8. [Delete Family](#8-delete-family-delete-apphousehold)
 9. [Values reference](#9-values-reference)
+10. [Child Login](#10-child-login)
 
 ---
 
@@ -57,14 +59,13 @@ The search button next to Postal Code. Fills Block / House No. and Street.
   "medical_tags": ["Asthma", "Food allergy", "Eczema", "Epilepsy", "Diabetes", "ADHD", "Autism", "Motion sickness", "Heart condition"],
   "genders": ["girl", "boy"],
   "level_year": 2027,
-  "default_levels": ["Primary 1", "Primary 2", "Primary 3", "Primary 4", "Primary 5", "Primary 6"],
-  "schools": [ { "id": 3, "name": "St. Stephen's School", "levels": ["P1", "P2", "P3", "P4", "P5", "P6"] } ]
+  "default_levels": ["Primary 1", "Primary 2", "Primary 3", "Primary 4", "Primary 5", "Primary 6"]
 } }
 ```
 
-- `schools`: every school Convoy runs buses for at an active transport company, once per name, sorted. The School field
-  lists these **plus "Other"** (add it in the app). `levels` are that school's own levels; the Level field uses them, or
-  `default_levels` for "Other". `level_year` is the year in the label "Level in 2027" (next year).
+- The school list is no longer here: the School field is a search ([§ 2.4](#24-school-search-get-appschoolsqbedok-gr)).
+  `default_levels` is the Level list for a school typed by hand. `level_year` is the year in the label "Level in 2027"
+  (next year).
 - `genders` are values; show them as Girl / Boy.
 
 ### 2.3 Create: `POST /app/household`
@@ -93,6 +94,35 @@ name", "Enter a 6-digit postal code", "Enter the block or house number and the s
 
 The home's map position is looked up from the postal code and kept for fares; it is never shown.
 
+### 2.4 School search: `GET /app/schools?q=bedok gr`
+
+The School field of the child form (Set Up Your Family step 2 and Household › Add a Child / edit), placeholder "Type to
+search, e.g. Bedok". Searches **Convoy's school directory**: every school parents can pick, whether or not a transport
+company runs its buses (the list, the schools companies add in Convoy OS, and names Convoy Admin added from Schools to
+Check). Call it as the person types.
+
+```json
+{ "data": [ { "id": 8, "name": "Bedok Green Primary School", "levels": ["Primary 1", "Primary 2", "Primary 3", "Primary 4", "Primary 5", "Primary 6"] } ],
+  "meta": { "count": 1,
+            "typed": { "name": "bedok gr", "listed": false, "same_as": null,
+                       "note": "This school is not on our list yet. We will check the name and add it. You can still add your child; bus service shows once a bus company runs it on Convoy." } } }
+```
+
+- **From 2 letters** (`q` shorter → `data: []`, `count: 0`, `typed: null`: show nothing under the field).
+- **Every typed word must match the start of a word** of the school's name (or of another name, e.g. "SSS"): "bedok gr"
+  finds Bedok Green Primary School. Dots and apostrophes are ignored ("st stephens" finds St. Stephen's School); words in
+  brackets or after a hyphen count ("chinese jun" finds Anglo-Chinese School (Junior)).
+- `data` = the first **6** by name; `meta.count` = all matches. More than 6: "Showing 6 of {count}. Keep typing to narrow
+  it down." None: "No school matches "{q}"."
+- Always show the last row **Add "{q}"** with "Not in the list? Add it as you typed it." Tapping it saves the child with
+  `school_name` = the text (spaces tidied); after picking, the field shows the name with **Change**.
+- `levels` = the Level list for that school (its own levels when a transport company set them, else `default_levels`).
+- `meta.typed` = what Add "{q}" would save: `listed: true` → it is a listed school (saved as `name`, the listed spelling);
+  `same_as` → Convoy Admin checked this name and matched it to a listed school (saved as that school; show `note`
+  "Convoy checked this name: it is {school}. We will save it as that."); otherwise the name is not on the list (show
+  "Added by you · not on our list yet" under it and `note`). The bus-service notes of a listed school (requests open,
+  closed, not on Convoy yet) come from the School page ([school.md](school.md)), not from here.
+
 ## 3. The household screen: `GET /app/household`
 
 ```json
@@ -111,7 +141,9 @@ The home's map position is looked up from the postal code and kept for fares; it
   "children": [
     { "id": 1, "name": "Ethan Tan", "first_name": "Ethan", "birth_date": "2016-03-14", "level": "Primary 4", "gender": "boy",
       "student_id": "S4-0412", "medical_tags": [], "medical_note": null, "photo": null,
-      "school": { "id": 3, "name": "St. Stephen's School" }, "status": { "code": "no_bus", "label": "No Bus Yet", "tone": "neutral" } }
+      "school": { "id": 40, "name": "St. Stephen's School", "listed": true }, "school_note": null,
+      "child_login": { "state": "signed_in", "device": "iPhone 13", "since": "2026-11-30T07:12:03+08:00" },
+      "status": { "code": "no_bus", "label": "No Bus Yet", "tone": "neutral" } }
   ]
 } }
 ```
@@ -124,6 +156,15 @@ The home's map position is looked up from the postal code and kept for fares; it
   Relationship select with Decline / Approve ([§ 5.3](#53-asked-to-join-admin)).
 - **Children** row: name, "`level` · `school.name`", the badge `status.label` (tone `neutral` / `success` / ...). Today
   every child is "No Bus Yet"; the bus statuses (Active, Requested, ...) arrive with the School Bus phase.
+- `school.id` = the directory school ([§ 2.4](#24-school-search-get-appschoolsqbedok-gr)), `null` with `listed: false`
+  for a name typed by hand that is not on the list. `school_note` = the line under the school when not `null`: "This
+  school is not on our list yet. We will check the name and add it. You can still add your child; bus service shows once
+  a bus company runs it on Convoy." (waiting for Convoy, or Convoy said it is not a school), or "Convoy checked this
+  name: it is {school}." (Convoy matched the typed name; the child was moved to that school and `school.name` is already
+  the listed name).
+- `child_login`: the child row's Child Login line: `signed_in` → "Signed in on {device}" (green), `waiting` → "Child Login ·
+  waiting for the scan" (orange), `off` → "Child Login off" (grey). `device` is "their phone" when the phone sent no name.
+  Tap → Child Login ([§ 10](#10-child-login)). Also in the add / edit child answers.
 - **can_delete**: show Delete Family only when `true` (the Admin).
 - `address` is the line the screens print: flats "Blk 412 Bedok North Ave 2, #08-123", landed "20 Siglap View".
 
@@ -135,9 +176,9 @@ Both calls need any adult of the Family. Fields (`dependant`):
 | --- | --- |
 | `name` | required, as on the birth certificate |
 | `birth_date` | required, `YYYY-MM-DD`, in the past |
-| `school_id` | a `schools[].id` of [§ 2.2](#22-form-lists-get-apphouseholdoptions) |
-| `school_name` | for "Other": the name typed (ignored when `school_id` is sent). One of the two is required |
-| `level` | required; the level next year (text, from `levels` / `default_levels`) |
+| `school_id` | a school picked from the search: `data[].id` of [§ 2.4](#24-school-search-get-appschoolsqbedok-gr) |
+| `school_name` | Add "{q}": the name as typed (ignored when `school_id` is sent). One of the two is required |
+| `level` | required; the level next year (text, from the school's `levels` / `default_levels`) |
 | `gender` | optional: `girl` / `boy` |
 | `student_id` | optional ("From the school") |
 | `photo` | optional image file (`multipart/form-data`, `dependant[photo]`) |
@@ -150,8 +191,14 @@ Both calls need any adult of the Family. Fields (`dependant`):
 "Enter the date of birth", "Choose the school", "Choose the level"; an unknown medical tag, a future birth date, a gender
 that is not `girl` / `boy`.
 
-Bus service is applied for separately, when the school opens its application window (a later phase). Saving a child
-never starts a request.
+Bus service is applied for separately, when the school opens its application window. Saving a child never starts a
+request.
+
+**A typed school (`school_name`):** a name that matches a listed school (dots, apostrophes, spaces, case and a final
+"School" ignored, or another name such as "SSS") is saved as that school. A name Convoy Admin matched to a listed school is
+saved as that school. A name Convoy Admin marked Not a School stays as typed. Any other name is saved as typed **and sent
+to Convoy Admin's Schools to Check** (name as typed, who, when; once per child). When Convoy Admin later adds it as a new
+school or matches it to a listed school, the child moves onto that school by itself (`school`, `school_note` change).
 
 ### 4.2 Edit a child: `PATCH /app/household/dependants/:id`
 
@@ -297,6 +344,7 @@ transport company can't accept one for a child who is no longer in the app.
 nothing blocks it.
 
 If the last adult's account is removed (Delete Account, [account § 6](account.md#6-delete-account-delete-appprofile)) the Family is removed too.
+Deleting the Family signs every child out of Child Login.
 
 ## 9. Values reference
 
@@ -307,4 +355,64 @@ If the last adult's account is removed (Delete Account, [account § 6](account.m
 | `gender` | `girl`, `boy` |
 | guardian `state` | `always`, `on`, `off`, `needs_photo`, `pending` |
 | child `status.code` | `no_bus` (more with School Bus) |
-| error `code` | `no_household` (404), `admin_only` (403), `link_expired`, `family_blocked`, `always`, `not_accepted`, `needs_photo` (422) |
+| error `code` | `no_household` (404), `admin_only`, `not_allowed` (403), `link_expired`, `family_blocked`, `always`, `not_accepted`, `needs_photo` (422) |
+| `child_login.state` | `off`, `waiting`, `signed_in` |
+
+## 10. Child Login
+
+Household › child › **Child Login** (`v.kidLogin`): an older child signs in on their own phone by scanning a QR code
+shown here (the child's side: [child.md](child.md)). Paths take the child's id.
+
+**Who:** the child's Mother / Father, the Family Admin, and adults switched on as **that child's** guardian
+([§ 7](#7-authorised-guardians)) may show a code and sign the child out. Anyone else in the Family reads the state only
+(`can_manage: false`; the calls answer `403 not_allowed` "Only {first}'s parents or guardians can do this"). A child of
+another Family = `404`.
+
+### 10.1 The page: `GET /app/household/dependants/:dependant_id/child_login`
+
+```json
+{ "data": {
+  "dependant_id": 12, "first_name": "Ethan", "state": "signed_in", "can_manage": true,
+  "session": { "device": "iPhone 13", "platform": "ios", "since": "2026-11-30T07:12:03+08:00",
+               "signed_in_by": { "member_id": 1, "name": "Rachel Tan" }, "last_used_at": "2026-12-03T06:40:11+08:00" }
+} }
+```
+
+| `state` | Card |
+| --- | --- |
+| `off` | "{first} is not signed in" · "For an older child with their own phone. No username or password: {first} scans a code on your phone." · **Let {first} Sign In** (sheet with the 3 steps → Show QR Code → § 10.2) |
+| `waiting` | a code is open but the QR is no longer known to the server (only its digest is kept): show the `off` card again; Let {first} Sign In makes a new code (the old one dies) |
+| `signed_in` | "Signed in on {session.device}" · "Since {since as 1 Dec 2026}" · **Sign Out** (§ 10.4). `last_used_at` may be shown as "Last used …" (optional, not in the HTML) |
+
+`session` is `null` unless `signed_in`. "What {first} Sees / Not Shown to {first}" lists are fixed app text.
+
+### 10.2 Let {first} Sign In: `POST /app/household/dependants/:dependant_id/child_login/code`
+
+→ `201 { "data": { "qr": "CVK1.Qm9yZGlu…", "expires_at": "2026-11-30T07:14:03+08:00", "expires_in": 120 } }`
+
+- Draw `qr` as a QR code (the text as it is). "Ask {first} to scan this code" · "Convoy app, Log In, Child Sign-In at the
+  top right" · "Waiting for the scan. The code works once and changes every 2 minutes." · Show Steps · Cancel.
+- **Changes every 2 minutes:** when `expires_in` runs out while the screen is open, call again and draw the new code
+  (each call kills the previous code). Stop when the screen closes.
+- The code disappears once scanned: on `AppChannel` the server sends `{ "type": "child_login_changed", "dependant_id": 12 }`
+  to every adult with rights → `GET` § 10.1 again (shows Signed in). Without a socket, refetch when the screen comes back.
+- Allowed while the child is already signed in: scanning it on another phone moves the child there (the old phone ends).
+
+### 10.3 Cancel: `DELETE /app/household/dependants/:dependant_id/child_login/code` → `204`
+
+The open code no longer works (a scan answers "This code has expired").
+
+### 10.4 Sign Out: `DELETE /app/household/dependants/:dependant_id/child_login` → `204`
+
+Ends the child's session **at once**: the child's phone gets `401` on its next call, its WebSocket closes and its
+boarding passes stop working. Flash "{first} is signed out". Already signed out (another adult was quicker) = `204` too.
+Other adults get `child_login_changed`.
+
+### 10.5 Alerts
+
+| `kind` | Title · body | To |
+| --- | --- | --- |
+| `child_signed_in` | "Ethan signed in" · "Child Login on an iPhone 13, by scanning your code. Sign out from Household any time." (other adults: "by scanning Rachel's code"; moved from another phone: "… Ethan is now signed out on a Pixel 8. …") | every adult with rights |
+| `child_signed_out` | "Ethan signed out" · "Another Child Login code was used on an iPhone 13, so Ethan is no longer signed in there. Let Ethan sign in again from Household if this was not expected." | every adult with rights on the child who was replaced on that phone |
+
+Both: `target: "child_login"`, `target_id` = the child → open § 10. Pushed like other alerts ([home § 4.1](home.md#41-push-notifications)).

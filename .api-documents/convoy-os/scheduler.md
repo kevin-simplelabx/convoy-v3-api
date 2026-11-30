@@ -251,6 +251,9 @@ Drawer response = the run row plus:
     "replacement": null,
     "notice": { "id": 3, "message": "Running 10 minutes late", "ends_at": "2026-11-02T08:15:00+08:00", "by": "Rachel Tan" },
     "bus_pattern": { "no_fixed_bus": false, "dates": 5, "moved": 3, "suggest": true, "top_vehicle_id": 15, "top_plate": "PD4472H" },
+    "standby": { "needed": true, "same": true, "at_first_point": true, "location": null, "address": null, "note": null, "lat": null, "lng": null,
+                 "minutes": 15, "report_time": "13:45", "pickup_time": "14:00", "first_point": "St. Stephen's School",
+                 "arrived_at": null, "left_at": null, "skipped_at": null },
     "cancelled_by": null, "issue_raised_by": null, "ended_by": null,
     "changes": [ { "at": "2026-11-01T09:12:00+08:00", "by": "Rachel Tan", "action": "update",
                    "changes": { "status": ["scheduled", "cancelled"] } } ]
@@ -268,6 +271,12 @@ Drawer response = the run row plus:
 - `notice`: the banner notice active on this run now ("Notice on this trip"). `by` = name of the user who sent it (`null` for a system notice).
 - `bus_pattern` (recurring shuttle runs): `moved` counts only the dates moved by hand to a bus other than this run's own, so after "Make … the Regular Bus" it drops and `suggest` turns `false`. `suggest: true` → show "A different bus on `moved` of its last `dates` dates" with
   "Make `top_plate` the Regular Bus" (= move with `scope: later` to `top_vehicle_id`) and "Set No Fixed Bus" (5.9).
+- `standby` (Standby Area row, for this run): `null` = the trip has no standby (or a School Run / School Bus run);
+  `{ "needed": false, "same" }` = a shuttle run not ticked → "Not needed for this run". Else `report_time` = this run's
+  first planned pick-up (`pickup_time`; a shuttle: this run's first stop, Today Only shift included) − `minutes`.
+  `at_first_point` → "At the first pick-up point. Report by 13:45 (15 min before the pick-up)" (true also when the S pin is
+  within 20 m of `first_point`); else "<location>, <address>. <note> | Report by 07:35 (10 min before)".
+  `arrived_at` / `left_at` / `skipped_at`: what the driver recorded at a separate standby (Driver app). Never shown to clients.
 - `changes`: Changes to This Trip / history of this run.
 - `ended_at` (every run row) is when the run ended: the driver pressed End in the app, or someone used Force End Trip.
   `ended_by` (drawer) is the person who forced it (null when the driver ended it). Show "Ended by <ended_by> at HH:MM".
@@ -396,8 +405,8 @@ Clicking a vehicle name opens the panel.
   "route_vias": [ { "id": 1, "direction": 1, "from_position": 0, "position": 0, "lat": "1.27", "lng": "103.80" } ],
   "vehicle_requirements": [ { "id": 8, "vehicle_type_id": 5, "count": 2, "label": "2 x 23-seater" } ],
   "vehicle_slots": [ { "id": 1, "slot_no": 1, "vehicle_id": 14, "plate": "PC8841T", "price": null } ],
-  "standby": { "id": 2, "location": "Labrador Park bus bay", "minutes": 10, "lat": "1.2725", "lng": "103.8021",
-               "address": null, "note": null, "street_view_url": null, "report_time": "07:35", "photos": [] },
+  "standby": { "id": 2, "same": false, "location": "Labrador Park bus bay", "minutes": 10, "lat": "1.2725", "lng": "103.8021",
+               "address": null, "note": null, "street_view_url": null, "report_time": "07:35", "at_first_point": false, "photos": [] },
   "runs": [ { "id": 1, "key": "d1r0", "direction": 1, "position": 0, "start_time": "07:45", "end_time": "08:00",
               "times": ["07:45", "07:52", "08:00"], "trip_value": null, "standby_needed": true,
               "slots": [ { "id": 1, "key": "d1r0|1", "slot_no": 1, "vehicle_id": 14, "plate": "PC8841T", "unassigned": false, "group_key": "g1" } ] } ],
@@ -483,6 +492,8 @@ Sydney" / "Flight to London"), `terminal`, `wait_minutes` (arrival, > 0), `meet_
 **Corporate Shuttle**: `shuttle_return` (Direction 2), `shuttle_separate_return` (Different Stops on Return), `price_by`
 (`all`, `direction`, `run`), `trip_value_per` (`run` / `day`), `trip_value_return`, `route_tags` (list or "Campus, Staff"),
 `color`, `approved_riders_only`, `seat_reservation`, `head_count`, `no_fixed_bus`, `runs_attributes`, `price_table`.
+`head_count` is kept on a **Corporate Shuttle** only; the server saves `false` for every other kind (Ad Hoc / Charter, Airport
+Transfer, Disposal: the form has no count option; School Run: counted by the Driver app when it has no name list).
 
 **School Run**: `session` (`am` / `pm`), `paid_months_mode` (`all`, `some`, `part`), `unpaid_months` (int[] 1–12),
 `unpaid_month_share` (% for `part`), `charge_no_school_days`. Read only: `school_time_estimated`, `route_list_name`, `route_list_imported_at`.
@@ -495,7 +506,7 @@ Sydney" / "Flight to London"), `terminal`, `wait_minutes` (arrival, > 0), `meet_
 | `route_vias_attributes` | `id, direction, from_position (the stop before the pin), position, lat, lng, _destroy` |
 | `vehicle_requirements_attributes` | `id, vehicle_type_id, count, _destroy` |
 | `vehicle_slots_attributes` | `id, slot_no (1..vehicles_count), vehicle_id (empty = unassigned), price (when price_set each), _destroy` |
-| `standby_attributes` | `id, location, minutes, lat, lng, address, note, street_view_url, _destroy, photos_attributes [...]` |
+| `standby_attributes` | `id, same, location, minutes, lat, lng, address, note, street_view_url, _destroy, photos_attributes [...]` (see 7.10) |
 | `attachments_attributes` | `id, file, _destroy` (max 10) |
 | `runs_attributes` (shuttles) | `id, direction, position, times[], trip_value, standby_needed, _destroy, slots_attributes [{ id, slot_no, vehicle_id, unassigned, group_key, _destroy }]` |
 | `price_table` (shuttles) | `[{ row, col, amount }]`, replaces the whole table |
@@ -603,6 +614,25 @@ Quote response (`km` = road distance from your route, for distance bands; `extra
    `{ data: [{ month: "2026-11", runs: 13, no_school_days: 1, share: 0.9286, amount: "2228.57" }], meta: { total, empty_months } }`.
 
 ---
+
+### 7.10 Standby Area and Reporting Time (Where Does the Bus Wait?)
+
+Same on the trip (`standby_attributes`) and on the Way Back tab (`return_trip.standby_attributes`, its own choice).
+
+| Choice | Send |
+| --- | --- |
+| At the First Pick-up Point | `{ "same": true, "minutes": 15 }` (default 10). No place: the server clears `location`, pin, address, note, Street View and photos |
+| Somewhere Else (default for new trips) | `{ "same": false, "location": "...", "minutes": 10, "lat", "lng", "address", "note", "street_view_url", "photos_attributes" }` |
+
+- Read back: `standby.same`, `standby.report_time` (trip start − minutes; per run in the drawer, 5.1) and `at_first_point`:
+  `true` when `same`, **or** the S pin is within **20 m** of the first pick-up point → show "This spot is within 20 m of
+  the first pick-up point, so the Driver app treats it as reporting at the first pick-up point". The form can work out
+  the line live from the pins (haversine ≤ 20 m); the server uses the same rule for the Driver app and Trip History.
+- Shuttles: `runs_attributes[].standby_needed` = Needed For These Runs (both choices). Unticked runs go straight to the first stop.
+- No S pin, no S row in the review stop list and no road-time check when `same`.
+- 422 (first broken rule): `Enter the standby location, or turn off Standby Area`, `Enter the standby area for the return,
+  or turn it off`, `Tick at least one run that needs standby, or turn off Standby Area` (shuttle with every run unticked).
+- School Run: no standby (unchanged). Client Portal / Convoy App / tracking links never get standby or reporting.
 
 ## 8. Assign page
 

@@ -23,7 +23,7 @@ with_company("SD") do
   end
 
   # What active drivers shared (fixed sample values per driver, so a second seed run changes nothing).
-  nat = [ [ "Singapore Citizen", "Singaporean", "S" ], [ "Permanent Resident", "Malaysian", "S" ], [ "Work Permit", "Malaysian", "G" ] ]
+  nat = [ [ "Citizen", "Singaporean", "S" ], [ "Permanent Resident", "Malaysian", "S" ], [ "Work Pass", "Malaysian", "G" ] ]
   areas = [ "Jurong West St 52", "Woodlands Ave 6", "Bedok North Rd", "Tampines St 81", "Ang Mo Kio Ave 3", "Yishun Ring Rd" ]
   (Driver.kept.active.order(:id) + OperatorDriver.kept.active.order(:id)).each_with_index do |d, i|
     next if d.kyc_profile

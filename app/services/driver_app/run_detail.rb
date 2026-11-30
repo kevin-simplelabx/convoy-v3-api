@@ -13,7 +13,7 @@ module DriverApp
       points = Occurrences::Stops.detailed(@occ)
       passengers = Occurrences::Passengers.call(@occ, points:)
       RunList.new(member: @member, runs: [ @occ ]).card(@occ).merge(
-        trip_value: Runs.trip_value(@occ, @member), notes: @trip&.notes, airport:, disposal:, series:, standby:, attachments:,
+        trip_value: Runs.trip_value(@occ, @member), notes: @trip&.notes, airport:, disposal:, series:, standby: standby(points), attachments:,
         contacts:, replacement:, driver_feedback:, points: with_record(points, passengers), passengers:,
         before_you_go: { not_riding: not_riding(passengers, points), skipped_points: skipped_points(points) },
         expected_pax: passengers.any? ? passengers.count { !it[:state].in?(%w[bus_not_required not_boarding]) } : @occ.pax
@@ -100,10 +100,12 @@ module DriverApp
       { day: days.index { it.id == bt.booking_day_id }.to_i + 1, of: days.size, title: bt.booking.number }
     end
 
-    def standby
-      s = @trip&.standby or return nil
-      { location: s.location, address: s.address, lat: s.lat&.to_f, lng: s.lng&.to_f, minutes: s.minutes, report_time: Clock.hm(s.report_time),
-        note: s.note, street_view_url: s.street_view_url, photos: s.photos.map { it.decorate.file_info(:photo, versions: [ :thumb ]) } }
+    # The card's standby plus the place (address, S pin, note, Street View, photos; empty at the first pick-up point).
+    def standby(points)
+      base = Runs.standby(@occ, points:) or return nil
+      s = @trip.standby
+      base.merge(address: s.address, lat: s.lat&.to_f, lng: s.lng&.to_f, note: s.note, street_view_url: s.street_view_url,
+                 photos: s.photos.map { it.decorate.file_info(:photo, versions: [ :thumb ]) })
     end
 
     def attachments = (@trip&.attachments || []).map { it.decorate.file_info(:file) }

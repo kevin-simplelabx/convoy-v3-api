@@ -6,7 +6,7 @@ module Bookings
                 signboard_name pax adults luggage_on luggage_cabin luggage_medium luggage_large luggage_extra_large luggage_oversized
                 contact_name contact_phone note distance_km return_distance_km].freeze
     POINT_FIELDS = %i[name address lat lng use note].freeze
-    STANDBY_FIELDS = %i[location minutes lat lng note].freeze
+    STANDBY_FIELDS = %i[same location minutes lat lng note].freeze
     PERMIT = [ *FIELDS, { points: POINT_FIELDS }, { back_points: POINT_FIELDS }, { standby: STANDBY_FIELDS },
                { return_standby: STANDBY_FIELDS }, { vehicles: %i[vehicle_type_id count] } ].freeze
 
@@ -43,7 +43,8 @@ module Bookings
     def standby(leg, value)
       return if value.blank?
 
-      @trip.standbys.build(value.slice(*STANDBY_FIELDS).merge(leg:, location: value[:location].to_s.strip, minutes: value[:minutes].presence || 10))
+      @trip.standbys.build(value.slice(*STANDBY_FIELDS).merge(leg:, same: ActiveModel::Type::Boolean.new.cast(value[:same]) || false,
+                                                              location: value[:location].to_s.strip, minutes: value[:minutes].presence || 10))
     end
   end
 end

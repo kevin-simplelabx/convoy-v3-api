@@ -250,20 +250,20 @@ module Pay
     def rows(rt_pay, top_up)
       t = @s.scheme_type
       [
-        row(base_label, @base, part: @factor < 1 ? "#{@dates.size} of #{(@dates.size / @factor).round} days" : nil),
+        row(base_label, @base, key: :base, part: @factor < 1 ? "#{@dates.size} of #{(@dates.size / @factor).round} days" : nil),
         row("Trips Counted", nil, text: "#{num(@trips)} trips"),
         (row("Included in Base Pay", nil, text: "#{num(@covered)} #{t == 'shift_based' ? 'trips or hours in shift' : 'trips or hours'}") if @covered.positive?),
-        (row("School Route Pay", rt_pay, text: "#{@route_amounts.size} x #{money(@route_amounts.sum(0) / [ @route_amounts.size, 1 ].max)}") if rt_pay.positive?),
-        row("Trip Pay", @trip_pay, units: by_rate(@trip_by)),
+        (row("School Route Pay", rt_pay, key: :route_pay, text: "#{@route_amounts.size} x #{money(@route_amounts.sum(0) / [ @route_amounts.size, 1 ].max)}") if rt_pay.positive?),
+        row("Trip Pay", @trip_pay, key: :trip_pay, units: by_rate(@trip_by)),
         (row("Disposal Hours", nil, text: "#{num(@hours)} h") if @hours.positive?),
-        (row("Disposal Pay", @disp_pay, units: by_rate(@hour_by)) if @hours.positive?),
-        (row("Daily Volume Incentives", @d_inc) if @d_inc.positive?),
-        (row("Weekly Target Incentives", @w_inc) if @w_inc.positive?),
-        (row("Monthly Target Incentives", @m_inc) if @m_inc.positive?),
-        (row("After-Guarantee Boost", @pg_inc) if @pg_inc.positive?),
+        (row("Disposal Pay", @disp_pay, key: :hour_pay, units: by_rate(@hour_by)) if @hours.positive?),
+        (row("Daily Volume Incentives", @d_inc, key: :daily_volume) if @d_inc.positive?),
+        (row("Weekly Target Incentives", @w_inc, key: :weekly_target) if @w_inc.positive?),
+        (row("Monthly Target Incentives", @m_inc, key: :monthly_target) if @m_inc.positive?),
+        (row("After-Guarantee Boost", @pg_inc, key: :after_guarantee) if @pg_inc.positive?),
         (row("Counted Towards Guarantee", @basis, text: "#{money(@basis)} of #{money(@g)}") if @has_g),
         (row("Paid on Top of Guarantee", @on_top) if @has_g && @on_top.positive?),
-        (row("Guarantee Top-Up", top_up) if top_up.positive?),
+        (row("Guarantee Top-Up", top_up, key: :top_up) if top_up.positive?),
         (row("Rejection Penalty", nil, text: "Triggered. #{t == 'basic_plus_trips' ? 'No guarantee' : 'Paid as Basic + Trips'}#{@inc ? ', incentives kept' : ', no incentives'}") if @pen)
       ].compact
     end
@@ -382,8 +382,9 @@ module Pay
 
     def line(time, detail, amount, units = nil, ref: nil) = { time:, detail:, amount: amount.to_d.round(2), units:, ref: }
 
-    def row(label, amount, text: nil, part: nil, units: nil)
-      { label:, amount: amount&.to_d&.round(2), text:, part:, units: }.compact
+    # key: the part of the pay the row adds to the total (rows without one only explain).
+    def row(label, amount, text: nil, part: nil, units: nil, key: nil)
+      { label:, amount: amount&.to_d&.round(2), text:, part:, units:, key: }.compact
     end
 
     # [{ rate, units, on_top }] largest first.

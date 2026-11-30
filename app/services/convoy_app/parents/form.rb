@@ -37,7 +37,7 @@ module ConvoyApp
             start: { options: mid ? %w[asap pref fixed] : %w[first pref fixed], default: mid ? "asap" : "first", first_day: win.starts_on,
                      dates: mid ? mondays : nil, default_on: mid ? (mondays.find { it >= today + (set.plan_weeks * 7) } || mondays.last) : win.starts_on,
                      fix_why: FIX_WHY.map { |value, label| { value:, label: } } },
-            levels: reg.levels.presence || school.levels.map(&:name).presence || SchoolDirectory::DEFAULT_LEVELS,
+            levels: reg.levels.presence || school.levels.map(&:name).presence || SchoolSearch::DEFAULT_LEVELS,
             sessions: reg.sessions, services: SERVICES.select { |k, _| k == "both" ? (reg.sessions & %w[AM PM]).size == 2 : reg.sessions.include?(k.upcase) }
                                                     .map { |value, label| { value:, label: } },
             cca: cca(reg, table, win, today), show_fare: reg.show_fare,

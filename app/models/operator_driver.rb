@@ -8,6 +8,8 @@
 #  display_name      :string
 #  display_photo     :string
 #  display_set_at    :datetime
+#  expired_at        :datetime
+#  expires_at        :datetime
 #  invited_at        :datetime
 #  joined_at         :datetime
 #  left_at           :datetime
@@ -24,6 +26,7 @@
 #  driver_account_id :bigint
 #  last_vehicle_id   :bigint
 #  operator_id       :bigint           not null
+#  requested_by_id   :bigint
 #  vehicle_id        :bigint
 #
 # Indexes
@@ -35,8 +38,10 @@
 #  index_operator_drivers_on_last_vehicle_id        (last_vehicle_id)
 #  index_operator_drivers_on_live_phone             (company_id,phone) UNIQUE WHERE (((status)::text = ANY ((ARRAY['pending'::character varying, 'active'::character varying])::text[])) AND (discarded_at IS NULL))
 #  index_operator_drivers_on_operator_id            (operator_id)
+#  index_operator_drivers_on_requested_by_id        (requested_by_id)
 #  index_operator_drivers_on_vehicle_id             (vehicle_id)
 #  index_operator_drivers_one_per_vehicle           (vehicle_id) UNIQUE WHERE (vehicle_id IS NOT NULL)
+#  index_operator_drivers_pending_expires_at        (expires_at) WHERE (((status)::text = 'pending'::text) AND (discarded_at IS NULL))
 #
 # Foreign Keys
 #
@@ -45,6 +50,7 @@
 #  fk_rails_...  (driver_account_id => driver_accounts.id)
 #  fk_rails_...  (last_vehicle_id => vehicles.id)
 #  fk_rails_...  (operator_id => operators.id)
+#  fk_rails_...  (requested_by_id => users.id) ON DELETE => nullify
 #  fk_rails_...  (vehicle_id => vehicles.id)
 #
 # A driver of a managed operator. Sits on at most one bus of their own operator.

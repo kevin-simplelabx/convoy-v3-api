@@ -12,7 +12,7 @@ Conventions: [README.md](README.md). Paths start with `/api/v1`. The trip and it
 3. [Arrive at a point](#3-arrive-at-a-point-post-driverrunsidarrive)
 4. [Leave a point](#4-leave-a-point-post-driverrunsidleave)
 5. [Skip a point](#5-skip-a-point-post-driverrunsidskip_stop)
-6. [Take attendance](#6-take-attendance-post-driverrunsidattendance)
+6. [Take attendance](#6-take-attendance-post-driverrunsidattendance) (6.1 [Scan a boarding pass](#61-scan-a-boarding-pass-post-driverrunsidscan))
 7. [Count passengers](#7-count-passengers-post-driverrunsidcount)
 8. [Edit Route](#8-edit-route-patch-driverrunsidroute)
 9. [Complete the trip](#9-complete-the-trip-post-driverrunsidcomplete)
@@ -20,6 +20,7 @@ Conventions: [README.md](README.md). Paths start with `/api/v1`. The trip and it
 11. [Skip the whole trip](#11-skip-the-whole-trip-post-driverrunsidskip)
 12. [Main contractor app](#12-main-contractor-app-post-driverrunsidapp_choice)
 13. [Errors and reasons](#13-errors-and-reasons)
+14. [Standby area](#14-standby-area-post-driverrunsidstandby_arrive--standby_leave--standby_skip)
 
 ---
 
@@ -45,6 +46,7 @@ Every action is `POST /driver/runs/:id/<action>` (Edit Route: `PATCH /driver/run
   actions included. A started run stays drivable after its end time until Complete / Force End.
 
 The usual order for each point: arrive → (attendance or count) → leave. At the last point: arrive → complete.
+With a separate standby area: start → standby_arrive → standby_leave (or standby_skip) → arrive at Point 1 … (§ 14).
 
 ## 2. Start the trip: `POST /driver/runs/:id/start`
 
@@ -54,6 +56,9 @@ Swipe to start (On the Way). `{ client_id, at }`.
   countdown until then). Starting more than 30 minutes late is allowed (the app shows its warning from `starts_at`).
 - One trip on the road at a time: `422` code `busy` with `details.run_id` (show the other trip as Busy).
 - `422` code `started` if it was started already.
+- Starting puts the driver **On Shift** at once (if they were off; [gps § 5](gps.md#5-on-shift--off-shift-put-drivershift)). The app shows its "You'll go On Shift" dialog first.
+- `gps_off: true` = the driver chose **Continue Without GPS** in the "GPS is off" dialog (once per trip; send it with the start). The run keeps the time
+  (`gps_off_at` in the run list and Trip Details), Ops Control raises "Started without GPS" and Trip History shows "Started without GPS at 07:48".
 - After it: `status: "on_the_way"`; `"started"` once the first point is left.
 
 ## 3. Arrive at a point: `POST /driver/runs/:id/arrive`
@@ -62,6 +67,8 @@ Swipe to start (On the Way). `{ client_id, at }`.
 
 - `422` code `not_started` before Start; "… is a waypoint: drive through it" for a `waypoint` point.
 - Arriving again keeps the first arrival time.
+- Point 1 while a separate standby area is open (not left or skipped): `422` code `standby_open` "Go to Point 1 from the
+  standby area first, or skip it" (§ 14). The server's geofence also never arrives Point 1 then.
 
 ## 4. Leave a point: `POST /driver/runs/:id/leave`
 
@@ -84,23 +91,86 @@ Swipe to start (On the Way). `{ client_id, at }`.
 - `reason`: one of § 12 (or any short text). `auto: true` = the app skips a point where nobody rides today (everyone Bus
   Not Required or not boarding, or skipped in Edit Route) — no reason needed ("No one boarding today"; a point skipped in
   Edit Route keeps "Skipped by the driver before the trip").
+- **When the app sends `auto`** (V2 27/11): as soon as the driver **leaves the point before** (`leave`), not when the bus
+  reaches the skipped point. On Route then goes straight to the next point with someone at it (card, ETA, Arrive,
+  navigation from the last point visited) and shows "Point 4 skipped · no one there today" under the ETA. The **first and
+  last points are never skipped this way** (the app's rule; send `auto` only for the points between). Several empty points
+  in a row are sent one after the other. A parent who changes Bus Not Required after the bus left the point before is too
+  late for that run (the office can call the driver). The server never arrives a skipped point: the geofence and
+  `ConfirmArrival` ignore a point that is already `skipped`; the app should not call `arrive` on it either.
 - `422` "… was already reached" after leaving it.
 
 ## 6. Take attendance: `POST /driver/runs/:id/attendance`
 
-`{ client_id, at, marks: [ { id, state, method, lat, lng } ] }` — one or many children at once (Confirm on the sheet,
-each QR scan, a correction in All Passengers).
+`{ client_id, at, position, marks: [ { id, state, method, lat, lng, position } ] }` — one or many children at once (Confirm on
+the sheet, each QR scan, a correction in All Passengers).
 
-- `id`: the passenger `id` in Trip Details. A QR scan: match the scanned code with the passengers' `qr_code` in the app
-  (no call needed to check it); unknown code → "Not on this trip".
+- `id`: the passenger `id` in Trip Details. A boarding pass scan is checked first with § 6.1, then saved here with
+  `method: "qr"` on Confirm.
 - `state`: `boarded`, `not_boarded` (Not Boarded: not at the stop), `alighted`, or `expected` to undo a tick.
+- `position`: the point where it happens (a mark's own, else the call's, else the point the bus is at: arrived, not left yet).
+  Stored as `board_position` / `alight_position` on the passenger. `422` "Unknown point" for a point not on this trip. Boarding keeps
+  its first point and time; a child ticked Alighted who never boarded is boarded too. To move a boarding to another point
+  (correction in All Passengers), send `expected` first, then `boarded` with the new `position`.
+- **Re-editing a stop**: Take Attendance opens with what was saved (from the passengers' `board_position` / `alight_position`).
+  Confirm again **replaces** the stop's records, it never adds: send every child whose tick changed, `expected` for a tick taken
+  off. Switching between the Boarding and Alighting tabs is the app's own state.
+- **Undo an alight**: send `boarded` (the child is back on the bus, still boarded where they were), or `expected` with the
+  child's `alight_position` as `position`; both clear `alighted_at` / `alight_position` and keep `board_position`. `expected` at any
+  other point clears the whole record (back to not ticked).
+- **Counts** are never added up as you go: after every attendance call and Complete the server recounts, from the children's
+  records, `record.boarded` / `record.alighted` of each point the bus has left and `record.on_board` = boarded so far minus alighted
+  so far. Complete alights whoever is still on board at the last point (recorded there, `alight_position` = last point).
+  Bus Not Required and Not Boarding Today children are not counted.
 - `method`: `tick` (default), `qr`, `card`, `palm`. `lat` / `lng`: where the phone was (optional; shown to the school).
 - `422` code `not_on_trip` "S-9 is not on this trip".
 - Allowed after the end too, to correct a mark.
 
+### 6.1 Scan a boarding pass: `POST /driver/runs/:id/scan`
+
+**Scan Boarding Pass** on the attendance sheet (School Bus). The child's pass changes every 30 seconds and only the server
+can check it, so each scan is one call (no `client_id`; nothing is saved, so sending it again is harmless):
+
+`{ "code": "<the QR text>", "mode": "board" | "alight", "position": 2 }` → `200`
+
+```json
+{ "data": { "result": "boarded_other_point", "tone": "warning", "text": "Ethan Tan · Boarded here. Usually gets on at Point 3",
+            "passenger_id": "E-1", "name": "Ethan Tan", "set": "boarded" } }
+```
+
+- `mode` = the open tab: **Pick-up** → `board`, **Drop-off** → `alight`. `position` = the point of the sheet (optional while
+  the bus is at a point: arrived, not left).
+- **Nothing is saved.** `set` (`boarded` / `alighted` / null) is the tick to put on the sheet for `passenger_id`; **Confirm**
+  sends it with § 6 as usual, with `method: "qr"` and the sheet's `position` (also for children from other points). A tick
+  can still be taken off before Confirm.
+- The server answers from what is **saved**. A child already ticked on the open sheet but not confirmed yet: show the grey
+  "Already on board" / "Already got off" yourself.
+- `tone` → flash colour: `success` green (`check_circle`), `warning` amber (`warning`), `info` grey (`info`), `danger` red
+  (`error`). `text` as sent (names first, as the HTML).
+
+| `result` | `text` | `set` |
+| --- | --- | --- |
+| `boarded` | Ethan Tan · Boarded | boarded |
+| `boarded_other_point` | Ethan Tan · Boarded here. Usually gets on at Point 3 | boarded |
+| `already_on_board` | Ethan Tan · Already on board (a second scan never undoes) | — |
+| `got_off` | Ethan Tan · Got off | alighted |
+| `got_off_other_point` | Ethan Tan · Got off here. Usually gets off at Point 5 | alighted |
+| `already_got_off` | Ethan Tan · Already got off | — |
+| `not_on_board` | Ethan Tan · Not on board. Check with the bus crew before letting them go (Drop-off tab, child not on board) | — |
+| `not_on_trip` | Not on this trip (not a Convoy pass, another trip's child, or the child was signed out) | — |
+| `old_code` | Old code. Ask the child to open the live pass in the Convoy app (a photo / screenshot, older than about a minute) | — |
+
+- "Point N" = the point's place in the trip (the afternoon school is Point 1), as the app numbers them.
+- **No connection:** scanning needs the server. Show "No connection, tick by hand" and tick the children on the sheet
+  (`method: "tick"`); queued attendance goes later as usual.
+- `422`: "Only School Bus trips have boarding passes" (`no_passes`), "Send mode board or alight", "Unknown point N",
+  "Send the point (position) of the scan" (not at a point and no `position`). `429` after 60 scans a minute by one driver.
+
 ## 7. Count passengers: `POST /driver/runs/:id/count`
 
-`{ client_id, at, position, boarded, alighted }` (0 or more each). Runs without names; then leave (§ 4).
+`{ client_id, at, position, boarded, alighted }` (0 or more each). Runs without names (`requires: "count"`: School Run without a
+name list, Corporate Shuttle with Head Count); then leave (§ 4). A count **replaces** the point's earlier one (counting again does
+not add to it). Ad Hoc / Charter, Airport Transfer and Disposal have no count (`requires: null`).
 
 - `422` code `not_started` before Start. Arriving at the point first is not needed (count while boarding).
 
@@ -116,8 +186,11 @@ when Done is tapped): points skipped today and children not riding today. Before
 
 ## 9. Complete the trip: `POST /driver/runs/:id/complete`
 
-`{ client_id, at, feedback }` at the last point (Complete Trip sheet: "you arrived with N passengers, check everyone
-alighted"; Driver's Feedback, optional).
+`{ client_id, at, feedback }` at the last point. **No sheet any more** (V2 27/11): On Route at the last point shows, from top
+to bottom, Take Attendance (when the trip has a name list), Passengers on vehicle with the count, "Alight all passengers and
+Complete trip", the Driver's Feedback box (optional) and **Complete Trip**; Complete Trip calls this at once with the text of
+the box as `feedback`. Nothing covers the screen, so drop-off attendance and the passenger check stay possible first.
+(Disposals end with `disposal_end`, unchanged.)
 
 - Everyone still on the bus alights (names: `state` → `alighted`); the last point gets its arrival and departure if not
   sent; the trip ends (`status: "ended"`). `feedback` goes to the office (Trip History › driver report).
@@ -132,6 +205,10 @@ operations was called).
 - `reason`: one of § 13. Without `called_operations: true`: `422` code `call_operations`.
 - The trip ends where it is: points not reached are recorded as skipped ("Trip force ended"); who is still on the bus is
   recorded for the office. Trip History shows "Force ended: <reason>".
+- **A disposal** can be force ended too (V2 / R19): once started, the block closes at `at` with no odometer, photo or
+  release: an open run ends, `record.ended_at` and the clock (`used_minutes`, `overtime_minutes`) are fixed, `end_odometer`
+  / `km` / `released_by` stay null (the next day's `suggested_start_odometer` is then null). The trip ends as `forced`;
+  `disposal_end` afterwards answers `422` code `ended`. See [disposal § 5.1](disposal.md#51-force-end-a-disposal).
 
 ## 11. Skip the whole trip: `POST /driver/runs/:id/skip`
 
@@ -181,6 +258,9 @@ continue using {name} and return to Convoy Driver App when the trip is completed
 | `choose_contractor_first` | `complete` with `on_contractor_app: true` before `app_choice` `contractor` | ask Continue on {name} |
 | `replaced`, `cancelled`, `ended` | the trip is no longer the driver's to drive (`ended`: after Complete / Force End, or the end time passed without a Start — then before `not_started` too) | refresh |
 | `disposal_not_started`, `disposal_end_needed`, `not_disposal`, `tell_operations` | disposal actions ([disposal.md](disposal.md)) | — |
+| `standby_open` | arrive at Point 1 while the separate standby area is open | Go to Point 1 / Skip first |
+| `no_standby` | a standby action on a run whose `standby` is null or `at_first_point` (or a disposal) | — |
+| `standby_not_arrived`, `standby_arrived`, `standby_left`, `standby_done` | standby_leave before arriving; standby_skip once there; a standby action after leaving / skipping it; after arriving at Point 1 | refresh |
 | `invalid` | a missing or wrong field (`details.<field>`): no `client_id` (UUID), unknown `position`, reason or `choice` not on the list | — |
 
 Reasons:
@@ -190,3 +270,31 @@ Reasons:
 | Skip a point | `No Passengers`, `Passengers are late`, `Traffic Congestion`, `Instruction given by supervisor/client` |
 | Skip Trip | `Traffic Congestion`, `Permission granted by Supervisor/Manager` |
 | Force End Trip | `Vehicle breakdown`, `Accident`, `Road closed`, `Medical emergency`, `Instructed by operations`, `Other` |
+
+## 14. Standby area: `POST /driver/runs/:id/standby_arrive` · `standby_leave` · `standby_skip`
+
+Read the run's `standby` ([runs § 4](runs.md#4-trip-details-get-driverrunsid)); null = no standby step.
+
+**Separate standby** (`standby.at_first_point: false`): buttons Swipe to start → **Arrive at Standby Location**
+(`standby_arrive`) → **Go to Point 1** (`standby_leave`) → **Arrive at Point 1** (`arrive`, `position` of Point 1) →
+Go to Point 2 … `{ client_id, at }` like every action.
+
+- `standby_skip` = **Skip Standby** ("Skip the standby area? Go straight to Point 1. The office will see that you
+  skipped standby."): only while heading there (before `standby_arrive`); it also counts as left
+  (`times.skipped_at` = `times.left_at`). Trip Details then shows "Skipped: HH:MM" on the standby row.
+- Phase for the app: `times.arrived_at` null and `left_at` null = heading there ("On the way", Skip shown); `arrived_at`
+  set, `left_at` null = "At standby"; `left_at` set = heading to Point 1 (hide the P line / S leg).
+- Late to report: `at` / now after `report_time` ("Late to report", "Reported late"; green "Reported on time").
+- The server does not arrive Point 1 (hand or geofence) until the standby is left or skipped (`standby_open`).
+- The times are for the transport company only (Convoy OS Trip History: Reported At, On time / Late / Skipped). Clients
+  never see standby: from the swipe the Client Portal, the Convoy App and tracking links show the bus on the way to Point 1.
+
+**At the first pick-up point** (`standby.at_first_point: true`: set so in Convoy OS, or the standby pin is within 20 m of
+Point 1): no standby step and no S pin. Swipe to start → **Arrive at Point 1** → … The Drive card line "Report by
+`report_time` at Point 1" until Point 1 is arrived; On Route: "Report by 12:45 · Pick-up 13:00" (`report_time`,
+`pickup_time`), ETA On Time → **Late to report** (past `report_time`) → Behind Schedule (past `pickup_time`); at Point 1
+"Reported on time" / "Late to report · on time for pick-up" / "Late for pick-up". The arrival at Point 1 is the
+reporting record: nothing extra is sent. Standby actions answer `no_standby`.
+
+Errors: `not_started`, `no_standby`, `standby_not_arrived`, `standby_arrived`, `standby_left`, `standby_done`, and the
+usual `replaced` / `cancelled` / `ended` (§ 13). Disposals have no standby step (`standby: null`).

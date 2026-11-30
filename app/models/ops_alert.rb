@@ -1,5 +1,5 @@
 # An alert Ops Control raised on a run (driver not logged in, trip not started, running late, not at the first pick-up,
-# late arrival, no GPS) at a severity: 1 = Warning (At Risk), 2 = Action. Open until the problem clears; acknowledging
+# late arrival, no GPS, started without GPS) at a severity: 1 = Warning (At Risk), 2 = Action. Open until the problem clears; acknowledging
 # stops the alarm and escalation but keeps the trip flagged. Written only by OpsControl::Sync and Acknowledge.
 # == Schema Information
 #
@@ -35,7 +35,7 @@
 class OpsAlert < ApplicationRecord
   include TenantScoped
 
-  KINDS = %w[login start eta miss late gps].freeze
+  KINDS = %w[login start eta miss late gps gps_off].freeze
   SEVERITIES = { 1 => "warning", 2 => "action" }.freeze
 
   belongs_to :occurrence, class_name: "TripOccurrence", foreign_key: %i[occurrence_id occurrence_date], primary_key: %i[id date],

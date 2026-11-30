@@ -8,6 +8,13 @@ module Api
           render_data save, DriverLicenceBlueprint, status: :created
         end
 
+        # POST /driver/licences/capture { licence: { kind, card_version, card_front, card_back, expires_on } } — the capture
+        # flow: sets (or replaces) the driving or vocational licence from its photos.
+        def capture
+          licence = ::DriverApp::CaptureLicence.call(account: current_account, params: params.expect(licence: %i[kind card_version card_front card_back expires_on]))
+          render_data licence.decorate, DriverLicenceBlueprint
+        end
+
         # PATCH /driver/licences/:id { licence: { …, remove_card_front, remove_card_back } }
         def update
           render_data save(licence), DriverLicenceBlueprint

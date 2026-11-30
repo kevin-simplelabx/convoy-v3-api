@@ -35,7 +35,7 @@ module Api
         { domain: dom, company:, status: act&.status || "new", status_label: CompanyLeadDomain::STATUSES[act&.status || "new"], note: act&.note,
           updated_by: act&.updated_by&.name, updated_at: act&.updated_at, last_asked_at: asks.first.asked_at,
           contacts_given: asks.count { |a| a.contact.present? }, named: asks.count { |a| a.named_name.present? },
-          asks: asks.map { |a| { asked_at: a.asked_at, company: a.company_name, contact: a.contact, who: a.named_name && { name: a.named_name, via: a.named_via }, source: a.source } } }
+          asks: asks.map { |a| { asked_at: a.asked_at, company: a.company_name, contact: a.contact, who: a.named_name && { name: a.named_name, via: a.named_via }, source: a.source, message: a.message } } }
       end
     end
   end

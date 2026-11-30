@@ -8,6 +8,8 @@ class SchoolPolicy < ApplicationPolicy
   # Year Setup (calendar, holidays, sessions, levels, bus attendants): plans or schools. Delete Year: Admins (users).
   def setup? = permitted?(:plans) || permitted?(:schools)
   def delete_year? = permitted?(:users)
+  # School Bus Bay (C5): Stops & Route Plans editing; everyone who opens the school reads it (Convoy Admin: view only).
+  def update_bus_bay? = permitted?(:plans)
   # Money steps (Bus Fares, Extra Charges, Policy, Payment Methods, Operator Pay): finance.
   def money_setup? = permitted?(:finance)
   # Operator Pay is seen with finance or finview (Convoy OS canFin).

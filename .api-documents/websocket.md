@@ -66,7 +66,8 @@ message is for.
 | Channel | App | Subscribe with | Messages |
 | --- | --- | --- | --- |
 | `DriverChannel` | Driver app | `{"channel":"DriverChannel"}` | `runs_changed`, `notifications_changed` |
-| `AppChannel` | Convoy App | `{"channel":"AppChannel"}` | `alerts_changed` |
+| `AppChannel` | Convoy App | `{"channel":"AppChannel"}` | `alerts_changed`, `child_login_changed` |
+| `ChildChannel` | Convoy App child mode (ticket from `POST /app/child/cable_ticket`) | `{"channel":"ChildChannel"}` | `notifications_changed`; closed when a parent signs the child out |
 | `TrackChannel` | Convoy App | `{"channel":"TrackChannel","screen":"…", …the screen's params}` (§ 4) | `run_changed`, `position`, `gone` |
 
 | Message | What changed | What the app does |
@@ -74,6 +75,8 @@ message is for.
 | `{"type":"runs_changed","run_ids":[626],"dates":["2026-11-19"]}` | The driver's runs on those dates: the office changed or cancelled one, a run was added / taken away / given to someone else, a run completed, attendance or a point was recorded, the trip was edited (runs of today and tomorrow) | Fetch `GET /driver/runs` again when one of `dates` is on screen (Drive, Plan), and the open Trip Details when its id is in `run_ids` |
 | `{"type":"notifications_changed"}` | New bell lines or notices | Fetch `GET /driver/notifications` again (red dot) |
 | `{"type":"alerts_changed"}` | New Convoy App alerts | Fetch `GET /app/alerts` / the badge (`GET /app/home` `badges.alerts`) again |
+| `{"type":"notifications_changed"}` on `ChildChannel` | A new line in the child's bell (bus near / at the stop, late, change today, coming up, notice, a parent said OK) | Fetch `GET /app/child/home` (badge, status) and the open bell again ([child § 12](convoy-app/child.md#12-notifications-and-push)) |
+| `{"type":"child_login_changed","dependant_id":12}` | A child was signed in (code scanned) or out | Fetch `GET /app/household/dependants/12/child_login` (and the Household screen) again ([household § 10](convoy-app/household.md#10-child-login)) |
 | `{"type":"run_changed","run_id":626}` | A run on the open screen changed (status, times, bus, driver, stops reached, boardings) | Fetch the screen's REST endpoint again (§ 4) |
 | `{"type":"position","run_id":626,"lat":1.31,"lng":103.79,"heading":90.0,"speed_kmh":42,"recorded_at":"2026-11-19T08:01:12+08:00"}` | The bus of that run moved (newest point of a GPS batch, every 15–30 s while driving) | Move the bus marker of that run; do **not** refetch |
 | `{"type":"gone"}` | The screen has nothing to track any more (e.g. Track Buses after the last bus) | Fetch the screen again (it answers `404` / an empty state), then unsubscribe |
@@ -94,6 +97,7 @@ reads the screen with the same rules as the REST call, so a screen the person ma
 | `school_live` | `bus` (the chip key, optional) | `GET /app/school/live?bus=` | only in state `near` (privacy: from 10 min before the child's stop) |
 | `shuttle_route` | `employer_id`, `route_id`, and `date`, `direction`, `run_id` when picked | `GET /app/shuttles/:employer_id/routes/:route_id?date=&direction=&run_id=` | the picked timing's lead bus (`timing.occurrence_id`) while on the road |
 | `booking_track` | `booking_id` | `GET /app/bookings/:booking_id/track` | each bus (`trips[].buses[].occurrence_id`) while on the road |
+| `child_live` | — (**child session only**; the only screen a child may watch) | `GET /app/child/live` | only in state `near` (Watch Live, [child § 14](convoy-app/child.md#14-watch-live-get-appchildlive)) |
 
 Example: `{"command":"subscribe","identifier":"{\"channel\":\"TrackChannel\",\"screen\":\"booking_track\",\"booking_id\":4012}"}`
 

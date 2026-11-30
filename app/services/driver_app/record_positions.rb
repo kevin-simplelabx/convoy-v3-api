@@ -1,7 +1,8 @@
 # GPS from the Driver app (a batch, oldest first): the points go to the trip on the road (or the bus's run at that time)
 # and the bus's last report through the phone's tracking device at the picked company; then the server checks the
 # geofence of the next point. Points come only while a trip runs or is coming (the app's rule); without a bus today
-# nothing is stored. Returns { recorded:, run_id:, vehicle:, arrived: [positions] }.
+# nothing is stored on a bus. Off shift (and not on a trip) nothing is stored at all; on shift with no trip the newest point
+# is kept as the driver's own latest place (Shift.remember, R16). Returns { recorded:, run_id:, vehicle:, arrived:, shift: }.
 module DriverApp
   class RecordPositions < ApplicationService
     def initialize(jwt:, member:, points:)
@@ -15,13 +16,17 @@ module DriverApp
       run = Runs.on_the_road(@member)
       vehicle = run&.vehicle || Vehicles.current(@member)&.dig(:vehicle)
       touch_session(nil)
-      return { recorded: 0, run_id: run&.id, vehicle: nil, arrived: [] } if vehicle.nil? || points.empty?
+      shift = @jwt.driver_account.on_shift || run.present?
+      return { recorded: 0, run_id: run&.id, vehicle: nil, arrived: [], shift: } if !shift || points.empty?
+
+      Shift.remember(@jwt.driver_account, points.max_by { it[:at] }) unless run # on a trip the trace has it
+      return { recorded: 0, run_id: run&.id, vehicle: nil, arrived: [], shift: } if vehicle.nil?
 
       device = device_for(vehicle)
       touch_session(device)
       result = Telematics::Ingest.call(device:, points:, run:)
       arrived = run ? [ ConfirmArrival.call(occ: run, points:) ].compact : []
-      { recorded: result[:recorded], run_id: run&.id, vehicle: { id: vehicle.id, plate: vehicle.plate }, arrived: }
+      { recorded: result[:recorded], run_id: run&.id, vehicle: { id: vehicle.id, plate: vehicle.plate }, arrived:, shift: }
     end
 
     private

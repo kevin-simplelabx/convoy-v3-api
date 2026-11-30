@@ -2,7 +2,7 @@
 
 The four places that pull every service together (Phase 8): **Home** (greeting, invitations, notice banners, Up Next, service
 tiles, Get Started), **Activity** (every trip: Now / Upcoming / Past), the **Alerts** tab (the inbox) and **Live Tracking** of a
-child's morning bus. Design: `Convoy App.dc.html` (`home` H:102–250, `activity` H:1614–1684, `alerts` H:1579–1612, `live`
+child's morning bus (a child's own phone: [child.md](child.md) § 8–12). Design: `Convoy App.dc.html` (`home` H:102–250, `activity` H:1614–1684, `alerts` H:1579–1612, `live`
 H:1370–1577). Paths start with `/api/v1/app`. Every call needs the app token ([auth.md](auth.md)).
 
 1. [Home](#1-home-get-apphome)
@@ -32,6 +32,7 @@ H:1370–1577). Paths start with `/api/v1/app`. Every call needs the app token (
              { "key": "bookings", "label": "Bookings", "caption": "2 upcoming", "on": true, "badge": null },
              { "key": "discover", "label": "Discover", "caption": "Coming soon", "on": false, "badge": null } ],
   "get_started": false,
+  "has_work_email": false,
   "badges": { "alerts": 3 }
 } }
 ```
@@ -66,6 +67,24 @@ H:1370–1577). Paths start with `/api/v1/app`. Every call needs the app token (
 - **get_started**: `true` for a person with no Family, no employer and no upcoming booking: show the three Get Started rows
   instead of the tiles (Book a Bus → Bookings, School Bus for a Child → Set Up Your Family, Staff Shuttle → Mobile and Emails
   with Add Work Email).
+- **has_work_email**: `true` when the account has any work email (verified or not, even one no employer uses). Get Started
+  hides the **Staff Shuttle** row ("Add your work email") then; the other two rows stay.
+- **work_access**: the **Request Access** card, or `null` (hidden). Shown only for an account made on the Work tab with no
+  staff shuttle linked; it hides once a shuttle links.
+
+  ```json
+  "work_access": { "email": "alex.wong@mapletree.com.sg", "company_guess": "Mapletree", "company_name": null, "access_requested_at": null }
+  ```
+
+  - `access_requested_at` null: "Nothing is linked to `email` yet. When your company adds you, its shuttle shows here. Until
+    then you can book and pay yourself. Ask for access and we pass it on." + **Request Access** → form Company (prefill
+    `company_guess`, required) and Message (optional, 500 max) → **Send Request** = `POST /app/access_requests
+    { company_name, message }` → `201 { access_requested_at, company_name, email }`, flash "Request sent".
+  - `access_requested_at` set: "Access requested on <date>. When your company adds you, its shuttle shows here." (no button).
+  - `422`: "Enter your company", "Keep the message under 500 characters", "Access already requested on 30 Nov 2026" (once per
+    account), "Your company’s shuttle is already linked", "Request Access is for accounts made with a work email".
+  - The person's name and work email go with the request. It reaches the transport companies with a client on that domain,
+    else Convoy as a lead; the app shows the same either way (never tell which companies use Convoy).
 - **badges.alerts**: unread alerts (the Alerts tab badge).
 
 ## 2. Notice banners and Dismiss
@@ -119,13 +138,15 @@ One inbox per account across Family, staff and bookings. Every new alert is also
 - Pills **All / Delays / Notices** = `filter` (Delays = running late; Notices = school and shuttle notices).
 - Groups **Today / Earlier** = `group` (Singapore date). Unread dot = `read: false`.
 - `icon` (Material Symbols name) and `tone` (info = teal, warning = orange, success = green, danger = red) per kind.
-- `chip`: `track_bus` → show "Track Bus ›"; `school_calendar` → "School Calendar ›" (School Calendar is Phase 4b); `null` → none.
+- `chip`: `track_bus` → show "Track Bus ›"; `school_calendar` → "School Calendar ›" ([school § 11](school.md#11-school-calendar-get-appschoolcalendar)); `null` → none.
 - **Tap**: `POST /app/alerts/:id/read` → `{ data: alert, meta: { unread } }`, then open `target`:
 
   | target.kind | Opens |
   | --- | --- |
   | `live` | Live Tracking (`GET /app/school/live`; the child is `target.id`) |
-  | `school_calendar` | School Calendar (Phase 4b) |
+  | `school_calendar` | School Calendar ([school § 11](school.md#11-school-calendar-get-appschoolcalendar)) |
+  | `bus_not_required` | Bus Not Required for the child `target.id` ([school § 10](school.md#10-bus-not-required)) |
+  | `contact` | Contact / Report an Issue ([school § 12](school.md#12-contact-and-report-an-issue)) |
   | `shuttle_route` | Shuttle route: employer `target.id`, route `trip_id` |
   | `booking` | Booking detail `target.id` |
   | `school_request` | Application Status `target.id` |
@@ -143,7 +164,7 @@ Firebase Cloud Messaging, Android and iOS. Firebase project **`convoy-v3-transpo
 as the Driver app and the staging web app): register the app's Android packages and iOS bundle ids there and upload the
 APNs key (.p8) in its Cloud Messaging settings.
 Each new inbox alert (every kind of § 5) is pushed once to **every phone the account is signed in on** that registered a
-token ([auth § 4.1](auth.md#41-register-the-push-token-patch-appdevice)), unless **Notifications › Push** is off
+token ([auth § 11.1](auth.md#111-register-the-push-token-patch-appdevice)), unless **Notifications › Push** is off
 (`notify_push: false`, [account § 3](account.md#3-account-changes-patch-appprofile)). The alert is in the inbox either way.
 
 `notification` = the alert's `title` and `body` (default sound). `data` (all values are strings; keys with no value are
@@ -186,8 +207,17 @@ in the app (withdrew a request, cancelled a booking) is not told about it. Each 
 | `invite_employer` / `invite_bookings` | Google Asia Pacific added you to its staff shuttle | a work email matches an employer / a school's client user |
 | `invite_family` | Rachel Tan invited you to the Tan Family | an adult invites the person (Manual Invite) |
 
-Not written (not in the HTML or a later phase): Bus Not Required recorded, "asks for your help" (stop photo), Issue reported
-(Phase 4b); shuttle Reminder / Running Late (saved settings only, [shuttles § 8](shuttles.md#8-alerts-the-app-receives-inbox)); afternoon "10 min away".
+| `absence_recorded` | Bus not required recorded · "Ethan Tan, Wed 4 Nov and Thu 5 Nov. Sick." | the adult who saved Bus Not Required (only them, already read; not pushed) |
+| `issue_reported` | Issue reported · IS-0001 · "Bus was late · Ethan Tan · Pick-up. SimpleDrive replies within 1 working day." | the adult who sent Report an Issue (only them, already read; not pushed) |
+| `child_signed_in` / `child_signed_out` | "Ethan signed in" · "Child Login on an iPhone 13, by scanning your code…" ([household § 10.5](household.md#105-alerts)); `target: child_login` | every adult with rights on the child |
+| `child_skip_request` | "Ethan asked to skip the afternoon bus today" · "Reason: Not feeling well. To confirm, set Bus Not Required for Ethan this afternoon (before the bus leaves school at 13:50)."; `target: bus_not_required`, `target_id` = the child ([child § 13](child.md#13-ask-my-parent-post-appchildskip_request)) | every adult in the child's Your Family |
+
+The **child's own phone** (child mode) has its own bell with child wording (`near`, `at_stop`, `late`, `change_today`,
+`coming_up`, `notice`), written by the same job: [child § 12](child.md#12-notifications-and-push). The child Home (next leg,
+status, crew, Coming up) is [child § 9](child.md#9-home-get-appchildhome).
+
+Not written (not in the HTML or a later phase): "asks for your help" (stop photo: a card on Live Tracking, not an inbox
+line); shuttle Reminder / Running Late (saved settings only, [shuttles § 8](shuttles.md#8-alerts-the-app-receives-inbox)); afternoon "10 min away".
 
 ## 6. Live Tracking `GET /app/school/live`
 
@@ -211,7 +241,8 @@ The **morning** bus of the Family's children on their next bus day (afternoon tr
                { "name": "Stop 2", "meta": null, "time": "07:08", "state": "departed", "mine": false, "school": false },
                { "name": "Blk 412 Bedok North", "meta": "Ethan boards here", "time": "07:20", "state": "next", "mine": true, "school": false },
                { "name": "St. Stephen's School", "meta": "Arrive", "time": "07:40", "state": "upcoming", "mine": false, "school": true } ],
-    "my_stop": { "name": "Blk 412 Bedok North", "note": "At the sheltered drop-off bay", "lat": 1.3236, "lng": 103.93, "photo": { "url": "…", "thumb_url": "…" }, "street_view_url": "…" },
+    "my_stop": { "name": "Blk 412 Bedok North", "note": "At the sheltered drop-off bay", "lat": 1.3236, "lng": 103.93, "photo": { "url": "…", "thumb_url": "…" }, "street_view_url": "…",
+                 "photo_request": null },
     "crew": [ { "role": "Driver", "name": "Ahmad Ismail", "phone": "+65 …", "relief": false }, { "role": "Bus Attendant", "name": "…", "phone": "…", "relief": false } ],
     "change": null,
     "position": { "lat": 1.329, "lng": 103.926, "speed_kmh": 30, "heading": 90, "recorded_at": "…" },
@@ -235,7 +266,9 @@ The **morning** bus of the Family's children on their next bus day (afternoon tr
 - `change` = `{ title: "Not the usual bus or crew", text: "Today a different bus, PC7475L instead of SBA3546K, and a relief driver, … covering for …. Pick-up time is the same." }` or `null`.
 - `crew`: call buttons use `phone` (ask first, as the HTML). `relief: true` → "Relief driver".
 - `stops[].state`: `departed` (grey), `at_stop`, `next`, `upcoming`; `mine` = the child's stop (bold, "boards here").
-- The help-request banner (stop photo) is Phase 4b; until then it is not shown.
+- `my_stop.photo_request` = the company's ask for photos of this stop ("SimpleDrive asks for your help" card, Add Photo →
+  sheet → Stop Photos page), or `null`: the object of [school § 13.1](school.md#131-asks-get-appschoolstop_photos). `photo` is
+  only a photo the company accepted.
 
 ## 7. Errors
 

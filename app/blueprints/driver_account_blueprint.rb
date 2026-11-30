@@ -2,8 +2,9 @@
 # (Account › Personal Details, Complete My Profile, Driving Credentials). Render a decorated account.
 class DriverAccountBlueprint < Blueprinter::Base
   identifier :id
-  fields :phone, :phone_display, :name, :email
+  fields :phone, :phone_display, :name, :email, :country
 
+  field(:email_verified) { |a| a.email_verified? }
   field(:password_set) { |a| a.password_set? }
   field(:photo) { |a| a.photo_info }
 

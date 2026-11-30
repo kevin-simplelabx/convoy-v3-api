@@ -1,6 +1,7 @@
 # A person who rides a Managed Client's staff shuttle with the Convoy App. The row is an invitation, made when a verified
 # work email on the client's domain matched (ConvoyApp::Links::Match); the person answers Accept / Not Me in the app and
-# the office can remove the link. Never linked without the person's tap.
+# the office can remove the link. Never linked without the person's tap. "ended" = the domain stopped being Live
+# (StaffAccess::EndLinks): hidden in the app, invited again if the domain is Live again.
 # == Schema Information
 #
 # Table name: client_riders
@@ -40,7 +41,7 @@ class ClientRider < ApplicationRecord
   belongs_to :app_account
   belongs_to :removed_by, class_name: "User", optional: true
 
-  enum :status, { invited: "invited", accepted: "accepted", declined: "declined", removed: "removed" }, validate: true
+  enum :status, { invited: "invited", accepted: "accepted", declined: "declined", removed: "removed", ended: "ended" }, validate: true
 
   normalizes :matched_email, with: ->(v) { v.to_s.strip.downcase }
 

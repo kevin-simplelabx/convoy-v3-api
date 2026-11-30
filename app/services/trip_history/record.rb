@@ -32,6 +32,7 @@ module TripHistory
         speed:, driving_summary:, trip_info:, standby:, point_of_contact:,
         passengers:, driver_report:, issue:,
         replacement: @occ.replacement && ReplacementBlueprint.render_as_hash(@occ.replacement.decorate),
+        gps_off_at: @occ.gps_off_at,
         driver_end: @occ.driver_end && { kind: @occ.driver_end, reason: @occ.driver_end_reason, on_board: @occ.end_on_board },
         contractor_app:,
         disposal: @occ.disposal && DriverDisposalBlueprint.render_as_hash(@occ.disposal.decorate),
@@ -137,9 +138,54 @@ module TripHistory
       days == %w[Mon Tue Wed Thu Fri] ? "Mon to Fri" : days.join(", ")
     end
 
+    # Standby Area and Reporting Time (Convoy OS only; never client-facing). At the first pick-up point (or a pin within
+    # 20 m): the arrival at Point 1 is the report, judged apart from the pick-up (On Time still follows the pick-up). A
+    # separate standby: what the driver recorded there (arrived, left, skipped = "Skipped", not late).
+    # reporting / pickup: { status: on_time | late | skipped, minutes } (minutes early or late), null = no record.
     def standby
-      s = @trip&.standby
-      s && { location: s.location, minutes: s.minutes, report_time: Clock.hm(@occ.start_time - s.minutes), note: s.note }
+      info = standby_info or return nil
+      s = info.record
+      base = { same: info.same, at_first_point: info.at_first_point, minutes: info.minutes, report_time: info.report_time,
+               pickup_time: info.pickup_time, note: s.note }
+      return base.merge(first_point_report(info)) if info.at_first_point
+
+      arrived = @occ.standby_arrived_at
+      reporting = if @occ.standby_skipped_at then { status: "skipped", minutes: nil }
+      elsif arrived then judged(((arrived - report_at(info)) / 60).round)
+      end
+      base.merge(location: s.location, address: s.address, arrived_at: arrived, left_at: @occ.standby_left_at,
+                 skipped_at: @occ.standby_skipped_at, reporting:)
+    end
+
+    def standby_info = defined?(@standby_info) ? @standby_info : (@standby_info = Occurrences::Standby.for(@occ))
+
+    # Point 1's arrival (corrected first) against the reporting time and the pick-up time.
+    def first_point_report(info)
+      first = stops.find { it[:position] == info.first_point&.dig(:position) }
+      delay = first && !first[:skipped] ? first[:delay_minutes] : nil
+      { location: first&.dig(:name), arrived_at: delay && first[:arrived_at],
+        reporting: delay && judged(delay + info.minutes), pickup: delay && { status: first[:late] ? "late" : "on_time", minutes: delay.abs } }
+    end
+
+    def judged(late_by) = { status: late_by.positive? ? "late" : "on_time", minutes: late_by.abs }
+
+    def report_at(info) = @occ.starts_at + (info.report_minute - @occ.start_time).minutes
+
+    # "[plate] reported at [stop], 4 min after the reporting time"; a separate standby: reported at / skipped it.
+    def standby_log(plate)
+      info = standby_info
+      sb = info && standby
+      return [] unless sb
+
+      late = sb.dig(:reporting, :status) == "late" ? ", #{sb[:reporting][:minutes]} min after the reporting time" : ""
+      if info.at_first_point
+        return [] unless sb[:arrived_at]
+
+        [ { at: at(sb[:arrived_at]) - 1.second, text: "#{plate} reported at #{sb[:location]}#{late}", by: nil } ]
+      else
+        [ (sb[:arrived_at] && { at: sb[:arrived_at], text: "#{plate} reported at the standby area, #{sb[:location]}#{late}", by: nil }),
+          (sb[:skipped_at] && { at: sb[:skipped_at], text: "#{plate} skipped the standby area", by: nil }) ].compact
+      end
     end
 
     def point_of_contact
@@ -173,7 +219,7 @@ module TripHistory
     def stop_log
       plate = TripHistory.vehicle(@occ)[:plate] || "The vehicle"
       last = stops.size - 1
-      stops.select { |s| s[:served] }.flat_map do |s|
+      standby_log(plate) + stops.select { |s| s[:served] }.flat_map do |s|
         arr = at(s[:arrived_at])
         dep = at(s[:departed_at])
         next [ { at: arr, text: "#{plate} skipped #{s[:name]}. No passenger to pick up", by: nil } ] if s[:skipped]
@@ -206,6 +252,7 @@ module TripHistory
       items << { at: @occ.cancelled_at, text: @occ.cancelled_by_client ? "Cancelled at the client's request" : "Cancelled", by: @occ.cancelled_by&.name } if @occ.cancelled?
       items << { at: @occ.starts_at, text: "Planned start", by: nil } if @occ.completed?
       items << { at: @occ.ended_at || @occ.ends_at, text: "Run completed", by: nil } if @occ.completed?
+      items << { at: @occ.gps_off_at, text: "Started without GPS at #{@occ.gps_off_at.in_time_zone.strftime('%H:%M')}", by: nil } if @occ.gps_off_at
       items.concat(stop_log)
       items << { at: @occ.driver_report.submitted_at, text: "Driver's report sent", by: @occ.driver_report.driver_name } if @occ.driver_report
       @occ.history_notes.each { |n| items << { at: n.created_at, text: "Note added", by: n.author&.name } }

@@ -11,10 +11,12 @@
 #  alight_lat      :float
 #  alight_lng      :float
 #  alight_method   :string
+#  alight_position :integer
 #  alighted_at     :datetime
 #  board_lat       :float
 #  board_lng       :float
 #  board_method    :string
+#  board_position  :integer
 #  boarded_at      :datetime
 #  marked_by       :string
 #  name            :string

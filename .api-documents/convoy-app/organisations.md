@@ -3,7 +3,7 @@
 Account › **Organisations** (the employers and schools that found the person), the invitation card on Home and after Add Work
 Email (Accept / Not Me), Remove Link, and a work email that is past its re-check. Conventions: [README.md](README.md);
 sign-in: [auth.md](auth.md); work emails: [account.md § 4](account.md#4-mobile-and-emails). Paths start with `/api/v1/app`.
-Every call needs the Bearer token and a finished Create Your Account ([auth § 5](auth.md#5-profile_required)).
+Every call needs the Bearer token and a finished Create Your Account ([auth § 12](auth.md#12-profile_required)).
 
 ## Contents
 
@@ -22,8 +22,9 @@ Every call needs the Bearer token and a finished Create Your Account ([auth § 5
 - Employers and schools find a person by **work email only**, never by mobile. A link is an **invitation**: nothing is linked
   until the person taps **Accept**; **Not Me** answers it for good (it is not offered again).
 - Two kinds of link, each to one client of one transport company:
-  - **`shuttle`** — staff shuttle. The client lists its **email domains** in Convoy OS; a verified work email on one of them
-    invites the person as a **Rider**.
+  - **`shuttle`** — staff shuttle. The transport company adds the client's work email domains in Convoy OS (Staff Access); a
+    domain links staff only once it is **Live** (the client's contact confirmed it and Convoy approved). A verified work email
+    on a Live domain invites the person as a **Rider**. Domains still waiting or declined find nobody.
   - **`bookings`** — a teacher or booker. The client added the person (their work email) as a Client Portal user; a verified
     work email equal to it offers them the link as **Booker** or **Approver** (when they approve in the client's approval flow).
 - Matching runs when a work email is verified (add or Verify Again) and every time `GET /app/organisations` is called (a client
@@ -64,7 +65,9 @@ always send both. `added_by` is the OS user / Portal person who added the booker
 work email just found and the person has not answered, in the shape of [§ 2](#2-the-screen-get-apporganisations).
 
 - Not empty → "`organisation` added `email`. Accept to see it on Home and in Shuttles." with **Accept** / **Not Me** ([§ 4](#4-accept--not-me)).
-- `[]` → the neutral "Nothing is linked to `email` yet…" + **Suggest Convoy** / **OK**.
+- `[]` → the neutral "Nothing is linked to `email` yet…" + **Suggest Convoy** / **OK**. (Only the Work tab log-in of a
+  **new** account links a Live domain without Accept: [auth § 4.2](auth.md#42-post-appsessionwork-public); its
+  Request Access card is on Home, not here.)
 
 ## 4. Accept / Not Me
 
@@ -89,6 +92,12 @@ Nothing is deleted: **Verify Again** (same value, `tag: "work"`) makes the links
 **No API.** The person cannot remove a link; the button only shows "Ask `organisation`'s office to remove the link". The
 office does it in Convoy OS: removing a staff rider or a client user ends the link at once (the row disappears from `links`
 the next time the screen is fetched). A removed or declined rider is not invited again by the same domain.
+
+**A domain stops being Live** (the transport company removed it): every shuttle link made by a work email at that domain
+**ends at once** — it leaves `links`, Shuttles, Home and shuttle alerts on the next fetch; invitations not answered yet
+disappear. Exception: a person who also has a verified work email on **another Live domain of the same client** keeps the
+link; `matched_email` simply changes to that email. If the domain is Live again later, the person gets a **new invitation** (alert "<client> added you to its staff
+shuttle" again) and taps Accept again. A Not Me stays a Not Me.
 
 ## 7. Values reference
 

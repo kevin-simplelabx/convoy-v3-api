@@ -48,14 +48,15 @@ tag gives an empty list).
   "usual": { "trip_id": 8, "route": "MBC Campus Shuttle", "direction": 1, "run_id": 1, "stop_id": 15, "time": "07:45", "stop": "Alexandra Road" },
   "tags": ["All", "Pinned", "Campus", "Mapletree Business City", "Staff"], "tag": "All",
   "routes": [ { "id": 8, "name": "MBC Campus Shuttle", "label": "mbc", "tags": ["Mapletree Business City", "Campus", "Staff"],
-                "pinned": true, "no_fixed_bus": false,
+                "by": "SimpleDrive", "pinned": true, "no_fixed_bus": false,
                 "directions": [ { "direction": 1, "name": "Morning", "timings": 3, "first": "07:45", "last": "08:45" },
                                 { "direction": 2, "name": "Evening", "timings": 2, "first": "17:30", "last": "18:15" } ],
                 "now": { "state": "next", "time": "08:15" },
                 "usual": { "time": "07:45", "stop": "Alexandra Road" } } ] } }
 ```
 
-- Header: `employer.name` "· by `employer.by`". **Employer switch** shows when `employers.size > 1` (it resets the tag to All).
+- Header: `employer.name` only (V2 29/11; no "· by"). Each route card has a line with a bus icon "Run by `by`" (`by` = the
+  transport company that runs the route's Corporate Shuttle trip; `employer.by` stays for the employer switch). **Employer switch** shows when `employers.size > 1` (it resets the tag to All).
 - **My Usual Shuttle** card: `usual` (`"07:45 · MBC Campus Shuttle"`) or "Choose My Usual Shuttle"; Change opens the sheet (§3).
 - Chips = `tags`. Routes come **pinned first**, then by name. Empty list: "No routes with this tag."
 - Card: `name`, `tags`, a line per `directions[]` ("Morning 07:45 to 08:45 · 3 timings"; the app has no "every N min"),
@@ -230,7 +231,7 @@ of `date`), `date` (the picked day, default today).
 the switch = `PUT …/alerts { enabled }`; a tap opens the sheet; `employer.id` builds the path).
 
 **Pause Alerts** (all employers and routes; safety notices still come):
-`PUT /app/shuttles/pause { until: "2026-12-01" }` → `{ data: { paused_until } }` (`422 "Pick a date after today"`; the quick
+`PUT /app/shuttles/pause { until: "2026-11-30" }` → `{ data: { paused_until } }` (`422 "Pick a date after today"`; the quick
 1 week / 2 weeks / 1 month buttons are FE dates); `DELETE /app/shuttles/pause` (Resume) → `{ paused_until: null }`.
 `paused_until` is `null` again once the date has come.
 

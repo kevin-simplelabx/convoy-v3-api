@@ -1,5 +1,7 @@
 # Convoy Driver app › the bell (Notifications): the driver's lines at the picked company for the last 30 days, newest
-# first, with the unread count for the red dot. An Acknowledge notice stays unread until acknowledged.
+# first, with the unread count for the red dot, plus the lines of the account itself whichever company is picked (even
+# none): connection requests from any company and Welcome. An Acknowledge notice stays unread until acknowledged; a
+# request stays unread until answered. `important` marks what the page's Important block shows.
 module Api
   module V1
     module DriverApp
@@ -7,15 +9,16 @@ module Api
         KEEP = 30.days
         LIMIT = 100
 
-        before_action :require_membership!
-
         # GET /driver/notifications → { data: [line], meta: { unread } }
         def index
-          list = scope.where(created_at: KEEP.ago..).includes(:vehicle, :notice).order(created_at: :desc, id: :desc).limit(LIMIT).to_a
-          recipients = DriverNoticeRecipient.where(driver_notice_id: list.filter_map(&:driver_notice_id), **DriverNotification.member_key(current_membership))
-                                            .index_by(&:driver_notice_id)
-          openable = ::DriverApp::Runs.openable_ids(current_membership, list.filter_map { [ it.occurrence_id, it.occurrence_date ] if it.occurrence_id }.uniq)
-          render json: { data: DriverNotificationBlueprint.render_as_hash(list, recipients:, openable:), meta: { unread: scope.unread.where(created_at: KEEP.ago..).count } }
+          recent = scope.where(created_at: KEEP.ago..)
+          # no tenant: the account's own lines (requests) belong to other companies than the picked one, or to none
+          list = ActsAsTenant.without_tenant { recent.includes(:vehicle, :notice).order(created_at: :desc, id: :desc).limit(LIMIT).to_a }
+          recipients = notice_recipients(list)
+          openable = current_membership ? ::DriverApp::Runs.openable_ids(current_membership, list.filter_map { [ it.occurrence_id, it.occurrence_date ] if it.occurrence_id }.uniq) : []
+          requests = requests_of(list)
+          lines = DriverNotificationBlueprint.render_as_hash(list, recipients:, openable:, requests:)
+          render json: { data: lines, meta: { unread: recent.unread.count, important: lines.count { it[:important] } } }
         end
 
         # POST /driver/notifications/:id/read
@@ -33,7 +36,27 @@ module Api
 
         private
 
-        def scope = DriverNotification.for_member(current_membership)
+        # The picked company's lines and the account's own (requests, Welcome); no tenant filter, the ids are the driver's.
+        def scope
+          mine = current_membership ? DriverNotification.for_member(current_membership).select(:id) : DriverNotification.unscoped.none
+          DriverNotification.unscoped.where(id: mine).or(DriverNotification.unscoped.where(id: DriverNotification.account_lines(current_account).select(:id)))
+        end
+
+        def notice_recipients(list)
+          return {} unless current_membership
+
+          DriverNoticeRecipient.where(driver_notice_id: list.filter_map(&:driver_notice_id), **DriverNotification.member_key(current_membership)).index_by(&:driver_notice_id)
+        end
+
+        # { line id => the company record the request is on }, with the company and the office user who sent it.
+        def requests_of(list)
+          lines = list.select { it.kind == "connection_request" }
+          ActsAsTenant.without_tenant do
+            own = Driver.unscoped.where(id: lines.filter_map(&:driver_id)).includes(:company, :requested_by).index_by(&:id)
+            managed = OperatorDriver.unscoped.where(id: lines.filter_map(&:operator_driver_id)).includes(:company, :requested_by).index_by(&:id)
+            lines.to_h { [ it.id, it.driver_id ? own[it.driver_id] : managed[it.operator_driver_id] ] }.compact
+          end
+        end
 
         # Not the Acknowledge notices: those are read when acknowledged.
         def mark_read(lines)

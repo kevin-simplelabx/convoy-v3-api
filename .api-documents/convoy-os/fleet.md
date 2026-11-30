@@ -161,6 +161,7 @@ Row (both pages):
 ```json
 { "id": 7, "name": "Eric Pang", "phone": "+6592104100", "phone_display": "+65 9210 4100", "status": "active",
   "invited_at": "...", "responded_at": "...", "joined_at": "...", "left_at": null, "status_on": "...",
+  "expires_at": null, "expired": false, "expired_at": null, "requested_by": "Kevin Wang",
   "photo": { "url": "/api/v1/downloads/...", "thumb_url": "..." },
   "display": { "name": "Eric", "photo": null, "set_by": "Ops Admin", "set_at": "..." },
   "kyc_shared": true, "last_vehicle": null }
@@ -170,8 +171,13 @@ Own drivers add `vehicle { id, plate, since }` (default driver today, "Default d
 `upcoming [{ vehicle_id, plate, starts_on, start_time }]` ("Starts on PD1A from 7 Nov", "from 7 Nov 06:30" when the time is not "00:00").
 Operator drivers add `operator_id, operator_name, notes, vehicle_id, vehicle_plate`.
 
-Third column per tab: Active = bus; Pending = "Invited <status_on>"; Declined = "Declined <status_on>"; Past = "Left <status_on>" and
+Third column per tab: Active = bus; Pending = "Invited <status_on>" (and "Expires <expires_at>": an invitation lasts **48 hours**, `expires_at`
+= `invited_at` + 48 h, a resend or re-invite starts the 48 hours again); Declined = "Declined <status_on>", or **"Expired"** when `expired: true`
+(the driver did not answer in 48 hours and the server declined it, `expired_at`; `expires_at` is kept as the time it ran out); Past = "Left <status_on>" and
 "Last drove <last_vehicle.plate>".
+`requested_by` = the office user who sent the invitation (name; null for older rows). The driver sees it as a connection request in
+the Convoy Driver app ([driver/notifications § 7](../driver/notifications.md#7-connection-requests)); when the driver declines, the row moves to the
+Declined tab with "Declined <status_on>" (that is how the company is told); an expired one can be invited again (`reinvite`).
 `joined_at` = accepted the invitation, `left_at` = removed or disconnected (null otherwise). Drivers answer invitations and
 disconnect themselves in the Convoy Driver app ([driver/auth.md](../driver/auth.md)); the row buttons still work for the office.
 
@@ -239,7 +245,7 @@ Same response and rules on both pages (anyone who can see the page; no `vehicles
 { "data": {
     "driver": { "...": "the row" },
     "kyc": { "email": "eric.pang@gmail.com", "address": "Blk 120 Jurong West St 52, #03-150, Singapore 640000",
-             "date_of_birth": "1968-01-01", "age": 58, "nationality": "Singaporean", "residential_status": "Singapore Citizen",
+             "date_of_birth": "1968-01-01", "age": 58, "nationality": "Singaporean", "residential_status": "Citizen",
              "id_label": "NRIC", "id_number": "S****567A", "id_revealed": false,
              "licence_class": "Class 4", "licence_qualified_on": "1993-01-01",
              "vocational_licence_number": "BD100000", "vocational_licence_expires_on": "2026-12-16", "vocational_status": "due_soon",

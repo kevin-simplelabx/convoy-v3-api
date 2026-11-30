@@ -11,9 +11,15 @@
 #               driver drove it in the main contractor's app (stops and counts recorded there), the run ends as it is
 #   force_end   end where it is (a reason, after calling operations): the rest is not reached, who is on board is recorded
 #   skip        skip the whole trip before leaving the first point (a reason)
+#   standby_arrive / standby_leave / standby_skip  a separate standby area, after Start and before Point 1: Arrive at
+#               Standby Location, Go to Point 1, Skip Standby (only while heading there; also counts as left). Point 1
+#               can't be arrived at while the standby is open. At the first pick-up point there is no standby step:
+#               the arrival at Point 1 is the report (Occurrences::Standby)
 #   app_choice  after Start, on a run whose main contractor requires its own app: stay on Convoy Driver App or continue on
 #               the contractor's app (can change until the run ends)
 #   disposal_*  a disposal's start, runs, extensions and end (DisposalActions)
+# start and disposal_start put the driver On Shift (Shift) and take gps_off: true when the driver chose Continue Without GPS
+# (the run keeps the first time; Ops Control raises "Started without GPS").
 # Each action carries client_id (uuid, from the app) and at (when it happened on the phone): the same client_id again
 # does nothing (offline retries). Only this service writes driving data on a run.
 module DriverApp
@@ -69,11 +75,15 @@ module DriverApp
 
       Occurrences::DriverProgress.call(@occ, :start, at: @at)
       @occ.update_columns(driver_seen_at: @occ.driver_seen_at || @at) # rubocop:disable Rails/SkipsModelValidations
+      went_on_shift("trip_start")
     end
 
     def arrive
       point = point!
       raise Error, "#{point[:name]} is a waypoint: drive through it" if point[:waypoint]
+      if point[:position] == first_point&.dig(:position) && Occurrences::Standby.open?(@occ, standby)
+        raise Error.new("Go to Point 1 from the standby area first, or skip it", code: "standby_open")
+      end
 
       event = event_for(point)
       event.update!(arrived_at: event.arrived_at || @at, skipped: false, skip_reason: nil, skipped_by: nil, skipped_at: nil, source: "driver_app")
@@ -115,11 +125,47 @@ module DriverApp
 
     def attendance
       marks = Array(@params[:marks]).map do |m|
-        { key: m[:id], state: m[:state], method: m[:method], lat: m[:lat], lng: m[:lng], at: @at }
+        { key: m[:id], state: m[:state], method: m[:method], lat: m[:lat], lng: m[:lng], at: @at, position: mark_position(m) }
       end
       raise Error, "Send the children's marks" if marks.empty?
 
       Occurrences::MarkPassengers.call(occ: @occ, marks:, by: driver_name, source: "driver_app")
+      recount
+    end
+
+    # The point of a tick: the mark's own position (a correction from All Passengers), the call's, else the point the bus is at.
+    def mark_position(mark)
+      given = mark[:position].presence || @params[:position].presence
+      return current_point&.dig(:position) unless given
+
+      found = points.find { it[:position] == given.to_i }
+      found&.dig(:position) || raise(Error.new("Unknown point #{given}", details: { position: [ "is not a point of this trip" ] }))
+    end
+
+    # The point the bus is at: arrived, not left yet.
+    def current_point
+      open = @occ.stop_events.find { it.arrived_at && !it.departed_at && !it.skipped }
+      open && points.find { it[:position] == open.position }
+    end
+
+    # Names runs: every number comes from the children's records (never added up as you go): boarded and alighted at each point
+    # the bus has left, and the passengers on the bus after it. A tick saved again or corrected later changes them all.
+    def recount
+      return unless Runs.requires(@occ) == "attendance"
+
+      @passengers = nil
+      running = 0
+      points.reject { it[:waypoint] }.each do |point|
+        event = @occ.stop_events.find { it.position == point[:position] }
+        next unless event&.departed_at || event&.skipped
+
+        if event.departed_at
+          boarded, alighted = counts_at(point, event)
+          running = [ running + boarded - alighted, 0 ].max
+          event.update!(boarded:, alighted:, on_board: running)
+        else event.update!(on_board: running)
+        end
+      end
     end
 
     def count
@@ -165,10 +211,12 @@ module DriverApp
       on_board = on_board_before(last)
       on_names = @occ.passenger_marks.select { it.state == "boarded" }
       if on_names.any?
-        Occurrences::MarkPassengers.call(occ: @occ, marks: on_names.map { { key: it.passenger_key, state: "alighted", at: @at } }, by: driver_name, source: "driver_app")
+        marks = on_names.map { { key: it.passenger_key, state: "alighted", at: @at, position: last[:position] } }
+        Occurrences::MarkPassengers.call(occ: @occ, marks:, by: driver_name, source: "driver_app")
       end
       event.update!(arrived_at: event.arrived_at || @at, departed_at: event.departed_at || @at, skipped: false, skipped_at: nil,
                     alighted: event.alighted || on_board, on_board: 0, source: "driver_app")
+      recount
       feedback(@params[:feedback])
       Occurrences::DriverProgress.call(@occ, :end, at: @at)
       @occ.update_columns(driver_end: "completed", end_on_board: 0) # rubocop:disable Rails/SkipsModelValidations
@@ -189,6 +237,7 @@ module DriverApp
         else e.update!(skipped: true, skip_reason: "Trip force ended", skipped_by: "driver", skipped_at: @at, on_board:, source: "driver_app")
         end
       end
+      close_disposal
       feedback(@params[:feedback] || "Force ended: #{reason}")
       @occ.update_columns(ended_at: @at, status: "completed", overridden_fields: @occ.overridden_fields | [ "status" ], # rubocop:disable Rails/SkipsModelValidations
                           driver_end: "forced", driver_end_reason: reason, end_on_board: on_board, updated_at: Time.current, **next_version)
@@ -204,6 +253,28 @@ module DriverApp
                           driver_end: "skipped", driver_end_reason: reason, updated_at: Time.current, **next_version)
     end
 
+    def standby_arrive
+      standby_step!
+      raise Error.new("You have left the standby area", code: "standby_left") if @occ.standby_left_at
+
+      @occ.update_columns(standby_arrived_at: @occ.standby_arrived_at || @at, updated_at: Time.current) # rubocop:disable Rails/SkipsModelValidations
+    end
+
+    def standby_leave
+      standby_step!
+      raise Error.new("Arrive at the standby area first", code: "standby_not_arrived") unless @occ.standby_arrived_at
+
+      @occ.update_columns(standby_left_at: @occ.standby_left_at || @at, updated_at: Time.current) # rubocop:disable Rails/SkipsModelValidations
+    end
+
+    def standby_skip
+      standby_step!
+      raise Error.new("You are at the standby area. Go to Point 1 instead", code: "standby_arrived") if @occ.standby_arrived_at
+      raise Error.new("You have left the standby area", code: "standby_left") if @occ.standby_left_at
+
+      @occ.update_columns(standby_skipped_at: @at, standby_left_at: @at, updated_at: Time.current) # rubocop:disable Rails/SkipsModelValidations
+    end
+
     def app_choice
       contractor = Runs.contractor(@occ)
       raise Error.new("This trip does not use the main contractor's app", code: "not_required") unless contractor&.dig(:requires_app)
@@ -217,6 +288,26 @@ module DriverApp
     end
 
     private
+
+    # Starting a trip puts the driver On Shift; Continue Without GPS marks the run (the first time is kept).
+    def went_on_shift(source)
+      Shift.set(account: @account, on: true, at: @at, source:)
+      return unless ActiveModel::Type::Boolean.new.cast(@params[:gps_off])
+
+      @occ.update_columns(gps_off_at: @occ.gps_off_at || @at) # rubocop:disable Rails/SkipsModelValidations
+    end
+
+    # Force End Trip on a disposal that has started: the block stops now, as at End Disposal but with no odometer, photo
+    # or release (km stays null). A disposal not started yet has no block to close.
+    def close_disposal
+      disposal = @occ.disposal
+      return if disposal.nil? || disposal.ended?
+
+      disposal.runs.select(&:open?).each { it.update!(ended_at: @at) }
+      disposal.ended_at = @at
+      figures = disposal.figures(@at)
+      disposal.update!(used_minutes: figures[:used_minutes], overtime_minutes: figures[:overtime_minutes])
+    end
 
     # "I have completed my trip on {app}": no point is recorded here, who was on board is not known.
     def complete_on_contractor_app
@@ -258,6 +349,20 @@ module DriverApp
 
     def force? = ActiveModel::Type::Boolean.new.cast(@params[:force])
 
+    def standby = defined?(@standby) ? @standby : (@standby = Occurrences::Standby.for(@occ, points:))
+
+    def first_point = points.find { !it[:waypoint] }
+
+    # A standby step needs Start, a separate standby on this run (not a disposal) and Point 1 not reached yet.
+    def standby_step!
+      started!
+      unless standby&.separate? && @occ.kind != "disposal"
+        raise Error.new("This trip has no standby area to record", code: "no_standby")
+      end
+      e = @occ.stop_events.find { it.position == first_point&.dig(:position) }
+      raise Error.new("You have arrived at Point 1", code: "standby_done") if e&.arrived_at
+    end
+
     def points = @points ||= Occurrences::Stops.detailed(@occ)
 
     def point!
@@ -281,12 +386,11 @@ module DriverApp
       end
     end
 
-    # [boarded, alighted] at the point: from the names ticked (attendance runs), else what the app sent or counted before.
+    # [boarded, alighted] at the point: the children recorded as boarded / alighted there (attendance runs; a child who got on
+    # here still counts after alighting later), else what the app sent or counted before.
     def counts_at(point, event)
       if Runs.requires(@occ) == "attendance"
-        on = passengers.count { it[:pickup_position] == point[:position] && it[:state].in?(%w[boarded alighted]) }
-        off = passengers.count { it[:dropoff_position] == point[:position] && it[:state] == "alighted" }
-        [ on, off ]
+        [ passengers.count { it[:board_position] == point[:position] }, passengers.count { it[:alight_position] == point[:position] } ]
       else
         [ @params.key?(:boarded) ? count_param(:boarded) : event.boarded, @params.key?(:alighted) ? count_param(:alighted) : event.alighted ]
       end

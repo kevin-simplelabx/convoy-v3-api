@@ -38,13 +38,16 @@ module ConvoyApp
         (0...LOOKAHEAD).map { start + it }.find { bus_day?(it) }
       end
 
+      # The next day with a bus after this one (within 15 days of it), else nil.
+      def bus_day_after(day) = (1...LOOKAHEAD).map { day + it }.find { bus_day?(it) }
+
       # { plan:, route:, stop: } of the child on a session that day, else nil.
       def place(session, d = @date)
         return unless d
 
         @places ||= {}
         @places[[ session, d ]] ||= begin
-          plans = SchoolPlan.where(school: @school, session:).running_between(d, d).includes(routes: [ :attendant, :vehicle_changes, { replacements: :vehicle }, { stops: :riders } ]).to_a
+          plans = SchoolPlan.where(school: @school, session:).running_between(d, d).includes(routes: [ :attendant, :vehicle_changes, { replacements: :vehicle }, { stops: %i[riders stop_point] } ]).to_a
           plan = plans.select { it.days.include?(d.cwday) }.max_by(&:effective_from)
           route = plan&.routes&.find { |r| r.stops.any? { |s| s.riders.any? { it.rid == @rider.rid } } }
           stop = route&.stops&.find { |s| s.riders.any? { it.rid == @rider.rid } }
@@ -58,7 +61,12 @@ module ConvoyApp
                                                 .includes(:driver, :operator_driver, :vehicle).first
       end
 
-      def absence(d = @date) = d && SchoolRiderAbsence.find_by(school: @school, rid: @rider.rid, date: d)
+      def absence(d = @date)
+        return unless d
+
+        @absences ||= {}
+        @absences.fetch(d) { @absences[d] = SchoolRiderAbsence.find_by(school: @school, rid: @rider.rid, date: d) }
+      end
 
       # The bus that day: the run's, else a replacement, else the route's regular bus.
       def vehicle(route, d = @date)
@@ -75,7 +83,7 @@ module ConvoyApp
         time = p[:stop]&.scheduled_time_hm
         main = "#{LABELS[session]} · #{time}"
         if off&.covers?(session)
-          return base.merge(main:, time:, status: "Not Required", tone: "neutral", note: off.reason_text, route: p[:route].title, stop: p[:stop]&.name)
+          return base.merge(main:, time:, status: "Not Required", tone: "neutral", note: off.app_reason_text, route: p[:route].title, stop: p[:stop]&.name)
         end
 
         st, tone = state(p[:route])

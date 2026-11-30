@@ -35,11 +35,11 @@ module Api
           render json: { data: ::ConvoyApp::Households::PostalSearch.call(postal: params[:postal]) }
         end
 
-        # GET /app/household/options → lists for the Set Up Your Family and Add a Child forms
+        # GET /app/household/options → lists for the Set Up Your Family and Add a Child forms (schools: GET /app/schools?q=)
         def options
           render json: { data: { relationships: HouseholdMember::RELATIONSHIPS, medical_tags: Dependant::MEDICAL_TAGS,
                                  genders: Dependant::GENDERS, level_year: Date.current.year + 1,
-                                 default_levels: ::ConvoyApp::SchoolDirectory::DEFAULT_LEVELS, schools: ::ConvoyApp::SchoolDirectory.call } }
+                                 default_levels: ::ConvoyApp::SchoolSearch::DEFAULT_LEVELS } }
         end
 
         private

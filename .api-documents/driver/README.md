@@ -18,7 +18,8 @@ Start with [screen-map.md](screen-map.md): every screen and button → the call 
 | GPS, geofence, app settings (GPS profile, reasons, date and time format) | [gps.md](gps.md) |
 | Disposal: start and end odometer, runs, Extend Time, the block clock | [disposal.md](disposal.md) |
 | My Vehicle Today, Switch Vehicle (handover inspection), Vehicle History | [vehicle.md](vehicle.md) |
-| The bell: trip changes, vehicle switch, notices from the office (Open, Acknowledge) | [notifications.md](notifications.md) |
+| My Earnings: the month, parts, trips by day, the statement of earlier months; Show Pay to Drivers | [earnings.md](earnings.md) |
+| The bell: trip changes, vehicle switch, notices from the office (Open, Acknowledge), connection requests, Welcome; Important / Recent | [notifications.md](notifications.md) |
 | Live updates: the WebSocket (ticket, DriverChannel, reconnecting) | [../websocket.md](../websocket.md) |
 | What the app works out itself, and changes the app must make | [fe-updates.md](fe-updates.md) |
 
@@ -31,10 +32,12 @@ The shared rules (JSON in snake_case, `{ data }` answers, the error format, rate
 [../README.md](../README.md). For the app:
 
 - Every path starts with **`/api/v1/driver`**.
-- **Sign in** with a mobile number and a one-time code (always `123456` until SMS is set up; [auth.md](auth.md)), then
-  send `Authorization: Bearer <token>` on every call. The token has its own scope: a Convoy OS or Client Portal token
-  gets `401` here, and a Driver app token gets `401` on Convoy OS endpoints. **One phone at a time**: a sign-in on a new
-  phone signs the old one out (`401` → back to the sign-in screen).
+- **Sign in** with the region (`country`), a mobile number with `+` and a one-time code (always `123456` until SMS is set
+  up), email and password, or biometric log-in; every sign-in sends the app's `device_id` ([auth.md](auth.md)). A phone the
+  account has not used asks for an email code first when the account has a verified email. Then send
+  `Authorization: Bearer <token>` on every call. The token has its own scope: a Convoy OS or Client Portal token gets `401`
+  here, and a Driver app token gets `401` on Convoy OS endpoints. **Several phones** may be signed in (Logged-in Devices);
+  Log Out of All Other Devices, a password change elsewhere or a reset ends a phone's token (`401` → back to Log in).
 - A driver can work for several transport companies. Each is a **membership**, named by a `key` such as `"driver-4"`
   (own driver) or `"operator_driver-2"` (a sub-contractor's driver, "Managed by" the company). Work calls (trips, bus,
   GPS, bell) run in the company picked for the sign-in; without one they answer `422 "Pick a company first"`.
@@ -56,12 +59,14 @@ The shared rules (JSON in snake_case, `{ data }` answers, the error format, rate
 
 ## Sample accounts (staging and local seed)
 
-Sign in with the mobile and code `123456`:
+Region Singapore; sign in with the mobile and code `123456`. Eric's email is verified, so a phone he has not used asks
+for an email code (staging returns it as `dev_code`; the email itself is not sent to sample addresses); his Logged-in
+Devices also lists a Galaxy A54. The other drivers have no email: no new-device step.
 
 | Mobile | Driver | Good for |
 | --- | --- | --- |
-| `+65 9210 4100` | Eric Pang (SimpleDrive, own, bus PD997M) | complete profile verified with Singpass (email `eric.pang@gmail.com` / `Driver123!`), an invitation (Island Coaches), Employment History (Comfort Charter Services), a **disposal every day 08:00–11:30** (DBS Roadshow Disposal: Disposal start / run / Extend Time / end), a **bus swap tomorrow at 12:00** (Switch Vehicle card + handover inspection; he then drives Frankie's 14:00 transfer, and both are back on their own bus the day after), a **run for a main contractor every weekday 16:00–16:45** (NYP Industry Visit, Nanyang Polytechnic via Eastern Coaches, `contractor.requires_app: true`: Continue on Eastern Coaches / Stay on Convoy Driver App; on the swap day Frankie has it) |
-| `+65 9580 7810` | Tony Tan (Hup Seng, managed) | shuttles, a half-done profile, a licence expiring soon; Vehicle History: the five days before yesterday driven (PC7475L) |
+| `+65 9210 4100` | Eric Pang (SimpleDrive, own, bus PD997M) | complete profile verified with Singpass (email `eric.pang@gmail.com` / `Driver123!`), an invitation (Island Coaches), Employment History (Comfort Charter Services), a **disposal every day 08:00–11:30** (DBS Roadshow Disposal: Disposal start / run / Extend Time / end), a **bus swap tomorrow at 12:00** (Switch Vehicle card + handover inspection; he then drives Frankie's 14:00 transfer, and both are back on their own bus the day after), **My Earnings** (this month in progress with one run on hold, last month waiting for the company, the month before confirmed with its statement), a **run for a main contractor every weekday 16:00–16:45** (NYP Industry Visit, Nanyang Polytechnic via Eastern Coaches, `contractor.requires_app: true`: Continue on Eastern Coaches / Stay on Convoy Driver App; on the swap day Frankie has it) |
+| `+65 9580 7810` | Tony Tan (Hup Seng, managed) | My Earnings explains his pay comes from his own company; shuttles, a half-done profile, a licence expiring soon; Vehicle History: the five days before yesterday driven (PC7475L) |
 | `+65 9284 4842` | Ah Beng (SimpleDrive, bus PE1290S) | School Bus: St. Stephen's AM 2 and PM 2 every school day (children, Bus Not Required, QR passes) |
 | `+65 9002 3344` | Lee Kok Wah (SimpleDrive, bus PD4472H) | School Run (name list) every school day, and the Cross-site Shuttle's 12:00 return every weekday |
 | `+65 9001 2233` | Kumar s/o Rajan (SimpleDrive, bus PD3318K) | his next run (weekdays 07:45) taken by a replacement: shows as Replaced |

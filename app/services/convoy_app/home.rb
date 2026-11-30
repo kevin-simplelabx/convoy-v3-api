@@ -3,7 +3,8 @@
 # shuttle changes; the newest per run and kind), Up Next cards (bookings of the person's school / company accounts first,
 # then the Family's morning buses, the Family's next step, each employer's usual shuttle, then Personal bookings), the
 # service tiles with badges, Get Started for a person with nothing yet, and the unread Alerts count. The School Bus section
-# under Up Next is GET /app/school. Each company's data is read inside that company.
+# under Up Next is GET /app/school. work_access = the Request Access card (accounts made on the Work tab, no shuttle yet).
+# Each company's data is read inside that company.
 module ConvoyApp
   class Home < ApplicationService
     BANNERS = 10
@@ -22,10 +23,14 @@ module ConvoyApp
       up = up_next(employers, bookings)
       fresh = member.nil? && employers.empty? && bookings.empty?
       { greeting: greeting(fresh), invitations: invites, banners: banners, up_next: up, tiles: tiles(employers, bookings),
-        get_started: fresh, badges: { alerts: @account.notifications.unread.count } }
+        get_started: fresh, has_work_email: work_email?, work_access: RequestAccess.card(@account, employers),
+        badges: { alerts: @account.notifications.unread.count } }
     end
 
     private
+
+    # Any work email on the account (verified or not): Get Started then hides Staff Shuttle ("Add your work email").
+    def work_email? = @account.identities.any? { it.email? && it.work? }
 
     def member
       return @member if defined?(@member)

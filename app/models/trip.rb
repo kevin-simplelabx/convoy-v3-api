@@ -303,6 +303,8 @@ class Trip < ApplicationRecord
   def fill_defaults
     self.end_mode = "none" if days.empty?
     self.end_mode = "never" if days.any? && ends_none?
+    # Only a Corporate Shuttle has a head count option (a School Run counts when it has no name list, the rest never count).
+    self.head_count = false unless corporate_shuttle?
     # A trip for a main contractor is sub-contracted unless the form says otherwise.
     self.subcontracted = true if new_record? && client&.main_contractor? && !subcontracted_changed?
     self.service_for = client_end_customer.name if client_end_customer && service_for.blank?

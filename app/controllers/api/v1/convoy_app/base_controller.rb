@@ -40,6 +40,30 @@ module Api
         def render_data(object, blueprint, status: :ok, **options)
           render json: { data: blueprint.render_as_hash(object, **options) }, status:
         end
+
+        # The phone a log-in comes from (device_id, device_name, platform).
+        def device = ::ConvoyApp.device!(params)
+
+        # A log-in answer: the session with its token, or the new-phone step ({ next: "new_device", ... }).
+        def render_admitted(result)
+          return render(json: { data: result[:new_device] }) if result[:new_device]
+
+          token, @current_app_jwt = result[:signed_in]
+          render_session(token:, work_link: result[:work_link])
+        end
+
+        # The session: { token, token_type, expires_at } after a log-in, and the account with this_phone.
+        # work_link: only when the Work tab has just created the account (ConvoyApp::WorkLogIn#work_link).
+        def render_session(token: nil, work_link: nil)
+          jwt = current_app_jwt
+          render json: {
+            data: {
+              **(token ? { token:, token_type: "Bearer", expires_at: jwt.exp.iso8601 } : {}),
+              account: AppAccountBlueprint.render_as_hash(jwt.app_account.decorate, jwt:),
+              **(work_link ? { work_link: } : {})
+            }
+          }
+        end
       end
     end
   end

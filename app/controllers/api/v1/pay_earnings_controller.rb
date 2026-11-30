@@ -12,7 +12,20 @@ module Api
                                         .to_h { |s| [ s.driver_id, s.vehicle ] }
         list = PayEarningBlueprint.render_as_hash(rows, vehicles:)
         render json: { data: list, meta: { month: month.strftime("%Y-%m"), completed: list.sum { |r| r[:completed] }, held: list.sum { |r| r[:held] },
-                                           total: list.sum { |r| r[:total].to_d }, confirmed: list.count { |r| r[:status] == "confirmed" }, drivers: list.size } }
+                                           total: list.sum { |r| r[:total].to_d }, confirmed: list.count { |r| r[:status] == "confirmed" }, drivers: list.size,
+                                           pay_visibility: current_company.pay_visibility } }
+      end
+
+      VISIBILITY = { "live" => "This Month and Confirmed Months", "confirmed" => "Confirmed Months Only", "off" => "Don't Show" }.freeze
+
+      # PATCH /pay/earnings/visibility { pay_visibility } — Show Pay to Drivers in the Driver App (live | confirmed | off)
+      def visibility
+        authorize :pay, :update?
+        value = params.require(:pay_visibility).to_s
+        raise ApplicationService::Error, "Pick This Month and Confirmed Months, Confirmed Months Only or Don't Show" unless VISIBILITY.key?(value)
+
+        current_company.update!(pay_visibility: value, audit_comment: "Show Pay to Drivers: #{VISIBILITY[value]}")
+        render json: { data: { pay_visibility: current_company.pay_visibility } }
       end
 
       # GET /pay/earnings/:driver_id?month=

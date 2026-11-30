@@ -12,7 +12,7 @@ module Api
           return @current_member if defined?(@current_member)
 
           @current_member = HouseholdMember.active.joins(:household).merge(Household.kept)
-                                           .includes(household: [ { members: { app_account: :identities } }, { dependants: :dependant_guardians } ])
+                                           .includes(household: [ { members: { app_account: :identities } }, { dependants: [ :dependant_guardians, { school_check: :directory_school } ] } ])
                                            .find_by(app_account_id: current_account.id)
         end
 
@@ -27,7 +27,7 @@ module Api
         end
 
         def render_household(status: :ok)
-          fresh = HouseholdMember.includes(household: [ { members: { app_account: :identities } }, { dependants: :dependant_guardians } ]).find(current_member.id)
+          fresh = HouseholdMember.includes(household: [ { members: { app_account: :identities } }, { dependants: [ :dependant_guardians, { school_check: :directory_school } ] } ]).find(current_member.id)
           render_data(fresh.household, HouseholdBlueprint, status:, viewer: fresh)
         end
       end

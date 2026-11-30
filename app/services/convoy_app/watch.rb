@@ -6,6 +6,7 @@
 #   school_live    bus                                                GET /app/school/live (position only in state near)
 #   shuttle_route  employer_id, route_id, date, direction, run_id     GET /app/shuttles/:employer_id/routes/:route_id
 #   booking_track  booking_id                                         GET /app/bookings/:booking_id/track
+#   child_live     — (child session only)                             GET /app/child/live (position only in state near)
 #   Watch.call(account:, screen:, params:) → { runs: [occurrence ids], positions: [occurrence ids] } | nil
 module ConvoyApp
   module Watch
@@ -28,6 +29,13 @@ module ConvoyApp
     def home(account)
       cards = Home.call(account:)[:up_next]
       { runs: cards.flat_map { it[:occurrence_ids] || [] }.uniq, positions: [] }
+    end
+
+    def child_live(session)
+      session = ChildSession.includes(:dependant).find_by(id: session.id) or return nil
+      live = Child::Live.call(session:)
+      runs = [ live[:occurrence_id] ].compact
+      { runs:, positions: live[:position] ? runs : [] }
     end
 
     def school_live(account, p)

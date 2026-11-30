@@ -4,17 +4,19 @@
 # line ahead (bus → child's stop → school, never other stops) are sent only from 10 minutes before the bus reaches the
 # child's stop until the run ends (state near). Before that a waiting card (state far) with the ETA and crew; ended after.
 # ETA = SchoolLive (planned time + lateness from the stops reached and the GPS ETA to the next stop). Live over the
-# WebSocket: TrackChannel screen school_live (ConvoyApp::Watch), the position only in state near.
+# WebSocket: TrackChannel screen school_live (ConvoyApp::Watch), the position only in state near. my_stop.photo_request =
+# the company's ask for photos of that stop (StopPhotos), else nil.
 #   Live.call(member:, bus: "<key>" | nil, now:)
 module ConvoyApp
   module Parents
     class Live < ApplicationService
-      NEAR = 10.minutes
+      NEAR = SchoolLeg::NEAR
       INCLUDES = [ :driver, :operator_driver, :stop_events, :passenger_marks, { vehicle: :live_position },
                    { school_route: [ :attendant, { plan: :school }, { stops: %i[riders stop_point] }, { vehicle_changes: :vehicle },
                                      { replacements: :vehicle } ] } ].freeze
 
       def initialize(member:, bus: nil, now: Time.current)
+        @member = member
         @household = member.household
         @key = bus.to_s
         @now = now
@@ -25,7 +27,10 @@ module ConvoyApp
         return { state: "none", buses: [], bus: nil } if buses.empty?
 
         bus = buses.find { it.key == @key } || buses.find { it.kids.any? } || buses.first
-        detail = Parents.within(bus.company) { Detail.new(bus, @now).call }
+        detail = Parents.within(bus.company) do
+          d = Detail.new(bus, @now)
+          d.call.tap { it[:bus][:my_stop][:photo_request] = StopPhotos.new(@member).ask_at(bus.company, d.stop_point_id) }
+        end
         detail.merge(buses: buses.map { chip(it) })
       end
 
@@ -47,16 +52,12 @@ module ConvoyApp
         end
 
         # The bus that day: the run's, else a replacement, else the regular one.
-        def self.vehicle(bus, occ: occurrence(bus), route: route(bus))
-          occ&.vehicle || route.replacement_on(bus.date)&.vehicle || regular(route, bus.date)
-        end
+        def self.vehicle(bus, occ: occurrence(bus), route: route(bus)) = SchoolLeg.vehicle(occ, route, bus.date)
 
-        def self.regular(route, date) = route.vehicle_changes.select { it.effective_from <= date }.last&.vehicle
+        def self.regular(route, date) = SchoolLeg.regular(route, date)
 
         def self.changed?(bus, occ: occurrence(bus), route: route(bus))
-          v = vehicle(bus, occ:, route:)
-          r = regular(route, bus.date)
-          (v && r && v.id != r.id) || occ&.original_driver_id.present?
+          SchoolLeg.bus_changed?(vehicle(bus, occ:, route:), regular(route, bus.date)) || occ&.original_driver_id.present?
         end
 
         def initialize(bus, now)
@@ -71,6 +72,8 @@ module ConvoyApp
           @index = bus.kids.filter_map { |k| @stops.index { it.id == k[:stop]&.id } }.min ||
                    bus.off.filter_map { |k| @stops.index { it.id == k[:stop]&.id } }.min || 0
         end
+
+        def stop_point_id = @stops[@index]&.stop_point_id
 
         def call
           stop = @stops[@index]
@@ -87,13 +90,8 @@ module ConvoyApp
         # far: waiting card; near: the map (from 10 min before the child's stop until the run ends); ended.
         def state
           return "ended" if @run&.done?
-          return "far" unless @run&.running?
 
-          me = @run.stops[@index]
-          return "near" if me[:reached]
-
-          at = @run.expected_at(me)
-          at && at - @now <= NEAR ? "near" : "far"
+          @run&.running? && SchoolLeg.near?(@run, @run.stops[@index], @now) ? "near" : "far"
         end
 
         private

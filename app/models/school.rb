@@ -47,6 +47,7 @@ class School < ApplicationRecord
   has_many :setup_locks, dependent: :delete_all
   has_many :levels, -> { order(:position) }, class_name: "SchoolLevel", dependent: :delete_all, inverse_of: :school
   has_one :attendant_policy, class_name: "SchoolAttendantPolicy", dependent: :delete
+  has_one :bus_bay, class_name: "SchoolBusBay", dependent: :destroy, inverse_of: :school
   has_many :fare_adjustments, dependent: :delete_all
   has_many :policy_versions, -> { order(:effective_on, :version) }, class_name: "SchoolPolicyVersion", dependent: :destroy, inverse_of: :school
   has_one :payment_method, class_name: "SchoolPaymentMethod", dependent: :delete
@@ -75,6 +76,9 @@ class School < ApplicationRecord
   validates :postal, format: { with: /\A\d{6}\z/, message: "must be 6 digits" }, allow_nil: true
   validates :client_id, uniqueness: true, allow_nil: true
 
+  # Parents find every school Convoy runs buses for in the school search (C6): a new or renamed school joins the directory.
+  after_commit :list_in_directory, on: %i[create update], if: -> { saved_change_to_name? }
+
   def short = short_name.presence || name
 
   # Route Labels of AM, PM and CCA / ASA: the saved ones, or the defaults (unsaved).
@@ -82,4 +86,8 @@ class School < ApplicationRecord
     saved = route_labels.index_by(&:session)
     SchoolRouteLabel::SESSIONS.map { |k| saved[k] || route_labels.build(session: k, **SchoolRouteLabel::DEFAULTS[k]) }
   end
+
+  private
+
+  def list_in_directory = DirectorySchool.ensure!(name, source: "company")
 end

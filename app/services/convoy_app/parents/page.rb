@@ -57,7 +57,7 @@ module ConvoyApp
       # A child without a bus: the latest application, else the school's registration window.
       def child(dep, fact)
         base = { dependant_id: dep.id, name: dep.name, first_name: dep.first_name, meta: [ dep.level, dep.school_name ].compact.join(" · "),
-                 school: { id: dep.school_id, name: dep.school_name } }
+                 school: { id: dep.directory_school_id, name: dep.school_name } }
         req = fact&.dig(:request)
         return base.merge(request_card(req)) if req
 

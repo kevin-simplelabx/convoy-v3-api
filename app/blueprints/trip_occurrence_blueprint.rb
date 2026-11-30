@@ -48,6 +48,8 @@ class TripOccurrenceBlueprint < ApplicationBlueprint
     end
     field(:trip) { |o| o.trip && TripBlueprint.render_as_hash(o.trip.decorate, view: :full) }
     field(:route) { |o| o.route_detail }
+    # Standby Area row for this run: null = the trip has none; needed false = "Not needed for this run" (shuttle).
+    field(:standby) { |o| o.standby_row }
     field(:cancelled_by) { |o| o.cancelled_by&.name }
     field(:issue_raised_by) { |o| o.issue_raised_by&.name }
     # Force End Trip: who ended it (null when the driver ended it in the app).

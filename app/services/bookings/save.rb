@@ -163,8 +163,9 @@ module Bookings
         raise Error, "#{at}: the return time must be after the pick-up time" unless trip.return_time.to_i > trip.start_time
         raise Error, "#{at}: enter the drop-off on the way back" if back.size == 1 || (back.size >= 2 && back.last.name.blank?)
       end
-      raise Error, "#{at}: enter the standby area, or turn it off" if trip.standbys.any? { |s| s.leg == "out" && s.location.blank? }
-      raise Error, "#{at}: enter the standby area for the return, or turn it off" if trip.standbys.any? { |s| s.leg == "back" && s.location.blank? }
+      # At the First Pick-up Point needs no place, on either way (R20: the HTML's way-back check missed it).
+      raise Error, "#{at}: enter the standby area, or turn it off" if trip.standbys.any? { |s| s.leg == "out" && !s.same && s.location.blank? }
+      raise Error, "#{at}: enter the standby area for the return, or turn it off" if trip.standbys.any? { |s| s.leg == "back" && !s.same && s.location.blank? }
       raise Error, "#{at}: enter the disposal hours" if trip.disposal? && !trip.hours.to_d.positive?
       raise Error, "#{at}: pick vehicle types the company offers" if trip.vehicles.any? { |v| !types.key?(v.vehicle_type_id.to_i) }
       raise Error, "#{at}: pick each vehicle type once" if trip.vehicles.map(&:vehicle_type_id).uniq.size != trip.vehicles.size

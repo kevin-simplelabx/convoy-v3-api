@@ -4,7 +4,7 @@
 # passed; other buses report from where their last run ended or the next one starts; two buses with nothing to do today
 # went offline 1 and 5 days ago.
 # Ops Control cases: drivers of today's runs are logged in to the app (every 4th with a run soon is not), runs in progress
-# were started by the driver (every 4th started 6 min late, every 5th lost GPS 5 min ago), and for a run starting within
+# were started by the driver (every 4th started 6 min late, every 5th lost GPS 5 min ago, every 7th without GPS), and for a run starting within
 # 20 min every 3rd bus is on its way (started) while the others wait at the first pick-up, not started.
 # School Bus runs of today get the children's attendance (SchoolLive::Simulate).
 # A run the driver drives in the Driver app (it has driver_app_actions) is left to the app: no sample points, stops or start.
@@ -76,6 +76,8 @@ module Telematics
       late = i % 4 == 2 ? 6.minutes : 0
       gps_lost = i % 5 == 3
       Occurrences::DriverProgress.call(occ, :start, at: occ.starts_at + late - 2.minutes) unless occ.started_at
+      # Every 7th started run: the driver chose Continue Without GPS (Ops Control "Started without GPS").
+      occ.update_columns(gps_off_at: occ.started_at) if i % 7 == 4 && occ.gps_off_at.nil? # rubocop:disable Rails/SkipsModelValidations
       total = occ.ends_at - occ.starts_at
       leg = total / (stops.size - 1)
       dwell = [ 40, leg / 4 ].min

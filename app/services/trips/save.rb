@@ -24,10 +24,12 @@ module Trips
     def call
       Trip.transaction do
         @trip.assign_attributes(@attributes)
+        check_standby_place!(@trip, "Enter the standby location, or turn off Standby Area")
         @trip.created_by ||= @user
         creating = @trip.new_record?
         @trip.save!
         Timetable.call(@trip) if @trip.corporate_shuttle?
+        check_standby_runs!
         return_trip = create_return! if creating && @return_attributes
         Occurrences::Sync.call(trips: [ @trip, return_trip ].compact)
         Result.new(@trip, return_trip)
@@ -36,11 +38,26 @@ module Trips
 
     private
 
+    # Somewhere Else needs the place; At the First Pick-up Point (same) needs only the minutes.
+    def check_standby_place!(trip, message)
+      s = trip.standby
+      raise Error, message if s && !s.marked_for_destruction? && !s.same && s.location.blank?
+    end
+
+    # A shuttle with a Standby Area needs at least one run ticked for it (Needed For These Runs).
+    def check_standby_runs!
+      return unless @trip.corporate_shuttle? && @trip.standby && !@trip.standby.destroyed?
+      return if @trip.runs.none? || @trip.runs.where(standby_needed: true).exists?
+
+      raise Error, "Tick at least one run that needs standby, or turn off Standby Area"
+    end
+
     def create_return!
       raise Error, "Only a new Ad Hoc / Charter trip can have a return" unless @trip.ad_hoc?
 
       ret = Trip.new(@trip.attributes.slice(*RETURN_COPY))
       ret.assign_attributes(@return_attributes.except(:return_billing))
+      check_standby_place!(ret, "Enter the standby area for the return, or turn it off")
       ret.title = "#{@trip.title} (Return)"
       ret.is_return = true
       ret.pair = @trip

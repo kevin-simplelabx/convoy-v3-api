@@ -6,12 +6,15 @@
 #
 #  id                  :bigint           not null, primary key
 #  amount              :decimal(12, 2)
+#  key                 :string
 #  label               :string           not null
+#  paid_units          :decimal(12, 2)
 #  part_from           :date
 #  part_to             :date
 #  position            :integer          default(0), not null
 #  scheme_name         :string
 #  text                :string
+#  unit_rate           :decimal(12, 2)
 #  created_at          :datetime         not null
 #  updated_at          :datetime         not null
 #  driver_pay_month_id :bigint           not null

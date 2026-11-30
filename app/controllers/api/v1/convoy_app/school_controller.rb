@@ -18,6 +18,11 @@ module Api
         def live
           render json: { data: ::ConvoyApp::Parents::Live.call(member: current_member, bus: params[:bus]) }
         end
+
+        # GET /app/school/calendar?school_id=&month=YYYY-MM → { schools, school, company, month, months, days, coming_up, note }
+        def calendar
+          render json: { data: ::ConvoyApp::Parents::Calendar.call(member: current_member, school_id: params[:school_id], month: params[:month]) }
+        end
       end
     end
   end

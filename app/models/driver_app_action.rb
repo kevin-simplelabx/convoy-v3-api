@@ -31,7 +31,8 @@ class DriverAppAction < ApplicationRecord
   include TenantScoped
 
   KINDS = %w[start arrive leave skip_stop attendance count route complete force_end skip
-             app_choice disposal_start disposal_run_start disposal_run_end disposal_extend disposal_end].freeze
+             app_choice disposal_start disposal_run_start disposal_run_end disposal_extend disposal_end
+             standby_arrive standby_leave standby_skip].freeze
 
   belongs_to :driver_account
   belongs_to :occurrence, class_name: "TripOccurrence", foreign_key: %i[occurrence_id occurrence_date], primary_key: %i[id date]

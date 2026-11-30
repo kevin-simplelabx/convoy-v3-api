@@ -3,7 +3,9 @@
 The bell on Drive (red dot when unread) and the Notifications tab: what changed for the driver's trips today and
 tomorrow, a bus to take over, and notices from the office — **Open** notices (a detail page) and **Acknowledge** notices
 (the office needs them read; the time is recorded).
-Conventions: [README.md](README.md). Paths start with `/api/v1`. Needs a picked company (not the push token, § 5).
+Conventions: [README.md](README.md). Paths start with `/api/v1`. The bell works **with no company picked** (a new account, or
+several companies and none picked): it then holds the connection requests and the Welcome line only (§ 7); the other
+lines are the picked company's. The push token (§ 5) needs no company either.
 Fetch the list on app start, when the app comes to the front, and when the WebSocket says `notifications_changed`
 ([../websocket.md](../websocket.md)); no polling. Every new line is also sent as a **push notification** (§ 5), so a
 closed app hears about it too.
@@ -16,6 +18,7 @@ closed app hears about it too.
 4. [Acknowledge a notice](#4-acknowledge-a-notice-post-drivernoticesidacknowledge)
 5. [Push notifications](#5-push-notifications)
 6. [Values reference](#6-values-reference)
+7. [Connection requests, Welcome, Important and Recent](#7-connection-requests)
 
 ---
 
@@ -39,8 +42,12 @@ The last 30 days, newest first (100 at most), and the unread count for the red d
       "body": "Switch to PC1234X from 06:30 today. Do the handover inspection before you take it.", "at": "...", "read": false,
       "run": null, "vehicle": { "id": 9, "plate": "PC1234X" }, "notice": null }
   ],
-  "meta": { "unread": 2 } }
+  "meta": { "unread": 2, "important": 1 } }
 ```
+
+Every line also has `important` (true = the **Important** block, otherwise **Recent**) and `request` (null except on
+connection requests, § 7). `meta.important` counts the Important lines (red count square; the bell's red dot shows while
+`important > 0` or `unread > 0`).
 
 Tap a line — every tap marks it read (§ 2) first:
 
@@ -50,6 +57,8 @@ Tap a line — every tap marks it read (§ 2) first:
 | `run.open: false` (any run kind; always for `run_unassigned` / `run_removed`) | nothing; toast "This trip is no longer assigned to you" |
 | `vehicle_switch` (`run: null`) | Switch Vehicle ([vehicle.md](vehicle.md)) |
 | `notice` (`run: null`) | the notice (§ 3) |
+| `connection_request` | nothing to open: the card has View Company Profile, Decline and Accept (§ 7) |
+| `welcome` | nothing; mark it read |
 
 - `run.open`: `true` when Trip Details opens for this driver now — the run is still theirs, or a replacement took it
   (it shows as Replaced), cancelled runs included; `false` when it was given to another driver or is no longer planned.
@@ -100,8 +109,8 @@ The detail screen (`notice.id` from the bell). Opening it records that the drive
 
 Firebase Cloud Messaging, Android and iOS. Firebase project **`convoy-v3-transport-company`** (staging; the same project
 as the Convoy App and the staging web app). Register the app's Android packages and iOS bundle ids there and upload the
-APNs key (.p8) in its Cloud Messaging settings; the server sends through Firebase only. Each new bell line (§ 1, all 7 kinds) is pushed once to the phone the
-driver is signed in on, **from every company the driver works for**, not only the picked one. Nothing else is pushed.
+APNs key (.p8) in its Cloud Messaging settings; the server sends through Firebase only. Each new bell line (§ 1, all 9 kinds) is pushed once to **every phone the
+driver is signed in on** (each sign-in registers its own token), **from every company the driver works for**, not only the picked one. Nothing else is pushed.
 
 ### 5.1 Register the push token: `PUT /driver/device`
 
@@ -112,7 +121,8 @@ Call it after sign-in and whenever Firebase gives a new token (`onTokenRefresh`)
 - One token per sign-in: a second call replaces it. A token another sign-in registers moves to that sign-in.
 - Calls sent at the same moment (start-up and `onTokenRefresh`) are fine: they wait for each other, each answers `204`,
   and the last one wins.
-- The token goes with the sign-in: **Sign Out** and signing in on another phone remove it (one phone at a time).
+- The token goes with the sign-in: **Log Out** on this phone (or Log Out of All Other Devices / a password change on
+  another phone) removes it. Signing in on another phone does not (several phones may be signed in; each has its own token).
 - A token Firebase answers as gone (app removed, token expired) is dropped by the server; register again on the next
   token from Firebase.
 - `422` an unknown `platform` (`details`); `400` / `422` when `push_token` is missing.
@@ -136,13 +146,13 @@ are left out):
 | `type` | always `driver_notification` |
 | `id` | the bell line (`GET /driver/notifications` → `data[].id`) |
 | `kind` | as § 6 |
-| `company_id`, `membership` | the company of the line; `membership` is the key for Switch Company ([auth § 4.1](auth.md#41-switch-company-patch-driversession)) |
+| `company_id`, `membership` | the company of the line; `membership` is the key for Switch Company ([auth § 4.1](auth.md#91-switch-company-patch-driversession)) |
 | `run_id`, `run_date` | run lines (`run_*` kinds) |
 | `notice_id` | `notice` lines |
 | `vehicle_id` | `vehicle_switch` lines |
 
 **Tap** (app opened from the push):
-1. If `membership` is not the current one (`GET /driver/session` → `current`), Switch Company to it first
+1. (Not for `connection_request`: see § 7.) If `membership` is not the current one (`GET /driver/session` → `current`), Switch Company to it first
    (`PATCH /driver/session { membership }`). A membership no longer active answers `422` (or `404`): just open the bell.
 2. Fetch the bell (§ 1) and open line `id` as a tap on it there (mark read, then open by `run.open` / kind). If the
    line is not in the list any more, open the bell.
@@ -154,5 +164,52 @@ not, as the app prefers.
 
 | Field | Values |
 | --- | --- |
-| `kind` | `run_assigned`, `run_changed`, `run_unassigned`, `run_cancelled`, `run_removed`, `vehicle_switch`, `notice` |
+| `kind` | `run_assigned`, `run_changed` ("Trip changed"; "Trip back on"; "Passenger change" = a parent set today's afternoon Bus Not Required after their child asked, School Bus), `run_unassigned`, `run_cancelled`, `run_removed`, `vehicle_switch`, `notice`, `connection_request`, `welcome` |
+| `request.state` | `pending`, `accepted`, `declined`, `expired` |
 | `notice.kind` | `ack` (Acknowledge), `view` (Open) |
+
+## 7. Connection requests
+
+A company invites a driver by mobile number (Drivers › Invite, or Resend). The driver sees it on the bell at once, even when
+no company is picked and before any trip exists, and is **pushed** like any other line (a driver with no account yet sees
+it after the first sign-in with that number). The prototype shows the card in Notifications and on the setup screen after
+the first sign-in; the same bell data feeds both.
+
+```json
+{ "id": 52, "kind": "connection_request", "title": "Connection request",
+  "body": "Kevin Wang from Island Coaches wants to connect with you as a driver.",
+  "at": "2026-11-30T10:00:00+08:00", "read": false, "important": true, "run": null, "vehicle": null, "notice": null,
+  "request": { "key": "driver-12", "state": "pending",
+               "company": { "id": 5, "name": "Island Coaches", "display_name": "Island Coaches", "logo": null, "verified": false },
+               "requested_by": "Kevin Wang", "sent_at": "2026-11-30T10:00:00+08:00", "expires_at": "2026-12-02T10:00:00+08:00",
+               "answered_at": null } }
+```
+
+- **Card** (`important: true`, `state: "pending"`): label "Connection Request" with the time (`at`), company name with the
+  **Verified** / **Unverified** badge (`company.verified`), "Requester: `requested_by`" (null when the company did not name
+  a user: hide the line), **View Company Profile** (`GET /driver/companies/<request.key>`, [auth § 10.5](auth.md#105-company-profile-get-drivercompanieskey)),
+  the grey box "By accepting, you'll be connected to <company> as a driver. You can disconnect at any time from your profile.
+  You have **47h 58m** left to accept this request." (count down from `expires_at` on the phone), then **Decline** /
+  **Accept** ([auth § 10.2, § 10.3](auth.md#102-accept-an-invitation-post-drivercompaniesaccept)). `request.key` is the
+  membership key those two calls take.
+- **Expiry**: a request not answered within **48 hours** of `sent_at` is declined by the server (job every 5 minutes; an
+  answer after `expires_at` is refused with `422` "has expired"). The line moves to Recent with `request.state: "expired"` and
+  the body "This request was automatically declined after 48 hours without response." The company sees it as Expired
+  (Drivers › Declined tab, `expired: true`) and may send a new request. Once `expires_at` has passed the bell already
+  answers `state: "expired"` and `important: false`, before the job has run.
+- **Answered**: the same line stays, now `important: false`, `read: true`, with the body "You accepted. You are now connected
+  as a driver for <company>. Your trips will show on Drive once they assign you." or "You declined this request."; `request.state` is
+  `accepted` / `declined`, `answered_at` when. Refetch the bell after the call (and on `notifications_changed`).
+- A **resend** from the company replaces the line (a fresh 48 hours, the line is new and unread again).
+- A driver can accept more than one company; the first stays the main one.
+- **Welcome** (`kind: "welcome"`, `company: null`, in Recent): one line per account, created when the account is made
+  (title "Welcome to Convoy"). Mark it read like any line.
+
+**Important / Recent split.** `important: true` = a pending request, or an Acknowledge notice not acknowledged yet; everything
+else is Recent (newest first, `read` = the red dot, **Mark all as read** = `POST /driver/notifications/read_all`, which leaves
+unanswered requests and unacknowledged notices unread). The local "App permission required" card is not a server line: the
+app adds it to Important itself while a phone permission is off.
+
+**Push for a request** (§ 5): `data.kind: "connection_request"`, `membership` = `request.key` (a pending record cannot be
+picked, so **do not call Switch Company** for this kind: open the bell on that line). `data.company_id` is the inviting company.
+A Welcome has no `membership` or `company_id`.

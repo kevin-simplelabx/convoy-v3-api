@@ -19,7 +19,11 @@ module DriverApp
       raise Error.new("This trip was given to another driver", code: "replaced") unless Runs.mine?(@occ, @member)
       raise Error.new("Swipe to start the trip first", code: "not_started") unless @occ.started_at && @occ.ended_at.nil?
 
-      point = Occurrences::Stops.detailed(@occ).find { it[:position] == @position.to_i } or raise Error, "Unknown point #{@position}"
+      points = Occurrences::Stops.detailed(@occ)
+      point = points.find { it[:position] == @position.to_i } or raise Error, "Unknown point #{@position}"
+      # Point 1 (the first point that is not a waypoint) while at / heading to the standby area: nothing recorded.
+      return Runs.event_for(@occ, point) if point.equal?(points.find { !it[:waypoint] }) && Occurrences::Standby.open?(@occ)
+
       event = Runs.event_for(@occ, point)
       if @event == "enter"
         event.update!(geofence_entered_at: @at, geofence_exited_at: nil, source: event.persisted? ? event.source : "telematics")

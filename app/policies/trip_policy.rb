@@ -21,7 +21,7 @@ class TripPolicy < ApplicationPolicy
   VIA = %i[id direction from_position position lat lng _destroy].freeze
   REQUIREMENT = %i[id vehicle_type_id count _destroy].freeze
   SLOT = %i[id slot_no vehicle_id price _destroy].freeze
-  STANDBY = [ :id, :location, :minutes, :lat, :lng, :address, :note, :street_view_url, :_destroy, { photos_attributes: PHOTOS } ].freeze
+  STANDBY = [ :id, :same, :location, :minutes, :lat, :lng, :address, :note, :street_view_url, :_destroy, { photos_attributes: PHOTOS } ].freeze
   # permit syntax (not expect): nested lists may come as JSON arrays or as multipart hashes keyed "0", "1"...
   NESTED = { stops_attributes: STOP, route_vias_attributes: VIA, vehicle_requirements_attributes: REQUIREMENT,
              vehicle_slots_attributes: SLOT, standby_attributes: STANDBY, attachments_attributes: %i[id file _destroy],

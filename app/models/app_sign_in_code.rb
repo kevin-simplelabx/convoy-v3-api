@@ -1,7 +1,14 @@
-# A 6-digit one-time code for the Convoy App, sent to a mobile or email: to sign in (the first correct code creates the
-# account) or to verify a mobile / email being added to a signed-in account (app_account_id set). Only an HMAC of the code
-# is kept. It works once, for 10 minutes, with 5 tries; a new code replaces older ones for the same target. Until SMS and
-# email go out the code is always ConvoyApp.otp_code (123456) and nothing is sent.
+# A 6-digit one-time code for the Convoy App, sent to a mobile or email. Purposes:
+# - login: Log In, Mobile tab (an account has the mobile)
+# - sign_up: Create Account step 2 (no account has the mobile / email; the right code creates it)
+# - work: Log In, Work tab (logs in, or creates the account when no one has the work email)
+# - new_device: the second code to the account's other personal contact on a phone it has not used before
+# - reset: Forgot Password, to the personal email
+# - confirm: "Confirm it is you", to the current contact (before a change, or turning on Face ID)
+# - change: to a mobile / email being added (Mobile and Emails, Create Account step 4)
+# Only an HMAC of the code is kept. It works once, for 10 minutes, with 5 tries; a new code replaces older ones for the
+# same target, purpose and account. Until SMS and email go out the code is always ConvoyApp.otp_code (123456) and nothing
+# is sent (backlog: random codes before production).
 # == Schema Information
 #
 # Table name: app_sign_in_codes
@@ -12,7 +19,7 @@
 #  code_digest    :string           not null
 #  expires_at     :datetime         not null
 #  ip             :string
-#  purpose        :string           default("sign_in"), not null
+#  purpose        :string           not null
 #  target         :string           not null
 #  used_at        :datetime
 #  created_at     :datetime         not null
@@ -34,7 +41,7 @@ class AppSignInCode < ApplicationRecord
 
   belongs_to :app_account, optional: true
 
-  enum :purpose, { sign_in: "sign_in", verify: "verify" }, prefix: :for, validate: true
+  enum :purpose, %w[login sign_up work new_device reset confirm change].index_by(&:itself), prefix: :for, scopes: false, validate: true
 
   scope :usable, -> { where(used_at: nil).where("expires_at > ?", Time.current).where("attempts < ?", MAX_ATTEMPTS) }
 

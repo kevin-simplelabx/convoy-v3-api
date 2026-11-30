@@ -5,7 +5,8 @@
 #   near      morning bus 10 minutes or less from the child's stop (the Live map opens then)
 #   late      5+ minutes late before reaching the child's stop, again at every 5 more minutes (one per Family adult and step)
 #   bus       not the route's regular bus that day: from 1 hour before the child's stop until the run ends (once per bus)
-# Late and different-bus alerts show on Home as banners until the run ends.
+# Late and different-bus alerts show on Home as banners until the run ends. The same pass writes the signed-in children's
+# bells (Alerts::Children.runs).
 module ConvoyApp
   module Alerts
     class SchoolRuns < ApplicationService
@@ -29,11 +30,11 @@ module ConvoyApp
         on_runs = runs.flat_map { |o| o.school_route.stops.flat_map { |s| s.riders.map { [ o.school_route.plan.school_id, it.rid ] } } }.select { linked.include?(it) }
         @kids = Alerts.kids(on_runs)
         absences = SchoolRiderAbsence.where(date: @today, school_id: on_runs.map(&:first).uniq, rid: on_runs.map(&:last).uniq).to_a.group_by(&:school_id)
-        Alerts.write(runs.flat_map do |occ|
+        built = runs.map do |occ|
           school = occ.school_route.plan.school
-          run = SchoolLive::Run.new(occ, school:, names: {}, absences: (absences[school.id] || []).index_by(&:rid), now: @now)
-          rows(occ, run, school)
-        end)
+          [ occ, SchoolLive::Run.new(occ, school:, names: {}, absences: (absences[school.id] || []).index_by(&:rid), now: @now), school ]
+        end
+        Alerts.write(built.flat_map { |occ, run, school| rows(occ, run, school) }) + Children.runs(built, @kids, now: @now)
       end
 
       private

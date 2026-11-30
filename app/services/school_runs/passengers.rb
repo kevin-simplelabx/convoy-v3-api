@@ -3,6 +3,14 @@
 # (occurrence_passengers): expected, not_boarding, boarded, not_boarded, alighted.
 module SchoolRuns
   class Passengers < ApplicationService
+    # Does the route list in force that day have any student? (a School Run without one is only counted)
+    def self.named?(occurrence)
+      trip = occurrence.trip
+      version = trip.route_list_versions.where(valid_until: occurrence.date..).order(:valid_until).first
+      stops = version ? version.stops : trip.stops.where(direction: 1)
+      stops.joins(:students).exists?
+    end
+
     def initialize(occurrence)
       @occ = occurrence
       @trip = occurrence.trip

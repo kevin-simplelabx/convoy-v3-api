@@ -140,7 +140,7 @@ Open: `GET /companies/:id`. Save: `PATCH /companies/:id`. Use the company id fro
 | `country`, `country_locked`, `country_set_at`, `country_set_by { id, name }` | Country card: "Set on <date> by <name>" |
 | `country_request` | The pending Request a Country Change (§ 3.3) or `null` |
 | `pickup_grace_minutes` | Minutes (0–30, default 2) the Convoy Driver app waits after a pick-up point's planned time for the children expected there before the driver may leave. No card in the prototype; put it beside the Operations contacts |
-| `ops_phone`, `ops_hours`, `ops_whatsapp`, `ops_email`, `depot_address` | Operations contacts drivers see in the Convoy Driver app (Contact Operations): phones in E.164, hours as text ("Mon–Sat 05:30–20:00"). No card in the prototype yet; send them like the other fields when one is added |
+| `ops_phone`, `ops_hours`, `ops_whatsapp`, `ops_email`, `website`, `depot_address` | Operations contacts drivers see in the Convoy Driver app (Contact Operations; `ops_email`, `ops_phone` and `website` are also the Company Profile's Email, Contact Number and Website; `website` starts with http:// or https://): phones in E.164, hours as text ("Mon–Sat 05:30–20:00"). No card in the prototype yet; send them like the other fields when one is added |
 
 Save sends only what changed (Save Changes / Discard are front end):
 

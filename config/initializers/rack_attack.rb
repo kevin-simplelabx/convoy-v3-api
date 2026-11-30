@@ -28,19 +28,46 @@ class Rack::Attack
     nil
   end
 
-  # Driver app code step: 30 per minute per IP. Codes are also limited to 5 an hour per mobile.
+  # Driver app steps that send a code or a challenge (sign-in SMS, new-device email, Forgot Password, biometric
+  # challenge): 30 per minute per IP. Codes are also limited to 5 an hour per mobile / email and purpose (DriverCode).
+  DRIVER_CODE_STEPS = [ "#{DRIVER_SESSION}/code", "#{DRIVER_SESSION}/new_device/code", "#{DRIVER_SESSION}/challenge",
+                        "/api/v1/driver/password/code" ].freeze
   throttle("driver_code/ip", limit: 30, period: 60) do |req|
-    req.ip if OtpLimits.on? && req.post? && req.path == "#{DRIVER_SESSION}/code"
+    req.ip if OtpLimits.on? && req.post? && DRIVER_CODE_STEPS.include?(req.path)
   end
 
-  # Driver app sign-in (mobile + code, email + password): 10 per minute per IP, 5 per minute per mobile or email
+  # Driver app credential checks (mobile + code, email + password, new-device code, biometric signature, Forgot Password
+  # code and reset): 10 per minute per IP, 5 per minute per mobile or email
+  DRIVER_CREDENTIALS = [ DRIVER_SESSION, "#{DRIVER_SESSION}/email", "#{DRIVER_SESSION}/new_device", "#{DRIVER_SESSION}/biometric",
+                         "/api/v1/driver/password/verify", "/api/v1/driver/password/reset" ].freeze
   throttle("driver_credentials/ip", limit: 10, period: 60) do |req|
-    req.ip if OtpLimits.on? && req.post? && [ DRIVER_SESSION, "#{DRIVER_SESSION}/email" ].include?(req.path)
+    req.ip if OtpLimits.on? && req.post? && DRIVER_CREDENTIALS.include?(req.path)
   end
   throttle("driver_credentials/person", limit: 5, period: 60) do |req|
-    if OtpLimits.on? && req.post? && [ DRIVER_SESSION, "#{DRIVER_SESSION}/email" ].include?(req.path)
+    if OtpLimits.on? && req.post? && DRIVER_CREDENTIALS.include?(req.path)
       sign_in_field(req, "phone") || sign_in_field(req, "email")
     end
+  end
+
+  # The account of a Driver app Bearer token (the JWT's subject), else nil. Only decoded on the paths limited per account.
+  def self.driver_account_id(req)
+    token = req.get_header("HTTP_AUTHORIZATION").to_s[/\ABearer\s+(\S+)\z/i, 1] or return
+    payload = Warden::JWTAuth::TokenDecoder.new.call(token)
+    payload["sub"] if payload["scp"] == "driver_account"
+  rescue JWT::DecodeError
+    nil
+  end
+
+  # Driver app boarding pass scans (B10): 60 per minute per driver (else per IP; buses can share a carrier IP). A busy
+  # pick-up is a few a minute; the 80-bit code cannot be guessed.
+  throttle("driver_scan/account", limit: 60, period: 60) do |req|
+    (driver_account_id(req) || req.ip).to_s if req.post? && req.path.match?(%r{\A/api/v1/driver/runs/\d+/scan\z})
+  end
+
+  # Driver app Change Password (checks the current password while signed in): 10 per 10 minutes per account. Code checks
+  # need no limit here: every code dies after 5 wrong tries (DriverCode).
+  throttle("driver_checks/account", limit: 10, period: 600) do |req|
+    (driver_account_id(req) || req.ip).to_s if OtpLimits.on? && req.patch? && req.path == "/api/v1/driver/password"
   end
 
   # Client Portal email step (lookup, send a code): 30 per minute per IP. Codes are also limited to 5 an hour per account.
@@ -56,20 +83,33 @@ class Rack::Attack
     sign_in_email(req) if OtpLimits.on? && req.post? && [ PORTAL_SESSION, "#{PORTAL_SESSION}/verify" ].include?(req.path)
   end
 
-  # Convoy App code steps (sign in, add a mobile / email): 30 per minute per IP. Codes are also limited to 5 an hour per
-  # mobile or email.
+  # Convoy App steps that send a code or a challenge (Log In by mobile, Work tab, new phone, Create Account, Forgot
+  # Password, add / change a mobile or email, Confirm it is you, Face ID): 30 per minute per IP. Codes are also limited to
+  # 5 an hour per mobile or email.
+  APP_CODE_STEPS = [ "#{APP_SESSION}/code", "#{APP_SESSION}/work/code", "#{APP_SESSION}/new_device/code", "#{APP_SESSION}/challenge",
+                     "/api/v1/app/signup/code", "/api/v1/app/password/code", "/api/v1/app/identities/code",
+                     "/api/v1/app/identities/confirm/code", "/api/v1/app/biometric/code" ].freeze
   throttle("app_code/ip", limit: 30, period: 60) do |req|
-    req.ip if OtpLimits.on? && req.post? && [ "#{APP_SESSION}/code", "/api/v1/app/identities/code" ].include?(req.path)
+    req.ip if OtpLimits.on? && req.post? && APP_CODE_STEPS.include?(req.path)
   end
 
-  # Convoy App code checks: 10 per minute per IP, 5 per minute per mobile or email
+  # Convoy App credential checks (codes, passwords, Face ID signatures, reset, Child Sign-In): 10 per minute per IP, 5 per
+  # minute per mobile or email
+  APP_CREDENTIALS = [ APP_SESSION, "#{APP_SESSION}/email", "#{APP_SESSION}/work", "#{APP_SESSION}/new_device", "#{APP_SESSION}/biometric",
+                      "/api/v1/app/signup", "/api/v1/app/password/verify", "/api/v1/app/password/reset",
+                      "/api/v1/app/identities/verify", "/api/v1/app/identities/confirm", "/api/v1/app/child/session" ].freeze
   throttle("app_credentials/ip", limit: 10, period: 60) do |req|
-    req.ip if OtpLimits.on? && req.post? && [ APP_SESSION, "/api/v1/app/identities/verify" ].include?(req.path)
+    req.ip if OtpLimits.on? && req.post? && APP_CREDENTIALS.include?(req.path)
   end
   throttle("app_credentials/person", limit: 5, period: 60) do |req|
-    if OtpLimits.on? && req.post? && req.path == APP_SESSION
+    if OtpLimits.on? && req.post? && APP_CREDENTIALS.include?(req.path)
       sign_in_field(req, "mobile") || sign_in_field(req, "email")
     end
+  end
+
+  # Convoy App passwords: 20 Email-tab log-ins an hour per email (any IP), so a password can't be guessed slowly.
+  throttle("app_password/email", limit: 20, period: 1.hour) do |req|
+    sign_in_field(req, "email") if OtpLimits.on? && req.post? && req.path == "#{APP_SESSION}/email"
   end
 
   # The account of a Convoy App Bearer token (the JWT's subject), else nil. Only decoded on the paths limited per account.
@@ -88,6 +128,13 @@ class Rack::Attack
     (app_account_id(req) || req.ip).to_s if req.post? && APP_CONTACTS.include?(req.path)
   end
 
+  # Convoy App checks of the current password or a code while signed in (Change Password, Confirm it is you, turning on
+  # Face ID): 10 per 10 minutes per account.
+  APP_SIGNED_IN_CHECKS = [ "/api/v1/app/password", "/api/v1/app/identities/confirm", "/api/v1/app/biometric" ].freeze
+  throttle("app_checks/account", limit: 10, period: 600) do |req|
+    (app_account_id(req) || req.ip).to_s if OtpLimits.on? && !req.get? && !req.delete? && APP_SIGNED_IN_CHECKS.include?(req.path)
+  end
+
   # Convoy App Quick Invite link (open it, ask to join): 20 per minute per IP, so links can't be guessed.
   throttle("app_invite_links/ip", limit: 20, period: 60) do |req|
     req.ip if req.path.start_with?("/api/v1/app/household/links/")
@@ -96,6 +143,11 @@ class Rack::Attack
   # Share Form answers from hired drivers (public): 10 per hour per IP
   throttle("share_forms/ip", limit: 10, period: 1.hour) do |req|
     req.ip if req.post? && req.path.start_with?("/api/v1/public/share_forms/")
+  end
+
+  # Staff Access confirmation page (public, token in the URL): 30 per 10 minutes per IP, so links can't be guessed
+  throttle("domain_confirmations/ip", limit: 30, period: 600) do |req|
+    req.ip if req.path.start_with?("/domain_confirmations/")
   end
 
   # Throttle general API: 300 per minute per IP

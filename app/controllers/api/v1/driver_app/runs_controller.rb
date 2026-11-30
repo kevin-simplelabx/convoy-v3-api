@@ -53,6 +53,13 @@ module Api
           render json: { data: { position: e.position, entered_at: e.geofence_entered_at, exited_at: e.geofence_exited_at, arrived_at: e.arrived_at } }
         end
 
+        # POST /driver/runs/:id/scan { code, mode: board | alight, position } → what a boarding pass scan means (nothing saved:
+        # the app ticks the sheet, Confirm saves it with attendance method "qr").
+        def scan
+          occ = run(::DriverApp::Runs::DETAIL_INCLUDES)
+          render json: { data: ::DriverApp::Scan.call(occ:, code: params.require(:code), mode: params.require(:mode), position: params[:position]) }
+        end
+
         # POST /driver/runs/:id/seen
         def seen
           occ = ::DriverApp::MarkSeen.call(occ: run(::DriverApp::Runs::INCLUDES), member: current_membership)

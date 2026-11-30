@@ -32,7 +32,7 @@ users with *All Schools*; everyone else sees only the schools picked for them in
 
 ## Contents
 
-1. [Schools](#1-schools)
+1. [Schools](#1-schools) (1.4 [Bus Bay](#14-bus-bay-tab-school-bus-bay))
 2. [Rider Data and Riders](#2-rider-data-and-riders)
 3. [Terms & Semesters (academic years)](#3-terms--semesters-academic-years)
 4. [Holidays & Special Days](#4-holidays--special-days)
@@ -77,6 +77,9 @@ users with *All Schools*; everyone else sees only the schools picked for them in
 
 The prototype has no Edit or Delete School.
 
+A new school is also added to **Convoy's school directory** (the list parents search in the Convoy App child form), so
+parents can pick it at once.
+
 ### 1.3 School record and Route Labels
 
 `GET /schools/:id` returns the school row plus `route_labels`:
@@ -99,6 +102,43 @@ Each label set is keyed by its `session`; the rows carry no `id`.
 - Sessions you leave out keep their values.
 
 The response is the school record.
+
+### 1.4 Bus Bay tab: School Bus Bay
+
+The school page's tab **Bus Bay** (between Rider Data and Route Labels), one card **School Bus Bay**: where the bus waits
+at the school. The Convoy App child's **My Stops** shows it as the "At school" stop (name, photos, where to wait; with
+nothing set, "[School] bus bay" and no photos). One bay per school; there is **no map pin**.
+
+| Action | Call |
+| --- | --- |
+| Open the tab | `GET /schools/:school_id/bus_bay` |
+| Name, Street View Link, Where to Wait (save on every change) | `PUT /schools/:school_id/bus_bay { bus_bay: { name, street_view_url, where_to_wait } }` (send only the changed field) |
+| Add a photo (drop or Browse) | `POST /schools/:school_id/bus_bay/photos` (`multipart/form-data`, field `photo`) → **201** |
+| Remove a photo | `DELETE /schools/:school_id/bus_bay/photos/:id` |
+
+Every call answers the card:
+
+```json
+{ "data": { "school_id": 3, "name": "St. Stephen's School bus bay", "placeholder": "St. Stephen's School bus bay",
+            "street_view_url": "https://maps.app.goo.gl/sss-bus-bay",
+            "where_to_wait": "At the bus bay by the main gate on Jalan Bilal. Wait with your teacher until the bus crew calls your route.",
+            "photos": [ { "id": 1, "position": 0, "url": "/api/v1/downloads/eyJ…", "thumb_url": "/api/v1/downloads/eyJ…", "name": "bus-1.png",
+                          "size": 182340, "content_type": "image/png" } ],
+            "max_photos": 3, "can_add_photo": true, "set": true, "updated_by": "SimpleDrive Ops", "updated_at": "2026-11-30T18:40:00+08:00" } }
+```
+
+- No Save button: send each change (debounce typing). Every field is optional; `""` clears it (→ `null`).
+- `placeholder` = the Name field's placeholder ("[School] bus bay"). Where to Wait example text: "At the bus bay by the main
+  gate. Wait with your teacher until the bus crew calls your route."
+- Footer: "Updated by {updated_by} on {updated_at}"; when `set` is false (nothing saved, or everything cleared and no
+  photo) and `updated_at` is null: "Not set yet. The Convoy App shows the school name only until it is."
+- **Photos** "from where the children wait": up to 3 (`can_add_photo` false hides the drop area), **images only**
+  (jpg, png, webp, heic), up to 10 MB; the server shrinks each to **1200 px wide** (the height follows) and keeps a 320 px
+  thumb. Show `thumb_url` (or `url`) with a remove button; the links are signed and expire, re-read the card for new ones.
+- `422`: "Up to 3 photos" (a 4th), "Choose a photo" (no file), a file that is not an image, "Street view url must be a web
+  link (https://…)" (only `http(s)` links are kept, so the link can be opened safely).
+- **Permissions:** everyone who can open the school reads the card; changes need **Stops & Route Plans** (`plans`).
+  Convoy Admin is view only (`403` on PUT / POST / DELETE): show the card read-only.
 
 ## 2. Rider Data and Riders
 

@@ -6,11 +6,12 @@ These are Convoy's own records, so no company needs to be picked first.
 
 ## Contents
 
-1. [Transport Companies](#1-transport-companies)
+1. [Transport Companies](#1-transport-companies) (1.1 Staff Access Requests)
 2. [Message Terms](#2-message-terms)
 3. [Discover](#3-discover)
 4. [Company Leads](#4-company-leads)
 5. [Changes to existing endpoints (02/11/2026)](#5-changes-to-existing-endpoints-02112026)
+6. [Schools to Check](#6-schools-to-check)
 
 ---
 
@@ -20,11 +21,14 @@ These are Convoy's own records, so no company needs to be picked first.
 | --- | --- |
 | List | `GET /companies` (`q[name_i_cont]`) |
 | New Company → Create Company | `POST /companies { company: { name, code? }, admin: { name, email, password } }` |
-| External Vehicles limit, School Run / Route List Import switches, Personal Bookings | `PATCH /companies/:id { company: { external_vehicle_cap, school_run_enabled, route_list_import_enabled, accepts_personal_bookings } }` |
+| External Vehicles limit, School Run / Corporate Shuttle / Route List Import switches, Personal Bookings | `PATCH /companies/:id { company: { external_vehicle_cap, school_run_enabled, corporate_shuttle_enabled, route_list_import_enabled, accepts_personal_bookings } }` |
+| Verified badge (Driver app) | `PATCH /companies/:id { company: { verified: true \| false } }` (Convoy Admin only; ignored from a company's own user) |
 | Open (work inside a company) | `PATCH /session { company_id }` |
 
 Row (Convoy Admin view): the company fields plus `admin { name, email }`, `schools_count`, `users_count`, `created_at`,
-`external_vehicle_cap`, `school_run_enabled`, `route_list_import_enabled`, `accepts_personal_bookings` (the company takes
+`external_vehicle_cap`, `school_run_enabled`, `corporate_shuttle_enabled`, `route_list_import_enabled`, `verified` + `verified_at`
+(Convoy checked the business registration: drivers see **Verified**, else **Unverified** on the connection request and the
+Company Profile; SimpleDrive in the seed, the other companies are not), `accepts_personal_bookings` (the company takes
 Convoy App Personal bookings from anyone; SimpleDrive in the seed), `is_current` (the company opened for this
 sign-in: badge Open). The new company's admin is its Super Admin with every permission ("<name> created. Its admin can sign in
 with <email>"). `code` is made from the name when left out. `422`: "Password needs at least 8 characters", "Enter the admin's
@@ -36,17 +40,53 @@ name", `details.email` "is already used by another user".
 { "data": { "id": 4, "name": "Lion City Coaches Pte Ltd", "short_name": null, "display_name": "Lion City Coaches Pte Ltd", "code": "LCC",
             "country": "SG", "timezone": "Asia/Singapore", "theme_color": "#0B6E6E", "date_format": "dmy", "time_format": "24",
             "observed_holidays": "off", "business_units_enabled": false, "status": "active", "logo": null,
-            "country_set_at": null, "ops_phone": null, "ops_hours": null, "ops_whatsapp": null, "ops_email": null, "depot_address": null,
+            "country_set_at": null, "ops_phone": null, "ops_hours": null, "ops_whatsapp": null, "ops_email": null, "website": null, "depot_address": null,
             "country_locked": false, "country_set_by": null, "country_request": null, "can_edit": true,
-            "school_run_enabled": false, "route_list_import_enabled": false, "external_vehicle_cap": null,
-            "created_at": "2026-11-04T10:12:00+08:00", "admin": { "name": "Daniel Ong", "email": "daniel@lioncity.sg" },
+            "school_run_enabled": false, "corporate_shuttle_enabled": true, "route_list_import_enabled": false, "external_vehicle_cap": null,
+            "verified": false, "verified_at": null, "created_at": "2026-11-04T10:12:00+08:00", "admin": { "name": "Daniel Ong", "email": "daniel@lioncity.sg" },
             "schools_count": 0, "users_count": 1, "is_current": false } }
 ```
 
 A Convoy Admin may change **every** field of any company with `PATCH /companies/:id`: the Company Settings fields
 (`name`, `short_name`, `theme_color`, `logo` / `remove_logo`, `timezone`, `date_format`, `time_format`, `observed_holidays`,
 `business_units_enabled`, `ops_*`, `depot_address`) and the platform fields (`code`, `country`, `status`,
-`school_run_enabled`, `route_list_import_enabled`, `external_vehicle_cap`). `can_edit` is therefore `true` for a Convoy Admin.
+`school_run_enabled`, `corporate_shuttle_enabled`, `route_list_import_enabled`, `external_vehicle_cap`). `can_edit` is therefore `true` for a Convoy Admin.
+
+**Corporate Shuttle add-on** (`corporate_shuttle_enabled`, default `true`, third switch beside School Run and Route List
+Import). When off the company cannot **create** a Corporate Shuttle trip (`POST /trips` with `kind: "corporate_shuttle"`,
+or `PATCH` that changes a trip to that kind → `422` "Corporate Shuttle is not enabled for this company"); editing a shuttle
+that already exists stays allowed. The Staff Access card is the only other reader: its list answers
+`meta.available: false, reason: "corporate_shuttle_off"` and Add / Resend answer `422` "Corporate Shuttle is not enabled
+for this company". Nothing else reads the flag: existing shuttles, Shuttle Report, Live Map, the Driver app
+and Convoy App links keep working. The company's own users read it as `company.addons.corporate_shuttle`: hide the Corporate
+Shuttle trip type in the trip form (unless editing an existing shuttle) and the Staff Access card on Managed Clients.
+
+### 1.1 Staff Access Requests
+
+Card under the company list: every work email domain a transport company asked for on a client's Staff Access card
+([clients § 3.2](clients.md#32-staff-access-convoy-app-staff-shuttle-domains)). Header "Staff Access Requests" with
+"Waiting: <meta.waiting>" (rows waiting for Convoy).
+
+| Action | Call |
+| --- | --- |
+| List (waiting for Convoy first, then newest sent; paged) | `GET /staff_access_requests` (`?status=sent\|confirmed\|live\|declined` optional) |
+| **Approve** (only `can_decide`) | `PATCH /staff_access_requests/:id/approve` → `{ data: row }`; flash "@<domain> is Live for <company.name>" |
+| **Decline** (only `can_decide`) | `PATCH /staff_access_requests/:id/decline` → `{ data: row }` (reason is fixed: "Not confirmed as the client’s domain"); flash "@<domain> declined" |
+
+Row = the client card row plus:
+
+```json
+{ "company": { "id": 1, "name": "SimpleDrive" }, "client": { "id": 12, "name": "DBS Bank" }, "can_decide": true,
+  "also_live_for": [ "Island Coaches" ] }
+```
+
+- Lines: "<company.name> for <client.name>" · "Confirmed by <contact_name> (<contact_email>) on <confirmed_at>" (no date
+  part while `confirmed_at` is null) · status badge as on the client card · when `also_live_for` is not empty: "Also Live
+  for <names, comma> (staff see both, each labelled)".
+- Approve / Decline only on `confirmed` rows (`422` "Only a domain the client confirmed can be approved" / "… declined");
+  no Decline after Live (the transport company removes it instead). `meta`: page fields + `waiting` + `statuses` (labels).
+- Approving does not message anyone: staff with a verified work email at the domain get the Convoy App invitation the next
+  time the app matches (opening Home / Organisations, or verifying the email).
 
 ## 2. Message Terms
 
@@ -149,7 +189,9 @@ All answer `{ data: <placement> }` (the placement above, state after the call).
 | Status, Note | `PATCH /leads/:domain { status, note }` (e.g. `/leads/acme.com.sg`) |
 
 Row (one per work email domain, most asks first): `{ domain, company (the name most typed), status, status_label, note, updated_by,
-updated_at, last_asked_at, contacts_given, named, asks [{ asked_at, company, contact, who { name, via } | null, source }] }`.
+updated_at, last_asked_at, contacts_given, named, asks [{ asked_at, company, contact, who { name, via } | null, source, message }] }`.
+Asks from the Convoy App **Request Access** card (a Work-tab account whose domain no transport company holds) have
+`source: "Convoy app, Request Access"`, `who` filled (the person agreed by sending) and the person's `message` (or null).
 `status`: `new` New, `contacted` Contacted, `demo` Demo Booked, `signed` Signed Up, `lost` Not Interested. Sub line
 "N people asked", "Last asked <date>", "N contacts given · N agreed to be named"; "Updated by <name> on <date>" / "Not worked on yet".
 Asks come from the Convoy App (Organisations > Suggest Convoy).
@@ -173,3 +215,59 @@ Discover reach estimate ("About N people in the app"): no API yet (the Convoy Ap
 | --- | --- | --- |
 | `POST /companies` | Company only | Needs `admin { name, email, password }` (the company's first admin) |
 | `GET /companies` (Convoy Admin) | Company fields | Also `admin`, `schools_count`, `users_count`, `is_current` |
+
+## 6. Schools to Check
+
+Convoy Admin only (`403` for anyone else; no company needs to be open). A page in the rail and the Convoy Admin menu
+(school icon). Parents in the Convoy App can add a child's school that is not on Convoy's school list (child form › School
+› Add "…"); each such name lands here. Convoy Admin keeps the list clean.
+
+| Action | Call |
+| --- | --- |
+| Tabs To Check / Done, menu count | `GET /school_checks?tab=to_check\|done` (paged: `page`, `limit`) |
+| Decision, Listed School, Note | `PATCH /school_checks/:id { school_check: { status, directory_school_id, note } }` |
+| Listed School picker | `GET /directory_schools?q=` (paged, by name; `q` optional, same matching as the app search) |
+
+**Rows.** One row per name: names that differ only by case, dots, apostrophes, extra spaces or a final "School" are one
+row (`key`), so "Greenridge Primary" and "Greenridge Primary School" share a row. Most parents first, then the newest.
+
+```json
+{ "id": 1, "key": "greenridge primary", "name": "Greenridge Primary", "status": "to_check", "status_label": "To Check",
+  "asks_count": 2, "last_asked_at": "2026-11-26T09:10:00+08:00", "also_typed_as": ["Greenridge Primary School"],
+  "listed_school": null, "looks_like": { "id": 3, "name": "Anchor Green Primary School" },
+  "note": null, "updated_by": null, "decided_at": null,
+  "asks": [ { "id": 2, "name": "Greenridge Primary", "by": "Daniel Lim", "source": "Convoy app", "added_at": "2026-11-26T09:10:00+08:00" },
+            { "id": 1, "name": "Greenridge Primary School", "by": "Mei Lin Ong", "source": "Convoy app", "added_at": "2026-11-21T18:40:00+08:00" } ] }
+```
+
+- Row: `name` (the spelling typed most; newest on a tie), "Also typed as: {also_typed_as}" when not empty, "{asks_count}
+  parent(s) added it", "Last added {last_asked_at}", tag `status_label` (+ ": {listed_school.name}" for `same`).
+- Opened: **Added By** = `asks` (date, name as typed, `by`; "A parent" when the account is gone). **Looks like:
+  {looks_like.name}** with **Use This School** (= PATCH `status: "same"`, `directory_school_id: looks_like.id`) when
+  `looks_like` is not null (To Check rows only; the listed school sharing the longest word starts with the name, as the
+  prototype). **Decision** select from `meta.statuses`; **Listed School** select only for `same`. **Note** (optional).
+  "Updated by {updated_by} on {decided_at}" (`updated_by` "Convoy" when the system closed it), else "Not checked yet".
+- `listed_school { id, name, listed }`: the school chosen for `same`, or the row Added as New made (`listed: false` once
+  the decision was taken back).
+- Empty To Check tab: "Nothing to check. New names from parents show here."; empty Done tab: "No checked schools yet".
+
+`meta`: `{ page, limit, count, pages, tab, counts: { to_check, done }, statuses: { to_check: "To Check", added: "Added as New School",
+same: "Same as a Listed School", not_school: "Not a School" } }`. Tabs "To Check {counts.to_check}" / "Done {counts.done}"; the
+menu shows "Schools to Check ({counts.to_check})".
+
+**Decisions** (`PATCH` → **200** `{ data: <row> }`; send any of the fields, each save stamps Updated by / on):
+
+| `status` | Effect |
+| --- | --- |
+| `added` | The name joins Convoy's school list: every parent finds it in the search. Children saved with this name are put on it. Text: "Added to the school list as "{name}". Parents now find it in the search." |
+| `same` | Needs `directory_school_id` (a listed school; `422` "Choose the listed school"). **The children who carry this name move to that school at once** (name and school); parents who type the name again get the listed school. Text: "Parents who typed this see {school} instead. Their children move to that school." |
+| `not_school` | Status only. The name stays with the child; no bus company can serve it |
+| `to_check` | Back to To Check |
+
+- Changing a decision later applies from then on: taking back `added` removes that school from the search (children
+  already on it keep it); a new `same` moves the name's children again.
+- `422` "Choose a decision" for an unknown `status`. `note` alone keeps the decision.
+- A name that becomes a listed school another way (a transport company adds that school in School Bus › Schools) closes by
+  itself: `added`, note "Already on the school list", `updated_by` "Convoy".
+
+`GET /directory_schools` row: `{ id, name, other_names [], source }` (`source`: `seed`, `company`, `school_check`, `admin`).

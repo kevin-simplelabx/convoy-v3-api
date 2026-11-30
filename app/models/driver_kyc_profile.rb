@@ -70,6 +70,6 @@ class DriverKycProfile < ApplicationRecord
     days.negative? ? "expired" : (days <= EXPIRY_WARNING_DAYS ? "due_soon" : "valid")
   end
 
-  # FIN for work permit holders, else NRIC.
-  def id_label = residential_status.to_s.match?(/work permit|employment pass|s pass/i) ? "FIN" : "NRIC"
+  # FIN for work pass holders, else NRIC.
+  def id_label = residential_status.to_s.match?(/work pass/i) ? "FIN" : "NRIC"
 end

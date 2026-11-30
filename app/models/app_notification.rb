@@ -74,13 +74,20 @@ class AppNotification < ApplicationRecord
     "booking_cancel_declined" => [ "event_available", "warning", nil, nil ],
     "invite_family" => [ "family_restroom", "info", nil, nil ],
     "invite_employer" => [ "apartment", "info", nil, nil ],
-    "invite_bookings" => [ "apartment", "info", nil, nil ]
+    "invite_bookings" => [ "apartment", "info", nil, nil ],
+    "absence_recorded" => [ "event_busy", "info", nil, nil ],
+    "issue_reported" => [ "flag", "info", nil, nil ],
+    "child_signed_in" => [ "phonelink_lock", "info", nil, nil ],
+    "child_signed_out" => [ "phonelink_erase", "warning", nil, nil ],
+    "child_skip_request" => [ "front_hand", "warning", nil, nil ]
   }.freeze
   KINDS = CATALOGUE.keys.freeze
   FILTERS = { "delays" => KINDS.select { CATALOGUE[it][2] == "delays" }, "notices" => KINDS.select { CATALOGUE[it][2] == "notices" } }.freeze
   # What a tap opens: live (Live Tracking, target_id = dependant), school_calendar, shuttle_route (target_id = employer link,
-  # trip_id = route), booking, school_request, fee_invoice (bill), household_invitations, organisations.
-  TARGETS = %w[live school_calendar shuttle_route booking school_request fee_invoice household_invitations organisations].freeze
+  # trip_id = route), booking, school_request, fee_invoice (bill), household_invitations, organisations, bus_not_required
+  # (target_id = dependant), contact (Contact / Report an Issue), child_login (Household > child > Child Login, target_id = dependant).
+  TARGETS = %w[live school_calendar shuttle_route booking school_request fee_invoice household_invitations organisations bus_not_required
+               contact child_login].freeze
 
   belongs_to :app_account
   belongs_to :company, optional: true

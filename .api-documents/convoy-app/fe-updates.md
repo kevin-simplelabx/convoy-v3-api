@@ -2,6 +2,137 @@
 
 Changes to calls the app already uses. Newest first.
 
+## 30/11/2026 — Work-tab sign-in email cannot be removed (R8, verification pass)
+
+| # | What to change | Doc |
+| --- | --- | --- |
+| 1 | `GET /app/identities` → `sign_in` is now also `true` on the work email a Work-tab account was made with (as the HTML's `signIn`). `DELETE` on it answers `422` "Used to sign in. Add another first, then switch". Hide the X when `sign_in` | [account § 4.4](account.md#44-remove-delete-appidentitiesid) |
+
+## 30/11/2026 — Child mode: Ask My Parent, Watch Live, the pass scan (tasks D3b + B10)
+
+New calls; one small addition to `pass_key`. No breaking change.
+
+| # | What to change | Doc |
+| --- | --- | --- |
+| 1 | After school card: `after_school.ask` (`open`, `reasons`, `asked`). **Ask My Parent** → `POST /app/child/skip_request { reason }` → show `asked.text` instead of the button. Remove the prototype's 6-second "said OK" timer: the answer comes as the bell kind `parent_ok` and `asked.answered` / `asked.text` on the next Home | [child § 13](child.md#13-ask-my-parent-post-appchildskip_request) |
+| 2 | Parent inbox: new `kind` **`child_skip_request`** (HTML wording), `target: bus_not_required` + `target_id` = the child → open that child's Bus Not Required page | [child § 13](child.md#13-ask-my-parent-post-appchildskip_request) |
+| 2b | Bus Not Required page: new `today_open` (null, or `{ date, trips: ["pm"], until, text }`) and day state **`today_open`**: today is tappable, Drop-off only, until the bus leaves school; show `text`. New `422` "For today, only {first}'s afternoon bus (Drop-off) can be set". Unchanged otherwise (today stays closed without an ask; removing today stays closed) | [school § 10](school.md#10-bus-not-required) |
+| 3 | **Watch Live** from `GET /app/child/live` on a real map (drop the drawn map and the animated bus): bus `position`, line `path`, Your stop pin, ETA panel, Look for, Go to your stop now (`go_now`); states `near` / `closed` / `on_board` / `not_required` / `none`. Live: `TrackChannel` `screen: "child_live"` on the child socket | [child § 14](child.md#14-watch-live-get-appchildlive) |
+| 4 | Bell: new kind `parent_ok` (target `home`); `watch_live` targets now open Watch Live | [child § 12](child.md#12-notifications-and-push) |
+| 5 | Boarding Pass: `pass_key` now carries `server_time` (as the session answer does): draw codes on server time (keep the offset). Store the secret in Keychain / Keystore. The bus crew's scan is live (Driver app) | [child § 5](child.md#5-boarding-pass-key) |
+
+Try it: Ethan's seeded bell has yesterday's "Rachel said OK"; Rachel's and David's inbox have "Ethan asked to skip the
+afternoon bus today". Ask My Parent works on a school-day morning (seeded runs follow the school calendar; during the
+holidays Home shows the next term's bus and `ask` is null).
+
+## 30/11/2026 — Child mode: Home, My Stops, Account, notifications (task D3a)
+
+New calls for the child mode screens (child token `cvc_…`). No breaking change.
+
+| # | What to change | Doc |
+| --- | --- | --- |
+| 1 | Child Home from `GET /app/child/home`: the server picks the leg (morning until the bus reaches school, then afternoon, then the next bus day); status strip from `leg.status.key` / `text` (new keys `scheduled` and `on_board` beside the HTML's), time, where, ROUTE tile `route_label`, bus, crew (`covering_today`, `name: null` = "Driver to be confirmed"; no phone numbers), orange `change` strip, `watch_live.open`, Coming up, After school, `help`, bell badge `unread`. `leg: null` = no bus in the next 2 weeks | [child § 8–9](child.md#8-which-bus-the-child-sees-next-leg) |
+| 2 | My Stops from `GET /app/child/stops` (home stop + school bus bay; photos, where to wait, times, Street View, lat / lng). Drop the sample stop pictures and wording | [child § 10](child.md#10-my-stops-get-appchildstops) |
+| 3 | Account from `GET /app/child/account` (Your Family, Signed you in, switches, quiet time); switches → `PATCH /app/child/account { notify_near / notify_changes }`. Remove "Back to Parent" (prototype only) | [child § 11](child.md#11-account-get--patch-appchildaccount) |
+| 4 | Bell from `GET /app/child/notifications`; opening it → `POST /app/child/notifications/read_all`; tap → `target`. Drop the two sample Earlier notices | [child § 12](child.md#12-notifications-and-push) |
+| 5 | Push on the child's phone: `PUT /app/child/push_token` after sign-in / token refresh; create an Android channel **`quiet`** without sound (quiet-time pushes use it) | [child § 12](child.md#12-notifications-and-push) |
+| 6 | `ChildChannel` now sends `notifications_changed` → refetch Home and the open bell | [../websocket.md](../websocket.md#3-channels-and-messages) |
+
+Ask My Parent, Watch Live and the crew's pass scan: see the D3b + B10 section above. Try it: sign Ethan in (Rachel Tan
+`+65 9188 2045` → Household › Ethan › Let Ethan Sign In → send the `qr` to `POST /app/child/session`); his bell has seeded
+lines.
+
+## 30/11/2026 — Child Login (task D2)
+
+New calls for buttons that had no API (hide → wire them). No breaking change.
+
+| # | What to change | Doc |
+| --- | --- | --- |
+| 1 | Household child row: new `child_login { state: off \| waiting \| signed_in, device, since }` → "Signed in on {device}" / "Child Login · waiting for the scan" / "Child Login off" (also in the add / edit child answers) | [household § 3](household.md#3-the-household-screen-get-apphousehold) |
+| 2 | Child Login page: `GET /app/household/dependants/:id/child_login` (`state`, `can_manage`, `session`); Let {first} Sign In → `POST …/child_login/code` → draw `qr`, ask again when `expires_in` (120 s) runs out; Cancel → `DELETE …/child_login/code`; Sign Out → `DELETE …/child_login` (ends the child's phone at once). `403 not_allowed` for adults who are not Mother / Father / Admin / that child's guardian (hide the buttons when `can_manage` is false) | [household § 10](household.md#10-child-login) |
+| 3 | `AppChannel` new message `child_login_changed { dependant_id }` → refetch the Child Login page / Household (the QR disappears once scanned) | [../websocket.md](../websocket.md#3-channels-and-messages) |
+| 4 | Log In › **Child Sign-In** (was "Scan"): camera → `POST /app/child/session { code, device_id, device_name, platform }` → store `token` + `pass_key` in secure storage → "Signed in as {first}" / Show My Bus. Failure screens from `error.code`: `code_expired`, `code_used` (red), `code_not_recognised`; offline / camera off stay on the phone | [child § 2](child.md#2-child-sign-in-post-appchildsession) |
+| 5 | Child mode token (`cvc_…`) only on `/app/child/*`: app start `GET /app/child/session`; `401` = signed out by a parent → Log In. No Sign Out button for the child | [child § 3–4](child.md#3-the-child-token) |
+| 6 | Boarding Pass QR made on the phone every 30 s from `pass_key` (HMAC-SHA256, test vector in the doc; correct the clock with `server_time`). Replaces any use of the old `CVR1-…` pass; the crew's scan arrives with the Driver app task B10 | [child § 5](child.md#5-boarding-pass-key) |
+| 7 | Child WebSocket: `POST /app/child/cable_ticket` → `ChildChannel` (no messages yet; closed on Sign Out) | [child § 6](child.md#6-websocket-post-appchildcable_ticket) |
+| 8 | Alerts inbox: new `kind` `child_signed_in`, `child_signed_out`, `target: child_login` (`target_id` = child → Child Login page) | [household § 10.5](household.md#105-alerts) |
+
+Try it: Rachel Tan `+65 9188 2045` → Household › Ethan shows "Signed in on iPhone 13" (seed); Let Lucas Sign In, then
+send the `qr` text to `POST /app/child/session` with any `device_id`.
+
+## 30/11/2026 — Phase 4b: Bus Not Required, School Calendar, Contact + Report an Issue, Stop Photos (task D1)
+
+New calls for buttons that had no API (hide → wire them), plus small additions to calls the app already uses. No breaking
+change.
+
+| # | What to change | Doc |
+| --- | --- | --- |
+| 1 | **Bus Not Required** (quick action + child card): `GET /app/school/absences?dependant_id=&month=`, `POST /app/school/absences`, `DELETE /app/school/absences/:id`. The API enforces the rules: school bus days only, from tomorrow to 120 days, closes **20:00 the day before** for add **and** remove (cell `state: closed`, Upcoming `locked`), a new entry replaces the same date | [school § 10](school.md#10-bus-not-required) |
+| 2 | **School Calendar** (quick action, notice chip, Alerts `target: school_calendar`): `GET /app/school/calendar?school_id=&month=` | [school § 11](school.md#11-school-calendar-get-appschoolcalendar) |
+| 3 | **Contact** + **Report an Issue**: `GET /app/school/contact`, `POST /app/school/issues` (multipart, one photo); done card "Issue reported · {code}" | [school § 12](school.md#12-contact-and-report-an-issue) |
+| 4 | **Stop Photos**: help card from `GET /app/school/live` → `bus.my_stop.photo_request` (new field, `null` when none) or `GET /app/school/stop_photos`; send `POST /app/school/stop_photos/:id/photos` (multipart `photos[]` + `arrows` JSON) | [school § 13](school.md#13-stop-photos), [home § 6](home.md#6-live-tracking-get-appschoollive) |
+| 5 | Alerts inbox: new `kind` `absence_recorded`, `issue_reported` (already read, sender only) and `target` `bus_not_required` (`target.id` = child), `contact` | [home § 5](home.md#5-which-alerts-are-written-and-when) |
+| 6 | `GET /app/school` leg `note` for Not Required now uses the app's words: "Sick · Fever" (was "Unwell. Fever") | [school § 2](school.md#2-school-bus-page-get-appschool) |
+| 7 | Shuttles More › Report a Lost Item / Contact Transport Desk stay hidden: Contact is for School Bus children only | [screen-map](screen-map.md) |
+
+## 30/11/2026 — School search and Schools to Check (V2 28/11 + 29/11: tasks C6, C7)
+
+**Breaking** for the child form: the School dropdown becomes a search.
+
+| # | What to change | Doc |
+| --- | --- | --- |
+| 1 | `GET /app/household/options`: `schools` removed. The School field calls `GET /app/schools?q=` (new) from 2 letters: max 6 rows + `meta.count` ("Showing 6 of N…" / "No school matches…"), last row Add "{q}", `meta.typed` for the note under a typed name | [household § 2.4](household.md#24-school-search-get-appschoolsqbedok-gr) |
+| 2 | Child `school_id` is now an id from `GET /app/schools` (Convoy's school directory), not a transport company's school; Add "{q}" sends `school_name` (no more "Other") | [household § 4](household.md#4-children) |
+| 3 | Child row (`GET /app/household`, add / edit answers): `school { id, name, listed }` (`id` = directory school, `null` for a typed name not on the list) + new `school_note` (show under the school when not null). Label "Added by you · not on our list yet" when `listed` is false | [household § 3](household.md#3-the-household-screen-get-apphousehold) |
+| 4 | Level list: the picked school's `levels` (from the search row), else `default_levels` | [household § 2.4](household.md#24-school-search-get-appschoolsqbedok-gr) |
+| 5 | `GET /app/school` `children[].school.id` = the directory school id too (was a company school id or null); the Request School Bus action still carries the company's `school_id` | [school.md](school.md) |
+
+## 30/11/2026 — Work tab: direct link and Request Access (V2 28/11: task A5)
+
+New fields and one new call, no breaking change.
+
+| # | What to change | Doc |
+| --- | --- | --- |
+| 1 | `POST /app/session/work` for a **new** account has `work_link { linked, message, name_guess }`: prefill Your Name, flash `message` after it ("<client> added you. Its shuttle is on Home") | [auth § 4.2](auth.md#42-post-appsessionwork-public) |
+| 2 | `GET /app/home` has `work_access` (Request Access card or `null`); Send Request = `POST /app/access_requests { company_name, message }` | [home § 1](home.md#1-home-get-apphome) |
+
+## 30/11/2026 — Staff shuttles only from Live domains (V2 28/11: task C4)
+
+No call changes. A work email now links a client's shuttle only when its domain is **Live** in Convoy OS Staff Access. When a
+domain stops being Live, its shuttle links end at once: they leave `GET /app/organisations` `links`, Shuttles and Home on
+the next fetch (refetch on screen focus; nothing to show the person). If the domain is Live again, the person gets a fresh
+invitation (Accept / Not Me as usual). [organisations § 1, § 6](organisations.md#6-remove-link)
+
+## 30/11/2026 — Log In, Create Account, passwords, new phone, Face ID, Confirm it is you (V2 28/11: tasks A1–A4)
+
+Not deployed yet. **Breaking**: the old one-step "sign in = sign up" is gone. Follow V2 `Convoy App.dc.html`.
+
+| # | What to change | Doc |
+| --- | --- | --- |
+| 1 | **Every log-in sends `device_id`** (your id for the install, kept on the phone), `device_name`, `platform`: `POST /app/session`, `/session/email`, `/session/work`, `/session/biometric`, `/signup`, `/password/reset`. Missing → `422` "This phone has no device id" | [auth § 1](auth.md#1-the-rules-in-short) |
+| 2 | **Log In, Mobile tab**: `POST /app/session/code` takes `{ mobile }` only and answers `422 no_account` for a mobile no account has (show the "No account with … yet" card + Create Account). `POST /app/session` takes `{ mobile, code, … }` only and never creates an account. Code answers carry `expires_in` | [auth § 2](auth.md#2-log-in-mobile-tab) |
+| 3 | **Log In, Email tab** (new): `POST /app/session/email { email, password, … }`; answers `no_account`, `work_email` ("Use the Work tab"), `no_password`, `wrong_password` (`422`, `error.code`) | [auth § 3](auth.md#3-log-in-email-tab-post-appsessionemail) |
+| 4 | **Log In, Work tab** (new): `POST /app/session/work/code { email }` (`personal_email` → Use Email Tab), `POST /app/session/work { email, code, … }`: logs in, or **creates the account** (`profile_complete: false` → Your Name) | [auth § 4](auth.md#4-log-in-work-tab) |
+| 5 | **New phone**: any log-in may answer `{ next: "new_device", sent_to { kind, display (masked) }, pending_token }` instead of the session → New Phone screen → `POST /app/session/new_device { pending_token, code }` (Resend: `/session/new_device/code`) | [auth § 5](auth.md#5-new-phone-the-second-code) |
+| 6 | **Create Account** (new, 4 steps): `POST /app/signup/code` (`account_exists` → Log In Instead) → `POST /app/signup` (session) → `PATCH /app/profile` (Your Name) → step 4: by mobile = Add Personal Email with `password` (+ Later); by email = `PUT /app/password` then Add Mobile (+ Later, Skip the Mobile) | [auth § 6](auth.md#6-create-account) |
+| 7 | **Face ID / Fingerprint** (new): offer after Create Account → `PUT /app/biometric { public_key }` (ECDSA P-256, same as the Driver app); Log In With Face ID = `POST /app/session/challenge` → `POST /app/session/biometric`; Log-in card switch = `PUT` (with `password` or a `code` from `POST /app/biometric/code` when not just logged in) / `DELETE /app/biometric` | [auth § 7](auth.md#7-log-in-with-face-id--fingerprint) |
+| 8 | **Forgot Password** (new): `POST /app/password/code { email }` → `/verify { email, code }` → `/reset { reset_token, password, … }` = Save and Log In (other phones signed out) | [auth § 8](auth.md#8-forgot-password) |
+| 9 | **Log-in card**: Password Set / Change = `PUT /app/password { password, password_confirmation, current_password }` (Change signs other phones out: `signed_out`) | [auth § 9](auth.md#9-set--change-password-log-in-card-put-apppassword) |
+| 10 | Session / profile `account` has **`login { password_set, personal_mobile, personal_email, work_only }`** (Log-in card, Secure-your-account card on Home: 4 wordings) and **`this_phone { biometric, sign_in_method }`** | [account § 2](account.md#2-the-account-get-appprofile) |
+| 11 | **Add Personal Email** (the first one, no password yet) sends `password` + `password_confirmation` in both `identities/code` and `identities/verify`; `verify` answers `told` and `login` too | [account § 4.2](account.md#42-add-code-then-verify) |
+| 12 | **Change Mobile / Change Personal Email** start with **Confirm it is you**: `POST /app/identities/confirm { identity_id, challenge + signature \| password \| code }` (code: `POST /app/identities/confirm/code`) → `confirm_token`, sent with `replace: true` in both steps (else `422 confirm_needed`). Change Mobile with no personal email → `422 email_needed` (open Add Personal Email first). Message after: "Mobile changed. We told {told}, in case it was not you" | [account § 4.3](account.md#43-change-confirm-it-is-you-first) |
+| 13 | Identity rows have **`sign_in`**: the Sign-in chip; those rows cannot be removed (the personal mobile and email, the last one): disable the X | [account § 4.4](account.md#44-remove-delete-appidentitiesid) |
+| 14 | Sample accounts: Email tab password `Convoy123!` (Rachel, Mei Lin); new Mei Lin Ong (no mobile), Daniel Lim (no password) | [README](README.md#sample-accounts-staging-and-local-seed) |
+
+## 30/11/2026 — Shuttles "Run by" and Get Started (V2 29/11: task E1)
+
+Not deployed yet. Two new fields, no breaking change.
+
+| # | What to change | Doc |
+| --- | --- | --- |
+| 1 | `GET /app/shuttles` route cards have `by` (the transport company running the route): show "Run by {by}" with a bus icon on each card; the header shows only the employer name (drop "· by {employer.by}") | [shuttles § 2](shuttles.md) |
+| 2 | `GET /app/home` has `has_work_email` (any work email on the account): hide the **Staff Shuttle** Get Started row when `true` | [home § 1](home.md) |
+
 ## 25/11/2026 — Push: new Firebase project (no API change)
 
 **Live on staging** (deployed `5575e0f` 25/11; Firebase checked from the server: project `convoy-v3-transport-company`, sign-in OK).
@@ -9,7 +140,7 @@ Changes to calls the app already uses. Newest first.
 | # | What to change | Doc |
 | --- | --- | --- |
 | 1 | Firebase project is now **`convoy-v3-transport-company`** (not `convoy-transport-company-stg`, row 1 of 23/11): add the Convoy App's Android packages (with SHA-1s) and iOS bundle ids there, replace the Firebase config files, and upload the APNs key (.p8) under Project settings → Cloud Messaging. Calls do not change; the app registers its new token with `PUT /app/device` as now. Until the app is on the new project, no push arrives | [home § 4.1](home.md#41-push-notifications) |
-| 2 | `PUT /app/device` calls sent at the same moment now all answer `204` and keep one token per sign-in (two calls at once could answer `500` or keep two tokens) | [auth § 4.1](auth.md#41-register-the-push-token-patch-appdevice) |
+| 2 | `PUT /app/device` calls sent at the same moment now all answer `204` and keep one token per sign-in (two calls at once could answer `500` or keep two tokens) | [auth § 4.1](auth.md#111-register-the-push-token-patch-appdevice) |
 
 ## 23/11/2026 — Push notifications (no breaking change)
 
@@ -18,7 +149,7 @@ registers its token (`PUT /app/device`); nothing changes in the calls.
 
 | # | What to change | Doc |
 | --- | --- | --- |
-| 1 | Firebase project `convoy-transport-company-stg` (as the old Convoy apps): register the Convoy App there; on iOS turn on Push Notifications + Background Modes → Remote notifications. Send the **FCM** token on iOS too (no APNs setup needed) | [auth § 4.1](auth.md#41-register-the-push-token-patch-appdevice) |
+| 1 | Firebase project `convoy-transport-company-stg` (as the old Convoy apps): register the Convoy App there; on iOS turn on Push Notifications + Background Modes → Remote notifications. Send the **FCM** token on iOS too (no APNs setup needed) | [auth § 4.1](auth.md#111-register-the-push-token-patch-appdevice) |
 | 2 | Each new inbox alert arrives as a push: `title` / `body` as in the inbox, `data` = `type: "app_alert"`, `id`, `kind`, `target`, `target_id`, `trip_id` (strings). Tap → `POST /app/alerts/:id/read`, open `target` as in the inbox | [home § 4.1](home.md#41-push-notifications) |
 | 3 | Notifications › Push (`notify_push`) now really stops push on every phone of the account | [account § 3](account.md#3-account-changes-patch-appprofile) |
 

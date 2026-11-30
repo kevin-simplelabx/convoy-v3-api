@@ -22,25 +22,31 @@ class PayEarningBlueprint < Blueprinter::Base
     field(:counts) { |o| %w[completed issue cancelled upcoming running].index_with { |s| o.runs.count { |r| r.status == s } } }
     field(:can_confirm) { |o| Pay::ConfirmMonth.blocker(o).nil? }
     field(:why) { |o| Pay::ConfirmMonth.blocker(o) unless o.confirmed }
-    field(:breakdown) do |o|
-      if o.confirmed
-        o.confirmed.lines.group_by { |l| [ l.part_from, l.part_to, l.scheme_name ] }.map do |(from, to, name), lines|
-          { from:, to:, scheme: name, rows: lines.map { |l| { label: l.label, amount: l.amount, text: l.text }.compact } }
-        end
-      else
-        o.result.parts.map { |p| { from: p.from, to: p.to, scheme: p.scheme&.name, amounts: p.parts, rows: p.rows, weeks: p.weeks } }
-      end
-    end
+    field(:breakdown) { |o| breakdown(o) }
     field(:bonuses) { |o| o.confirmed ? [] : o.bonuses }
-    field(:runs) do |o|
-      frozen = o.confirmed&.runs&.index_by(&:occurrence_id) || {}
-      o.runs.map do |r|
-        occ = r.occurrence
-        { id: occ.id, date: occ.date, start_time: Clock.hm(occ.start_time), end_time: Clock.hm(occ.end_time), trip_id: occ.trip_id,
-          trip_label: occ.trip_label, kind: occ.kind, plate: occ.vehicle&.plate, trip_value: r.hours ? nil : occ.trip_value, hours: r.hours,
-          status: r.status, issue: occ.issue_raised_at && { reason: occ.issue_reason, at: occ.issue_raised_at },
-          amount: r.status == "completed" ? (frozen[occ.id]&.amount || o.result.job_pay[occ.id]) : nil }
+    field(:runs) { |o| runs(o) }
+  end
+
+  # Per part of the month (a confirmed month: its frozen lines). The Driver app statement uses it too.
+  def self.breakdown(o)
+    if o.confirmed
+      o.confirmed.lines.group_by { |l| [ l.part_from, l.part_to, l.scheme_name ] }.map do |(from, to, name), lines|
+        { from:, to:, scheme: name, rows: lines.map { |l| { label: l.label, amount: l.amount, text: l.text, key: l.key }.compact } }
       end
+    else
+      o.result.parts.map { |p| { from: p.from, to: p.to, scheme: p.scheme&.name, amounts: p.parts, rows: p.rows, weeks: p.weeks } }
+    end
+  end
+
+  def self.runs(o)
+    frozen = o.confirmed&.runs&.index_by(&:occurrence_id) || {}
+    o.runs.map do |r|
+      occ = r.occurrence
+      { id: occ.id, date: occ.date, start_time: Clock.hm(occ.start_time), end_time: Clock.hm(occ.end_time), trip_id: occ.trip_id,
+        trip_label: occ.trip_label, title: occ.school_route ? occ.school_route.title : occ.trip&.title, kind: occ.kind, plate: occ.vehicle&.plate,
+        trip_value: r.hours ? nil : occ.trip_value, hours: r.hours, status: r.status,
+        issue: occ.issue_raised_at && { reason: occ.issue_reason, at: occ.issue_raised_at },
+        amount: r.status == "completed" ? (frozen[occ.id]&.amount || o.result.job_pay[occ.id]) : nil }
     end
   end
 end

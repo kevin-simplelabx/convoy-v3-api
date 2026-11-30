@@ -18,6 +18,7 @@
 #  end_time                    :integer          not null
 #  ended_at                    :timestamptz
 #  ends_at                     :timestamptz      not null
+#  gps_off_at                  :timestamptz
 #  issue_raised_at             :timestamptz
 #  issue_reason                :text
 #  kind                        :string           not null
@@ -33,6 +34,9 @@
 #  skip_reason                 :string
 #  slot_no                     :integer          default(1), not null
 #  source_digest               :string
+#  standby_arrived_at          :timestamptz
+#  standby_left_at             :timestamptz
+#  standby_skipped_at          :timestamptz
 #  start_time                  :integer          not null
 #  started_at                  :timestamptz
 #  starts_at                   :timestamptz      not null

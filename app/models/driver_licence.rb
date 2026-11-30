@@ -7,8 +7,10 @@
 # Database name: primary
 #
 #  id                :bigint           not null, primary key
+#  captured_at       :timestamptz
 #  card_back         :string
 #  card_front        :string
+#  card_version      :string
 #  classes           :string
 #  expires_on        :date
 #  issued_on         :date
@@ -29,6 +31,8 @@
 #
 class DriverLicence < ApplicationRecord
   KINDS = { "dl" => "Driving Licence", "vl" => "Vocational Licence", "other" => "Licence" }.freeze
+  # How a captured card was taken: both sides of the physical card, or one screenshot of the Singpass digital card.
+  CARD_VERSIONS = %w[physical digital].freeze
   # Reminder badges: orange from 90 days before expiry, red from 30.
   DUE_SOON_DAYS = 90
   URGENT_DAYS = 30
@@ -44,9 +48,13 @@ class DriverLicence < ApplicationRecord
 
   validates :kind, inclusion: { in: KINDS.keys }
   validates :name, presence: true
+  validates :card_version, inclusion: { in: CARD_VERSIONS }, allow_nil: true
   validates :kind, uniqueness: { scope: :driver_account_id, message: "is already on your list" }, if: -> { kind.in?(%w[dl vl]) }
 
   before_validation { self.name ||= KINDS[kind] }
+
+  # Submitted through the capture flow with the photos it needs (physical: front and back; digital: one screenshot).
+  def captured? = captured_at.present? && card_front.present? && (card_version == "digital" || card_back.present?)
 
   def days_left(on = Date.current) = expires_on && (expires_on - on).to_i
 

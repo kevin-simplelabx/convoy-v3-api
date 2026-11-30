@@ -43,15 +43,15 @@ module Pay
       i = 0
       result.parts.each do |p|
         p.rows.each do |row|
-          record.lines.create!(position: i += 1, part_from: p.from, part_to: p.to, scheme_name: p.scheme&.name,
-                               label: row[:label], amount: row[:amount], text: row[:text])
+          record.lines.create!(position: i += 1, part_from: p.from, part_to: p.to, scheme_name: p.scheme&.name, label: row[:label],
+                               amount: row[:amount], text: row[:text], key: row[:key], paid_units: Parts.units(row), unit_rate: Parts.rate(row))
         end
       end
     end
 
     def save_bonus_lines(record, out)
       out.bonuses.select { |b| b[:paid_now] }.each_with_index do |b, i|
-        record.lines.create!(position: 1000 + i, label: "Bonus: #{b[:name]}", amount: b[:amount] + b[:adjust].to_d, text: b[:sub])
+        record.lines.create!(position: 1000 + i, label: "Bonus: #{b[:name]}", amount: b[:amount] + b[:adjust].to_d, text: b[:sub], key: "bonus")
       end
     end
 

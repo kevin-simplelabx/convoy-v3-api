@@ -14,6 +14,7 @@ class HouseholdBlueprint < Blueprinter::Base
     o[:viewer].admin? ? HouseholdRequestBlueprint.render_as_hash(h.members.select(&:requested?)) : []
   end
   field(:children) do |h|
-    DependantBlueprint.render_as_hash(h.dependants.map(&:decorate), statuses: ConvoyApp::Households::BusService.statuses(h))
+    DependantBlueprint.render_as_hash(h.dependants.map(&:decorate), statuses: ConvoyApp::Households::BusService.statuses(h),
+                                                                    child_logins: ConvoyApp::ChildLogin.states(h.dependants.map(&:id)))
   end
 end

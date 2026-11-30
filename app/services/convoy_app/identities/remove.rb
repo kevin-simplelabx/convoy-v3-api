@@ -1,5 +1,6 @@
-# Mobile and Emails › remove (X): not the last one (it signs in) and not one in use (Family, invoices, an employer or
-# school link): add another first, then switch.
+# Mobile and Emails › remove (X): never a sign-in contact (the personal mobile and email can only be changed, R8; the last
+# identity of a work-only account) and not one in use (Family, invoices, an employer or school link): add another first,
+# then switch.
 module ConvoyApp
   module Identities
     class Remove < ApplicationService
@@ -11,7 +12,7 @@ module ConvoyApp
         account = @identity.app_account
         AppAccount.transaction do
           account.lock!
-          raise Error, "Used to sign in. Add another first, then switch" if account.identities.reload.size <= 1
+          raise Error, "Used to sign in. Add another first, then switch" if AppIdentity.sign_in?(@identity, account.identities.reload)
 
           uses = Uses.call(account:)[@identity.id]
           raise Error, "Used by #{uses.to_sentence}. Add another first, then switch" if uses.present?

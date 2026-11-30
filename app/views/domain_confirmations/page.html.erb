@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Convoy · Staff Access</title>
+  <style>
+    body { margin: 0; background: #F4F6F8; color: #1F2933; font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    main { max-width: 440px; margin: 48px auto; padding: 0 16px; }
+    .card { background: #fff; border: 1px solid #E4E7EB; border-radius: 12px; padding: 24px; }
+    .brand { font-weight: 700; color: #0B6E6E; margin-bottom: 16px; }
+    h1 { font-size: 19px; margin: 0 0 12px; }
+    p { margin: 0 0 12px; }
+    .muted { color: #616E7C; font-size: 13px; }
+    form { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 20px; }
+    button { flex: 1; min-width: 140px; padding: 11px 14px; border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer; }
+    .yes { background: #0B6E6E; color: #fff; border: 1px solid #0B6E6E; }
+    .no { background: #fff; color: #B42318; border: 1px solid #E4E7EB; }
+  </style>
+</head>
+<body>
+<main>
+  <div class="card">
+    <div class="brand">Convoy</div>
+    <% case @state %>
+    <% when :ask %>
+      <h1>Confirm @<%= @row.domain %>?</h1>
+      <p><%= @company %> wants to show its shuttles to everyone with an email at <strong><%= @row.domain %></strong> in the Convoy App. Confirm?</p>
+      <p class="muted">Staff see the shuttles only after a code to their work email proves it is theirs, and after Convoy approves.</p>
+      <form method="post">
+        <button class="yes" type="submit" name="answer" value="confirm">Confirm</button>
+        <button class="no" type="submit" name="answer" value="not_right">This Is Not Right</button>
+      </form>
+    <% when :confirmed %>
+      <h1>Thank you</h1>
+      <p>You confirmed @<%= @row.domain %> for <%= @company %>. Convoy will check it, then staff with an email at <%= @row.domain %> can see the shuttles in the Convoy App.</p>
+    <% when :declined %>
+      <h1>Thanks for telling us</h1>
+      <p>We told <%= @company %> that @<%= @row.domain %> is not right. Staff at <%= @row.domain %> will not see their shuttles.</p>
+    <% when :answered %>
+      <h1>Already answered</h1>
+      <p>This link was already used. Nothing else is needed.</p>
+    <% when :expired %>
+      <h1>This link has expired</h1>
+      <p>Ask <%= @company %> to send the confirmation again.</p>
+    <% else %>
+      <h1>This link no longer works</h1>
+      <p>It may have been replaced by a newer email. Use the latest email, or ask the transport company to send it again.</p>
+    <% end %>
+  </div>
+</main>
+</body>
+</html>

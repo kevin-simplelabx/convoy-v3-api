@@ -2,7 +2,8 @@
 # signals the app answers by fetching the REST endpoint again, and bus positions in full. Everything is sent once the
 # surrounding transaction commits (nothing on a rollback); a pub/sub failure is reported, never raised into the write.
 #   driver:<driver_account_id>   runs_changed { run_ids, dates }, notifications_changed       DriverChannel
-#   app:<app_account_id>         alerts_changed                                              AppChannel
+#   app:<app_account_id>         alerts_changed, child_login_changed { dependant_id }        AppChannel
+#   child:<child_session_id>     notifications_changed (new bell rows; refetch Home + bell)  ChildChannel
 #   run:<occurrence_id>          run_changed { run_id }                                      TrackChannel
 #   run:<occurrence_id>:position position { run_id, lat, lng, heading, speed_kmh, recorded_at } TrackChannel (screens that show it)
 module Realtime
@@ -10,6 +11,7 @@ module Realtime
 
   def driver_stream(account_id) = "driver:#{account_id}"
   def app_stream(account_id) = "app:#{account_id}"
+  def child_stream(session_id) = "child:#{session_id}"
   def run_stream(run_id) = "run:#{run_id}"
   def position_stream(run_id) = "run:#{run_id}:position"
 
@@ -31,13 +33,14 @@ module Realtime
     end
   end
 
-  # New bell lines for these memberships ({ driver_id: } / { operator_driver_id: }).
+  # New bell lines for these memberships ({ driver_id: } / { operator_driver_id: }) or accounts ({ driver_account_id: }).
   def notifications_changed(members)
     rows = Array(members).map { { driver_id: it[:driver_id], operator_driver_id: it[:operator_driver_id] } }.uniq
-    return if rows.empty?
+    direct = Array(members).filter_map { it[:driver_account_id] }
+    return if rows.empty? && direct.empty?
 
     after_commit do
-      driver_accounts(rows).values.uniq.each { broadcast(driver_stream(it), type: "notifications_changed") }
+      (driver_accounts(rows).values + direct).uniq.each { broadcast(driver_stream(it), type: "notifications_changed") }
     end
   end
 
@@ -61,10 +64,29 @@ module Realtime
     end
   end
 
-  # Closes the sockets of a sign-in that ended (sign out, another phone, account deleted).
-  # (RemoteConnections needs every identifier of ApplicationCable::Connection, the other one nil.)
+  # New bell rows for these children: their phones refetch Home and the bell.
+  def child_notifications_changed(dependant_ids)
+    ids = Array(dependant_ids).compact.uniq
+    return if ids.empty?
+
+    after_commit do
+      ChildSession.where(dependant_id: ids).pluck(:id).each { broadcast(child_stream(it), type: "notifications_changed") }
+    end
+  end
+
+  # A child's sign-in changed (Child Login code scanned, signed out): the adults with rights refetch the Child Login page.
+  def child_login_changed(app_account_ids, dependant_id)
+    ids = Array(app_account_ids).compact.uniq
+    return if ids.empty?
+
+    after_commit { ids.each { broadcast(app_stream(it), type: "child_login_changed", dependant_id:) } }
+  end
+
+  # Closes the sockets of a sign-in that ended (sign out, another phone, account deleted, child signed out).
+  # (RemoteConnections needs every identifier of ApplicationCable::Connection, the others nil.)
   def disconnect(jwt)
-    ids = jwt.is_a?(DriverJwt) ? { driver_jwt: jwt, app_jwt: nil } : { driver_jwt: nil, app_jwt: jwt }
+    ids = { driver_jwt: nil, app_jwt: nil, child_session: nil }
+    ids[{ DriverJwt => :driver_jwt, ChildSession => :child_session }.fetch(jwt.class, :app_jwt)] = jwt
     after_commit { safely { ActionCable.server.remote_connections.where(ids).disconnect(reconnect: false) } }
   end
 

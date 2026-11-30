@@ -9,6 +9,7 @@
 #  company_name :string           not null
 #  contact      :string
 #  domain       :string           not null
+#  message      :text
 #  named_name   :string
 #  named_via    :string
 #  source       :string           default("Convoy app"), not null

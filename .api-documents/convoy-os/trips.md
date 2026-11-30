@@ -30,7 +30,7 @@ Every run between two dates (one row per run, as on the Scheduler), with search,
 | `from` | yes | First date, `YYYY-MM-DD` |
 | `to` | yes | Last date. Fewer than 183 days after `from` (else 422 `"Trips show up to 6 months at a time"`) |
 | `q` | no | Search: Trip ID, trip name, Service For, client, stop names, plate, driver, operator, school / route label |
-| `kind` | no | Trip type: `ad_hoc`, `corporate_shuttle`, `airport_transfer`, `disposal`, `school_run`, `school_route` (School Bus route runs) |
+| `kind` | no | Trip type (`corporate_shuttle` needs the Corporate Shuttle add-on to create: `422` when off, see `company.addons.corporate_shuttle`): `ad_hoc`, `corporate_shuttle`, `airport_transfer`, `disposal`, `school_run`, `school_route` (School Bus route runs) |
 | `operator` | no | `own` (own fleet), `none` (no vehicle) or an operator `id` |
 | `status_group` | no | Status chip: `unassigned`, `assigned`, `live`, `completed`, `cancelled` (omit for All) |
 | `sort` | no | `date` (oldest first, default) or `date_desc` |
@@ -385,7 +385,8 @@ The list fields plus:
                     { "name": "Jurong West", "address": null, "lat": "1.3404", "lng": "103.709", "use": "do", "note": null } ],
         "back_points": [ { "name": "Jurong West", "use": "pu", "...": "..." }, { "name": "Jurong East", "use": "both" }, { "name": "Boon Lay Shopping Centre", "use": "do" } ],
         "own_way_back": false,
-        "standby": { "location": "Boon Lay Bus Interchange", "minutes": 15, "lat": null, "lng": null, "note": null }, "return_standby": null,
+        "standby": { "same": false, "location": "Boon Lay Bus Interchange", "minutes": 15, "lat": null, "lng": null, "note": null },
+        "return_standby": { "same": true, "location": null, "minutes": 10, "lat": null, "lng": null, "note": null },
         "vehicles": [ { "vehicle_type_id": 3, "name": "13-seater", "seats": 13, "count": 1 }, { "vehicle_type_id": 4, "name": "23-seater", "seats": 23, "count": 1 } ],
         "seats_requested": 36, "seats_warning": null,
         "estimate_amount": "318.0",
@@ -404,7 +405,7 @@ The list fields plus:
 | `status` | `pending` (Ready for Approval), `awaiting_ack` (we changed it, waiting for the client to acknowledge), `awaiting_client` (the client's own approval), `approved`, `rejected`, `cancelled` (at the client's request). `status_label` is the badge: "Approved, Unassigned" / "Approved, Assigned" for approved trips. `locked` = approved, rejected or cancelled: shown read-only ("Approved and in the Scheduler. Change it there" / "Rejected") |
 | `points` | The way there in order: first = pick-up, last = drop-off (Disposal: drop-off if known), the ones between are stops (max 5). `use`: `pu`, `do`, `both` |
 | `back_points` | Two Way: the way back as it runs, starting where the way there ends. `own_way_back: false` = the way there reversed (pick-up and drop-off swapped) |
-| `standby` / `return_standby` | Standby area of each way: report `minutes` before the pick-up (FE text "Report at X by HH:MM, N min before the 08:00 pick-up") |
+| `standby` / `return_standby` | Standby area of each way: report `minutes` before the pick-up. `same: true` = At the First Pick-up Point (no place; FE text "Report at <first point> by HH:MM, N min before the 08:00 pick-up. The driver goes straight there"); else the place ("Report at X by HH:MM, N min before the 08:00 pick-up") |
 | `seats_warning` | Passengers do not fit the seats requested |
 | `estimate_*` | As at the last save, from the client's rate card (else the default). One `vehicles` line per vehicle type (amount × count, its `lines` are the breakdown for one vehicle), plus `meet_and_greet` once for an airport arrival. FE text: "1 x 13-seater: S$128.00" and "Out, Off Peak S$55.00, ... \| Standard Rates" |
 
@@ -427,8 +428,8 @@ with their `id`; their fields are ignored) and can't be removed.
           "points": [ { "name": "Boon Lay Shopping Centre", "lat": 1.3483, "lng": 103.7059, "use": "pu", "note": "" },
                       { "name": "Jurong West", "lat": 1.3404, "lng": 103.709, "use": "do" } ],
           "back_points": [],
-          "standby": { "location": "Boon Lay Bus Interchange", "minutes": 15, "lat": null, "lng": null, "note": "" },
-          "return_standby": null,
+          "standby": { "same": false, "location": "Boon Lay Bus Interchange", "minutes": 15, "lat": null, "lng": null, "note": "" },
+          "return_standby": { "same": true, "minutes": 10 },
           "vehicles": [ { "vehicle_type_id": 3, "count": 1 } ] }
       ] }
     ] },
@@ -441,7 +442,10 @@ with their `id`; their fields are ignored) and can't be removed.
   vehicle can be added or switched to another vehicle type (422, see below). Hide Add Trip / Add Day / Remove and lock the
   vehicle rows on such a booking.
 - `back_points`: send only when the way back was changed (at least 2 points; the first is replaced by the last point of the way there). Empty = the way there reversed.
-- `standby` / `return_standby`: `null` when the switch is off.
+- `standby` / `return_standby`: `null` when the switch is off. Where Does the Bus Wait?: `same: true` = At the First Pick-up
+  Point (send only `minutes`; place fields are cleared), `same: false` (default) = Somewhere Else (`location` required).
+  The same rule on the way back (the HTML's way-back check asked for a place even when `same`: a prototype bug, R20).
+  Approve copies `same` to the Scheduler trips (the return trip gets `return_standby`). Never sent by or shown to the Client Portal / Convoy App.
 - `distance_km` / `return_distance_km`: road km from the map (OSRM), each way; used for distance pricing. Leave empty when not known.
 - Picking a client: prefill the coordinator from the client (contact, email, phone; individual: the client's name), and the site when the client has only one.
 - New trip defaults (FE): One Way, 09:00, return 18:00, 4 hours, terminal T3, wait 60 min, one vehicle of the first type.
@@ -661,7 +665,9 @@ School Bus route runs included). Opens on the past 30 days.
   "trip_info": { "kind_name": "Ad Hoc / Charter", "label": null, "recurrence": "Mon to Fri", "run": null, "price": "120.0",
                  "trip_value": "1.0", "operator_cost": null, "business_unit": null, "project": null, "booking_ref": null,
                  "notes": null, "pax": 12 },
-  "standby": { "location": "Car park B", "minutes": 15, "report_time": "07:45", "note": null },
+  "standby": { "same": true, "at_first_point": true, "minutes": 15, "report_time": "05:57", "pickup_time": "06:12", "note": null,
+               "location": "Kallang MRT", "arrived_at": "06:01", "reporting": { "status": "late", "minutes": 4 },
+               "pickup": { "status": "on_time", "minutes": 11 } },
   "point_of_contact": { "requestor": { "name": "Alex", "email": "alex@google.com", "phone": null }, "guest": null },
   "passengers": null,
   "driver_report": { "driver_name": "Eric Tan", "note": "Smooth run", "submitted_at": "...",
@@ -671,7 +677,8 @@ School Bus route runs included). Opens on the past 30 days.
   "corrections": [ { "at": "...", "by": "Ops Admin", "reason": "Driver app lost signal, times from the log sheet",
                      "items": [ "Outcome: Completed to Incomplete", "Stop 1 arrival: N/A to 08:03" ] } ],
   "notes": [ { "id": 3, "body": "Driver reminded about the 60 km/h limit", "by": "Ops Admin", "at": "..." } ],
-  "log": [ { "at": "...", "text": "Note added", "by": "Ops Admin" }, { "at": "...", "text": "Run completed", "by": null } ]
+  "log": [ { "at": "...", "text": "Note added", "by": "Ops Admin" }, { "at": "...", "text": "Run completed", "by": null },
+           { "at": "...", "text": "PD997M reported at Kallang MRT, 4 min after the reporting time", "by": null } ]
 } }
 ```
 
@@ -683,18 +690,19 @@ School Bus route runs included). Opens on the past 30 days.
 | On Time | `on_time` also for runs driven in the Convoy Driver app (from the arrivals the driver recorded) |
 | Stop record | `stop_summary` (header: Distance, Duration `started_at`–`ended_at`, Stops "`stops_served` of `stops_total` served, `stops_skipped` skipped", Late Stops "stop 2, stop 4", Passengers boarded) and `stops` in travel order (`position` from 0): `planned_time` (the run's timetable; ad hoc trips: the first pick-up only), what happened — `arrived_at`, `departed_at`, `boarded`, `alighted` (corrected first, else recorded; null = N/A), `served` (false → "Not served", or "Not served, trip ended before this stop" when Incomplete), `skipped` ("Passed at `arrived_at`, no passenger to pick up"), `delay_minutes` ("+3 min"), `late` (Late badge), `on_board`; from the Convoy Driver app also `skip_reason` (why the driver skipped it, "Trip force ended", "Skipped by the driver before the trip") and `left_early_missing` (left the pick-up with that many children not there) |
 | Disposal actuals | `disposal`: null, or the Convoy Driver app's record — start / end odometer and photos, `km`, block `clock` (`used_minutes`, `booked_minutes`, `overtime_minutes` billed in 15-minute blocks, `standing_by_minutes`), `runs` (roads, pax), `extensions` (who signed), `released_by` ([driver/disposal.md](../driver/disposal.md#1-the-disposal-block-in-trip-details)) |
+| Started without GPS | `gps_off_at`: null, or when the driver chose Continue Without GPS at Start (a flag next to the start time); the Log has "Started without GPS at 07:48" |
 | How the driver ended it | `driver_end`: null, or `{ kind: "completed" \| "forced" \| "skipped", reason, on_board }` from the Convoy Driver app — Force End Trip ("Force ended: Vehicle breakdown · 3 still on board") or Skip Trip (outcome `skipped_by_driver`) |
 | Main contractor's app | `contractor_app`: null, or (a sub-contracted trip with Require Main Contractor App) `{ name, choice, chosen_at }`: `choice` null (not picked), `stay` ("Stayed on Convoy Driver App") or `contractor` ("Completed on {name}'s app": stops, counts and GPS were recorded there, so the stop list has no times) |
 | Speed history | `speed` (Max, Average while moving, time above `limit_kmh`; null without GPS). The chart and replay use `GET /trip_history/:id/track` when `has_track` |
 | Driving summary | `driving_summary` (null without GPS): Distance, Actual Duration (`vs_plan_minutes` "+5 vs plan"), Odometer, Idling Away From Stops, Harsh Braking or Acceleration, GPS Pings ("241 every 10 s"), Fuel or Charge Used ("(est.)" when `fuel_estimated`) |
 | Corrected badges | `was` holds the recorded value of each corrected field (record: `outcome_label`, `plate`, `driver_name`; each stop: its fields) — show "Corrected" with `was` as the tooltip |
 | Trip information | `trip_info` (`run` = "Direction 1, run 2" for shuttles; `recurrence` "Mon to Fri" / "One-off") |
-| Standby area | `standby` (`report_time` = start − minutes) |
+| Standby Area and Reporting Time | `standby`: null = no standby for this run (none on the trip, a shuttle run not ticked, School Run / School Bus). `report_time` = this run's first planned pick-up (`pickup_time`) − `minutes`. **At the first pick-up point** (`at_first_point`: `same`, or the standby pin within 20 m of Point 1): Standby Area "At the first pick-up point, `location`" (= Point 1), Reporting Time "05:57 (15 min before the pick-up)", Arrived At `arrived_at` (Point 1, corrected first; null = "N/A"), Reporting `reporting` ("Late by 4 min" orange / "On time, n min early" green), Pick-up Time `pickup_time`, Pick-up `pickup` ("On time, 11 min before" green / "Late by n min" red; late = the stop's Late, the company's on-time minutes). On Time still follows the pick-up. **Separate standby**: `location`, `address`, `note`, `arrived_at` / `left_at` / `skipped_at` (ISO times from the Driver app), Reported At = `arrived_at`, Status `reporting`: `on_time` ("On time, n min early"), `late` ("Late by n min"), `skipped` ("Skipped", not late), null = no record |
 | Point of contact | `point_of_contact.requestor`, `.guest` (null when the guest is the requestor) |
-| Passenger list | `passengers`: School Run and School Bus runs, the shape of `GET /occurrences/:id/passengers` (`{ list, stops: [{ name, time, students }] }`; null for other runs). School Bus: `list` = the route plan, each child under their own stop (pick-up in the morning, drop-off in the afternoon), `status` adds `bus_not_required` (the parent, with `reason`), and `board_method` / `alight_method` (`tick`, `qr`, `card`, `palm`), `by` = who marked (the driver in the Convoy Driver app) |
+| Passenger list | `passengers`: School Run and School Bus runs, the shape of `GET /occurrences/:id/passengers` (`{ list, stops: [{ name, time, students }] }`; null for other runs). School Bus: `list` = the route plan, each child under their own stop (pick-up in the morning, drop-off in the afternoon), `status` adds `bus_not_required` (the parent, with `reason`), and `board_method` / `alight_method` (`tick`, `qr`, `card`, `palm`), `by` = who marked (the driver in the Convoy Driver app), `off_point` = `{ board: { at, usual }, alight: { at, usual } }` (only the off ones; null when none) when the child got on / off at a point that is not their own, e.g. `{ "board": { "at": "Point 1 · Blk 11 Chai Chee", "usual": "Point 3 · Blk 412 Bedok North" } }` → flag the row ("Boarded at Point 1, usually Point 3") |
 | Driver's report | `driver_report` (note, photos) or null ("No photos taken on this trip") |
 | Replacements, changes and corrections | `replacement`, `issue`, `changes` (edits to this run), `corrections` (each Correct Record save: who, when, reason, change lines) |
-| Notes / Trip log | `notes` oldest first; `log` newest first |
+| Notes / Trip log | `notes` oldest first; `log` newest first (standby lines: "PD997M reported at Kallang MRT, 4 min after the reporting time", "… reported at the standby area, <place>", "… skipped the standby area") |
 
 Not built: Conditions During the Trip (weather / traffic), and in the driving summary Ops on Duty, Linked Incident Report,
 Client Feedback.

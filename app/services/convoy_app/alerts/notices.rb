@@ -2,7 +2,7 @@
 # AppAlertsJob inside each company. A School Bus notice to parents reaches every adult of the Families with a linked child at
 # the school (or on the routes picked); a shuttle route notice to riders reaches the staff riders of that client whose Alert
 # Settings for the route are on with Notices ticked and a ticked timing covered (not while Pause Alerts is set or the work
-# email is overdue). A banner notice stays on Home until it ends (or is ended early). The notice is then marked app_sent_at.
+# email is overdue). A School Bus notice also reaches the signed-in children (Children.notice). A banner notice stays on Home until it ends (or is ended early). The notice is then marked app_sent_at.
 module ConvoyApp
   module Alerts
     class Notices < ApplicationService
@@ -30,7 +30,7 @@ module ConvoyApp
         kids = Alerts.kids(pairs.pluck(:school_id, :rid)).values
         Alerts.write(kids.flat_map do |kid|
           Alerts.rows_for(kid.account_ids, **base(notice), kind: "school_notice", title: "Notice from #{@company.name}", dependant_id: kid.dependant.id)
-        end)
+        end) + Children.notice(notice, kids, @company)
       end
 
       def shuttle(notice)

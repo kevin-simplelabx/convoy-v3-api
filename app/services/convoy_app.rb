@@ -1,7 +1,40 @@
 # Convoy App (the consumer app: parents, shuttle staff, people who book buses): one account per person across every
 # company, signed in with any mobile or email they verified.
 module ConvoyApp
+  # The phone a log-in comes from: the app's own device id (kept on the phone), its name and platform.
+  Device = Data.define(:id, :name, :platform) do
+    def to_h = { "i" => id, "n" => name, "p" => platform }
+    def self.from_h(h) = new(id: h["i"], name: h["n"], platform: h["p"])
+  end
+
   module_function
+
+  # The Device of a log-in request (device_id required, 200 characters at most; platform ios / android or none).
+  def device!(params)
+    id = params[:device_id].to_s.strip
+    raise ApplicationService::Error.new("This phone has no device id", details: { device_id: [ "can't be blank" ] }) if id.blank?
+    raise ApplicationService::Error.new("This phone has no device id", details: { device_id: [ "is too long" ] }) if id.size > 200
+
+    platform = params[:platform].presence
+    if platform && !AppPhone.platforms.key?(platform)
+      raise ApplicationService::Error.new("Unknown platform", details: { platform: [ "is not ios or android" ] })
+    end
+
+    Device.new(id:, name: params[:device_name].presence, platform:)
+  end
+
+  # Log In with something no account has (checked before any code or password is sent).
+  def no_account!(display)
+    raise ApplicationService::Error.new("No account with #{display} yet. Check for a typo, or create an account with it", code: "no_account")
+  end
+
+  # "+65 **** 2045" / "r***n@gmail.com": where a code went when the person has not proved who they are yet.
+  def masked(identity)
+    return identity.display.sub(/\d{4}(?=\s\d{4}\z)/, "****") if identity.mobile?
+
+    name, domain = identity.value.split("@", 2)
+    "#{name[0]}***#{name[-1] if name.size > 1}@#{domain}"
+  end
 
   # Personal mail providers: never a work email (Mobile and Emails › Add Work Email).
   FREE_MAIL = %w[gmail.com googlemail.com hotmail.com outlook.com live.com msn.com yahoo.com yahoo.com.sg ymail.com icloud.com me.com

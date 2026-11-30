@@ -1,12 +1,13 @@
 # Convoy App — School Bus (parents)
 
 Home › **School Bus** and every screen it opens: the School Bus page, Bus Information, **Request School Bus** (3 steps),
-**Application Status**, Renew / Change Service / Stop Bus Service, **Change of Address** (3 steps).
+**Application Status**, Renew / Change Service / Stop Bus Service, **Change of Address** (3 steps), **Bus Not Required**,
+**School Calendar**, **Contact + Report an Issue** and **Stop Photos**.
 Conventions: [README.md](README.md); the Family and children: [household.md](household.md). Paths start with `/api/v1/app`.
 Every call needs the Bearer token, a finished Create Your Account and a Family (`404 { code: "no_household" }` without one:
 show "Set Up Your Family").
 
-> Phase 4b (Bus Not Required, School Calendar, Contact + Report an Issue, Stop Photos) is added to this document when built.
+> Phase 4b (Bus Not Required, School Calendar, Contact + Report an Issue, Stop Photos) was added 30/11/2026: § 10–13.
 > Fees, paying a bill (registration fee, first invoice) and the CCA Bus are in [fees.md](fees.md): the bill ids below open its Invoice.
 
 ## Contents
@@ -20,6 +21,10 @@ show "Set Up Your Family").
 7. [Change of Address](#7-change-of-address)
 8. [The request object](#8-the-request-object)
 9. [Values reference](#9-values-reference)
+10. [Bus Not Required](#10-bus-not-required)
+11. [School Calendar: `GET /app/school/calendar`](#11-school-calendar-get-appschoolcalendar)
+12. [Contact and Report an Issue](#12-contact-and-report-an-issue)
+13. [Stop Photos](#13-stop-photos)
 
 ---
 
@@ -51,7 +56,7 @@ show "Set Up Your Family").
       { "session": "pm", "label": "Drop-off", "main": "Not on a route yet", "time": null, "status": "Not on a route", "tone": "neutral" } ] } ],
   "children": [ {
     "dependant_id": 2, "name": "Lucas Tan", "first_name": "Lucas", "meta": "Primary 1 · St. Stephen's School",
-    "school": { "id": 1, "name": "St. Stephen's School" },
+    "school": { "id": 40, "name": "St. Stephen's School" },
     "badge": { "label": "Fee Unpaid", "tone": "warning" },
     "line": "Requested 16 Nov 2026 for AY2027, est. S$420.00 a month. SimpleDrive replies within 1 to 2 weeks",
     "request_id": 24, "company": { "id": 1, "name": "SimpleDrive", "mark": "SD" },
@@ -71,7 +76,8 @@ show "Set Up Your Family").
   "Next bus day · <date>" over the legs. Leg `status`: `Scheduled`, `On the way`, `Ended`, `Not Required` (+ `note`, the
   reason from Bus Not Required), or `Not on a route` (`main` "Not on a route yet"). **Track Bus** only when `can_track` → Live Tracking `GET /app/school/live` ([home.md § 6](home.md#6-live-tracking-get-appschoollive)).
   Card tap → [Bus Information](#3-bus-information).
-- **`children`** — every other child: `badge` (No Bus Yet, Requested, Under Review, Fee Unpaid, Accepted, Waitlisted,
+- **`children`** — every other child: `school { id, name }` (`id` = Convoy's school directory, as on the Household; `null`
+  for a typed name not on the list), `badge` (No Bus Yet, Requested, Under Review, Fee Unpaid, Accepted, Waitlisted,
   Declined, Offer Lapsed), the `line` under it and one button `action` (or none):
 
   | `action.kind` | Button | Goes to |
@@ -285,7 +291,7 @@ needed", "<first> already has a request to stop".
   "children": [ { "dependant_id": 1, "name": "Ethan Tan", "school": "St. Stephen's School", "company": { "id": 1, "name": "SimpleDrive", "mark": "SD" },
                   "sessions": [ "am", "pm" ], "riding": true, "current_fare": "420.0" } ],
   "rule": { "notice_days": 14, "start": "any", "max_days": 90, "from": "2026-11-30", "to": "2027-02-14" },
-  "dates": [ "2026-11-30", "2026-12-01", "…" ], "default_on": "2026-11-30" } }
+  "dates": [ "2026-11-30", "2026-11-30", "…" ], "default_on": "2026-11-30" } }
 ```
 
 - `children` = every child who rides and every child with an application in progress; switches default on.
@@ -366,3 +372,241 @@ service", "Pick the date from the calendar".
 | `why` (stop) | `leave` Leaving the School, `move` Moving House, `noneed` No Longer Needed, `other` Other Reason |
 | `window.state` | `open`, `soon`, `closed` |
 | Leg `status` | Scheduled, On the way, Ended, Not Required, Not on a route |
+| Bus Not Required `trip` / `reason` | `both`, `am`, `pm` / `sick`, `away`, `other` (an entry made in Convoy OS may carry another reason; show `meta`) |
+| Bus Not Required day `state` | `open`, `not_required`, `no_service`, `today`, `past`, `closed`, `beyond` |
+| Calendar `kind` | `public_holiday`, `school_holiday`, `no_school`, `changed` |
+| Issue `trip` / `category` | `am`, `pm`, `other` / `late`, `no_show`, `missed_stop`, `conduct`, `safety`, `lost_item`, `other` |
+
+---
+
+## 10. Bus Not Required
+
+Quick action **Bus Not Required** (`actions.bus_not_required`) and the child card. Any adult of the Family. Only children
+on a rider list (`riders` on the School page). The days are saved for the transport company: Convoy OS (Scheduler
+passengers, School Live Ops), the Client Portal and the Driver app show the child as Bus Not Required on those runs (the
+driver sees it on the run's passenger list; nothing is pushed, except for today's afternoon below). The School page leg shows `status: "Not Required"` with
+`note` "Sick · Fever".
+
+Rules (enforced by the API):
+- Only **school bus days** of the child: not weekends, public holidays, school holidays, days between terms or other
+  no-school days of the school's calendar, nor days the child is not on the rider list.
+- From **tomorrow**, up to **120 days** ahead.
+- A day **closes at 20:00 the day before** (company time, Singapore) for adding **and** removing. Today is closed:
+  "For today, call the bus attendant." **One exception:** when the child asked with **Ask My Parent** (child mode,
+  [child § 13](child.md#13-ask-my-parent-post-appchildskip_request)), today's **afternoon** (`trip: "pm"`, Drop-off) can be
+  added until the bus leaves school (the driver starts the afternoon run, or its planned leaving time, whichever is first).
+  A morning entry already there for today becomes Both. The driver gets a bell line + push ("Passenger change"). Removing
+  today stays closed. The child then gets "{first} said OK".
+- A new entry for a date **replaces** the one already there (any adult; the last one wins).
+- `trip`: `both`, `am` (Pick-up), `pm` (Drop-off). A leg the child does not ride is refused.
+
+### 10.1 The page: `GET /app/school/absences?dependant_id=&month=YYYY-MM`
+
+Both parameters optional (first riding child; this month). `month` is clamped to `months.first … months.last`.
+
+```json
+{ "data": {
+  "kids": [ { "dependant_id": 1, "name": "Ethan Tan", "first_name": "Ethan", "school": "St. Stephen's School" } ],
+  "child": { "dependant_id": 1, "name": "Ethan Tan", "first_name": "Ethan", "sessions": [ "am", "pm" ] },
+  "company": { "id": 1, "name": "SimpleDrive", "mark": "SD" },
+  "month": "2026-11", "months": { "first": "2026-11", "last": "2027-03" },
+  "days": [
+    { "date": "2026-11-02", "state": "past", "today": false, "absence_id": null, "trip": null },
+    { "date": "2026-11-03", "state": "today_open", "today": true, "absence_id": null, "trip": null },
+    { "date": "2026-11-04", "state": "not_required", "today": false, "absence_id": 7, "trip": "am" },
+    { "date": "2026-11-05", "state": "open", "today": false, "absence_id": null, "trip": null },
+    { "date": "2026-11-07", "state": "no_service", "today": false, "absence_id": null, "trip": null } ],
+  "cutoff": { "time": "20:00", "text": "Changes close at 20:00 the day before. For today, call the bus attendant." },
+  "today_open": { "date": "2026-11-03", "trips": [ "pm" ], "until": "13:50",
+                  "text": "Ethan asked to skip this afternoon's bus. You can set Bus Not Required for this afternoon until 13:50, when the bus leaves school." },
+  "upcoming": [
+    { "id": 7, "date": "2026-11-04", "label": "Wed 4 Nov", "trip": "am", "trip_label": "Pick-up only", "reason": "sick",
+      "note": "Fever", "meta": "Sick · Fever", "locked": false, "can_remove": true, "closes_at": "2026-11-03T20:00:00.000+08:00",
+      "reported_by": "Rachel Tan" } ],
+  "options": {
+    "trips": [ { "value": "both", "label": "Both" }, { "value": "am", "label": "Pick-up" }, { "value": "pm", "label": "Drop-off" } ],
+    "reasons": [ { "value": "sick", "label": "Sick" }, { "value": "away", "label": "Away" }, { "value": "other", "label": "Other" } ] }
+} }
+```
+
+- `kids` = the child pills (one per riding child). No riding child: `{ "kids": [], "child": null }`.
+- `days` = every date of the month. `state`:
+
+  | `state` | Cell | Tappable |
+  | --- | --- | --- |
+  | `open` | normal day | yes |
+  | `not_required` | red ("Not Required"); `absence_id` + `trip` | no (remove from Upcoming) |
+  | `no_service` | struck through on weekdays ("No Service"), plain on weekends | no |
+  | `today` | today's outline | no |
+  | `today_open` | today, open because the child asked (Ask My Parent) | yes: only Drop-off (`today_open.trips`) |
+  | `past` | grey | no |
+  | `closed` | tomorrow after 20:00 | no |
+  | `beyond` | past the 120 days | no |
+
+- `upcoming` = "Upcoming for {first_name}" (today on, every month). `label` is "Today" for today. `locked` = past the
+  cut-off: show the lock ("Past the cut-off") instead of the Remove button. `meta` = the reason line ("Sick · Fever").
+- The 20:00 note under the calendar: `cutoff.text`.
+- `today_open` (null unless the child asked and the bus has not left): show `text` above the calendar; when today is
+  picked, offer only Drop-off. The parent's alert "{first} asked to skip the afternoon bus today" opens this page
+  (`target: bus_not_required`, `target_id` = the child).
+
+### 10.2 Mark Not Required: `POST /app/school/absences`
+
+```json
+{ "absence": { "dependant_id": 1, "dates": [ "2026-11-04", "2026-11-05" ], "trip": "am", "reason": "sick", "note": "Fever" } }
+```
+
+`201` with the page (§ 10.1) for the month of the first date, plus `"message": "Saved. Driver and bus attendant notified"`
+(flash it). All dates are checked first: one bad date refuses the whole send (`422`). Up to 31 dates per send; note up to
+200 characters (optional).
+
+| `422` message | When |
+| --- | --- |
+| Pick at least one day / Pick up to 31 days at a time / Dates must be YYYY-MM-DD | `dates` |
+| For today, call the bus attendant | today (no Ask My Parent from the child, or the afternoon bus has left) |
+| For today, only Ethan's afternoon bus (Drop-off) can be set | today with `both` / `am` while `today_open` |
+| Mon 2 Nov has passed | a past date |
+| Pick a day within the next 120 days | too far |
+| No bus on Sat 7 Nov | not a school bus day of the child |
+| Changes for Wed 4 Nov closed at 20:00 on Tue 3 Nov. Call the bus attendant | after the cut-off |
+| Choose Both, Pick-up or Drop-off / Choose Sick, Away or Other | `trip` / `reason` |
+| Ethan has no drop-off bus | a leg the child does not ride |
+| This day was changed just now. Try again | another adult saved the same date at the same moment |
+
+`404` when `dependant_id` is not a riding child of the Family. The adult who saved gets an inbox line, already read:
+"Bus not required recorded" · "Ethan Tan, Wed 4 Nov and Thu 5 Nov. Sick." (`kind: absence_recorded`, `target:
+bus_not_required`, `target_id` = the child). Other adults are not told (as the HTML).
+
+### 10.3 Remove: `DELETE /app/school/absences/:id`
+
+`200` with the page for that date's month + `"message": "Removed. Bus resumes Wed 4 Nov"`. `422` "Changes for … closed at
+20:00 on …" after the cut-off; `404` when the entry is not one of the Family's children's.
+
+## 11. School Calendar: `GET /app/school/calendar`
+
+Quick action **School Calendar** (`actions.school_calendar`), the notice chip / Alerts `target: school_calendar`. Read only,
+from the school's calendar in Convoy OS (Schools & Year Setup: terms, holidays, special days) and the company's public
+holidays. Parameters (optional): `school_id` (from `schools`, when the children are at different schools), `month=YYYY-MM`.
+
+```json
+{ "data": {
+  "schools": [ { "id": 40, "name": "St. Stephen's School", "company": { "id": 1, "name": "SimpleDrive", "mark": "SD" } } ],
+  "school": { "id": 40, "name": "St. Stephen's School", "year": "2026" },
+  "company": { "id": 1, "name": "SimpleDrive", "mark": "SD" },
+  "month": "2026-11", "months": { "first": "2026-01", "last": "2027-12" },
+  "days": [
+    { "date": "2026-11-09", "kind": "school_holiday", "label": "Mid-term Break", "sub": "School holiday", "bus": "No bus", "today": false },
+    { "date": "2026-11-11", "kind": "public_holiday", "label": "Deepavali", "sub": "Public holiday", "bus": "No bus", "today": false },
+    { "date": "2026-11-13", "kind": "changed", "label": "Early Dismissal", "sub": "School ends 11:30 · Prize Giving Day",
+      "bus": "The afternoon bus leaves earlier", "today": false } ],
+  "coming_up": [
+    { "from": "2026-11-20", "to": "2026-12-24", "kind": "school_holiday", "label": "School Holidays", "sub": "Between terms",
+      "title": "School Holidays · Nov", "range": "20 Nov to 24 Dec 2026", "resumes_on": "2027-01-04",
+      "bus": "No bus. Service resumes Mon 4 Jan 2027" } ],
+  "note": "From the school's calendar, kept by SimpleDrive. Afternoon buses move with Early Dismissal; morning buses move with Late Arrival."
+} }
+```
+
+- Header: `school.name` · `school.year`. No riding child: `{ "schools": [], "school": null }`.
+- `days` = weekdays of the month with an entry (a normal school day and weekends have none). Colour by `kind`:
+
+  | `kind` | Legend |
+  | --- | --- |
+  | `public_holiday` | Public Holiday |
+  | `school_holiday` | School Holiday (a named holiday, or "School Holidays" between terms) |
+  | `no_school` | No School (a weekday the school does not operate) |
+  | `changed` | Changed Times (Early Dismissal, Late Arrival, Early Arrival, Late Dismissal, Changed Times; the bus runs) |
+
+- `coming_up` = from today, 5 months: one row per run of weekdays with the same entry (weekends inside do not break
+  it). Row: day-of-week + day number of `from`, `title`, `range` (null for one day; else `sub` is joined after it, as the
+  HTML), `bus` (red for no-bus kinds, orange for `changed`). `resumes_on` = the next school bus day after a no-bus run
+  (the `bus` line says it for runs of a week or more).
+- `months` = the school's academic years (at least up to 5 months ahead), for the month arrows.
+
+## 12. Contact and Report an Issue
+
+### 12.1 Contact page: `GET /app/school/contact`
+
+```json
+{ "data": {
+  "companies": [ { "id": 1, "name": "SimpleDrive", "mark": "SD", "phone": "+65 6333 1234", "hours": "Mon to Fri, 06:00 to 19:00",
+                   "text": "For anything about today's trip, call the office. The crew is reached through SimpleDrive while driving." } ],
+  "crew": [ { "role": "Bus Attendant", "name": "Mdm Rosnah", "phone": "+6591112233", "relief": false, "session": "am",
+              "plate": "SBA3546K", "label": "SBA3546K · morning", "children": [ "Ethan" ] } ],
+  "form": {
+    "children": [ { "dependant_id": 1, "name": "Ethan Tan", "company_id": 1 } ],
+    "trips": [ { "value": "am", "label": "Pick-up" }, { "value": "pm", "label": "Drop-off" }, { "value": "other", "label": "Other" } ],
+    "categories": [ { "value": "late", "label": "Bus was late" }, { "value": "no_show", "label": "Bus did not come" },
+                    { "value": "missed_stop", "label": "Missed my stop" }, { "value": "conduct", "label": "Driver or attendant conduct" },
+                    { "value": "safety", "label": "Safety concern" }, { "value": "lost_item", "label": "Lost item" },
+                    { "value": "other", "label": "Other" } ] },
+  "recent": [ { "id": 3, "code": "IS-0001", "child_name": "Ethan Tan", "trip": "am", "trip_label": "Pick-up", "category": "late",
+                "category_label": "Bus was late", "details": "Came 20 min late", "photo": true, "created_at": "…" } ]
+} }
+```
+
+- `companies` = the office of each company that runs a riding child's bus (Company Settings ops phone + hours). Call =
+  `phone`. One company per header.
+- `crew` = today's crew of the children's buses (driver and attendant per session; `[]` when there is no bus today). The
+  HTML lists the **attendants** (filter `role`); `label` is the line under the name.
+- `form.children` = riding children; `recent` = the Family's last 5 reports (optional list).
+
+### 12.2 Send Report: `POST /app/school/issues` (multipart)
+
+Fields: `dependant_id`, `trip` (`am` / `pm` / `other`), `category` (a `form.categories` value), `details` (required, up to
+2000 characters), `photo` (optional, one image: jpg, png, webp, heic; "Take or Choose").
+
+`201`:
+```json
+{ "data": { "report": { "id": 3, "code": "IS-0001", "...": "as in recent" }, "message": "Report sent to SimpleDrive",
+            "reply": "SimpleDrive replies within 1 working day. You will find the reply under Alerts." } }
+```
+Show the done card "Issue reported · {code}" + `reply`; New Report clears the form. `422`: "Choose the child", "Choose a
+child who rides the school bus", "Choose Pick-up, Drop-off or Other", "Choose what happened", "Add a few details", "Keep the
+details under 2000 characters", or a photo error. The sender gets an inbox line, already read: "Issue reported · IS-0001" ·
+"Bus was late · Ethan Tan · Pick-up. SimpleDrive replies within 1 working day." (`kind: issue_reported`, `target: contact`).
+The report is saved for the company (code per company); Convoy OS has no screen for it yet, so no reply arrives for now.
+
+## 13. Stop Photos
+
+A transport company can ask parents for photos of a pick-up point (Convoy OS › Stop Library › Photo Requests). When an
+**open** request for parents covers the stop of a Family child (pick-up or drop-off stop, next bus day; in a school break
+the next plan's stop), the app shows the help card. Photos go to the company's review; **only a photo the company accepts
+becomes the stop's photo** (Live Tracking `my_stop.photo`), so other families never see an unchecked photo.
+
+### 13.1 Asks: `GET /app/school/stop_photos`
+
+Also embedded in Live Tracking as `bus.my_stop.photo_request` (same object, or `null`) — [home.md § 6](home.md#6-live-tracking-get-appschoollive).
+
+```json
+{ "data": [ {
+  "id": 12, "stop": { "name": "Blk 412 Bedok North" }, "children": [ "Ethan" ], "company": { "id": 1, "name": "SimpleDrive", "mark": "SD" },
+  "title": "SimpleDrive asks for your help", "short": "Help wanted: a photo of your stop", "sub": "SimpleDrive asks families at Blk 412 Bedok North",
+  "brief": { "title": "Help other families find this stop",
+             "body": "We need your help to clearly show where this pick-up point is, so other families can find it easily and board safely. Thank you for contributing.",
+             "tips": [ "Take it in daylight so the photo is clear", "Stand about 10 m away and take a wide shot of the area",
+                       "Keep the pick-up point in the middle of the photo", "Send up to 3 photos from different angles. You can add an arrow" ],
+             "foot": "SimpleDrive reviews every photo before it shows to other families at this stop." },
+  "check_text": "SimpleDrive checks them before other families see them",
+  "max_photos": 3, "can_send": true,
+  "sent": null } ] }
+```
+
+- Card: `title` / `sub` (expanded), `short` (minimised sheet). Add Photo → sheet `brief` (tips numbered) → Stop Photos page.
+- Page footer: "{n} of {max_photos} photos · {check_text}". `max_photos` ≤ 3 (fewer when the request is nearly full).
+- `can_send` false: the Family's photos wait for the check (`sent` = `{ count, at, text }`: show `text`, "Thank you. 2 photos
+  sent to SimpleDrive to review before they show here"), or the request is closed / full. After the company accepts or
+  rejects them the Family may send again while the request is open.
+
+### 13.2 Send: `POST /app/school/stop_photos/:id/photos` (multipart)
+
+Fields: `photos[]` (1 to 3 images; the app crops to 4:3 as the HTML), `arrows` (JSON text, one entry per photo in the
+same order: `{ "x": 0.5, "y": 0.7 }` = the tapped spot as fractions of width / height, or `null` for no arrow; optional),
+`street_view_url` (optional, http(s)).
+
+`201 { "data": { "message": "Thank you. 2 photos sent to SimpleDrive", "ask": { …as 13.1, sent filled } } }`. Each photo
+becomes a pending submission (role parent, source app, the adult's name) with the arrow stored as the OS editor's
+annotation; the request closes when its max is reached. `422`: "Add at least one photo", "Up to 3 photos", "Arrows need x
+and y from 0 to 1", "Street View link must start with http:// or https://", "Your photos are waiting for SimpleDrive's
+check", "SimpleDrive has all the photos it needs. Thank you", "SimpleDrive has closed this request. Thank you". `404` when
+the request is not an ask of this Family.
