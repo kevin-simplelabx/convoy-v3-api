@@ -4,7 +4,7 @@ Things the app does by itself (no server field or call) and changes the app has 
 
 ## 01/12/2026 — API-ISSUES #35–#38: Earnings 500, region error, seeded attendance, Company Profile metrics
 
-Not deployed yet. No breaking change; metrics numbers drop (#38). This line will say when it is live on staging.
+**Live on staging** (`012b0d3`, deployed and re-seeded 01/12; each row checked on staging with Siti). No breaking change.
 
 From now on a breaking change gets its section here **before** it reaches staging, and the section says
 "Live on staging" with the date once deployed. The 30/11 sections below were deployed with `694a253` and now say so.
@@ -13,8 +13,8 @@ From now on a breaking change gets its section here **before** it reaches stagin
 | --- | --- |
 | 35 | Fixed. Any month with a School Bus run answered 500 (Siti's November; HR › Earnings in Convoy OS too). `month` must be exactly `YYYY-MM`: `2026-11-01` now answers 422 "Month must look like 2026-11" (earnings § 2) instead of reading it as November. |
 | 36 | Fixed. `POST /driver/session/code` without `country` answers 422 "Pick your region" with `details.country`, like every sign-in call (auth § 1). The 30/11 sections say "Live on staging" now. A 422 "This phone has no device id" is right: send `device_id` (auth § 1). |
-| 37 | Seed fixed. Siti's St. Stephen's AM 1 on 20/11 (run 1841 on staging) is driven again after the re-seed: position 0 boarded 5 with 1 missing (Ethan), position 1 skipped ("Passengers are late"), position 2 Ethan boards by QR (`board_off_point: true`, at that point's time), position 3 (school): 6 alight. Every child has `board_position` / `alight_position`; the counts come from the records. |
-| 38 | A record's metrics count runs from the day the driver joined to the day they left (`from` → `to`); runs before `from` are no longer counted, so Total trips and Hours drop (Company Profile, Career Metrics, Employment History). Distance adds up only runs recorded with GPS (auth § 10.5, profile § 1): a run without GPS counts as a trip and hours, no distance. Seed: every past run of the sample drivers (Siti, Eric, Tony…) now has a GPS record, and no driver joins after their first run (Siti's `from` moves back to her first run). 75.6 h for 278 trips was right: most of Siti's runs are 16-minute shuttles. |
+| 37 | Seed fixed. Siti's St. Stephen's AM 1 on 20/11 (run 1841 on staging) is driven again after the re-seed: position 0 boarded 5 with 1 missing (Ethan), position 1 skipped ("Passengers are late"), position 2 Ethan boards by QR (`board_off_point: true`, at that point's time), position 3 (school): 6 alight. Every child has `board_position` / `alight_position`; the counts come from the records (`points[].record` boarded 5 / 1 / alighted 6). |
+| 38 | A record's metrics count runs from the day the driver joined to the day they left (`from` → `to`); runs before `from` are no longer counted, so Total trips and Hours drop (Company Profile, Career Metrics, Employment History). Distance adds up only runs recorded with GPS (auth § 10.5, profile § 1): a run without GPS counts as a trip and hours, no distance. Seed: every past run of the sample drivers (Siti, Eric, Tony…) now has a GPS record, and no driver joins after their first run. Staging, Siti (`driver-7`): `from` 2026-09-14 (her first run; was 19/10), 278 trips, 75.6 h, 301.1 km. 75.6 h for 278 trips was right: most of her runs are 16-minute shuttles. For a real driver who joined after their first runs, Total trips and Hours now drop. |
 
 ## 30/11/2026 — Scan Boarding Pass: the server checks the rotating pass (V2 29/11: task B10)
 
