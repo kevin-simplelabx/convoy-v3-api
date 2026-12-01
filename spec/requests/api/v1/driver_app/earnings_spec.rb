@@ -74,6 +74,27 @@ RSpec.describe "Driver app earnings" do
     expect(earnings(token, month: "2026-09").dig(:error, :message)).to eq("Pick a month from October 2026 to November 2026")
     expect(earnings(token, month: "2026-12").dig(:error, :message)).to eq("Pick a month from October 2026 to November 2026")
     expect(earnings(token, month: "Nov").dig(:error, :message)).to eq("Month must look like 2026-11")
+    expect(earnings(token, month: "2026-11-01").dig(:error, :message)).to eq("Month must look like 2026-11")
+  end
+
+  # API-ISSUES #35: a month with a School Bus run answered 500 (the run's route preloaded a school it reaches through its plan).
+  it "loads a month with a School Bus run, in the app and in HR > Earnings" do
+    within_tenant(company) do
+      school = School.create!(name: "St. Stephen's School", short_name: "SSS")
+      route = school.plans.create!(name: "Term 4 AM", session: "am", effective_from: Date.new(2026, 10, 1), in_use: true)
+                    .routes.create!(number: 1, label: "AM 1", start_time: "06:30", end_time: "07:20", bus_type: "LARGE_40", seats: 40)
+      date = Date.new(2026, 11, 10)
+      TripOccurrence.create!(school_route: route, date:, start_time: 390, end_time: 440, starts_at: date.in_time_zone.change(hour: 6, min: 30),
+                             ends_at: date.in_time_zone.change(hour: 7, min: 20), kind: "school_route", trip_label: "SSS-AM1",
+                             vehicle: Vehicle.find_by!(plate: "PD1234A"), driver: eric, trip_value: 1, run_key: "sss-am1-#{date}", slot_no: 1)
+    end
+
+    data = earnings(driver_token("91234567"), month: "2026-11")[:data]
+    expect(data[:days].flat_map { |d| d[:runs] }.map { it[:title] }).to include("SSS AM 1")
+
+    sign_in_as(admin)
+    get api_v1_pay_earning_path(eric), params: { month: "2026-11" }
+    expect(response).to have_http_status(:ok)
   end
 
   it "follows Show Pay to Drivers: confirmed months only, or hidden" do

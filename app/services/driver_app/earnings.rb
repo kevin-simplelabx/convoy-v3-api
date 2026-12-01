@@ -54,6 +54,7 @@ module DriverApp
 
     def pick(months, scope)
       return months.first[:month] if @month.blank?
+      raise Error, "Month must look like 2026-11" unless @month.to_s.match?(/\A\d{4}-\d{2}\z/)
 
       month = Date.strptime(@month.to_s, "%Y-%m")
       return month if months.any? { |m| m[:month] == month }

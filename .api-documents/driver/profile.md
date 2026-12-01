@@ -59,7 +59,9 @@ The Account card, Personal Details, Complete My Profile and the Driving Credenti
   details to start using Convoy." until then). Tapping an item: personal details / email / photo / address open their
   forms, the licences open the capture flow.
 - Career Metrics: completed trips, hours driven and distance. **This Company** = the company picked for the sign-in
-  (zeros when none), **All Time** = every company the driver works or worked for.
+  (zeros when none), **All Time** = every company the driver works or worked for. A company record counts its runs from
+  the day the driver joined to the day they left. Distance adds up only the runs recorded with GPS (the app sends
+  positions on the trip): a run driven without GPS counts as a trip and in the hours, not in the distance.
 
 ## 2. Personal Details: `PATCH /driver/profile`
 

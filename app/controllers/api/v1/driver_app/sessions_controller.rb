@@ -12,7 +12,7 @@ module Api
 
         # POST /driver/session/code { phone, country } → { phone, phone_display, new_account, expires_in }
         def code
-          render json: { data: ::DriverApp::SendCode.call(phone: params.require(:phone), country: params.require(:country), ip: request.remote_ip) }
+          render json: { data: ::DriverApp::SendCode.call(phone: params.require(:phone), country: params[:country], ip: request.remote_ip) }
         end
 
         # POST /driver/session { phone, code, country, device_id, device_name, platform } → the session, or the new-device step

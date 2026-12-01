@@ -338,7 +338,9 @@ No picked company needed. `404` for a key that is not the driver's.
   company start once you connect…". Otherwise four tiles: Total trips (`total_trips`), Hours driven (`hours_driven`),
   Distance (`distance_km`), Avg Rating (`avg_rating`: always `null` for now, show "-"; ratings come from the companies once
   they exist), and the period `from` → `to` (`to: null` = now, show it as the current month). The numbers add up the driver's
-  completed trips at that company over every record (left and came back).
+  completed trips at that company over every record (left and came back), each record from the day the driver joined
+  to the day they left (runs before `from` are not counted). Hours: started → ended in the app, else the planned times.
+  Distance: only runs recorded with GPS; a run without GPS adds a trip and hours, no distance.
 - Footer: **Connected** (green) when `connected`, **Ended on <ended_on>** (red) when `status` is `past`.
 
 For 10.2–10.4, a row in the wrong status (e.g. accept twice) → `422` code `invalid`, `<name>` = the card's `employer_name`:

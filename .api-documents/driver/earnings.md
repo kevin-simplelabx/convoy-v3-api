@@ -139,5 +139,5 @@ issue raised are paid. Cancelled, skipped and upcoming trips earn nothing. Print
 | `403` | `earnings_hidden` | "Your company does not show pay in the app" (Don't Show). Hide the row and go back. |
 | `422` | `invalid` | "Your company shows your pay once a month is confirmed" (a month that is not confirmed, `confirmed` scope) |
 | `422` | `invalid` | "Pick a month from October 2026 to November 2026" (before the first pay month or after this month) |
-| `422` | `invalid` | "Month must look like 2026-11" |
+| `422` | `invalid` | "Month must look like 2026-11" (anything but exactly `YYYY-MM`, e.g. `2026-11-01`, `nov`) |
 | `422` | `unprocessable_content` | "Pick a company first" (no company picked) |

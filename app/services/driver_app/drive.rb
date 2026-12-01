@@ -44,6 +44,9 @@ module DriverApp
       @params = params.to_h.deep_symbolize_keys
     end
 
+    # The counts of a run worked out again from the children's records, for marks written outside the app (seeds).
+    def self.recount(occ) = new(account: nil, member: nil, occ: occ.reload, action: "recount", params: {}).recount
+
     # [occurrence, replayed]
     def call
       raise Error, "Unknown action" unless ACTIONS.include?(@action)

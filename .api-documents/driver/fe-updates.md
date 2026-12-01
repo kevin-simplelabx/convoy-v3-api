@@ -2,9 +2,23 @@
 
 Things the app does by itself (no server field or call) and changes the app has to act on. Newest first.
 
+## 01/12/2026 — API-ISSUES #35–#38: Earnings 500, region error, seeded attendance, Company Profile metrics
+
+Not deployed yet. No breaking change; metrics numbers drop (#38). This line will say when it is live on staging.
+
+From now on a breaking change gets its section here **before** it reaches staging, and the section says
+"Live on staging" with the date once deployed. The 30/11 sections below were deployed with `694a253` and now say so.
+
+| # | Answer |
+| --- | --- |
+| 35 | Fixed. Any month with a School Bus run answered 500 (Siti's November; HR › Earnings in Convoy OS too). `month` must be exactly `YYYY-MM`: `2026-11-01` now answers 422 "Month must look like 2026-11" (earnings § 2) instead of reading it as November. |
+| 36 | Fixed. `POST /driver/session/code` without `country` answers 422 "Pick your region" with `details.country`, like every sign-in call (auth § 1). The 30/11 sections say "Live on staging" now. A 422 "This phone has no device id" is right: send `device_id` (auth § 1). |
+| 37 | Seed fixed. Siti's St. Stephen's AM 1 on 20/11 (run 1841 on staging) is driven again after the re-seed: position 0 boarded 5 with 1 missing (Ethan), position 1 skipped ("Passengers are late"), position 2 Ethan boards by QR (`board_off_point: true`, at that point's time), position 3 (school): 6 alight. Every child has `board_position` / `alight_position`; the counts come from the records. |
+| 38 | A record's metrics count runs from the day the driver joined to the day they left (`from` → `to`); runs before `from` are no longer counted, so Total trips and Hours drop (Company Profile, Career Metrics, Employment History). Distance adds up only runs recorded with GPS (auth § 10.5, profile § 1): a run without GPS counts as a trip and hours, no distance. Seed: every past run of the sample drivers (Siti, Eric, Tony…) now has a GPS record, and no driver joins after their first run (Siti's `from` moves back to her first run). 75.6 h for 278 trips was right: most of Siti's runs are 16-minute shuttles. |
+
 ## 30/11/2026 — Scan Boarding Pass: the server checks the rotating pass (V2 29/11: task B10)
 
-Not deployed yet. **Breaking:** `passengers[].qr_code` is gone (the static `CVR1-…` pass is retired).
+**Live on staging** (`694a253`, checked 01/12). **Breaking:** `passengers[].qr_code` is gone (the static `CVR1-…` pass is retired).
 
 | # | What to change | Doc |
 | --- | --- | --- |
@@ -20,7 +34,7 @@ or from his child session's `pass_key`.
 
 ## 30/11/2026 — Auto-skip, Finished group, Complete Trip, disposal Force End (V2 27/11: tasks E2, B13, R19)
 
-Not deployed yet (one server change: Force End on a disposal). No breaking change.
+**Live on staging** (`694a253`, checked 01/12; one server change: Force End on a disposal). No breaking change.
 
 | # | What to change | Doc |
 | --- | --- | --- |
@@ -31,7 +45,7 @@ Not deployed yet (one server change: Force End on a disposal). No breaking chang
 
 ## 30/11/2026 — My Earnings and the statement (V2 24/11: tasks B4–B6)
 
-Not deployed yet. New screen, no breaking change.
+**Live on staging** (`694a253`, checked 01/12). New screen, no breaking change.
 
 - **My Earnings** (Account › Company): `GET /driver/earnings?month=` ([earnings § 2](earnings.md#2-the-month-get-driverearningsmonth)):
   `months` for the switcher, the card (`total`, `status`, `parts`, `deductions`, `held`), Trips this month by day. Replace
@@ -51,7 +65,7 @@ Not deployed yet. New screen, no breaking change.
 
 ## 30/11/2026 — Connection requests and Company Profile (V2 24/11: tasks A12, A13)
 
-Not deployed yet. **Breaking**: the bell now answers with **no company picked**, and `meta` / every line gains fields (additive);
+**Live on staging** (`694a253`, checked 01/12). **Breaking**: the bell now answers with **no company picked**, and `meta` / every line gains fields (additive);
 Welcome lines appear on every account.
 
 - **The bell without a company** (`GET /driver/notifications`, no `422` "Pick a company first" any more): with no company
@@ -81,7 +95,7 @@ Welcome lines appear on every account.
 
 ## 30/11/2026 — Change mobile, Delete Account, licence capture, profile checklist (V2 24/11: tasks A8, A10, B11, R12, R13)
 
-Not deployed yet. **Breaking**: `completeness` keys and counts, `residential_status` values.
+**Live on staging** (`694a253`, checked 01/12). **Breaking**: `completeness` keys and counts, `residential_status` values.
 
 - **Change Mobile Number** ([auth § 7.4](auth.md#74-change-mobile-number-drivermobile)): `POST /driver/mobile/code` (needs a verified
   email: `422` code `email_needed` → "Add an email first" screen, `email_unverified`) → `POST /driver/mobile/number { code, phone }`
@@ -113,7 +127,7 @@ Not deployed yet. **Breaking**: `completeness` keys and counts, `residential_sta
 
 ## 30/11/2026 — Region, new device, passwords, Logged-in Devices, biometric log-in (V2 24/11: tasks A6, A7, A9, A11)
 
-Not deployed yet. **Breaking**: every sign-in call needs `country` and `device_id`; numbers need `+`; several phones stay
+**Live on staging** (`694a253`, checked 01/12). **Breaking**: every sign-in call needs `country` and `device_id`; numbers need `+`; several phones stay
 signed in; password rules are stricter. Everything is in [auth.md](auth.md) (renumbered: § 1 region and device, § 4 new
 device, § 5 biometric, § 6 Forgot Password, § 7 Account Security).
 
@@ -155,7 +169,7 @@ device, § 5 biometric, § 6 Forgot Password, § 7 Account Security).
 
 ## 30/11/2026 — On / Off Shift, off-shift reminder and starting without GPS (V2 24/11: tasks B1, B2, B3)
 
-Not deployed yet. All new; nothing existing breaks except the positions answer (one more field).
+**Live on staging** (`694a253`, checked 01/12). All new; nothing existing breaks except the positions answer (one more field).
 
 - **Shift is the driver's, not the company's.** `PUT /driver/shift { on, at }` ([gps § 5](gps.md#5-on-shift--off-shift-put-drivershift)); `shift: { on, changed_at }` in `GET /driver/session`
   (read it on sign-in and Switch Company, and set the switch from it). `422` code `on_a_trip` when going off during a trip (any company): show "You're on a trip".
@@ -176,7 +190,7 @@ Not deployed yet. All new; nothing existing breaks except the positions answer (
 
 ## 30/11/2026 — Attendance place and counts, who is counted (V2 24/11: tasks B9, B12)
 
-Not deployed yet. New fields; `requires` changes for some trips.
+**Live on staging** (`694a253`, checked 01/12). New fields; `requires` changes for some trips.
 
 - **`board_position` / `alight_position`** on each passenger (Trip Details, attendance answer): the point where the child was
   ticked on / off, null until then. Prefill a re-edit with them: Boarding tab = `board_position` is this point; Alighting tab =
@@ -201,7 +215,7 @@ Not deployed yet. New fields; `requires` changes for some trips.
 
 ## 30/11/2026 — Standby area (V2 27/11: separate standby + standby at the first pick-up point; tasks B7, B8)
 
-Not deployed yet. New, nothing removed.
+**Live on staging** (`694a253`, checked 01/12). New, nothing removed.
 
 - **Run card + Trip Details `standby`** changed shape: `{ same, at_first_point, location, minutes, report_time,
   pickup_time, times: { arrived_at, left_at, skipped_at } }` (Trip Details adds `address`, `lat`, `lng`, `note`,

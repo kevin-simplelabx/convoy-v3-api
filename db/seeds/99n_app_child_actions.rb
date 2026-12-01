@@ -35,13 +35,26 @@ with_company("SD") do
   occ = am && TripOccurrence.where(school_route_id: am.school_route_id, date: ...Date.current, status: "completed").order(date: :desc).first
   stops = am ? am.school_route.stops.size : 0
   if occ && stops > 1
-    other = am.stop.position.zero? ? 1 : 0
+    # Where the bus really stopped (not a skipped point): he gets on at a stop after his own (before it if his is the
+    # last pick-up), off at school, at the times the bus was there; the run's counts are recounted from the records.
+    points = Occurrences::Stops.detailed(occ).reject { it[:waypoint] }
+    stopped = OccurrenceStopEvent.where(occurrence_id: occ.id, occurrence_date: occ.date, skipped: false).where.not(arrived_at: nil).index_by(&:position)
+    school_point = points.last
+    pickups = points[0..-2].select { stopped[it[:position]] } - points.select { it[:position] == am.stop.position }
+    on = pickups.find { it[:position] > am.stop.position } || pickups.last
     mark = OccurrencePassenger.find_or_initialize_by(occurrence_id: occ.id, occurrence_date: occ.date, passenger_key: rider.rid)
-    if mark.new_record?
-      board = occ.starts_at || (yesterday.in_time_zone + 7.hours)
+    # A tick by the driver (95_driver_app) is left alone; this seed's own row (marked by the attendant) is written again.
+    if mark.new_record? || mark.marked_by == "Mdm Rosnah"
+      board, off = if on && stopped[school_point[:position]]
+        [ stopped[on[:position]].arrived_at + 1.minute, stopped[school_point[:position]].arrived_at + 1.minute ]
+      else # run not driven in the app: the planned times
+        on ||= points.find { it[:position] != am.stop.position }
+        [ occ.starts_at + 10.minutes, occ.ends_at ]
+      end
       mark.update!(company_id: occ.company_id, name: ethan.name, state: "alighted", marked_by: "Mdm Rosnah", source: "driver_app",
-                   boarded_at: board, board_method: "qr", board_position: other, alighted_at: board + 40.minutes, alight_method: "qr",
-                   alight_position: stops)
+                   boarded_at: board, board_method: "qr", board_position: on[:position], alighted_at: off, alight_method: "qr",
+                   alight_position: school_point[:position])
+      DriverApp::Drive.recount(occ)
     end
   end
   puts "Convoy App child actions: Ethan's Ask My Parent of #{yesterday} (answered)#{"; off-point boarding on #{occ.date}" if occ}"

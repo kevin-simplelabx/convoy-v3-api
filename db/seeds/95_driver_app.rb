@@ -184,8 +184,10 @@ with_company("SD") do
   raise "Siti's ended runs: no day before today with two of her shuttles" unless shuttles.size == 2
 
   events = ->(occ) { OccurrenceStopEvent.where(occurrence_id: occ.id, occurrence_date: occ.date) }
+  # A record driven before the attendance positions (30/11) has ticks without a point: it is driven again.
+  unplaced = ->(occ) { OccurrencePassenger.where(occurrence_id: occ.id, occurrence_date: occ.date, board_position: nil).where.not(boarded_at: nil).exists? }
   recorded = {
-    bus: ->(occ) { occ.driver_end == "completed" && events.(occ).where("left_early_missing > 0").exists? && events.(occ).exists?(skipped: true) },
+    bus: ->(occ) { occ.driver_end == "completed" && events.(occ).where("left_early_missing > 0").exists? && events.(occ).exists?(skipped: true) && !unplaced.(occ) },
     forced: ->(occ) { occ.driver_end == "forced" },
     skipped: ->(occ) { occ.driver_end == "skipped" }
   }
