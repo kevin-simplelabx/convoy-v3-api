@@ -74,8 +74,8 @@ end
 
 # Driver app sample accounts have runs every day from rules the daily occurrence job extends (not dated rows): Eric
 # Pang's disposal every morning on PD997M (08:00–11:30), an afternoon transfer on Frankie Ho's PC7939R, which Eric
-# drives tomorrow after the switch above, and a run sub-contracted by Eastern Coaches on PD997M (16:00–16:45) whose main
-# contractor requires its own driver app (Continue on Eastern Coaches / Stay on Convoy Driver App; Frankie has it tomorrow). School runs (Ah Beng, Lee Kok Wah, Siti Nurhaliza) follow the MOE calendar.
+# drives tomorrow after the switch above, and a run sub-contracted by Eastern Coaches on PD997M (16:00–16:45, from a week
+# back) whose main contractor requires its own driver app (Continue on Eastern Coaches / Stay on Convoy Driver App; Frankie has it tomorrow). School runs (Ah Beng, Lee Kok Wah, Siti Nurhaliza) follow the MOE calendar.
 with_company("SD") do
   admin = User.find_by!(email: "ops@simpledrive.sg")
   type = VehicleType.find_by!(key: "van")
@@ -107,11 +107,53 @@ with_company("SD") do
     next if Trip.kept.exists?(label:)
 
     bus = Vehicle.kept.find_by!(plate: attrs.delete(:plate))
+    # the contractor's run from a week back, so one past run can be driven in its app (below)
+    starts_on = label == "seed-driver-contractor" ? Date.current - 7 : Date.current
     Trips::Save.call(trip: Trip.new(label:), user: admin, attributes: attrs.merge(
-      starts_on: Date.current, days: Trip::WEEKDAYS.to_a, end_mode: "never", vehicle_requirements_attributes: [ { vehicle_type_id: type.id, count: 1 } ],
+      starts_on:, days: Trip::WEEKDAYS.to_a, end_mode: "never", vehicle_requirements_attributes: [ { vehicle_type_id: type.id, count: 1 } ],
       vehicle_slots_attributes: [ { slot_no: 1, vehicle_id: bus.id } ]
     ))
   end
+end
+
+# Eric Pang's last NYP Industry Visit before today was driven in Eastern Coaches' app (Continue on Eastern Coaches, then
+# Completed on the contractor's app): contractor.choice on Trip Details / Trip History. The run (and any run of his still
+# on the road that day, e.g. a test on staging) is put back to not driven first, as for Siti below.
+with_company("SD") do
+  eric = Driver.find_by!(phone: "+6592104100")
+  trip = Trip.kept.find_by!(label: "seed-driver-contractor")
+  Occurrences::Complete.call
+  past = TripOccurrence.where(trip:, date: ...Date.current).where.not(status: %w[removed cancelled skipped])
+  unless past.exists?(contractor_app_choice: "contractor", driver_end: "completed")
+    occ = past.order(date: :desc).first
+    if occ
+      reset = lambda do |run, status|
+        [ OccurrenceStopEvent, OccurrencePassenger, DriverAppAction ].each { it.where(occurrence_id: run.id, occurrence_date: run.date).delete_all }
+        run.update_columns(status:, started_at: nil, ended_at: nil, driver_end: nil, driver_end_reason: nil, end_on_board: nil, # rubocop:disable Rails/SkipsModelValidations
+                           contractor_app_choice: nil, contractor_app_chosen_at: nil, standby_arrived_at: nil, standby_left_at: nil, standby_skipped_at: nil)
+      end
+      while (left = DriverApp::Runs.on_the_road(eric, on: occ.date)) && left.id != occ.id
+        reset.(left, "completed")
+      end
+      reset.(occ, "scheduled")
+      occ.update_columns(driver_id: eric.id, vehicle_id: Vehicle.kept.find_by!(plate: "PD997M").id) # rubocop:disable Rails/SkipsModelValidations
+      account = DriverAccount.for_phone!(eric.phone).tap(&:link_memberships!)
+      drive = lambda do |step, action, at, **params|
+        DriverApp::Drive.call(account:, member: eric, occ: occ.reload, action:,
+                              params: { client_id: Digest::UUID.uuid_v5(Digest::UUID::OID_NAMESPACE, "seed-driver-contractor-#{occ.id}-#{step}"), at: at.iso8601, **params })
+      end
+      drive.("start", :start, occ.starts_at - 5.minutes)
+      drive.("choice", :app_choice, occ.starts_at - 4.minutes, choice: "contractor")
+      drive.("complete", :complete, occ.ends_at, on_contractor_app: true)
+    end
+  end
+end
+
+# A second parent phone on the Red Swastika AM 13 route list (Lee Kok Wah's School Run): parent_phone2 in the Driver
+# app. School Bus routes have one parent contact only.
+with_company("SD") do
+  student = TripStopStudent.joins(:trip_stop).find_by(name: "Lim Jia Hui", trip_stops: { trip_id: Trip.kept.find_by(label: "seed-school-run")&.id })
+  student.update!(phone2: "81234567") if student && student.phone2.blank?
 end
 
 # Kumar s/o Rajan's next run is driven by Shao Dong (Driver Away): Kumar sees it as Replaced. A replacement is dated,

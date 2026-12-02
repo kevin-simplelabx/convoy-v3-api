@@ -10,6 +10,7 @@
 #  driver_name         :string
 #  driver_phone        :string
 #  engine_number       :string
+#  fuel_type           :string
 #  make                :string
 #  model               :string
 #  notes               :text
@@ -55,6 +56,7 @@ class Vehicle < ApplicationRecord
   SIZE_NAMES = { "sedan" => "Sedan", "mpv" => "MPV", "small" => "Small Bus", "medium" => "Medium Bus", "large" => "Large Bus" }.freeze
   VIP_PATTERN = "(^|[^a-z])vip([^a-z]|$)|alphard|vellfire".freeze
   OWNERSHIPS = %w[own managed external].freeze
+  FUEL_TYPES = %w[diesel petrol electric hybrid].freeze
 
   mount_uploader :photo, ImageUploader
   tag_list :tags
@@ -76,10 +78,12 @@ class Vehicle < ApplicationRecord
 
   normalizes :plate, with: ->(v) { v.to_s.gsub(/\s+/, "").upcase }
   normalizes :chassis_number, :engine_number, with: ->(v) { v.to_s.strip.upcase.presence }
+  normalizes :fuel_type, with: ->(v) { v.presence }
 
   validates :plate, presence: true, uniqueness: { scope: :company_id, conditions: -> { kept } }
   validates :seats, numericality: { only_integer: true, greater_than: 0 }, allow_nil: true
   validates :year_made, numericality: { only_integer: true, in: 1980..2100 }, allow_nil: true
+  validates :fuel_type, inclusion: { in: FUEL_TYPES }, allow_nil: true
   validate :operator_same_company
   validate :dates_readable
   validate :plate_picked, on: :update

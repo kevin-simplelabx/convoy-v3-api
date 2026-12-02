@@ -135,7 +135,7 @@ The card fields plus:
       "boarded_at": null, "board_method": null, "board_position": null, "board_off_point": false, "alighted_at": null,
       "alight_method": null, "alight_position": null, "alight_off_point": false, "marked_by": null }
   ],
-  "before_you_go": { "not_riding": [ { "id": "S-2", "name": "Emma Lim", "point": "Blk 201 Tampines St 21", "state": "bus_not_required",
+  "before_you_go": { "not_riding": [ { "id": "S-2", "name": "Emma Lim", "position": 0, "point": "Blk 201 Tampines St 21", "state": "bus_not_required",
                                        "reason": "Unwell. Fever" } ], "skipped_points": [] }
 } }
 ```
@@ -151,9 +151,11 @@ The card fields plus:
   a pin within 20 m keeps its saved place, still no S row). `disposal.record` and the actions: [disposal.md](disposal.md).
 - `contractor` (the main contractor's app, with the driver's choice) is a card field (§ 1).
 - `contacts` = Point of Contact, `{ role, name, phone, note }`: on trips the requestor, the guest (when not the requestor)
-  and the main contractor's contact; on **School Bus** the route's attendant (`note` = the office's note, e.g. "Travels on
+  and the main contractor's contact; on a **disposal** first the `coordinator` who directs the bus: the booking's
+  coordinator (`note` = their organisation, e.g. "DBS Events") when the trip came from a booking, else the requestor
+  (then not listed again as `requestor`); on **School Bus** the route's attendant (`note` = the office's note, e.g. "Travels on
   the bus. Call first if a child is not at the stop") and the school office (the school's contact in Convoy OS). Only the
-  attendant has a `note`. The company's Operations line is on [`GET /driver/company`](profile.md#5-transport-company-get-drivercompany).
+  attendant and the coordinator have a `note`. The company's Operations line is on [`GET /driver/company`](profile.md#5-transport-company-get-drivercompany).
 - `replacement` (when this run's driver or bus was replaced): `{ kind, reason, driver_name, vehicle_plate, original_vehicle_plate }`.
 - `driver_feedback`: the Driver's Feedback on an ended trip (Complete Trip, Force End Trip — "Force ended: <reason>" when
   the driver wrote nothing —, End Disposal), or null.
@@ -198,7 +200,7 @@ and **Drop off** (`dropoff_position`); a point can have both. Marks made without
 runs) count at the child's own pick-up / drop-off point.
 
 **Before You Go**: `not_riding` = children not riding today (Bus Not Required from the parent, or marked not boarding) at
-their own stop; `skipped_points` = points that will be skipped ([Edit Route](driving.md#8-edit-route-patch-driverrunsidroute)).
+their own stop: `position` = that point's `points[].position` (place the child by it; `point` is its name); `skipped_points` = points that will be skipped ([Edit Route](driving.md#8-edit-route-patch-driverrunsidroute)).
 
 ## 5. Mark as seen: `POST /driver/runs/:id/seen`
 
@@ -213,7 +215,7 @@ Send when Trip Details opens → the card with `seen: true`.
 | `direction` | `To School`, `To Home` (School Bus, School Run), `Outbound`, `Return` (shuttle, ad hoc return), `One Way`, `Arrival`, `Departure`, `As Directed` |
 | `requires` | `attendance`, `count`, null (Ad Hoc / Charter, Airport, Disposal) |
 | `passenger.state` | `expected`, `bus_not_required` (from the parent), `not_boarding` (marked before the trip), `boarded`, `not_boarded` (ticked as not there), `alighted` |
-| `contact.role` | `requestor` Requester, `guest` Guest, `main_contractor` Main Contractor, `attendant` School Attendant, `school_office` School Office |
+| `contact.role` | `coordinator` Coordinator (disposals), `requestor` Requester, `guest` Guest, `main_contractor` Main Contractor, `attendant` School Attendant, `school_office` School Office |
 | `airport.direction` | `arrival`, `departure` |
 
 `ended` with `started_at: null` = **the run was not driven in the app**: its end time passed without a Start (the office

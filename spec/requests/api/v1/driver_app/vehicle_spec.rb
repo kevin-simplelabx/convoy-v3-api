@@ -11,8 +11,8 @@ RSpec.describe "Driver app vehicle switch" do
   let!(:f) do
     within_tenant(company) do
       ahmad = create(:driver, name: "Ahmad", phone: "+6591234567")
-      old_bus = create(:vehicle, plate: "PC8812K")
-      new_bus = create(:vehicle, plate: "PC1234X")
+      old_bus = create(:vehicle, plate: "PC8812K", fuel_type: "diesel")
+      new_bus = create(:vehicle, plate: "PC1234X", fuel_type: "hybrid")
       other = create(:vehicle, plate: "PD9999Z")
       old_bus.driver_schedules.create!(driver: ahmad, starts_on: Date.new(2026, 10, 1))
       new_bus.driver_schedules.create!(driver: ahmad, starts_on: day, start_time: "06:30")
@@ -37,7 +37,8 @@ RSpec.describe "Driver app vehicle switch" do
     token = driver_token("91234567")
 
     get api_v1_driver_app_vehicle_path, headers: as(token)
-    expect(json.dig(:data, :current)).to include(plate: "PC8812K")
+    expect(json.dig(:data, :current)).to include(plate: "PC8812K", fuel: "diesel")
+    expect(json.dig(:data, :switches, 0, :vehicle)).to include(plate: "PC1234X", fuel: "hybrid")
     expect(json.dig(:data, :switches).map { [ it.dig(:vehicle, :plate), Time.zone.parse(it[:starts_at]), it[:handover_done] ] })
       .to eq([ [ "PC1234X", Time.zone.local(2026, 11, 3, 6, 30), false ] ])
     get api_v1_driver_app_runs_path, headers: as(token)

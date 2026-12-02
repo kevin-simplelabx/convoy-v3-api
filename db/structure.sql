@@ -2058,7 +2058,7 @@ CREATE TABLE public.child_notifications (
     pushed_at timestamp(6) without time zone,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
-    CONSTRAINT child_notifications_kind CHECK (((kind)::text = ANY ((ARRAY['near'::character varying, 'at_stop'::character varying, 'late'::character varying, 'change_today'::character varying, 'coming_up'::character varying, 'notice'::character varying, 'parent_ok'::character varying])::text[]))),
+    CONSTRAINT child_notifications_kind CHECK (((kind)::text = ANY (ARRAY[('near'::character varying)::text, ('at_stop'::character varying)::text, ('late'::character varying)::text, ('change_today'::character varying)::text, ('coming_up'::character varying)::text, ('notice'::character varying)::text, ('parent_ok'::character varying)::text]))),
     CONSTRAINT child_notifications_target CHECK (((target IS NULL) OR ((target)::text = ANY (ARRAY[('watch_live'::character varying)::text, ('home'::character varying)::text, ('stops'::character varying)::text]))))
 );
 
@@ -2179,7 +2179,7 @@ CREATE TABLE public.child_skip_requests (
     answered_at timestamp(6) without time zone,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
-    CONSTRAINT child_skip_requests_reason CHECK (((reason)::text = ANY ((ARRAY['family'::character varying, 'activity'::character varying, 'unwell'::character varying, 'other'::character varying])::text[]))),
+    CONSTRAINT child_skip_requests_reason CHECK (((reason)::text = ANY (ARRAY[('family'::character varying)::text, ('activity'::character varying)::text, ('unwell'::character varying)::text, ('other'::character varying)::text]))),
     CONSTRAINT child_skip_requests_session CHECK (((session)::text = 'pm'::text))
 );
 
@@ -12805,7 +12805,9 @@ CREATE TABLE public.vehicles (
     registered_on date,
     coe_expires_on date,
     road_tax_expires_on date,
-    source character varying DEFAULT 'console'::character varying NOT NULL
+    source character varying DEFAULT 'console'::character varying NOT NULL,
+    fuel_type character varying,
+    CONSTRAINT vehicles_fuel_type CHECK (((fuel_type)::text = ANY ((ARRAY['diesel'::character varying, 'petrol'::character varying, 'electric'::character varying, 'hybrid'::character varying])::text[])))
 );
 
 
@@ -32020,6 +32022,8 @@ ALTER TABLE public.trip_occurrences
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261202100100'),
+('20261202100000'),
 ('20261201110200'),
 ('20261201110100'),
 ('20261201110000'),

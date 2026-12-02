@@ -146,6 +146,27 @@ RSpec.describe "Driver app disposal" do
     expect(json.dig(:error, :code)).to eq("not_disposal")
   end
 
+  it "names the coordinator in Point of Contact: the booking's, else the requestor (not listed twice)" do
+    token = driver_token("91234567")
+    travel_to Time.zone.local(2026, 11, 3, 9, 0)
+    within_tenant(company) { f[:trip].update!(requestor_name: "Priya", requestor_phone: "+6591110000", guest_is_requestor: true) }
+    get api_v1_driver_app_run_path(f[:runs].first.id), headers: as(token)
+    expect(json.dig(:data, :contacts)).to eq([ { role: "coordinator", name: "Priya", phone: "+6591110000", note: nil } ])
+
+    within_tenant(company) do
+      booking = Bookings::Save.call(booking: Booking.new, actor: create(:user, :admin, company:), params: {
+        client_id: f[:trip].client_id, coordinator_name: "Alex Hwang", coordinator_org: "DBS Events", coordinator_phone: "+65 9345 6612",
+        days: [ { date: day.iso8601, trips: [ { kind: "disposal", start_time: "12:00", hours: 4, pax: 6,
+                                                 points: [ { name: "DBS Asia Central", use: "pu", lat: 1.2795, lng: 103.854 } ],
+                                                 vehicles: [ { vehicle_type_id: create(:vehicle_type).id, count: 1 } ] } ] } ]
+      })
+      f[:trip].update!(booking_trip: booking.trips.first)
+    end
+    get api_v1_driver_app_run_path(f[:runs].first.id), headers: as(token)
+    expect(json.dig(:data, :contacts)).to eq([ { role: "coordinator", name: "Alex Hwang", phone: "+65 9345 6612", note: "DBS Events" },
+                                               { role: "requestor", name: "Priya", phone: "+6591110000", note: nil } ])
+  end
+
   it "answers ended to every disposal action on a block the job completed before the driver started it" do
     occ = f[:runs].first
     token = driver_token("91234567")

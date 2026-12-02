@@ -56,13 +56,14 @@ module DriverApp
       points.select { planned.include?(it[:position]) }.map { { position: it[:position], name: it[:name] } }
     end
 
-    # Children not riding today, at their own stop (the pick-up in the morning, the drop-off in the afternoon).
+    # Children not riding today, at their own stop (the pick-up in the morning, the drop-off in the afternoon): position
+    # is that point's (points[].position).
     def not_riding(passengers, points)
       names = points.to_h { [ it[:position], it[:name] ] }
       school = (points.find { it[:school] } || (@trip&.session == "pm" ? points.first : points.last))&.dig(:position)
       passengers.select { it[:state].in?(%w[bus_not_required not_boarding]) }.map do |p|
         at = p[:pickup_position] == school ? p[:dropoff_position] : p[:pickup_position]
-        { id: p[:id], name: p[:name], point: names[at], state: p[:state], reason: p[:reason] }
+        { id: p[:id], name: p[:name], position: at, point: names[at], state: p[:state], reason: p[:reason] }
       end
     end
 
@@ -110,17 +111,32 @@ module DriverApp
 
     def attachments = (@trip&.attachments || []).map { it.decorate.file_info(:file) }
 
-    # Point of Contact: requestor, guest, the main contractor's contact; on School Bus the route's attendant and the
-    # school's office (the school's client contact). Operations is on GET /driver/company.
+    # Point of Contact: requestor, guest, the main contractor's contact; on a disposal the coordinator who directs the bus
+    # (the booking's coordinator, else the requestor, who is then not listed twice); on School Bus the route's attendant
+    # and the school's office (the school's client contact). Operations is on GET /driver/company.
     def contacts
       return school_contacts(@occ.school_route) if @occ.school_route
       return [] unless @trip
 
-      [ ([ "requestor", @trip.requestor_name, @trip.requestor_phone ] if @trip.requestor_name.present?),
+      coordinator = coordinator_contact
+      requestor = [ "requestor", @trip.requestor_name, @trip.requestor_phone ] if @trip.requestor_name.present?
+      requestor = nil if coordinator && requestor && same_person?(coordinator, requestor)
+      [ coordinator, requestor,
         ([ "guest", @trip.guest_name, @trip.guest_phone ] if @trip.guest_name.present? && !@trip.guest_is_requestor),
         ([ "main_contractor", @trip.contractor_contact_name, @trip.contractor_contact_phone ] if @trip.contractor_contact_name.present?) ]
-        .compact.map { |role, name, phone| { role:, name:, phone:, note: nil } }
+        .compact.map { |role, name, phone, note| { role:, name:, phone:, note: } }
     end
+
+    def coordinator_contact
+      return unless @trip.disposal?
+
+      b = @trip.booking_trip&.booking
+      return [ "coordinator", b.coordinator_name, b.coordinator_phone, b.coordinator_org ] if b&.coordinator_name.present?
+
+      [ "coordinator", @trip.requestor_name, @trip.requestor_phone, nil ] if @trip.requestor_name.present?
+    end
+
+    def same_person?(a, b) = a[1].squish.casecmp?(b[1].squish) && a[2].to_s.delete("^0-9") == b[2].to_s.delete("^0-9")
 
     def school_contacts(route)
       attendant = route.attendant unless route.attendant&.discarded?

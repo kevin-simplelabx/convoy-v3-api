@@ -177,7 +177,7 @@ RSpec.describe "Driver app runs" do
       # the static CVR1 pass is gone (B10): has_pass = the child is signed in on their own phone (rotating pass)
       expect(d[:passengers]).to all(satisfy { !it.key?(:qr_code) })
       expect(d[:passengers].pluck(:has_pass)).to eq([ false, false, false ])
-      expect(d[:before_you_go][:not_riding]).to eq([ { id: "S-2", name: "Child 2", point: "Blk 101 Bedok North", state: "bus_not_required", reason: "Unwell. Fever" } ])
+      expect(d[:before_you_go][:not_riding]).to eq([ { id: "S-2", name: "Child 2", position: 0, point: "Blk 101 Bedok North", state: "bus_not_required", reason: "Unwell. Fever" } ])
       expect(d[:expected_pax]).to eq(2)
       expect(d[:contacts]).to eq([ { role: "attendant", name: "Mdm Rosnah", phone: "+6591112233", note: "Travels on the bus" },
                                    { role: "school_office", name: "Mrs Lee (Admin Office)", phone: "+6562411243", note: nil } ])

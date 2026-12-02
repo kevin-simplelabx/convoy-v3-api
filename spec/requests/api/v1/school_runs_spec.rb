@@ -121,6 +121,18 @@ RSpec.describe "School Runs" do
     end
   end
 
+  it "puts students of two stops with the same name on their own point, in order" do
+    stops = school_run[:stops_attributes].dup
+    stops[1] = stops[1].merge(name: "Blk 443A Bedok")
+    post api_v1_trips_path, params: { trip: school_run(stops_attributes: stops) }, as: :json
+    expect(response).to have_http_status(:created), json.inspect
+    within_tenant(company) do
+      occ = TripOccurrence.where(trip_id: json.dig(:data, :id)).order(:date).first
+      kids = Occurrences::Passengers.call(occ, points: Occurrences::Stops.detailed(occ))
+      expect(kids.map { [ it[:name], it[:pickup_position] ] }).to eq([ [ "Lim Jia Hui", 0 ], [ "Ali Hassan", 1 ], [ "Chen Yu", 1 ] ])
+    end
+  end
+
   it "marks students boarded, alighted and not boarded on the Passenger List" do
     post api_v1_trips_path, params: { trip: school_run }, as: :json
     get api_v1_occurrences_path, params: { trip_id: json.dig(:data, :id), date: "2026-11-03" }

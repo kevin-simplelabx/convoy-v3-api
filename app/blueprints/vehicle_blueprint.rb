@@ -1,7 +1,7 @@
 class VehicleBlueprint < ApplicationBlueprint
   fields :plate, :seats, :make, :year_made, :tags, :notes, :ownership, :size, :size_name,
          :default_picture, :driver_name, :driver_phone, :chassis_number, :engine_number, :registered_on,
-         :coe_expires_on, :road_tax_expires_on, :source
+         :coe_expires_on, :road_tax_expires_on, :fuel_type, :source
   # The record's own model (Draper's `model` is the wrapped record, so it is read from the object).
   field(:model) { |v| v.object.model }
   field(:vip) { |v| v.vip? }

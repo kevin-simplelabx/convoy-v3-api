@@ -29,6 +29,8 @@ on a disposal: use these instead.
 { "hours": 4.0, "suggested_start_odometer": 45252, "record": null }
 ```
 
+- Who directs the bus: `contacts[]` with `role: "coordinator"` (`{ name, phone, note }`, [runs § 4](runs.md#4-trip-details-get-driverrunsid)):
+  the booking's coordinator, else the trip's requestor. None when the trip has neither: keep the fixed label then.
 - `suggested_start_odometer`: the reading this bus ended its last disposal on (Day 2 of a multi-day booking starts from
   Day 1's end): pre-fill the Start odometer with it. Null once started, or when unknown.
 - `record` once started:

@@ -108,6 +108,28 @@ with_company("SD") do
                 points: [ pt.("Tampines Central", "pu", 1.3533, 103.9452), pt.("Marina Bay Financial Centre", "do", 1.2789, 103.8536) ], vehicles: veh.([ v23, 1 ]) }
             ] }
           ], extra: { cost_centre: "OPS-SG" })
+  # Driver app sample (Eric Pang, PD997M): a DBS roadshow disposal over three evenings, approved. Trip Details shows
+  # Day n of 3 and the booking's coordinator; yesterday's run is completed with a 30-minute extension (95_driver_app
+  # writes the record). Runs already past when the bus is set (yesterday's on a new database) take it directly, as Sync
+  # leaves past runs alone.
+  record.("DBS Bank", "PO-DBS-RS-EVE",
+          { coordinator_name: "Alex Hwang", coordinator_org: "DBS Events", coordinator_email: "alex.hwang@dbs.example", coordinator_phone: "+65 9345 6612" },
+          [ today - 1, today, today + 2 ].map do |date|
+            { date:, trips: [
+              { kind: "disposal", start_time: "18:00", hours: 4, pax: 12, note: "Roadshow evening: guests between the venues, coordinator directs",
+                points: [ pt.("DBS Asia Central", "pu", 1.2795, 103.8540) ], vehicles: veh.([ v13, 1 ]) }
+            ] }
+          end) do |booking|
+    bus = Vehicle.kept.find_by!(plate: "PD997M")
+    eric = Driver.find_by!(phone: "+6592104100")
+    booking.trips.order(:id).each do |bt|
+      trip = Bookings::Approve.call(trip: bt, user: ops, trip_value: 300).first
+      trip.vehicle_slots.find_or_initialize_by(slot_no: 1).update!(vehicle: bus)
+      Occurrences::Sync.call(trips: [ trip ])
+      TripOccurrence.where(trip:, vehicle_id: nil).update_all(vehicle_id: bus.id, driver_id: eric.id) # rubocop:disable Rails/SkipsModelValidations
+    end
+  end
+
   # Before the Client Portal this booking was a stand-in for one awaiting the client's own approval (no approval kept).
   legacy = Booking.find_by(po_number: "PO-DBS-0502")
   if legacy && legacy.approval.nil? && legacy.trips.any?(&:awaiting_client?)

@@ -84,6 +84,7 @@ The row fields plus:
 
 | Field | Description |
 | --- | --- |
+| `fuel_type` | What the bus runs on: `diesel`, `petrol`, `electric`, `hybrid` or null ([scheduler.md § 14.1](scheduler.md#141-vehicle)) |
 | `registered_on`, `chassis_number`, `engine_number`, `coe_expires_on`, `road_tax_expires_on` | Log card details (editable on the vehicle form, [scheduler.md § 14.1](scheduler.md#141-vehicle)) |
 | `upcoming_drivers` | Default driver changes still to come (own buses): `[{ starts_on, start_time, driver: { id, name } \| null }]`. "Starts on" text (add the time when not "00:00") |
 | `fuel` | Fuel & Energy summary (section 8.5) |

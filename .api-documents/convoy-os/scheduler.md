@@ -867,7 +867,7 @@ Edit Vehicle (vehicle panel) opens the vehicle form.
 | Action | Call |
 | --- | --- |
 | Open | `GET /vehicles/:id` |
-| Save | `PATCH /vehicles/:id` `{ "vehicle": { plate, seats, make, model, year_made, registered_on, chassis_number, engine_number, coe_expires_on, road_tax_expires_on, tags (list or "Coach, VIP"), notes, photo (file), remove_photo, operator_id, vehicle_team_id, driver_name, driver_phone } }` |
+| Save | `PATCH /vehicles/:id` `{ "vehicle": { plate, seats, make, model, year_made, registered_on, chassis_number, engine_number, coe_expires_on, road_tax_expires_on, fuel_type, tags (list or "Coach, VIP"), notes, photo (file), remove_photo, operator_id, vehicle_team_id, driver_name, driver_phone } }` |
 | Add | `POST /vehicles` (same body) |
 | Remove | `DELETE /vehicles/:id` → `204`; `422` "<plate> still has 2 runs and 1 workshop visit from now on. Move or cancel them first, then delete the vehicle" (refused while it has runs or scheduled visits from now on) |
 | Vehicles page list | `GET /vehicles` with the filters of section 1 and `meta.facets` |
@@ -881,6 +881,7 @@ Log card details on the form (all optional, send `""` or `null` to clear):
 | `engine_number` | Engine Number | text, saved trimmed and upper case |
 | `coe_expires_on` | COE Expiry | `YYYY-MM-DD` |
 | `road_tax_expires_on` | Road Tax Expiry | `YYYY-MM-DD` |
+| `fuel_type` | Fuel Type | `diesel` Diesel, `petrol` Petrol, `electric` Electric, `hybrid` Hybrid, or null / "" (not entered); shown in the Driver app's My Vehicle Today |
 
 The same fields come back on `GET /vehicles/:id`. A date that can't be read → 422 `{ details: { coe_expires_on: ["is not a valid date"] } }`.
 

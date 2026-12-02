@@ -19,9 +19,9 @@ Conventions: [README.md](README.md). Paths start with `/api/v1`. Needs a picked 
 
 ```json
 { "data": {
-  "current": { "id": 7, "plate": "PC8812K", "name": "Toyota Coaster", "seats": 29, "photo": { "url": "...", "thumb_url": "..." },
+  "current": { "id": 7, "plate": "PC8812K", "name": "Toyota Coaster", "seats": 29, "fuel": "diesel", "photo": { "url": "...", "thumb_url": "..." },
                "since": "2026-10-01", "since_time": null },
-  "switches": [ { "vehicle": { "id": 9, "plate": "PC1234X", "name": "Toyota Coaster", "seats": 29, "photo": null, "since": null, "since_time": null },
+  "switches": [ { "vehicle": { "id": 9, "plate": "PC1234X", "name": "Toyota Coaster", "seats": 29, "fuel": "hybrid", "photo": null, "since": null, "since_time": null },
                   "starts_at": "2026-11-03T06:30:00+08:00", "handover_done": false } ],
   "handovers": [ { "id": 3, "at": "...", "vehicle": { "id": 9, "plate": "PC1234X" }, "photos": ["..."], "highlights": [] } ]
 } }
@@ -29,7 +29,8 @@ Conventions: [README.md](README.md). Paths start with `/api/v1`. Needs a picked 
 
 - `current`: the bus the driver is on **now** (also the plate in the Drive header), or null ("None planned").
   `since` / `since_time`: "Assigned to you from 06:30 today" (`since_time` null = from the start of that day). Managed
-  drivers: their operator's bus (`since` null).
+  drivers: their operator's bus (`since` null). `fuel` (Fuel row): `diesel` Diesel, `petrol` Petrol, `electric`
+  Electric, `hybrid` Hybrid, or null (not entered on the bus in Convoy OS: hide the row). Same on `switches[].vehicle`.
 - `switches`: buses the driver takes over later today or tomorrow (Switch Vehicle row: "PC1234X at 06:30", "Handover
   inspection needed" until `handover_done`).
 - `handovers`: today's handovers (My Vehicle Today shows their photos and time).

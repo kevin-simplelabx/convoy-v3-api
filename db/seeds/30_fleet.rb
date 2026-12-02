@@ -33,6 +33,8 @@ with_company("SD") do
     [ "PA1234X", 45, "Yutong",    "ZK6122H9",       2017, nil,       %w[Coach External], "bus-4.png", kallang, "Muthu",     nil ]
   ]
 
+  # What each bus runs on (diesel unless listed; external buses: not entered). Kept once set (Edit Vehicle).
+  fuel = { "PC7939R" => "hybrid", "PE1290S" => "electric", "PD1125G" => "petrol" }
   phone = ->(i) { "+65 9#{format('%03d', 210 + (i * 37))} #{format('%04d', 4100 + (i * 371))}" }
   # Joined on the day first seeded (kept on later seeds), invited and answered no later than that.
   joined = lambda do |d, at|
@@ -55,6 +57,7 @@ with_company("SD") do
     vehicle = Vehicle.kept.find_or_initialize_by(plate:)
     vehicle.assign_attributes(seats:, make:, model:, year_made: year, vehicle_team: teams[team], tags:, operator:)
     vehicle.photo = SeedFiles.open("fleet", photo) if photo && vehicle.photo.blank?
+    vehicle.fuel_type ||= fuel.fetch(plate, "diesel") unless operator&.external?
     if operator&.external?
       vehicle.assign_attributes(driver_name:, driver_phone: phone.(i))
     end

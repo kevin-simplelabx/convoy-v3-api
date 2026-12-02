@@ -15,7 +15,8 @@ RSpec.describe "Session" do
     expect(response.headers["Set-Cookie"]).to be_nil
     expect(user.allowlisted_jwts.sole).to have_attributes(name: "iPhone 16", company_id: nil)
 
-    get api_v1_session_path, headers: { "Authorization" => "Bearer #{json.dig(:data, :token)}" }
+    # still within the token's 30 days
+    travel_to(Time.zone.local(2026, 11, 2, 9, 5)) { get api_v1_session_path, headers: { "Authorization" => "Bearer #{json.dig(:data, :token)}" } }
     expect(json.dig(:data, :user, :email)).to eq(user.email)
     expect(json[:data]).not_to have_key(:token)
   end

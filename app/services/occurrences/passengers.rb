@@ -99,11 +99,15 @@ module Occurrences
 
     def school_run
       list = SchoolRuns::Passengers.call(@occ)[:stops]
-      by_name = @points.reject { it[:waypoint] }.index_by { it[:name] }
+      # route-list stops are matched to points by name, in order: the second stop of a name is the second point of it
+      by_name = @points.reject { it[:waypoint] }.group_by { it[:name] }
+      seen = Hash.new(0)
       pm = @occ.trip.session == "pm"
       school = pm ? @points.first : @points.last
       list.flat_map do |stop|
-        point = by_name[stop[:name]] || school
+        same = by_name[stop[:name]] || []
+        point = same[seen[stop[:name]]] || same.first || school
+        seen[stop[:name]] += 1
         stop[:students].map do |st|
           { id: st[:key], name: st[:name], gender: nil, level: st[:class_name], address: nil, parent_name: st[:parent_name],
             parent_phone: st[:phone], parent_phone2: st[:phone2], note: st[:note], photo: nil, has_pass: false,

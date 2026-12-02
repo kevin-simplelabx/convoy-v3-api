@@ -4,6 +4,7 @@ class DriverVehicleBlueprint < Blueprinter::Base
   field(:plate) { |r| r[:vehicle].plate }
   field(:name) { |r| [ r[:vehicle].object.make, r[:vehicle].object.model ].compact_blank.join(" ").presence }
   field(:seats) { |r| r[:vehicle].seats }
+  field(:fuel) { |r| r[:vehicle].object.fuel_type }
   field(:photo) { |r| r[:vehicle].photo_info }
   field(:since) { |r| r[:since] }
   field(:since_time) { |r| r[:since_time] }

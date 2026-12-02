@@ -72,6 +72,16 @@ RSpec.describe "Vehicles" do
                                    coe_expires_on: "2033-03-14", road_tax_expires_on: "2027-06-30")
   end
 
+  it "sets what the bus runs on, or clears it" do
+    patch api_v1_vehicle_path(fleet[:van]), params: { vehicle: { fuel_type: "electric" } }, as: :json
+    expect(json.dig(:data, :fuel_type)).to eq("electric")
+    patch api_v1_vehicle_path(fleet[:van]), params: { vehicle: { fuel_type: "lpg" } }, as: :json
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(json.dig(:error, :details)).to include(:fuel_type)
+    patch api_v1_vehicle_path(fleet[:van]), params: { vehicle: { fuel_type: "" } }, as: :json
+    expect(json.dig(:data, :fuel_type)).to be_nil
+  end
+
   it "refuses a log card date that isn't a date" do
     patch api_v1_vehicle_path(fleet[:van]), params: { vehicle: { coe_expires_on: "next year" } }, as: :json
     expect(response).to have_http_status(:unprocessable_content)

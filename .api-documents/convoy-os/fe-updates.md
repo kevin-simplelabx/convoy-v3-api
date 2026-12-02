@@ -4,6 +4,14 @@ Changes to existing Convoy OS endpoints made while building other apps (Convoy D
 on (renamed, removed or changed fields and endpoints). New optional fields are not listed here; they are in the menu
 documents. Newest first. Each item: what changed, before → after, and what the front-end has to do.
 
+## 02/12/2026 — Fuel Type on Edit Vehicle (Driver API-ISSUES #39)
+
+New optional field; no breaking change.
+- **Edit Vehicle** (Scheduler › vehicle panel, Fleet): add a **Fuel Type** select (Diesel, Petrol, Electric, Hybrid, empty =
+  not entered) sending `fuel_type` (`diesel` / `petrol` / `electric` / `hybrid`, or "" to clear) on `PATCH /vehicles/:id`;
+  `GET /vehicles` and `/vehicles/:id` return it. Other values → 422 with `details.fuel_type`. The Driver app shows it on My
+  Vehicle Today ([scheduler.md § 14.1](scheduler.md#141-vehicle)).
+
 ## 30/11/2026 — Boarding pass scan and off-point records (tasks B10, D3b)
 
 New optional field; no breaking change.

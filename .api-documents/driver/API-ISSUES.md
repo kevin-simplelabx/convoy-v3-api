@@ -4,10 +4,12 @@ Mismatches between the Driver app API on staging (https://convoy-api-staging.con
 (convoy-v3-api/.api-documents/driver/). Each endpoint is called on staging before it is wired; the scrubbed answers are
 kept as test fixtures in test/fixtures/. The backend answers in fe-updates.md.
 
-Last re-checked 2026-12-01 against convoy-v3-api 694a253 ("Update API for 30 Nov html version"). **Open: 4 (#35–#38).**
-The next issue is #39. #22–#34 (design changes 24–29/11) are answered and live on staging: closed below; the app work
-they need is under [Breaking now](#breaking-now-the-api-of-0112-already-on-staging). App-side gaps (the API has it,
-the app doesn't use it yet) and features of the old app are under [Gaps](#gaps-app-side-2611).
+Last re-checked 2026-12-02 against convoy-v3-api d536b9a (#35–#38 fixed in 012b0d3). **Open: 4** (#39–#42, none blocking:
+requests that would remove app placeholders, and sample data). The next issue is #43.
+#22–#34 (design changes 24–29/11) are answered and live on staging; the app work they need is under
+[Breaking now](#breaking-now-the-api-of-0112-already-on-staging). App-side gaps (the API has it, the app doesn't use it
+yet) and features of the old app are under [Gaps](#gaps-app-side-2611). What is still to do, in one list:
+[Left to do](#left-to-do-0212).
 
 ## Open
 
@@ -20,48 +22,79 @@ New issues go here, newest on top, in the integration.md § 9 format:
     Doc says: <doc>.md § x — what the doc says, and what the app does meanwhile
     ```
 
-### 38. Company Profile: distance (01/12)
+## 42. Sample data (02/12)
 ```
-Endpoint: GET /driver/companies/driver-7 (Siti)
-Got:      metrics { from 2026-10-19, total_trips 278, hours_driven 75.6, distance_km 14.5, avg_rating null }
-Doc says: auth § 10.5: Distance tile from distance_km (example 112 trips, 3120.4 km)
-Needs:    14.5 km for 278 trips looks wrong (seed with no km, or the sum misses most runs); 75.6 h for 278 trips too.
-```
-
-### 37. Seed: Siti's SSS AM 1 (run 1841) attendance against the records (01/12)
-```
-Endpoint: GET /driver/runs/1841 (Siti, 20/11)
-Got:      Ethan Tan board_position 1, board_off_point true, boarded_at 06:30 (point 0's arrival), board_method qr, but
-          point 1 is skipped (06:38, "Passengers are late"). Six children have board_position and alight_position 3;
-          the records say boarded 5 at point 0 and alighted 5 at point 3.
-Doc says: fe-updates 30/11 attendance: "Counts come from the records … recounted by the server after each attendance
-          call and Complete"
-Needs:    the seed to match the new rule (or the recount to run on seeded runs), so Plan shows the same numbers as the
-          passenger list.
+Endpoint: GET /driver/runs, GET /driver/runs/:id   (Siti, Eric, Tony)
+Got:      no run in these states on staging: a disposal started with an extension (Eric's 3021–3023 are not started,
+          record null); a booking over several days (`series` null on every run); a School Bus run in term (holidays);
+          a passenger with `parent_phone2` (none on run 1841); a run driven in the main contractor's app
+          (Eric's 3314 / 3315: `contractor.choice` null)
+Doc says: runs.md § 4, disposal.md § 1, driving.md § 12 — the app now shows all of these (02/12), checked only with test
+          fixtures, because reaching these states means writes that change the sample accounts.
+Needs:    seed them for one sample driver (or say which runs may be driven for testing).
+App meanwhile: widget tests with fixtures.
 ```
 
-### 36. Docs say "Not deployed yet", but staging serves it, and sign-in breaks (01/12)
+## 41. Before You Go: the point of a child not riding (02/12)
 ```
-Endpoint: POST /driver/session/code { phone } → 400 bad_request "param is missing or the value is empty or invalid:
-          country"; POST /driver/session { phone, code, device_name } → 422 "This phone has no device id"
-Got:      everything in fe-updates 30/11 is on staging already (probed: /earnings, /sessions, PUT /shift,
-          /shift/still_here, /companies/:key, /runs/:id/scan, the new config, session, profile, runs and passenger
-          fields, the new-device step with dev_code). The app on staging today cannot sign in.
-Doc says: fe-updates 30/11, every section: "Not deployed yet"; auth § 1: a missing country is 422 "Pick your region"
-          (details.country)
-Needs:    the docs to say what is live; a missing country answered 422 "Pick your region" like the doc, not the Rails
-          400 text. Tell us before a breaking change reaches staging.
-App:      sign-in must send country, device_id, platform and handle next: new_device (see Breaking now).
+Endpoint: GET /driver/runs/1841   (Siti)
+Got:      before_you_go.not_riding[] = { id, name, point: "Blk 101 Bedok North", state, reason } — the point's name only
+Doc says: runs.md § 4 — "children not riding today at their own stop"; nothing gives the stop's position.
+Needs:    `position` (the child's own stop) on each `not_riding` row.
+App meanwhile: matches the stop by name (the first point with that name), so two points with the same name would put
+          the child on the first one.
 ```
 
-### 35. Earnings: November answers 500 (01/12)
+## 40. Disposal: the coordinator (02/12)
 ```
-Endpoint: GET /driver/earnings?month=2026-11 (Siti) → 500 internal_server_error, every time; ?month=2026-12, 2026-10,
-          2026-09 → 200; Eric ?month=2026-11 → 200. ?month=2026-11-01 (Siti) → 500; ?month=nov (Eric) → 422
-          "Month must look like 2026-11".
-Doc says: earnings § 2: month YYYY-MM, any month in `months` (Siti's lists 2026-12 … 2026-09)
-Needs:    Siti's November to load; a malformed month answered 422, not 500.
+Endpoint: GET /driver/runs/3021   (Eric, disposal)
+Got:      contacts: [] — contact roles are requestor, guest, main_contractor, attendant, school_office (runs.md § 6)
+Doc says: disposal.md § 1 — "the coordinator directs" the bus during the block, but no field names them or their phone.
+Needs:    the event's coordinator on a disposal: a `coordinator` contact role { name, phone, note }, or
+          `disposal.coordinator`.
+App meanwhile: the disposal screen shows a fixed "Event Transport Coordinator" label with no name or call button.
 ```
+
+## 39. My Vehicle Today: fuel type (02/12)
+```
+Endpoint: GET /driver/vehicle   (Siti, Eric)
+Got:      current { id, name, photo, plate, seats, since, since_time } — no fuel
+Doc says: vehicle.md § 1 — no fuel field; the prototype's My Vehicle Today has a Fuel row (sample "Diesel").
+Needs:    `fuel` on `current` and on each `switches[].vehicle` (e.g. diesel, petrol, electric, hybrid).
+App meanwhile: the Fuel row shows a fixed "Diesel".
+```
+
+## Left to do (02/12)
+
+Nothing blocks the app on the server; #39–#42 above are requests (fuel, coordinator, Before You Go position, sample
+data). Everything on [Breaking now](#breaking-now-the-api-of-0112-already-on-staging) is
+done; the rest is app work (details in the [Gaps](#gaps-app-side-2611) tables) and checks on a real phone.
+
+**Built 02/12 in the app's own style (no prototype design; for design review)**: late-start warning above the swipe
+(`late_warning_minutes`); the disposal record in Trip Details (started early / n min late, start and end odometer with the
+dash photos, km, released by with the signature, each extension); "On {name}'s app" on the run card; `trip_label` as the
+trip id everywhere (#TID…), "Day n of N" from `series`; the passenger card's second number (`parent_phone2`) and today's
+marks (when, how, by whom); marking up the six handover side photos (`marked[<side>]`, `marks[<side>]`). Not built:
+attendance by `card` / `palm` (needs hardware).
+
+**Smaller app gaps**: done 02/12: a handover made offline is kept with its `client_id` and sent when back online (also
+before Switch Company / sign-out); a photo no longer on the phone goes back to be taken again before sending; disposals
+get the meeting point's geofence on the way there (and the Arrive countdown now shows on the way to Point 1). Kept as it
+is (decided 02/12): a managed driver's Transport Company row shows the company whose trips they drive. Not possible:
+`gsm_bars` on iOS (no API); a socket on the company picker (nothing to watch).
+
+**Placeholders in the app** (no API needed): Arrival Sounds plays nothing; About version fixed and What's new / Help
+Centre / Terms / Privacy do nothing; Bahasa Melayu and Tamil "coming later"; Fuel fixed "Diesel" (no API field);
+disposal "Event Transport Coordinator" label fixed; mock leftovers in code and CLAUDE.md.
+
+**Checks on a real phone** (built, tried on simulators / emulators or staging reads only): Face ID, licence camera and
+background location on iPhone; QR scan on a live School Bus trip; standby while driving; the off-shift reminder firing;
+Force End on a running disposal block; the tablet layout on an iPad; Trip Alerts off stopping pushes; offline geofence
+alerts sent later; `battery_pct` / `gsm_bars` on the points. Writes not driven on staging because they change sample
+data: Account Security changes, Force End / End Disposal / contractor Complete with `feedback`.
+
+**Outside the app:** APNs key upload (iOS push), a production API host (#19), a native-speaker check of the Chinese
+strings. The old app's features (Gaps › Old app features) are not planned.
 
 ## Breaking now: the API of 01/12, already on staging
 
@@ -70,34 +103,34 @@ Siti, Eric and Tony):
 
 | Area | What changed on the server | App today | Doc |
 | --- | --- | --- | --- |
-| Sign-in | `country` on `/session/code` and every sign-in; `device_id` (once per install, secure storage), `platform`; numbers must start with `+` | sends `{ phone }` / `{ phone, code, device_name }`: **cannot sign in** | auth § 1–3 |
-| Sign-in | A code or password sign-in may answer `{ next: "new_device", email_masked, pending_token, expires_in }` for a verified email on a new phone → `POST /session/new_device` (staging gives `dev_code`) | expects a token (Eric now gets this step) | auth § 4 |
-| Sessions | Several phones stay signed in; push token per phone | assumes one phone at a time (the "signed in elsewhere" 401 toast) | auth § 7.2 |
-| Passwords | 8+ with lower, upper, number, special | phone checks 8 characters | auth § 11 |
-| QR | `passengers[].qr_code` gone; `POST /runs/:id/scan { code, mode, position }` → `{ result, tone, text, passenger_id, name, set }` | matches `qr_code` on the phone: **every scan is unknown** | driving § 6.1 |
-| Profile | `residential_status` is `Citizen`, `Permanent Resident`, `Work Pass`, `Other` (others 422); `id_label` FIN for Work Pass | offers Singapore Citizen / Employment Pass / S Pass / Work Permit: **saving fails** | profile § 7 |
-| Profile | `completeness.items` keys `phone`, `personal_details`, `email_password`, `driving_licence`, `vocational_licence`, `photo`, `address`, each with `required`; `total` 7; `required_done` | maps the old keys `name`, `date_of_birth`, `licences` | profile § 1 |
-| Bell | Answers with no company picked (account lines: requests, Welcome); `important`, `request`, `meta.important`; kinds `connection_request`, `welcome` | handles the old kinds only; Welcome lines show as unknown | notifications § 7 |
-| Runs | `standby` on the card too, new shape `{ same, at_first_point, location, minutes, report_time, pickup_time, times }`; `null` when no standby step | model has the old Trip Details shape | runs § 1, § 4 |
+| Sign-in | `country` on `/session/code` and every sign-in; `device_id` (once per install, secure storage), `platform`; numbers must start with `+` | **Done 01/12** (`DeviceIdentity`; Siti and Eric checked on the simulator). Select your region built 01/12: `regionProvider` sends the pick as `country`; staging takes `+60 / +886 / +66 / +852` numbers with any region and drops a trunk 0 | auth § 1–3 |
+| Sign-in | A code or password sign-in may answer `{ next: "new_device", email_masked, pending_token, expires_in }` for a verified email on a new phone → `POST /session/new_device` (staging gives `dev_code`) | **Done 01/12**: Extra Verification card on Sign In, Resend OTP, `sign_in_expired` back to Log in; staging "Staging: fill" link from `dev_code` (`.maestro/manual/new_device.yaml`) | auth § 4 |
+| Sessions | Several phones stay signed in; push token per phone | **Done 01/12**: the 401 toast no longer says another phone; Logged-in Devices lists the sessions (Account Security) | auth § 7.2 |
+| Passwords | 8+ with lower, upper, number, special | **Done 01/12**: Email and Password shows "Password should have:" with a tick per rule (prototype wording) and saves only when all five are met; the server's `details.password` still shows under the field. Change Password on its own (`PATCH /driver/password`) and the new-email code step come with Account Security | auth § 11 |
+| QR | `passengers[].qr_code` gone; `POST /runs/:id/scan { code, mode, position }` → `{ result, tone, text, passenger_id, name, set }` | **Done 01/12**: each scan calls `/scan` (tab → `mode`, sheet's point → `position`), flash by `tone`; ticks from other points saved at the sheet's point (`position` on the attendance call, also queued); "Already on board / got off" from the sheet; offline "No connection, tick by hand". Not driven on a real trip yet (no School Bus runs on staging in the holidays) | driving § 6, 6.1 |
+| Profile | `residential_status` is `Citizen`, `Permanent Resident`, `Work Pass`, `Other` (others 422); `id_label` FIN for Work Pass | **Done 01/12**: the editor offers the four values, Citizen shown when nothing is saved; the ID row follows `id_label` | profile § 7 |
+| Profile | `completeness.items` keys `phone`, `personal_details`, `email_password`, `driving_licence`, `vocational_licence`, `photo`, `address`, each with `required`; `total` 7; `required_done` | **Done 01/12**: Complete My Profile lists the server's 7 items in order (prototype "You are in!" labels) with Required / Recommended pills; "n of total" from the server. "Later, go to my trips" (`required_done`) belongs to the onboarding screens, not built | profile § 1 |
+| Bell | Answers with no company picked (account lines: requests, Welcome); `important`, `request`, `meta.important`; kinds `connection_request`, `welcome` | **Done 01/12**: Important (pending requests with Decline / Accept and the 48 h countdown, notices to acknowledge) and Recent with Mark all as read (opening no longer marks all read); bell dot on `important`; push for a request opens the bell without Switch Company. View Company Profile on the request card (built 01/12). The bell with no company picked built 01/12 (new account checked on the Android emulator: Welcome line, cable ticket works with no company, runs answer 422 "Pick a company first" so trips are not loaded). The local "App permission required" card built 02/12 (`PermissionCard`) | notifications § 7 |
+| Runs | `standby` on the card too, new shape `{ same, at_first_point, location, minutes, report_time, pickup_time, times }`; `null` when no standby step | **Done 01/12**: new shape; Drive card line ("Standby 13:45 · place" / "Report by 15:45 at Point 1"); Trip Details S row and the Point 1 report line; On Route standby leg (below). S pin and dashed line on the Trip Details map (built 01/12; Eric's run 3142 checked on the Android emulator: the bay is 70 m from Point 1, so the S sits under the 1 as in the prototype) | runs § 1, § 4 |
 | Attendance | `requires` null for ad hoc / charter / airport / disposal (Eric: all null) | already follows `requires` | runs § 1 |
 
 New API the app can now build on (each was a #22–#34 question):
 
 | Feature (change note) | API on staging |
 | --- | --- |
-| Shift, off-shift reminder (#22) | `PUT /driver/shift { on, at }` (`on_a_trip` 422), `POST /driver/shift/still_here`, `shift` in the session, `gps` idle/warm-up keys and `shift_reminder` in the config; positions off shift `recorded: 0, shift: false` |
-| My Earnings (#23) | `GET /driver/earnings?month=` (`state` `ok` / `not_own_driver` / `no_earnings`), `earnings { visible, scope, own }` in the config; statement as data, PDF built on the phone |
-| Account Security (#24) | `PATCH /driver/password`, `/password/code` → `/verify` → `/reset`, `GET /driver/sessions`, `DELETE /driver/sessions/others`, change mobile (`/mobile/code`, `/mobile/number`, `PATCH /mobile`), delete account (`/account/code`, `DELETE /account`, `notice` on sign-in) |
-| Region, new device, email verify (#25) | `country`, `next: new_device`, `PATCH /profile/email` → `email_code` → `POST /profile/email/verify`, `account.email_verified` / `country` |
-| Biometric log-in (#26) | `PUT` / `DELETE /driver/biometric`, `POST /biometric/code`, `POST /session/challenge`, `POST /session/biometric`; `this_phone.biometric` |
+| Shift, off-shift reminder (#22; built 01/12: switch, start dialog, no sharing off shift, idle location mode (Android service: warm-up, 100 m / 1 min, parked with network fixes and still_here; iOS the same in Dart while the app runs, no OS region monitoring), Still working? local notifications and the Drive card. Checked on the Android emulator: idle start and warm-up points sent (Kumar), trip mode in the start window (Siti); parked and the reminders only in tests) | `PUT /driver/shift { on, at }` (`on_a_trip` 422), `POST /driver/shift/still_here`, `shift` in the session, `gps` idle/warm-up keys and `shift_reminder` in the config; positions off shift `recorded: 0, shift: false` |
+| My Earnings (#23; built 01/12: Account › Company › My Earnings by `earnings.visible`, month switcher, card and parts, on-hold note, Trips this month, statement PDF made on the phone and shared; checked on staging with Eric (December, November with the statement) and Tony (`not_own_driver`)) | `GET /driver/earnings?month=` (`state` `ok` / `not_own_driver` / `no_earnings`), `earnings { visible, scope, own }` in the config; statement as data, PDF built on the phone |
+| Account Security (#24) | **Built 01/12** (Account › Personal › Account Security, `SecurityFlowScreen`): Change Password, Forgot Password (also from Log in), Change Mobile Number (email code → new number → its code; Add an email first), Logged-in Devices with Log Out of All Other Devices, Delete Account (I understand → mobile code → scheduled, then Log in); `notice` toast on sign-in. Checked on staging: sessions list, the 422s (unknown email, wrong code, `email_needed`, wrong current password); the write paths not driven (they change the sample accounts). The new-email code step is built too (see #25) |
+| Region, new device, email verify (#25; all built 01/12) | `country`, `next: new_device`, `PATCH /profile/email` → `email_code` → `POST /profile/email/verify`, `account.email_verified` / `country` |
+| Biometric log-in (#26; built 01/12: Log in button, offer after sign-in, switch in Configurations and Account Security; enrol and log-in checked on the Android emulator with Eric, switched off after) | `PUT` / `DELETE /driver/biometric`, `POST /biometric/code`, `POST /session/challenge`, `POST /session/biometric`; `this_phone.biometric` |
 | Connection requests (#27) | bell kind `connection_request` with `request { key, state, company { verified }, requested_by, expires_at }`, 48 h auto-decline, push `data.kind` |
-| Company Profile (#28) | `GET /driver/companies/:key` (verified, email, phone, website, metrics; pending ones too) |
-| Licence capture (#29) | `POST /driver/licences/capture` (multipart, `kind`, `card_version` physical / digital, `expires_on`); `card_version`, `captured`, `captured_at`; counts without classes |
-| Start with GPS off (#30) | `gps_off: true` on `start` / `disposal_start`; `gps_off_at` on runs |
-| Standby (#31) | `standby_arrive`, `standby_leave`, `standby_skip` (errors `standby_open` …); `at_first_point` decided by the server |
-| Attendance (#32) | `board_position` / `alight_position`, `board_off_point` / `alight_off_point`, `has_pass`; `position` on marks; re-save replaces; records recounted by the server |
+| Company Profile (#28; built 01/12: from the request card, Employment History and Transport Company; Eric's active, pending and past checked on staging) | `GET /driver/companies/:key` (verified, email, phone, website, metrics; pending ones too) |
+| Licence capture (#29; built 01/12: Driving Credentials and Complete My Profile open the flow; camera with the card frame on the Android emulator up to Review, Eric's photos not replaced) | `POST /driver/licences/capture` (multipart, `kind`, `card_version` physical / digital, `expires_on`); `card_version`, `captured`, `captured_at`; counts without classes |
+| Start with GPS off (#30; built 01/12: Continue Without GPS sends `gps_off: true`) | `gps_off: true` on `start` / `disposal_start`; `gps_off_at` on runs |
+| Standby (#31) | **Built 01/12**: On Route Arrive at Standby Location → Go to Point 1 → Arrive at Point 1, Skip Standby (asks first), statuses Late to report / Reported on time / late; Report by · Pick-up at Point 1; no Point 1 geofence while the standby is open; queued offline. Not driven on staging yet (Siti's 07:45 shuttles, Eric's 14:00 transfer on 02/12) |
+| Attendance (#32; built 01/12: re-edit prefills from the positions, tabs keep their ticks, Confirm sends only changes with `expected` for a tick taken off, corrections at the child's own point, on-board total from the children, All passengers in Pick up / Drop off) | `board_position` / `alight_position`, `board_off_point` / `alight_off_point`, `has_pass`; `position` on marks; re-save replaces; records recounted by the server |
 | Rotating QR (#33) | `POST /runs/:id/scan` (checked: junk code → `not_on_trip`, danger, "Not on this trip"); offline = tick by hand |
-| Drive list (#34) | a move to another bus with the same driver stays (`replacement.kind: "veh"`, "Replacement Vehicle"); `replaced` = Handed Over. Force End on a disposal (`end_odometer` null) |
+| Drive list (#34) | a move to another bus with the same driver stays (`replacement.kind: "veh"`, "Replacement Vehicle"); `replaced` = Handed Over. Force End on a disposal (`end_odometer` null; built 01/12: Force End in the Trip Details menu during the block too, On Route already had it; offline the block closes with no odometer. Checked on Eric's disposals: before Start `not_started`, after the end `ended`; a running block not force ended on staging) |
 
 ## Gaps, app side (26/11)
 
@@ -108,28 +141,15 @@ what is needed unless the last column says otherwise. Nothing here is fixed yet;
 
 | Area | Gap | Doc |
 | --- | --- | --- |
-| Push | `DELETE /driver/device` is never called (`removeDevice()` unused); the Trip Alerts toggle is saved on the phone only and doesn't stop pushes | notifications § 5.2 |
-| Start | Swipe window fixed at `Constants.startWindowMinutes = 60`; `config.start_early_minutes` used by GPS only. `too_early` / `busy` show only as a toast | auth § config, driving § 2 |
-| Start | No late-start warning: `config.late_warning_minutes` unused (the old app warned after 30 min) | driving § 2 "the app shows its warning from `starts_at`" |
-| Force End | No `feedback` field in the sheet; not sent | driving § 10 |
-| Disposal | End Disposal sends no `feedback` (server summary always used); `early_start`, `late_minutes`, start/end photos, release signature and the `extensions` history are not shown | disposal § 5, § 6 |
-| Main contractor | Complete with `on_contractor_app` sends no `feedback`; the run card doesn't say "On {name}'s app" | driving § 12, runs § 1 |
-| Attendance | `lat` / `lng` not sent; methods `card` / `palm` unused; QR scans sent on Confirm, not one call per scan | driving § 6 |
-| Trip Details | Parsed, not shown: `standby` block, `series` ("Day n of N"), `trip_label`, `parent_phone2` (2nd Call Parent), passenger `boarded_at` / `alighted_at` / `board_method` / `marked_by`; Before You Go rebuilt on the phone instead of `before_you_go.skipped_points` | runs § 4, screen-map |
-| Replaced | The temp-driver bar in Trip Details has fixed text without name, plate or `replacement.reason` (the Drive card shows "Handed to {name}" since 30/11) | runs § 1, § 4 |
-| Managed drivers | `employer_name` parsed, never shown (the app shows the company name + Managed by) | auth § 6 |
-| Vehicle | My Vehicle Today: no `current.photo`, no today's `handovers`, only the first pending switch; Vehicle History handovers text only (model drops `declared_at`, `highlights`, photos); no month picker for `?month=` | vehicle § 1, § 4 |
-| Handover | The six side photos can't be marked up (`marked[<side>]`, `marks[<side>]` unused); not queued offline; a missing upload file is skipped silently | vehicle § 3 |
-| GPS | `battery_pct`, `gsm_bars` not sent; `POST /positions` answer `vehicle: null` / `recorded: 0` ignored; geofence calls not queued offline and errors dropped; no geofence on disposal meeting points | gps § 1–3 |
-| WebSocket | `runs_changed` doesn't reload `GET /driver/vehicle` or the Plan month dots; no socket on the company picker; `reject_subscription` ignored | ../websocket.md |
-| Config | `date_format: dmon` shown as dmy | auth § config |
+| Attendance | Methods `card` / `palm` unused (no design, needs hardware) | driving § 6 |
+| GPS | `gsm_bars` sent on Android only (iOS has no API for it) | gps § 1–3 |
+| WebSocket | No socket on the company picker (no company: nothing to watch) | ../websocket.md |
 
 ### Local-only or placeholder in the app
 
 | Area | Gap |
 | --- | --- |
 | Settings | Arrival Sounds toggle saved but nothing plays (no audio code) |
-| Settings | App Permissions screen is fixed text ("3 of 3 allowed"), not the real permission state |
 | Settings | About: version fixed "v1.0.0 (1)"; "What's new" does nothing. Help Centre rows have no action; Terms / Privacy are one fixed line each |
 | Settings | Bahasa Melayu and Tamil listed as "coming later" |
 | My Vehicle Today | Fuel is a fixed "Diesel" (no API field) |
@@ -140,13 +160,13 @@ what is needed unless the last column says otherwise. Nothing here is fixed yet;
 
 | Feature (old app) | API |
 | --- | --- |
-| Forgot / reset password (email code → new password) | Live 01/12: auth § 6 |
-| Change mobile number with an SMS code | Live 01/12: auth § 7.4 (email code, then new-number code) |
-| Change email verified by a code (new app sets it without one) | Live 01/12: `email_code` → `POST /driver/profile/email/verify` (profile § 3) |
-| "New device detected" email-code check | Live 01/12: auth § 4 (breaking, see above) |
+| Forgot / reset password (email code → new password) | Built 01/12 (auth § 6) |
+| Change mobile number with an SMS code | Built 01/12 (auth § 7.4: email code, then new-number code) |
+| Change email verified by a code | Built 01/12: after a new email the code step opens (Skip for now); Account Security › Email shows Not verified and asks for a code (profile § 3) |
+| "New device detected" email-code check | Built 01/12 (auth § 4) |
 | Forced update (`GET app_versions`, open the store) | **Not in the docs**: `GET /driver/config` has no version field |
-| Region picker before sign-in | Live 01/12: `country` required (SG MY TW TH HK), one host |
-| Biometric sign-in (Face / Touch ID) | Live 01/12: device key + signed challenge (auth § 5) |
+| Region picker before sign-in | Live 01/12: `country` required (SG MY TW TH HK), one host. Built 01/12 |
+| Biometric sign-in (Face / Touch ID) | Live 01/12: device key + signed challenge (auth § 5). Built 01/12 |
 | Sound cues on trip steps (on the way, arrive, leave, skip, count, end) | Phone-only |
 | Screen kept on during a trip (wakelock) | Phone-only |
 | Start Trip Early override (before the window, with a warning) | Server refuses `too_early` more than `start_early_minutes` before |
@@ -154,7 +174,7 @@ what is needed unless the last column says otherwise. Nothing here is fixed yet;
 | Signed in on another phone: instant dialog over the socket (new app: toast at the next 401) | No longer applies: several phones stay signed in (01/12) |
 | Passenger count sent with each GPS point, shown in the Android location notification | Not in gps.md |
 | Road ETA from Mapbox / Google directions (new app: schedule + straight line) | No ETA field; needs a maps key |
-| Profile photo crop; licence camera with a card frame; font size small / medium / large (new: on / off) | Phone-only |
+| Profile photo crop; licence camera with a card frame (built 01/12, the photo is cropped to the frame); font size small / medium / large (new: on / off) | Phone-only |
 | Company links in an in-app webview / PDF viewer (new: external app) | Phone-only |
 | Crash reporting (Firebase Crashlytics) | Phone-only (Firebase project convoy-v3-transport-company) |
 
@@ -189,12 +209,16 @@ All checked on staging. Numbers are kept so `API-ISSUES #N` references in old co
 | 23 | Earnings | Built 30/11: `GET /driver/earnings?month=`, `earnings { visible, scope, own }` in the config; PDF made on the phone. Live (Siti's November: #35) |
 | 24 | Account Security | Built 30/11: forgot / change password, sessions list and log out others (several phones allowed), change mobile, delete account with 30 days. Live |
 | 25 | Sign-in | Built 30/11: `country`, `device_id`, new-device email code, email verify code. Live and breaking (#36) |
-| 26 | Biometric | Built 30/11: device key, challenge, `/session/biometric`. Live (not probed: needs a key) |
+| 26 | Biometric | Built 30/11: device key, challenge, `/session/biometric`. Probed 01/12 with a software P-256 key on Siti's probe session: enrol, sign-in (`sign_in_method: biometric`), `confirm_needed`, code, off, `biometric_off`, `biometric_failed` (a failed try uses the challenge) all as documented |
 | 27 | Connection requests | Built 30/11: bell kind `connection_request`, `request`, 48 h expiry, bell without a company. Live (Siti: `meta.important` 1) |
-| 28 | Company Profile | Built 30/11: `GET /driver/companies/:key`. Live (distance: #38) |
-| 29 | Licence capture | Built 30/11: `POST /driver/licences/capture`, `card_version`; completeness without classes. Not probed (upload) |
+| 28 | Company Profile | Built 30/11: `GET /driver/companies/:key`. Live (distance: #38). Probed 01/12: active, pending (`metrics: null`), past (`ended_on`, `connected_on: null`), a managed record (Tony), 404 for another driver's key; as documented |
+| 29 | Licence capture | Built 30/11: `POST /driver/licences/capture`, `card_version`; completeness without classes. Probed 01/12 on a new account (+65 9876 9901, no sample data touched): `dl` front + back without expiry (`missing`), `vl` digital with expiry, `vl` physical again keeps the stored expiry, `422` for kind `other` and a missing back; both tick the checklist with no classes. Answers `200` (not `201`) |
 | 30 | GPS-off start | Built 30/11: `gps_off: true` on start / disposal_start, `gps_off_at` on runs (field seen) |
 | 31 | Standby | Built 30/11: standby on the card in a new shape, `standby_arrive` / `leave` / `skip`, `at_first_point`. Card field live (Siti's shuttles) |
-| 32 | Attendance | Built 30/11: positions on passengers and marks, re-save replaces, server recounts. Fields live (seed: #37) |
+| 32 | Attendance | Built 30/11: positions on passengers and marks, re-save replaces, server recounts. Fields live (seed: #37). Checked 01/12 on run 1841: re-sending the 6 saved alights at point 3 left every point's record as it was (replaces, never adds); the alight times may now read 08:05 |
 | 33 | Rotating QR | Built 30/11: `POST /runs/:id/scan`, `qr_code` removed, `has_pass`. Live |
 | 34 | Drive list | Answered 30/11: same-driver moves stay with "Replacement Vehicle"; `replacement.kind` in Trip Details (`veh` seen) |
+| 35 | Earnings | Any month with a School Bus run answered 500; fixed 01/12 (012b0d3). Checked: Siti 2026-11 → 200; `2026-11-01` → 422 "Month must look like 2026-11" |
+| 36 | Sign-in | Docs said "Not deployed yet" while staging had the 30/11 API; fe-updates now marks each section "Live on staging" and promises breaking changes there before they deploy. A missing `country` → 422 "Pick your region" (checked) |
+| 37 | Sample data | Siti's run 1841 re-seeded 01/12: Ethan boards at point 2 by QR (`board_off_point`), records 5 / skipped / 1 / alighted 6 match the passengers (checked) |
+| 38 | Company Profile | Metrics count from the day the driver joined; distance only from GPS-recorded runs. Siti: from 2026-09-14, 278 trips, 75.6 h (16-minute shuttles), 301.1 km (checked) |
