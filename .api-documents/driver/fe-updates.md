@@ -4,8 +4,8 @@ Things the app does by itself (no server field or call) and changes the app has 
 
 ## 02/12/2026 — API-ISSUES #39–#42: fuel, disposal coordinator, `not_riding` position, sample data
 
-**Not on staging yet**: this section says "Live on staging" with the date once deployed and re-seeded. No breaking
-change: three new fields and new sample data.
+**Live on staging** (`3dd914c`, deployed and re-seeded 02/12; each row checked on staging). No breaking change: three new
+fields and new sample data.
 
 | # | Answer | Doc |
 | --- | --- | --- |
@@ -14,14 +14,14 @@ change: three new fields and new sample data.
 | 41 | New `position` on each `before_you_go.not_riding[]` row: the child's own point (`points[].position`). Place the child by it and stop matching by name. The server had the same name-matching problem on School Run route lists (two stops with the same name both took the first point): it now matches them in order | [runs § 4](runs.md#4-trip-details-get-driverrunsid) |
 | 42 | Seeded, see below. | |
 
-**#42: where to find each state** (run ids differ per database: look the runs up by title and date)
+**#42: where to find each state** (staging run ids of 02/12 in brackets; other databases: look the runs up by title and date)
 
 | State | Account | Run |
 | --- | --- | --- |
-| Disposal started, with an extension (ended) | Eric `+65 9210 4100` | **DBS Roadshow evening** (DBS Asia Central, 18:00, 4 h) **yesterday**: Trip History / Trip Details show `disposal.record`: started 18:00, `extension_minutes: 30` signed by Alex Hwang, two runs, ended 22:50 with the odometer, released by Alex Hwang · coordinator |
-| Booking over several days (`series`) | Eric | The same booking, three evenings: yesterday `{ day: 1, of: 3 }`, **today** `{ day: 2, of: 3 }`, the day after tomorrow `{ day: 3, of: 3 }`. Today's and Day 3 are **free to drive** (start, runs, Extend Time, End): a re-seed does not reset them |
-| `parent_phone2` | Lee Kok Wah `+65 9002 3344` | **Red Swastika AM 13** (School Run, PD4472H): Lim Jia Hui at Bedok Court Main Gate has `parent_phone2: "81234567"`. School Bus routes (e.g. St. Stephen's) never have a second phone: the school's rider record holds one parent contact |
-| Driven in the main contractor's app | Eric | **NYP Industry Visit** (16:00) on the **last day before today**: started, `contractor.choice: "contractor"`, completed on Eastern Coaches' app (`driver_end: completed`, feedback "Completed on Eastern Coaches…"). Today's and later ones are still free to drive both ways |
+| Disposal started, with an extension (ended) | Eric `+65 9210 4100` | **DBS Roadshow evening** (DBS Asia Central, 18:00, 4 h) **yesterday** (4937, 01/12): Trip History / Trip Details show `disposal.record`: started 18:00, `extension_minutes: 30` signed by Alex Hwang, two runs, ended 22:50 with the odometer, released by Alex Hwang · coordinator |
+| Booking over several days (`series`) | Eric | The same booking, three evenings: yesterday `{ day: 1, of: 3 }` (4937), **today** `{ day: 2, of: 3 }` (4938, 02/12), the day after tomorrow `{ day: 3, of: 3 }` (4939, 04/12); `title` = the booking number. Today's and Day 3 are **free to drive** (start, runs, Extend Time, End): a re-seed does not reset them |
+| `parent_phone2` | Lee Kok Wah `+65 9002 3344` | **Red Swastika AM 13** (School Run, PD4472H; e.g. 1739): Lim Jia Hui at Bedok Court Main Gate has `parent_phone2: "81234567"`. School Bus routes (e.g. St. Stephen's) never have a second phone: the school's rider record holds one parent contact |
+| Driven in the main contractor's app | Eric | **NYP Industry Visit** (16:00) on the **last day before today** (3312, 01/12): started, `contractor.choice: "contractor"`, completed on Eastern Coaches' app (`driver_end: completed`, feedback "Completed on Eastern Coaches…"). Today's and later ones are still free to drive both ways |
 | School Bus run in term | — | Not seeded: School Bus runs follow the school calendar and it is the year-end holidays until January 2027. The January runs already exist (inside the 120-day horizon): open them in Plan to read them (Siti's St. Stephen's AM 1). They can be started from 60 minutes before their time, so not before January. We will not fake a term in the core calendar |
 
 Runs you may drive for testing (a re-seed keeps what you did, except the runs named above as seed records):
