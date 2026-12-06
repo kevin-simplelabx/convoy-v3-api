@@ -6,13 +6,13 @@ RSpec.describe "Fleet operator driver invites" do
   let(:company) { create(:company, name: "SimpleDrive") }
   let(:admin) { create(:user, :admin, company:) }
   let(:hup) { within_tenant(company) { create(:operator, name: "Hup Seng") } }
+  let(:now) { "2026-11-02T09:00:00+08:00" }
 
   before do
     travel_to Time.zone.local(2026, 11, 2, 9, 0)
     sign_in_as(admin)
   end
 
-  let(:now) { "2026-11-02T09:00:00+08:00" }
 
   def tenant(&) = within_tenant(company, &)
   def driver(status = :pending) = tenant { create(:operator_driver, operator: hup, name: "Muthu", status:, invited_at: 2.days.ago).id }

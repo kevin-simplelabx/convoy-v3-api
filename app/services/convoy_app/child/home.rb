@@ -30,7 +30,7 @@ module ConvoyApp
       def self.coming_up(leg, now:)
         return if leg.not_required? || !leg.changed?
 
-        whn = leg.part.sub(/\Aon /, "").upcase_first
+        whn = leg.part.delete_prefix("on ").upcase_first
         if leg.bus_changed?
           crew = leg.relief ? "route, with a relief driver, #{SchoolLeg.shown_name(leg.relief)}" : "#{leg.route.label} and driver"
           { when: whn, kind: "bus", title: "You will take a different bus", big: leg.vehicle.plate,

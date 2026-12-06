@@ -149,7 +149,7 @@ RSpec.describe "Convoy App child Home, My Stops, Account, notifications" do
   describe "notifications" do
     before do
       put api_v1_convoy_app_child_push_token_path, params: { push_token: "child-fcm" }, headers: as_child, as: :json
-      expect(response).to have_http_status(:no_content)
+      expect(response).to have_http_status(:no_content) # rubocop:disable RSpec/ExpectInHook -- every example needs the token saved
     end
 
     it "writes late and near from the run sweep once each, pushes them, and the bell keeps 7 days" do

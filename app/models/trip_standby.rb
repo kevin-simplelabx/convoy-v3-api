@@ -45,7 +45,7 @@ class TripStandby < ApplicationRecord
 
   validates :location, presence: true, unless: :same? # the form's wording: Trips::Save
   validates :minutes, numericality: { only_integer: true, in: 0..600 }
-  validate { errors.add(:photos, "can be up to 3") if photos.reject(&:marked_for_destruction?).size > 3 }
+  validate { errors.add(:photos, "can be up to 3") if photos.to_a.count { !it.marked_for_destruction? } > 3 }
 
   # Report by: the first pick-up time minus the standby minutes.
   def report_time = trip.start_time && (trip.start_time - minutes)

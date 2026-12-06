@@ -14,7 +14,7 @@ RSpec.describe "Device registration at the same moment" do
       Thread.new do
         ActiveRecord::Base.connection_pool.with_connection do
           barrier.wait
-          block.call(i)
+          yield(i)
           :ok
         rescue StandardError => e
           e.class
@@ -33,9 +33,9 @@ RSpec.describe "Device registration at the same moment" do
     end
 
     it "keeps one row per sign-in, with the same or different tokens" do
-      expect(at_once { DriverDevice.register!(DriverJwt.find(jwt.id), platform: "android", push_token: "fcm-race") }).to all(eq(:ok))
-      expect(at_once { DriverDevice.register!(DriverJwt.find(jwt.id), platform: "android", push_token: "fcm-race-#{it}") }).to all(eq(:ok))
-      expect(DriverDevice.where(driver_jwt_id: jwt.id).count).to eq(1)
+      expect(at_once { described_class.register!(DriverJwt.find(jwt.id), platform: "android", push_token: "fcm-race") }).to all(eq(:ok))
+      expect(at_once { described_class.register!(DriverJwt.find(jwt.id), platform: "android", push_token: "fcm-race-#{it}") }).to all(eq(:ok))
+      expect(described_class.where(driver_jwt_id: jwt.id).count).to eq(1)
     end
   end
 
@@ -49,9 +49,9 @@ RSpec.describe "Device registration at the same moment" do
     end
 
     it "keeps one row per sign-in, with the same or different tokens" do
-      expect(at_once { AppDevice.register!(AppJwt.find(jwt.id), platform: "ios", push_token: "fcm-race") }).to all(eq(:ok))
-      expect(at_once { AppDevice.register!(AppJwt.find(jwt.id), platform: "ios", push_token: "fcm-race-#{it}") }).to all(eq(:ok))
-      expect(AppDevice.where(app_jwt_id: jwt.id).count).to eq(1)
+      expect(at_once { described_class.register!(AppJwt.find(jwt.id), platform: "ios", push_token: "fcm-race") }).to all(eq(:ok))
+      expect(at_once { described_class.register!(AppJwt.find(jwt.id), platform: "ios", push_token: "fcm-race-#{it}") }).to all(eq(:ok))
+      expect(described_class.where(app_jwt_id: jwt.id).count).to eq(1)
     end
   end
 end

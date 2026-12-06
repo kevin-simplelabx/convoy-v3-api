@@ -1,8 +1,47 @@
 # Omakase Ruby styling for Rails
 inherit_gem: { rubocop-rails-omakase: rubocop.yml }
 
-# Overwrite or add rules to create your own house style
-#
-# # Use `[a, [b, c]]` not `[ a, [ b, c ] ]`
-# Layout/SpaceInsideArrayLiteralBrackets:
-#   Enabled: false
+plugins:
+  - rubocop-performance
+  - rubocop-rspec
+
+AllCops:
+  NewCops: enable
+
+# Omakase turns the department off (FlatMap only).
+Performance:
+  Enabled: true
+# Ruby 3.4 compiles `[a, b].include?(x)` without allocating the array, and `%w[...]` in a loop reads better inline.
+Performance/CollectionLiteralInLoop:
+  Enabled: false
+# `merge!(a: 1, b: 2)` reads better than one assignment per key; the cost is one small hash.
+Performance/RedundantMerge:
+  Enabled: false
+# Does not see Ruby 3.4 `it` blocks: autocorrects `to_a.count { it.x }` to `to_a.size { it.x }`, which ignores the block.
+Performance/Size:
+  Enabled: false
+
+# Request specs here walk a whole flow (create → act → check the rows and the response), so these only measure style.
+RSpec/MultipleExpectations:
+  Enabled: false
+RSpec/ExampleLength:
+  Enabled: false
+RSpec/MultipleMemoizedHelpers:
+  Enabled: false
+RSpec/NestedGroups:
+  Enabled: false
+RSpec/ContextWording:
+  Enabled: false
+# Specs are named after the flow or screen ("Scheduler drag and drop"), not a class or file path.
+RSpec/DescribeClass:
+  Enabled: false
+RSpec/SpecFilePathFormat:
+  Enabled: false
+RSpec/MultipleDescribes:
+  Enabled: false
+# Request specs keep what a setup request returned (`@trip = json[:data]` in `before`) and name the records they seed
+# with `let!` for readability.
+RSpec/InstanceVariable:
+  Enabled: false
+RSpec/LetSetup:
+  Enabled: false

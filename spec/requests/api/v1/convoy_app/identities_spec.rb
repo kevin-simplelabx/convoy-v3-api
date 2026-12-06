@@ -33,7 +33,7 @@ RSpec.describe "Convoy App identities" do
       expect(json.dig(:data, :outcome)).to eq("added")
       app_add_identity(token, kind: "email", value: "rachel@dbs.com", tag: "work")
       expect(json.dig(:data, :outcome)).to eq("added")
-      expect(values).to match_array([ %w[mobile personal +6591882045], %w[email personal rachel@gmail.com], %w[email work rachel@google.com], %w[email work rachel@dbs.com] ])
+      expect(values).to contain_exactly(%w[mobile personal +6591882045], %w[email personal rachel@gmail.com], %w[email work rachel@google.com], %w[email work rachel@dbs.com])
     end
 
     it "answers the code step with what to verify" do
@@ -116,7 +116,7 @@ RSpec.describe "Convoy App identities" do
       expect { app_change_identity(token, account, kind: "email", value: "rachel@outlook.com") }
         .to have_enqueued_mail(AppMailer, :email_changed).with("rachel@gmail.com", "rachel@outlook.com")
       expect(json[:data]).to include(outcome: "changed", told: "rachel@gmail.com")
-      expect(values).to match_array([ %w[mobile personal +6591882045], %w[email personal rachel@outlook.com] ])
+      expect(values).to contain_exactly(%w[mobile personal +6591882045], %w[email personal rachel@outlook.com])
     end
 
     it "changes the mobile: no empty moment, the old number is told, the new one logs in" do
@@ -124,7 +124,7 @@ RSpec.describe "Convoy App identities" do
       app_change_identity(token, account, kind: "mobile", value: "9177 3301")
       expect(json[:data]).to include(outcome: "changed", told: "+65 9188 2045")
       expect(ConvoyApp::Sms).to have_received(:deliver).with("+6591882045", /now uses \+65 9177 3301/)
-      expect(values).to match_array([ %w[mobile personal +6591773301], %w[email personal rachel@gmail.com] ])
+      expect(values).to contain_exactly(%w[mobile personal +6591773301], %w[email personal rachel@gmail.com])
       expect(AppIdentityMove.count).to eq(0)
       expect(app_token(mobile: "9177 3301")).to be_present
       expect(json.dig(:data, :account, :id)).to eq(account.id)
@@ -193,7 +193,7 @@ RSpec.describe "Convoy App identities" do
       expect { app_change_identity(token, account, kind: "mobile", value: "9177 3301") }
         .to have_enqueued_mail(AppMailer, :identity_moved).with("david@gmail.com", "+65 9177 3301")
       expect(json[:data]).to include(outcome: "moved", identity: hash_including(value: "+6591773301"))
-      expect(values).to match_array([ %w[mobile personal +6591773301], %w[email personal rachel@gmail.com] ])
+      expect(values).to contain_exactly(%w[mobile personal +6591773301], %w[email personal rachel@gmail.com])
       expect(david.reload.identities.map(&:value)).to eq([ "david@gmail.com" ])
       expect(AppIdentityMove.last).to have_attributes(kind: "mobile", value: "+6591773301", from_app_account_id: david.id, to_app_account_id: account.id,
                                                       moved_at: be_present)

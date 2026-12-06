@@ -11,7 +11,7 @@ module Pay
       case @frequency
       when "weekly"
         monday = @today.beginning_of_week - 28
-        40.times.map { |i| d = monday + (7 * i); { value: d, label: "Week of Mon #{d.strftime('%-d %b %Y')}" } }
+        Array.new(40) { |i| d = monday + (7 * i); { value: d, label: "Week of Mon #{d.strftime('%-d %b %Y')}" } }
       when "monthly" then months(@today.prev_month.beginning_of_month, 25, 1) { |d| d.strftime("%b %Y") }
       when "quarterly"
         months(@today.beginning_of_quarter, 12, 3) { |d| "Q#{((d.month - 1) / 3) + 1} #{d.year}, #{d.strftime('%b')} to #{(d >> 2).strftime('%b')}" }
@@ -25,6 +25,6 @@ module Pay
 
     private
 
-    def months(start, count, step) = count.times.map { |i| d = start >> (i * step); { value: d, label: yield(d) } }
+    def months(start, count, step) = Array.new(count) { |i| d = start >> (i * step); { value: d, label: yield(d) } }
   end
 end

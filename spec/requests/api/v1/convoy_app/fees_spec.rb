@@ -28,7 +28,6 @@ RSpec.describe "Convoy App fees" do
   end
   let!(:rachel) { app_user(mobile: "9188 2045", name: %w[Rachel Tan]) }
   let!(:david) { app_user(mobile: "9177 3301", name: %w[David Tan]) }
-  def token = @token || rachel[1]
   let!(:home) do
     h = Household.create!(name: "Tan Family", postal: "460412", block: "412", street: "Bedok North Ave 2", floor: "08", unit: "123", lat: 1.3236, lng: 103.93,
                           created_by: rachel[0])
@@ -38,6 +37,8 @@ RSpec.describe "Convoy App fees" do
   end
   let!(:ethan) { home.dependants.create!(name: "Ethan Tan", birth_date: "2017-03-14", level: "P4", school_name: "St. Stephen's School") }
   let!(:lucas) { home.dependants.create!(name: "Lucas Tan", birth_date: "2020-08-02", level: "P1", school_name: "St. Stephen's School") }
+
+  def token = @token || rachel[1]
 
   before { travel_to Time.zone.local(2026, 11, 2, 9, 0) }
 

@@ -390,7 +390,7 @@ module Pay
     # [{ rate, units, on_top }] largest first.
     def by_rate(h) = h.map { |(on_top, rate), units| { rate: rate.round(2), units: units.round(2), on_top: } }.sort_by { |x| -x[:units] }
 
-    def num(n) = n.to_d.round(2).to_s("F").sub(/\.0\z/, "")
+    def num(n) = n.to_d.round(2).to_s("F").delete_suffix(".0")
     def money(n) = "S$#{format('%.2f', n.to_d.round(2))}"
   end
 end

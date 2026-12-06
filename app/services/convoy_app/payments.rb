@@ -18,7 +18,7 @@ module ConvoyApp
       def fee_text
         case fee_kind
         when "fixed" then "+S$#{format('%.2f', fee)} admin fee"
-        when "pct" then "+#{fee.to_s('F').sub(/\.0\z/, '')}% admin fee"
+        when "pct" then "+#{fee.to_s('F').delete_suffix('.0')}% admin fee"
         else "No fee"
         end
       end

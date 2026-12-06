@@ -19,7 +19,7 @@ module Portal
         end
       end
       total = trips.sum { it[:amount] }
-      dates = days.map(&:first).compact
+      dates = days.filter_map(&:first)
       route = ApprovalRoute.call(client: @client, booking: { site_id: site&.id, booker: @user, kinds: trips.pluck(:kind).compact.uniq,
                                                              amount: total, lead: dates.any? ? (dates.min - Date.current).to_i : nil })
       { trips:, total:, rate_card: pricer&.card&.slice(:id, :name), billed_to:, approval: route.to_h }

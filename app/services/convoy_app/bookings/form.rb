@@ -45,7 +45,7 @@ module ConvoyApp
                            .map { { id: it.id, name: it.name, seats: it.seats } }
         { key: "self", label: "Pay Myself", sub: @account.personal? ? "Card or PayNow" : "Pay now by card or PayNow · no approval", prepaid: true,
           vehicle_types: types, funds: [], fund_required: false, sites: [], site_required: false, default_po: nil,
-          methods: Bookings.payment_options.map { it.json.merge(fee_text: it.fee_kind == "pct" ? "+#{it.fee.to_s('F').sub(/\.0\z/, '')}% card fee" : "No fee") },
+          methods: Bookings.payment_options.map { it.json.merge(fee_text: it.fee_kind == "pct" ? "+#{it.fee.to_s('F').delete_suffix('.0')}% card fee" : "No fee") },
           note: "#{'For trips the school does not fund. ' if @account.link?}You pay when you book. #{@account.tc} confirms the buses within 1 working day; if it can't, you are refunded in full." }
       end
 

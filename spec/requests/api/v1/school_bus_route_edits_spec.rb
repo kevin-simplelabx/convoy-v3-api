@@ -8,6 +8,8 @@ RSpec.describe "School Bus route edits" do
 
   let(:company) { create(:company) }
   let!(:school) { school_with_stops(company) }
+  let(:plan_id) { within_tenant(company) { SchoolPlan.last.id } }
+  let(:points) { within_tenant(company) { Stop.order(:code).map { it.points.first.id } } }
 
   before do
     travel_to Time.zone.local(2026, 11, 2, 9, 0)
@@ -15,8 +17,6 @@ RSpec.describe "School Bus route edits" do
     perform_enqueued_jobs { post api_v1_school_routing_runs_path(school), params: { session: "am" } }
   end
 
-  let(:plan_id) { within_tenant(company) { SchoolPlan.last.id } }
-  let(:points) { within_tenant(company) { Stop.order(:code).map { it.points.first.id } } }
 
   def routes = json.dig(:data, :routes).index_by { |r| r[:label] }
 

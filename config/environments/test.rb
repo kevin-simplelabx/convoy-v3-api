@@ -22,6 +22,10 @@ Rails.application.configure do
   config.consider_all_requests_local = true
   config.cache_store = :null_store
 
+  # Debug logging writes every SQL line to log/test.log (100MB+ a run) and costs ~20% of the suite's CPU.
+  # RAILS_LOG_LEVEL=debug bundle exec rspec <file> brings it back when a spec needs it.
+  config.log_level = ENV.fetch("RAILS_LOG_LEVEL", "warn")
+
   # Render exception templates for rescuable exceptions and raise for other exceptions.
   config.action_dispatch.show_exceptions = :rescuable
 

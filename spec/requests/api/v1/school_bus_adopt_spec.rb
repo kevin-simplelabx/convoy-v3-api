@@ -8,6 +8,7 @@ RSpec.describe "School Bus plan adoption" do
 
   let(:company) { create(:company) }
   let!(:school) { school_with_stops(company) }
+  let(:plans) { within_tenant(company) { SchoolPlan.order(:id).pluck(:id) } }
 
   before do
     travel_to Time.zone.local(2026, 11, 2, 9, 0)
@@ -15,7 +16,6 @@ RSpec.describe "School Bus plan adoption" do
     2.times { perform_enqueued_jobs { post api_v1_school_routing_runs_path(school), params: { session: "am" } } }
   end
 
-  let(:plans) { within_tenant(company) { SchoolPlan.order(:id).pluck(:id) } }
 
   it "adopts plans, schedules one, cancels it, and runs them on the Scheduler" do
     first, second = plans

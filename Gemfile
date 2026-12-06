@@ -96,10 +96,13 @@ end
 
 group :test do
   gem "shoulda-matchers"
+  # Spec profiling (FactoryProf, EventProf) and shared setup (let_it_be / before_all)
+  gem "test-prof"
 end
 
 group :development, :test do
   gem "rspec-rails"
+  gem "parallel_tests"
   gem "factory_bot_rails"
   gem "faker"
   # See https://guides.rubyonrails.org/debugging_rails_applications.html#debugging-with-the-debug-gem
@@ -113,4 +116,6 @@ group :development, :test do
 
   # Omakase Ruby styling [https://github.com/rails/rubocop-rails-omakase/]
   gem "rubocop-rails-omakase", require: false
+  gem "rubocop-rspec", require: false
+  gem "rubocop-performance", require: false
 end

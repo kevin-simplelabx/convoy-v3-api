@@ -14,7 +14,7 @@ module Finance
       wage = [ wage.to_d, 0 ].max
       return { rate: 0, amount: 0.to_d } if wage <= 50
 
-      table = TABLES.select { |t| t[:from] <= month }.last || TABLES.first
+      table = TABLES.reverse.find { |t| t[:from] <= month } || TABLES.first
       rate = table[:rates][band(date_of_birth, month)]
       { rate:, amount: ([ wage, table[:ceiling] ].min * rate / 100).round(2) }
     end

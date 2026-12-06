@@ -47,8 +47,9 @@ Read the conventions below first; the menu documents do not repeat them.
 **Apidog / OpenAPI:** [`convoy-v3-api.openapi.json`](convoy-v3-api.openapi.json) lists every endpoint (OpenAPI 3.0), one
 folder per resource inside its menu, with the description of the section here that names it and request / response
 examples recorded from the specs and the seed data. Import it in Apidog (Import → OpenAPI). It is generated, do not edit
-it by hand: after an API change run `bin/rails api_docs:all` (specs + seed probe + build), or `bin/rails api_docs:openapi`
-to rebuild from the last recorded examples.
+it by hand: after an API change run `bin/rails api_docs:all` (specs + seed probe + build), or
+`bin/rails "api_docs:record[spec/requests/api/v1/<file>_spec.rb]" api_docs:openapi` to re-record only the specs you
+changed, or `bin/rails api_docs:openapi` to rebuild from the last recorded examples (docs-only change).
 
 ---
 

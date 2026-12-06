@@ -38,7 +38,7 @@ module Pay
       days = (@month..@month.end_of_month).select { |d| d >= b.starts_on && (b.ends_on.nil? || d <= b.ends_on) }
       amount, points, sub =
         if !b.trip_target? then reliability(b)
-        elsif b.every_daily? then periods(b, days.map { |d| [ d ] }, "days")
+        elsif b.every_daily? then periods(b, days.zip, "days")
         elsif b.every_weekly? then periods(b, days.select(&:sunday?).filter_map { |sun| (sun - 6..sun).to_a if (sun - 6) >= @month }, "weeks")
         elsif b.every_monthly? then periods(b, [ days ], "month")
         else return { bonus_id: b.id, name: b.name, sub: "#{b.frequency.humanize} periods are not worked out for one month", amount: 0, points: 0, paid_now: false }

@@ -6,6 +6,7 @@ RSpec.describe "Companies" do
 
   context "as a company admin" do
     let(:user) { create(:user, :admin, company:) }
+
     before { sign_in_as(user) }
 
     it "lists only their own company" do

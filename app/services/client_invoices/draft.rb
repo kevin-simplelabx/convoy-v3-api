@@ -42,7 +42,7 @@ module ClientInvoices
 
     def add_lines(invoice, entity)
       position = 0
-      trips = (entity.bill + entity.late).map(&:trip).compact.uniq.sort_by { |t| [ t.starts_on, t.id ] }
+      trips = (entity.bill + entity.late).filter_map(&:trip).uniq.sort_by { |t| [ t.starts_on, t.id ] }
       trips.each do |trip|
         [ [ "trip", entity.bill ], [ "late_cancel", entity.late ] ].each do |source, list|
           runs = list.select { |o| o.trip_id == trip.id }

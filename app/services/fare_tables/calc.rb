@@ -57,7 +57,7 @@ module FareTables
 
     private
 
-    def km(v) = v.nil? ? "?" : v.to_d.to_s("F").sub(/\.0\z/, "")
+    def km(v) = v.nil? ? "?" : v.to_d.to_s("F").delete_suffix(".0")
     def r2(x) = x.to_d.round(2)
     def num(x) = x.nil? ? 0.to_d : x.to_d
     def mk(amount, w) = { annual: r2(amount), periods: fdist(r2(amount), w) }

@@ -78,6 +78,10 @@ RSpec.describe "Corporate Shuttles" do
 
   describe "route_stops of the way-back run" do
     let(:date) { "2026-11-03" }
+    let(:two_stops) do
+      shuttle.merge(shuttle_return: true, price_table: [], runs_attributes: [ shuttle[:runs_attributes][0].merge(times: %w[07:30 07:55]), shuttle[:runs_attributes][2].merge(times: %w[18:00 18:30]) ],
+                    stops_attributes: [ { position: 0, name: "ZZ A", use: "pu", return_name: "CBP Bus Bay" }, { position: 1, name: "ZZ B", use: "do" } ])
+    end
 
     before { travel_to Time.zone.local(2026, 11, 2, 6, 0) }
 
@@ -88,10 +92,6 @@ RSpec.describe "Corporate Shuttles" do
       (json.dig(:data, :occurrences) + json.dig(:data, :unassigned)).find { it[:start_time] == "18:00" }[:route_stops]
     end
 
-    let(:two_stops) do
-      shuttle.merge(shuttle_return: true, price_table: [], runs_attributes: [ shuttle[:runs_attributes][0].merge(times: %w[07:30 07:55]), shuttle[:runs_attributes][2].merge(times: %w[18:00 18:30]) ],
-                    stops_attributes: [ { position: 0, name: "ZZ A", use: "pu", return_name: "CBP Bus Bay" }, { position: 1, name: "ZZ B", use: "do" } ])
-    end
 
     it "reverses the stops, swaps pick-up / drop-off and uses the return name" do
       expect(back_stops(two_stops).map { it.slice(:name, :use) }).to eq([ { name: "ZZ B", use: "pu" }, { name: "CBP Bus Bay", use: "do" } ])

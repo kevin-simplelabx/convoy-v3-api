@@ -75,6 +75,6 @@ class TripStop < ApplicationRecord
   def back_view?(run_direction) = run_direction == 2 && direction == 1
 
   def photo_limit
-    errors.add(:photos, "can be up to #{MAX_PHOTOS} per stop") if photos.reject(&:marked_for_destruction?).size > MAX_PHOTOS
+    errors.add(:photos, "can be up to #{MAX_PHOTOS} per stop") if photos.to_a.count { !it.marked_for_destruction? } > MAX_PHOTOS
   end
 end

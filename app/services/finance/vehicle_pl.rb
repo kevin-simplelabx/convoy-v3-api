@@ -99,7 +99,7 @@ module Finance
 
     def fuel
       sums = FuelEntry.where(vehicle_id: @ids, date: @from..@to).group(:vehicle_id, Arel.sql("date_trunc('month', date)::date"), :kind, :fuel_company_id).sum(:cost)
-      companies = FuelCompany.where(id: sums.keys.map(&:last).compact.uniq).pluck(:id, :name).to_h
+      companies = FuelCompany.where(id: sums.keys.filter_map(&:last).uniq).pluck(:id, :name).to_h
       sums.each do |(vid, month, kind, company_id), sum|
         add(vid, month, "cost", "Fuel and Energy (auto)", sum, [ FuelEntry::KINDS.dig(kind, :name) || "Fuel", companies[company_id] || "Company not set" ])
       end
@@ -127,7 +127,7 @@ module Finance
         days = month.end_of_month.day
         schedules.each do |vid, list|
           counts = Hash.new(0)
-          (month..month.end_of_month).each { |d| (did = list.select { |s| s.starts_on <= d }.last&.driver_id) && counts[did] += 1 }
+          (month..month.end_of_month).each { |d| (did = list.reverse.find { |s| s.starts_on <= d }&.driver_id) && counts[did] += 1 }
           counts.each do |did, n|
             driver = Driver.find_by(id: did) or next
             pay = salary[[ did, month ]] ||= month_pay(driver, month)

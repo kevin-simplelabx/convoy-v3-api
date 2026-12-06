@@ -147,7 +147,7 @@ class FuelUsage
       expected.positive? ? { pct: ((measured.sum(&:quantity) / expected - 1) * 100).round, km: measured.sum(&:energy_km),
                              vehicles: measured.map { |e| e.vehicle.plate }.uniq.sort } : nil
     end
-    names = Driver.with_discarded.where(id: fills.map(&:driver_id).compact.uniq).pluck(:id, :name).to_h
+    names = Driver.with_discarded.where(id: fills.filter_map(&:driver_id).uniq).pluck(:id, :name).to_h
     fills.group_by(&:driver_id).except(nil).to_h do |driver_id, list|
       now = index.call(list.select { |e| cur.cover?(e.date) })
       before = index.call(list.select { |e| prev.cover?(e.date) })

@@ -18,7 +18,7 @@ module FuelAlerts
 
     def call
       entries = FuelEntry.includes(:vehicle).where(date: (@today - 400)..@today).chronological.to_a
-      @prices = entries.group_by(&:kind).transform_values { |l| median(l.map(&:unit_price).compact) }
+      @prices = entries.group_by(&:kind).transform_values { |l| median(l.filter_map(&:unit_price)) }
       found = entries.group_by(&:vehicle_id).flat_map { |_, list| for_vehicle(list) }.select { |a| a[:date] >= @since }
       save(found)
     end
@@ -106,7 +106,7 @@ module FuelAlerts
     def at(e) = e.date.to_time + (e.time || 720).minutes
     def median(values) = values.sort[values.size / 2]
     def km(n) = "#{ActiveSupport::NumberHelper.number_to_delimited(n)} km"
-    def num(d) = d.to_d.to_s("F").sub(/\.0\z/, "")
+    def num(d) = d.to_d.to_s("F").delete_suffix(".0")
     def money(d) = "S$#{format('%.2f', d)}"
   end
 end

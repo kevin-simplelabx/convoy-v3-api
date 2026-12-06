@@ -50,7 +50,7 @@ module Finance
         now.filter_map do |cat, amount|
           next if %w[Purchase Down\ Payment].include?(cat)
 
-          before = (1..6).map { |i| sums(months[@month << i])[cat] }.compact
+          before = (1..6).filter_map { |i| sums(months[@month << i])[cat] }
           next if before.size < 3
 
           median = before.sort[before.size / 2]

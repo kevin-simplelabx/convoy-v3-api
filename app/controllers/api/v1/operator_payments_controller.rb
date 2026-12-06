@@ -11,7 +11,7 @@ module Api
         items = OperatorPay::Due.call
         groups = items.group_by(&:operator).sort_by { |op, _| op.name }.map do |op, list|
           { operator: { id: op.id, name: op.name }, pays_by: op.decorate.pays_by,
-            to_approve: list.select(&:ready).sum(0.to_d) { |i| i.amount.to_d }, not_ready: list.reject(&:ready).size,
+            to_approve: list.select(&:ready).sum(0.to_d) { |i| i.amount.to_d }, not_ready: list.count { !it.ready },
             items: list.map { |i| i.to_h.except(:operator) } }
         end
         render json: { data: groups, meta: kpis(items) }

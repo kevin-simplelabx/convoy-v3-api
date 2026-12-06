@@ -145,7 +145,7 @@ module Plans
       elsif out.empty? then "Every route is already in its best stop order"
       else
         saved = out.sum { it.dig("before", "span").to_f - it.dig("after", "span").to_f }
-        labels = out.map { |o| list.find { it.id == o["id"] }&.label }.compact
+        labels = out.filter_map { |o| list.find { it.id == o["id"] }&.label }
         "#{out.size} route#{'s' unless out.size == 1} re-ordered (#{labels.join(', ')}). #{(saved / 60).round} bus-min saved"
       end
     end

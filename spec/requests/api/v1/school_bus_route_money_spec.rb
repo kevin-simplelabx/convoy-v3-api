@@ -8,6 +8,7 @@ RSpec.describe "School Bus route money" do
 
   let(:company) { create(:company) }
   let!(:school) { school_with_stops(company) }
+  let(:plans) { within_tenant(company) { SchoolPlan.order(:id).to_a } }
 
   before do
     travel_to Time.zone.local(2026, 11, 2, 9, 0)
@@ -15,7 +16,6 @@ RSpec.describe "School Bus route money" do
     2.times { perform_enqueued_jobs { post api_v1_school_routing_runs_path(school), params: { session: "am" } } }
   end
 
-  let(:plans) { within_tenant(company) { SchoolPlan.order(:id).to_a } }
 
   # AY 2026 with Bus Fares saved and locked: the school pays per bus.
   def bill_per_bus!

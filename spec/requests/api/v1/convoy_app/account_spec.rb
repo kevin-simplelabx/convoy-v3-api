@@ -113,10 +113,10 @@ RSpec.describe "Convoy App account" do
       keep_young = create(:app_account, :unfinished, created_at: 5.days.ago, mobile: "+6591000006")
       expired_only = create(:app_account, created_at: old).tap { it.jwts.create!(jti: SecureRandom.uuid, exp: 1.hour.ago) }
 
-      expect(AppAccount.abandoned).to match_array([ unfinished, no_identity, expired_only ])
+      expect(AppAccount.abandoned).to contain_exactly(unfinished, no_identity, expired_only)
       AppAccountsPurgeJob.perform_now
       expect(AppAccount.where(id: [ unfinished, no_identity, expired_only ])).to be_empty
-      expect(AppAccount.all).to match_array([ account, keep_returnable, keep_signed_in_empty, keep_signed_in_unfinished, keep_young ])
+      expect(AppAccount.all).to contain_exactly(account, keep_returnable, keep_signed_in_empty, keep_signed_in_unfinished, keep_young)
     end
 
     it "clears expired sign-ins (with their push tokens) and old codes by the recurring command" do

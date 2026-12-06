@@ -13,12 +13,6 @@ RSpec.describe "Standby Area" do
       { client: create(:client, name: "Google"), type: small, bus: create(:vehicle, plate: "PC8841T") }
     end
   end
-
-  before do
-    travel_to Time.zone.local(2026, 11, 2, 9, 0)
-    sign_in_as(user)
-  end
-
   let(:base) do
     { kind: "ad_hoc", client_id: f[:client].id, starts_on: "2026-11-04", start_time: "08:00", end_time: "09:00", price: 100, pax: 10,
       stops_attributes: [ { position: 0, name: "Labrador Park MRT", use: "pu", lat: 1.2722, lng: 103.8025 },
@@ -26,6 +20,12 @@ RSpec.describe "Standby Area" do
       vehicle_requirements_attributes: [ { vehicle_type_id: f[:type].id, count: 1 } ],
       vehicle_slots_attributes: [ { slot_no: 1, vehicle_id: f[:bus].id } ] }
   end
+
+  before do
+    travel_to Time.zone.local(2026, 11, 2, 9, 0)
+    sign_in_as(user)
+  end
+
 
   def drawer(trip_id, key = nil)
     occ = within_tenant(company) { TripOccurrence.where(trip_id:).order(:start_time).to_a.find { key.nil? || it.run_key&.include?(key) } }

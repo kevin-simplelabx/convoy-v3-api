@@ -102,9 +102,9 @@ RSpec.describe "Finance operator payments" do
     expect(response).to have_http_status(:unprocessable_content)
     expect(json.dig(:error, :message)).to eq("Hup Seng has nothing to pay (deductions only)")
     post api_v1_finance_operator_pay_batch_mark_paid_path(batch[:id]), params: { paid_on: "2026-11-11" }, as: :json
-    expect(json.dig(:error, :message)).to match(/has nothing to pay/)
+    expect(json.dig(:error, :message)).to include("has nothing to pay")
     post api_v1_finance_operator_pay_batch_bank_file_path(batch[:id]), params: { transfer_type: "FAST" }, as: :json
-    expect(json.dig(:error, :message)).to match(/has nothing to pay/)
+    expect(json.dig(:error, :message)).to include("has nothing to pay")
   end
 
   it "keeps a mixed batch (one operator to pay, one deductions only) on the pay date rule" do

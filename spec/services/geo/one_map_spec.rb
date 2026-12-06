@@ -23,7 +23,7 @@ RSpec.describe Geo::OneMap do
   end
 
   it "does not keep a refused lookup" do
-    Geo::OneMap.client = client
+    described_class.client = client
     allow(Faraday).to receive(:get).and_return(answer({ "error" => "Authentication token missing.", "results" => [] }))
     expect { described_class.lookup("455789") }.to raise_error(Geo::OneMap::Unavailable)
     expect(PostalGeocode.where(postal: "455789")).to be_empty

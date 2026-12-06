@@ -235,7 +235,7 @@ class Trip < ApplicationRecord
   validates :session, presence: true, if: :school_run?
   validates :unpaid_month_share, numericality: { only_integer: true, in: 0..100 }
   validate { errors.add(:unpaid_months, "must be months 1 to 12") if unpaid_months.any? { |m| !m.to_i.between?(1, 12) } }
-  validate { errors.add(:attachments, "can be up to #{MAX_ATTACHMENTS} files per trip") if attachments.reject(&:marked_for_destruction?).size > MAX_ATTACHMENTS }
+  validate { errors.add(:attachments, "can be up to #{MAX_ATTACHMENTS} files per trip") if attachments.to_a.count { !it.marked_for_destruction? } > MAX_ATTACHMENTS }
 
   TRIP_NO_START = 100_001
 
@@ -277,7 +277,7 @@ class Trip < ApplicationRecord
   def kept_runs = runs.reject(&:marked_for_destruction?)
 
   def pick_up = stops.find { |s| s.direction == 1 }
-  def drop_off = stops.select { |s| s.direction == 1 }.last
+  def drop_off = stops.reverse.find { |s| s.direction == 1 }
   def outbound_stops = stops.select { |s| s.direction == 1 }
   def luggage_total = luggage_cabin + luggage_medium + luggage_large + luggage_extra_large + luggage_oversized
 

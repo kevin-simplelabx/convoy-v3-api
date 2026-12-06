@@ -100,6 +100,7 @@ RSpec.describe "Settings users" do
 
   context "as an Admin with the Users permission" do
     let(:admin) { create(:user, :admin, company:, permissions: User::PERMISSIONS) }
+
     before { sign_in_as(admin) }
 
     it "cannot touch a Super Admin or make one" do

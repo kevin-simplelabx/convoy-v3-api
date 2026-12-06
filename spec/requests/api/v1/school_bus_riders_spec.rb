@@ -7,14 +7,6 @@ RSpec.describe "School Bus riders" do
 
   let(:company) { create(:company) }
   let!(:school) { within_tenant(company) { School.create!(name: "St. Stephen's School", short_name: "SSS", postal: "455789") } }
-
-  def upload(text, name = "riders.csv")
-    file = Tempfile.new([ "riders", File.extname(name) ])
-    file.write(text)
-    file.rewind
-    Rack::Test::UploadedFile.new(file.path, "text/csv", original_filename: name)
-  end
-
   let(:csv) do
     <<~CSV
       Student ID,Name,Grade/Class,Home Address,Postal,AM,PM,CCA,Start Date,End Date,Parent,Contact
@@ -25,6 +17,13 @@ RSpec.describe "School Bus riders" do
       S-1,Tan Again,P3,Blk 1,460101,Y,Y,,,,,
       S-5,Ng Mei,P4,Blk 77 Nowhere,469999,N,Y,,,,,
     CSV
+  end
+
+  def upload(text, name = "riders.csv")
+    file = Tempfile.new([ "riders", File.extname(name) ])
+    file.write(text)
+    file.rewind
+    Rack::Test::UploadedFile.new(file.path, "text/csv", original_filename: name)
   end
 
   before do

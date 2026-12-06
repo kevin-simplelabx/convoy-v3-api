@@ -54,7 +54,7 @@ module RouteCharges
     old_plan.routes.includes(:riders, :stops, :charges).find_each do |old|
       charge = on(old, from) or next
       riders = old.riders.map(&:rid).to_set
-      points = old.stops.map(&:stop_point_id).compact.to_set
+      points = old.stops.filter_map(&:stop_point_id).to_set
       score = ->(r) { [ r.riders.to_a.count { riders.include?(it.rid) }, r.stops.to_a.count { points.include?(it.stop_point_id) } ] }
       best = new_routes.max_by(&score)
       best = nil if best && score.(best) == [ 0, 0 ]
