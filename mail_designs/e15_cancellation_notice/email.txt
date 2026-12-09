@@ -1,0 +1,13 @@
+<!-- if status = requested -->
+{{requested_by}} at {{client}} asked to cancel the trips below on booking {{booking_ref}}. They are confirmed, so the fee from the cancellation policy applies. Confirm the cancellation in Convoy OS; you can waive or reduce the fee with a reason.
+<!-- end if -->
+<!-- if status = cancelled -->
+{{requested_by}} at {{client}} cancelled the trips below on booking {{booking_ref}}. They were not confirmed yet, so there is no fee. Check the Scheduler for any vehicle or driver assigned to them.
+<!-- end if -->
+
+<!-- each trips -->
+{{trip_date}}, {{pickup_time}}, {{pickup}} to {{dropoff}}: {{fee}} ({{rule}})
+<!-- end each -->
+Policy Fee<!-- if gst = yes --> (incl. GST)<!-- end if -->: {{fee_total}}
+
+<!-- if status = requested -->Review in Convoy OS<!-- end if --><!-- if status = cancelled -->View Booking<!-- end if -->: {{booking_url}}

@@ -32,6 +32,7 @@ module Bookings
         @trip.update!(approved_at: Time.current, approved_by: @user, approval_how: @how, approval_note: @note)
         @booking.update!(updated_at: Time.current)
         ConvoyApp::Alerts.safely { ConvoyApp::Alerts::Bookings.call(booking: @booking, kind: "confirmed", trip: @trip) }
+        Emails.update(@booking, "confirmed", trips: [ @trip ])
         Invoicing.auto!(booking: @booking, user: @user) # pay before the trip: invoiced once every trip is decided (V3 F2)
         [ result.trip, result.return_trip ].compact
       end

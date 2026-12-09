@@ -1,0 +1,13 @@
+Hi {{approver_name}},
+
+{{requested_by}} booked a trip that needs your approval.
+
+Booking No.: {{booking_ref}}
+Date: {{trip_date}}
+Pickup Time: {{pickup_time}}
+From: {{pickup}}
+To: {{dropoff}}
+Price: {{price}}
+
+Approve: {{approve_url}}
+Decline: {{decline_url}}

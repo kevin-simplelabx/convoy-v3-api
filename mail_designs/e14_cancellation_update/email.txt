@@ -1,0 +1,52 @@
+Hi {{name}},
+
+<!-- if status = requested -->
+{{company}} has received your request to cancel the trips below on booking {{booking_ref}}. They are confirmed, so a cancellation fee applies under {{company}}'s cancellation policy. The trips stay booked until {{company}} confirms the cancellation.
+<!-- end if -->
+<!-- if status = cancelled -->
+The trips below on booking {{booking_ref}} with {{company}} are cancelled.
+<!-- end if -->
+<!-- if scope = booking -->
+This is the whole booking.
+<!-- end if -->
+<!-- if scope = day -->
+This is every trip on {{day}}; the rest of the booking stays as it is.
+<!-- end if -->
+<!-- if scope = trip -->
+The rest of the booking stays as it is.
+<!-- end if -->
+<!-- if cancelled_by -->
+Cancelled by {{cancelled_by}}.
+<!-- end if -->
+
+<!-- each trips -->
+{{trip_date}}, {{pickup_time}}, {{pickup}} to {{dropoff}}: {{fee}} ({{rule}})
+<!-- end each -->
+<!-- if policy_fee -->
+Policy Fee: {{policy_fee}}
+<!-- end if -->
+<!-- if status = requested -->Expected Fee<!-- end if --><!-- if status = cancelled -->Cancellation Fee<!-- end if --><!-- if gst = yes --> (incl. GST)<!-- end if -->: {{fee_total}}
+
+<!-- if fee_type = none -->
+No cancellation fee: these trips were not confirmed yet.
+<!-- end if -->
+<!-- if fee_type = reduced -->
+{{company}} reduced the fee from {{policy_fee}} to {{fee_total}}.
+<!-- end if -->
+<!-- if fee_type = waived -->
+{{company}} waived the cancellation fee of {{policy_fee}}.
+<!-- end if -->
+<!-- if billing = refund -->
+{{company}} will refund {{refund_amount}} ({{paid_amount}} paid, less the cancellation fee).<!-- if invoice_no --> Invoice {{invoice_no}} for the fee is sent to {{bill_to}}.<!-- end if -->
+<!-- end if -->
+<!-- if billing = refund_full -->
+{{company}} will refund {{refund_amount}}, everything you paid for these trips.
+<!-- end if -->
+<!-- if billing = due -->
+{{amount_due}} of the cancellation fee is still to pay after what you paid for these trips.<!-- if invoice_no --> Invoice {{invoice_no}} for the fee is sent to {{bill_to}}.<!-- end if -->
+<!-- end if -->
+<!-- if billing = next_invoice -->
+The {{fee_total}} cancellation fee will be a line on your next invoice.
+<!-- end if -->
+
+View Booking: {{booking_url}}

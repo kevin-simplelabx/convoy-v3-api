@@ -1,0 +1,30 @@
+<%# Built from mail_designs/e09_booking_update by bin/rails mail:build. Edit the design, not this file. -%>
+Hi <%= @name %>,
+
+<% if @status.to_s == "received" %>
+<%= @company %> has received your booking and will confirm it soon.
+<% end %>
+<% if @status.to_s == "confirmed" %>
+<%= @company %> has confirmed your booking.
+<% end %>
+<% if @status.to_s == "changed" %>
+<%= @company %> has changed your booking. Please check the new details.
+<% end %>
+<% if @status.to_s == "cancelled" %>
+<%= @company %> has cancelled your booking.
+<% end %>
+<% if @reason.present? %>
+Reason: <%= @reason %>
+<% end %>
+
+Booking No.: <%= @booking_ref %>
+Date: <%= @trip_date %>
+Pickup Time: <%= @pickup_time %>
+From: <%= @pickup %>
+To: <%= @dropoff %>
+Vehicle: <%= @vehicle_type %>
+<% if @price.present? %>
+Price: <%= @price %>
+<% end %>
+
+View Booking: <%= @booking_url %>

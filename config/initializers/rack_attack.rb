@@ -21,6 +21,14 @@ class Rack::Attack
     sign_in_email(req) if req.path == "/api/v1/session" && req.post?
   end
 
+  # Convoy OS Forgot Password (sends E8) and Set a New Password: 10 per minute per IP; forgot also 3 per 10 minutes per email
+  throttle("staff_password/ip", limit: 10, period: 60) do |req|
+    req.ip if req.post? && [ "/api/v1/password/forgot", "/api/v1/password/reset" ].include?(req.path)
+  end
+  throttle("staff_password/email", limit: 3, period: 600) do |req|
+    sign_in_email(req) if req.post? && req.path == "/api/v1/password/forgot"
+  end
+
   # A body field of a sign-in request (JSON or form), normalised, so one person is limited from any IP.
   def self.sign_in_field(req, key)
     ActionDispatch::Request.new(req.env).request_parameters[key].to_s.gsub(/\s+/, "").downcase.presence

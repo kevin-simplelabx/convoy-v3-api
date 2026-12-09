@@ -13,6 +13,9 @@ Rails.application.routes.draw do
   namespace :api, defaults: { format: :json } do
     namespace :v1 do
       resource :session, only: %i[show create update destroy]
+      # Convoy OS Forgot Password (E8)
+      post "password/forgot", to: "passwords#forgot", as: :forgot_password
+      post "password/reset", to: "passwords#reset", as: :reset_password
 
       # Client Portal sign-in (people at Managed Clients)
       namespace :portal do

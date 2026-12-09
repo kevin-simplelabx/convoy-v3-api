@@ -1,0 +1,40 @@
+<mjml lang="en">
+  <mj-include path="../layout/head.mjml" />
+  <mj-head>
+    <mj-title>Convoy</mj-title>
+    <mj-preview>Open for {{minutes_open}} minutes: {{message}}</mj-preview>
+  </mj-head>
+  <mj-body>
+    <mj-include path="../layout/header.mjml" />
+    <mj-section>
+      <mj-column>
+        <mj-text mj-class="h1" padding="0 0 12px 0">Unacknowledged Alert</mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section>
+      <mj-column>
+        <mj-text>Hi {{manager_name}},</mj-text>
+        <mj-text>This alert has not been acknowledged for <strong>{{minutes_open}} minutes</strong>:</mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section padding="0 32px 16px 32px">
+      <mj-column background-color="#f4f4f4" border-radius="8px" padding="12px 20px">
+        <mj-table css-class="box">
+          <tr><td class="k">Alert</td><td class="v">{{alert_name}} <!-- if severity = high --><span style="display:inline-block;background:#ffece8;color:#d52300;border-radius:4px;padding:2px 8px;font-size:12px;font-weight:700;">High</span><!-- end if --><!-- if severity = medium --><span style="display:inline-block;background:#ffefdf;color:#aa5800;border-radius:4px;padding:2px 8px;font-size:12px;font-weight:700;">Medium</span><!-- end if --><!-- if severity = low --><span style="display:inline-block;background:#e5f3f4;color:#20656e;border-radius:4px;padding:2px 8px;font-size:12px;font-weight:700;">Low</span><!-- end if --></td></tr>
+          <tr><td class="k">Message</td><td class="v">{{message}}</td></tr>
+          <tr><td class="k">Trip</td><td class="v">{{trip_name}}</td></tr>
+          <tr><td class="k">Date</td><td class="v">{{run_date}}</td></tr>
+          <tr><td class="k">Driver</td><td class="v">{{driver}}</td></tr>
+          <tr><td class="k">Vehicle</td><td class="v">{{vehicle}}</td></tr>
+          <tr><td class="k">Raised At</td><td class="v">{{raised_at}}</td></tr>
+        </mj-table>
+      </mj-column>
+    </mj-section>
+    <mj-section>
+      <mj-column>
+        <mj-button href="{{alert_url}}" padding="8px 0 24px 0">Open Ops Control</mj-button>
+      </mj-column>
+    </mj-section>
+    <mj-include path="../layout/footer.mjml" />
+  </mj-body>
+</mjml>

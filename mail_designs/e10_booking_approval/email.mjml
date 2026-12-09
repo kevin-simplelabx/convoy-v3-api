@@ -1,0 +1,44 @@
+<mjml lang="en">
+  <mj-include path="../layout/head.mjml" />
+  <mj-head>
+    <mj-title>Convoy</mj-title>
+    <mj-preview>{{trip_date}}, {{pickup_time}}: {{pickup}} to {{dropoff}}.</mj-preview>
+  </mj-head>
+  <mj-body>
+    <mj-include path="../layout/header.mjml" />
+    <mj-section>
+      <mj-column>
+        <mj-text mj-class="h1" padding="0 0 12px 0">Approval Needed</mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section>
+      <mj-column>
+        <mj-text>Hi {{approver_name}},</mj-text>
+        <mj-text>{{requested_by}} booked a trip that needs your approval.</mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section padding="0 32px 16px 32px">
+      <mj-column background-color="#f4f4f4" border-radius="8px" padding="12px 20px">
+        <mj-table css-class="box">
+          <tr><td class="k">Booking No.</td><td class="v">{{booking_ref}}</td></tr>
+          <tr><td class="k">Date</td><td class="v">{{trip_date}}</td></tr>
+          <tr><td class="k">Pickup Time</td><td class="v">{{pickup_time}}</td></tr>
+          <tr><td class="k">From</td><td class="v">{{pickup}}</td></tr>
+          <tr><td class="k">To</td><td class="v">{{dropoff}}</td></tr>
+          <tr><td class="k">Price</td><td class="v">{{price}}</td></tr>
+        </mj-table>
+      </mj-column>
+    </mj-section>
+    <mj-section padding="8px 32px 24px 32px">
+      <mj-group>
+        <mj-column>
+          <mj-button href="{{approve_url}}" width="100%" padding="0 6px 0 0">Approve</mj-button>
+        </mj-column>
+        <mj-column>
+          <mj-button href="{{decline_url}}" width="100%" padding="0 0 0 6px" background-color="#ffffff" color="#004f59" border="2px solid #004f59" inner-padding="11px 26px">Decline</mj-button>
+        </mj-column>
+      </mj-group>
+    </mj-section>
+    <mj-include path="../layout/footer.mjml" />
+  </mj-body>
+</mjml>

@@ -1,0 +1,14 @@
+<%# Built from mail_designs/e15_cancellation_notice by bin/rails mail:build. Edit the design, not this file. -%>
+<% if @status.to_s == "requested" %>
+<%= @requested_by %> at <%= @client %> asked to cancel the trips below on booking <%= @booking_ref %>. They are confirmed, so the fee from the cancellation policy applies. Confirm the cancellation in Convoy OS; you can waive or reduce the fee with a reason.
+<% end %>
+<% if @status.to_s == "cancelled" %>
+<%= @requested_by %> at <%= @client %> cancelled the trips below on booking <%= @booking_ref %>. They were not confirmed yet, so there is no fee. Check the Scheduler for any vehicle or driver assigned to them.
+<% end %>
+
+<% @trips.each do |row| %>
+<%= row[:trip_date] %>, <%= row[:pickup_time] %>, <%= row[:pickup] %> to <%= row[:dropoff] %>: <%= row[:fee] %> (<%= row[:rule] %>)
+<% end %>
+Policy Fee<% if @gst.to_s == "yes" %> (incl. GST)<% end %>: <%= @fee_total %>
+
+<% if @status.to_s == "requested" %>Review in Convoy OS<% end %><% if @status.to_s == "cancelled" %>View Booking<% end %>: <%= @booking_url %>

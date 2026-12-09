@@ -87,6 +87,7 @@ module BusRequests
                    period_label: period[:label], period_starts_on: period[:starts_on], issued_on: now.to_date, due_at: req.offer_by, due_on: req.offer_by&.to_date,
                    subtotal: split[:sub], gst_rate: settings.gst_on? ? settings.gst_rate : 0, gst_amount: split[:gst], total: split[:total])
       SchoolBills::FirstDetails.call(bill, req)
+      SchoolBills::Emails.issued([ bill ])
       bill
     end
 

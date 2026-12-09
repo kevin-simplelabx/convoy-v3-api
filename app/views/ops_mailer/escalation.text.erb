@@ -1,0 +1,14 @@
+<%# Built from mail_designs/e12_ops_escalation by bin/rails mail:build. Edit the design, not this file. -%>
+Hi <%= @manager_name %>,
+
+This alert has not been acknowledged for <%= @minutes_open %> minutes:
+
+Alert: <%= @alert_name %> (severity: <%= @severity %>)
+Message: <%= @message %>
+Trip: <%= @trip_name %>
+Date: <%= @run_date %>
+Driver: <%= @driver %>
+Vehicle: <%= @vehicle %>
+Raised At: <%= @raised_at %>
+
+Open Ops Control: <%= @alert_url %>

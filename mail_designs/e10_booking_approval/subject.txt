@@ -1,0 +1,1 @@
+{{requested_by}} needs your approval for booking {{booking_ref}}

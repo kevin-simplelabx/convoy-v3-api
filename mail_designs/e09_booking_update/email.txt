@@ -1,0 +1,29 @@
+Hi {{name}},
+
+<!-- if status = received -->
+{{company}} has received your booking and will confirm it soon.
+<!-- end if -->
+<!-- if status = confirmed -->
+{{company}} has confirmed your booking.
+<!-- end if -->
+<!-- if status = changed -->
+{{company}} has changed your booking. Please check the new details.
+<!-- end if -->
+<!-- if status = cancelled -->
+{{company}} has cancelled your booking.
+<!-- end if -->
+<!-- if reason -->
+Reason: {{reason}}
+<!-- end if -->
+
+Booking No.: {{booking_ref}}
+Date: {{trip_date}}
+Pickup Time: {{pickup_time}}
+From: {{pickup}}
+To: {{dropoff}}
+Vehicle: {{vehicle_type}}
+<!-- if price -->
+Price: {{price}}
+<!-- end if -->
+
+View Booking: {{booking_url}}

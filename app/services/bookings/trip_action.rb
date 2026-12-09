@@ -51,6 +51,7 @@ module Bookings
       @trip.stamp_actor(:rejected, @actor)
       Prepaid.refund!(booking: @booking, trips: [ @trip ], note: "Declined by #{@booking.company.name}: #{@reason}")
       ConvoyApp::Alerts.safely { ConvoyApp::Alerts::Bookings.call(booking: @booking, kind: "declined", trip: @trip) }
+      Emails.update(@booking, "cancelled", trips: [ @trip ], reason: @reason)
     end
 
     def acknowledge

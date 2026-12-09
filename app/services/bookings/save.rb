@@ -35,7 +35,10 @@ module Bookings
         check_days
         estimate
         persist
-        ConvoyApp::Alerts.safely { ConvoyApp::Alerts::Bookings.call(booking: @booking, kind: "changed") } if @changed
+        if @changed
+          ConvoyApp::Alerts.safely { ConvoyApp::Alerts::Bookings.call(booking: @booking, kind: "changed") }
+          Emails.update(@booking, "changed", trips: @changed)
+        end
         @booking
       end
     end
@@ -104,7 +107,7 @@ module Bookings
       return if items.empty?
 
       trip.mark_changed
-      @changed = true
+      (@changed ||= []) << trip
       trip.assign_attributes(acknowledged_at: nil, acknowledged_by_name: nil, acknowledged_how: nil)
       trip.changes_made.build(items:, changed_by: @actor)
     end

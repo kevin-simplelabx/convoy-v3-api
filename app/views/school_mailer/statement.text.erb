@@ -1,0 +1,14 @@
+<%# Built from mail_designs/e13c_school_statement by bin/rails mail:build. Edit the design, not this file. -%>
+Hi <%= @parent_name %>,
+
+Here is your school bus statement for <%= @period %>.
+
+Opening Balance: <%= @opening_balance %>
+
+<% @lines.each do |row| %>
+<%= row[:date] %>  <%= row[:description] %>  <%= row[:amount] %>
+<% end %>
+
+Closing Balance: <%= @closing_balance %>
+
+View Statement: <%= @statement_url %>

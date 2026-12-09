@@ -1,0 +1,8 @@
+# Values in emails are sent already formatted (mail_designs/README.md): "S$1,234.50", "15 Jan 2027", "08:30".
+module MailFormat
+  module_function
+
+  def money(x) = x && "#{'-' if x.to_d.negative?}S$#{ActiveSupport::NumberHelper.number_to_delimited(format('%.2f', x.to_d.abs.round(2)))}"
+  def date(d) = d&.strftime("%-d %b %Y")
+  def time(t) = t&.strftime("%H:%M")
+end

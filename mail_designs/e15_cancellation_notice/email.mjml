@@ -1,0 +1,41 @@
+<mjml lang="en">
+  <mj-include path="../layout/head.mjml" />
+  <mj-head>
+    <mj-title>Convoy</mj-title>
+    <mj-preview>{{requested_by}} at {{client}}, booking {{booking_ref}}.</mj-preview>
+  </mj-head>
+  <mj-body>
+    <mj-include path="../layout/header.mjml" />
+    <mj-section>
+      <mj-column>
+        <mj-text mj-class="h1" padding="0 0 12px 0"><!-- if status = requested -->Cancellation to Confirm<!-- end if --><!-- if status = cancelled -->Booking Cancelled by Client<!-- end if --></mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section>
+      <mj-column>
+        <mj-text>
+        <!-- if status = requested -->
+          {{requested_by}} at {{client}} asked to cancel the trips below on booking <span style="white-space:nowrap;">{{booking_ref}}</span>. They are confirmed, so the fee from the cancellation policy applies. Confirm the cancellation in Convoy OS; you can waive or reduce the fee with a reason.
+        <!-- end if -->
+        <!-- if status = cancelled -->
+          {{requested_by}} at {{client}} cancelled the trips below on booking <span style="white-space:nowrap;">{{booking_ref}}</span>. They were not confirmed yet, so there is no fee. Check the Scheduler for any vehicle or driver assigned to them.
+        <!-- end if -->
+        </mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section padding="0 32px 16px 32px">
+      <mj-column background-color="#f4f4f4" border-radius="8px" padding="8px 16px 12px 16px">
+        <mj-table>
+          <!-- each trips --><tr><td style="padding:8px 12px 8px 0;border-bottom:1px solid #e0e0e0;"><strong>{{trip_date}}, {{pickup_time}}</strong><br /><span style="color:#6c6c6c;">{{pickup}} to {{dropoff}}</span></td><td width="36%" style="padding:8px 0;border-bottom:1px solid #e0e0e0;text-align:right;vertical-align:top;"><span style="white-space:nowrap;font-weight:600;">{{fee}}</span><br /><span style="color:#6c6c6c;font-size:12px;line-height:1.3;">{{rule}}</span></td></tr><!-- end each -->
+          <tr><td style="padding:10px 12px 0 0;font-weight:700;white-space:nowrap;">Policy Fee<!-- if gst = yes --><br /><span style="color:#6c6c6c;font-weight:400;font-size:12px;">incl. GST</span><!-- end if --></td><td style="padding:10px 0 0 0;text-align:right;white-space:nowrap;font-weight:700;">{{fee_total}}</td></tr>
+        </mj-table>
+      </mj-column>
+    </mj-section>
+    <mj-section>
+      <mj-column>
+        <mj-button href="{{booking_url}}"><!-- if status = requested -->Review in Convoy OS<!-- end if --><!-- if status = cancelled -->View Booking<!-- end if --></mj-button>
+      </mj-column>
+    </mj-section>
+    <mj-include path="../layout/footer.mjml" />
+  </mj-body>
+</mjml>

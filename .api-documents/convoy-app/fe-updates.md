@@ -2,6 +2,14 @@
 
 Changes to calls the app already uses. Newest first.
 
+## 09/12/2026 — Links in emails
+
+Not breaking (new app links). Doc: [emails.md](../emails.md).
+
+| # | What to change | Doc |
+| --- | --- | --- |
+| 1 | Handle universal / app links on `APP_WEB_URL`: `/bookings/:id` (booking detail; E9, E14), `/fees/invoices/:id` (invoice with Pay; E13a, E13b), `/fees` (E13c) | [emails.md](../emails.md#pages-the-links-open) |
+
 ## 09/12/2026 — Shuttles list rebuilt + stop picture (V3 H1, H2)
 
 **Breaking for the Shuttles list** (the tag chips are gone, as the design says). Route page: additions only. Doc:

@@ -1,0 +1,1 @@
+<!-- if status = received -->Booking {{booking_ref}} received<!-- end if --><!-- if status = confirmed -->Booking {{booking_ref}} confirmed<!-- end if --><!-- if status = changed -->Booking {{booking_ref}} changed<!-- end if --><!-- if status = cancelled -->Booking {{booking_ref}} cancelled<!-- end if -->

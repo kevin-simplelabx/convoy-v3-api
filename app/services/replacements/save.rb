@@ -1,6 +1,6 @@
 # Save a replacement from the Replace form (trip drawer) or Driver Away / Vehicle Down (vehicle panel), re-sync the
-# runs it touches (and those it touched before an edit), and record who was told. A new replacement on a run replaces
-# the one it had.
+# runs it touches (and those it touched before an edit), and record who was told (by email: E11, Replacements::Emails).
+# A new replacement on a run replaces the one it had.
 module Replacements
   class Save < ApplicationService
     # occurrence: the run (scope run); notify: { audiences: [], channels: [] }
@@ -52,6 +52,7 @@ module Replacements
 
       @rep.notifications.create!(audiences: Array(@notify[:audiences]), channels: Array(@notify[:channels]),
                                  message: Wording.new(@rep).message, sent_by: @user)
+      Emails.later(@rep, @notify[:audiences]) if Array(@notify[:channels]).include?("email")
     end
   end
 end

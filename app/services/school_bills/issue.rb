@@ -28,6 +28,7 @@ module SchoolBills
         drafts.each { issue(it, settings, credits) }
       end
       ConvoyApp::Alerts.safely { ConvoyApp::Alerts::Bills.call(drafts) }
+      Emails.issued(drafts)
       drafts
     end
 

@@ -1,5 +1,5 @@
 # Checks the runs on the Ops Control board now and keeps the company's alerts in step: raises the new ones, clears those
-# whose problem went away (the Alert Log keeps them), escalates action alerts nobody acknowledged in 3 minutes. Run by the
+# whose problem went away (the Alert Log keeps them), escalates action alerts nobody acknowledged in 3 minutes (E12 email). Run by the
 # board and by OpsControlSyncJob every minute, under an advisory lock per company. Returns the checks for the board.
 module OpsControl
   class Sync < ApplicationService
@@ -43,9 +43,13 @@ module OpsControl
       OpsAlert.where(id: alerts.map(&:id)).update_all(cleared_at: @now, updated_at: @now) if alerts.any?
     end
 
+    # Marks them escalated and emails the managers (E12) once the sync commits; escalated_at keeps it to once per alert.
     def escalate
-      OpsAlert.open.unacknowledged.where(severity: 2, escalated_at: nil, raised_at: ..(@now - ESCALATE_AFTER.minutes))
-              .update_all(escalated_at: @now, updated_at: @now)
+      ids = OpsAlert.open.unacknowledged.where(severity: 2, escalated_at: nil, raised_at: ..(@now - ESCALATE_AFTER.minutes)).pluck(:id)
+      return if ids.empty?
+
+      OpsAlert.where(id: ids).update_all(escalated_at: @now, updated_at: @now)
+      Escalation.later(ids)
     end
   end
 end

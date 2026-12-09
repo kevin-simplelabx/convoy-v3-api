@@ -1,1 +1,5 @@
-{"code": "482913", "reason": "new_device", "minutes": 30}
+{
+  "code": "482913",
+  "reason": "new_device",
+  "minutes": 30
+}

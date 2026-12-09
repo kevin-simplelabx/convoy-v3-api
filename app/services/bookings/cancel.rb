@@ -210,7 +210,7 @@ module Bookings
         @booking.trips.reset
         @booking.update!(estimate_amount: @booking.estimate_total, updated_at: Time.current) unless @booking.paid_by_self?
         Invoicing.auto!(booking: @booking, user: @actor) if done.any? # pay before the trip: the rest may be decided now (V3 F2)
-        Result.new(done:, request:)
+        Result.new(done:, request:).tap { Emails.cancellation(it.all, customer: !os? && @request.nil?) }
       end
     end
 

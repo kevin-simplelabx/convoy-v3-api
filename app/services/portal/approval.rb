@@ -76,7 +76,9 @@ module Portal
     def approve!(user, note: nil)
       decide!(user) do
         @approval.acts.create!(step:, client_user: user, act: "approve", note: note.presence)
+        before = @approval.current_step
         advance!(user)
+        Bookings::Emails.approval(@booking) if @approval.waiting? && @approval.current_step != before # E10 to the next step
       end
     end
 
@@ -122,7 +124,8 @@ module Portal
 
     def finish!(user)
       @approval.update!(status: "ok", decided_at: Time.current)
-      waiting_trips.each { it.client_approve! }
+      trips = waiting_trips.each { it.client_approve! }
+      Bookings::Emails.update(@booking, "received", trips:)
       notify("client_approved", "Approved by #{user.name} in #{client_name}'s approval flow, sent to you", user)
     end
 

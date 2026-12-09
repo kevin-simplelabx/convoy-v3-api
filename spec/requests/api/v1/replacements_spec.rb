@@ -1,6 +1,8 @@
 require "rails_helper"
 
 RSpec.describe "Replacements" do
+  include ActiveJob::TestHelper
+
   let(:company) { create(:company) }
   let!(:f) do
     within_tenant(company) do
@@ -123,9 +125,18 @@ RSpec.describe "Replacements" do
             notify: { audiences: [ "guests" ], channels: [ "push" ] })
     expect(json.dig(:error, :message)).to include("Convoy App messages go to parents only")
 
-    r = replace(occurrence_id: occ, kind: "crew", vehicle_id: f[:b].id, arranged_by: "us", deduction: 120, premium: 30,
-                notify: { audiences: [ "guests" ], channels: [ "email" ] })
+    within_tenant(company) { Trip.find(id).update!(requestor_name: "Priya Nair", requestor_email: "priya_nair@moe.edu.sg") }
+    r = perform_enqueued_jobs do
+      replace(occurrence_id: occ, kind: "crew", vehicle_id: f[:b].id, arranged_by: "us", deduction: 120, premium: 30, reason: "Vehicle maintenance",
+              notify: { audiences: [ "guests" ], channels: [ "email" ] })
+    end
     expect(r.dig(:data, :notifications, 0)).to include(audiences: [ "guests" ], channels: [ "email" ])
+    # E11 to the requestor: new bus and driver (customer name = first name), the reason
+    mail = ActionMailer::Base.deliveries.sole
+    expect(mail.to).to eq([ "priya_nair@moe.edu.sg" ])
+    expect(mail.subject).to start_with("Change of driver / vehicle for ").and end_with(" on 4 Nov 2026")
+    expect(mail.text_part.body.to_s).to include("Hi Priya Nair", "on 4 Nov 2026 at 08:00", "New Driver: Siti", "New Vehicle: PD4472H, was PC7475L",
+                                                "Reason: Vehicle maintenance")
     expect(runs(id, "2026-11-04", "2026-11-04").first).to include(plate: "PD4472H", operator_id: nil)
   end
 

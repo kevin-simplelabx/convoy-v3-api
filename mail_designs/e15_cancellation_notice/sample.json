@@ -1,0 +1,19 @@
+{
+  "client": "Google Asia Pacific",
+  "requested_by": "Mei Lin Ong",
+  "booking_ref": "BK-2027-0143",
+  "status": "requested",
+  "trips": [
+    {
+      "trip_date": "20 Jan 2027",
+      "pickup_time": "18:00",
+      "pickup": "10 Bayfront Ave",
+      "dropoff": "Jewel Changi",
+      "fee": "S$220.00",
+      "rule": "Full, on the day"
+    }
+  ],
+  "fee_total": "S$220.00",
+  "gst": "yes",
+  "booking_url": "https://convoy.sg/os/bookings/BK-2027-0143"
+}

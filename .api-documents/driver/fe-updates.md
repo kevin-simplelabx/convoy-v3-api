@@ -2,6 +2,15 @@
 
 Things the app does by itself (no server field or call) and changes the app has to act on. Newest first.
 
+## 09/12/2026 — Push sound for new trips and notices; live flight status (API-ISSUES #46, #45)
+
+#46 not breaking (pushes only). Doc: [notifications § 5.3](notifications.md#53-the-message).
+
+| # | What to change | Doc |
+| --- | --- | --- |
+| 1 | **#46 New trip or notice sound**: pushes of `run_assigned`, `run_changed`, `run_cancelled`, `run_removed` and of `notice` lines whose notice is Acknowledge (`ack`) now carry `android.notification.channel_id` `trip_alerts` + `sound` `alert_new_trip`, and `apns.payload.aps.sound` `alert_new_trip.caf`, as you asked. Not on `run_unassigned` (the trip is taken off you), Open (`view`) notices, `vehicle_switch`, `connection_request`, `welcome`: those keep `default`. (Before this, normal pushes sent `sound` `default` on both, not "no sound".) Play the same sound yourself only for these kinds when a push comes in while the app is open | [notifications § 5.3](notifications.md#53-the-message) |
+| 2 | **#45 Live flight status: not built, postponed.** No flight-status provider has a free plan that allows commercial use, so it waits until a paid plan is bought (backlog, decided 08/12). Keep the On Route / Trip Details flight card on the planned flight (`flight_time`, "Lands …", "Wait until … · n min after landing") and hide the live chip and "Est. landing". When it is built the shape will be the one you proposed: `airport.live { eta, status, late, landed }`, `null` until a lookup is made; we will add a row here | [runs § 1](runs.md) |
+
 ## 08/12/2026 — Gap list 1.2–1.7 data, Skip Trip with passengers on board, stop picture (V3 I3, I5, I8)
 
 Not breaking (new fields, new optional params, one rule relaxed). Docs: [runs § 4](runs.md#4-trip-details-get-driverrunsid), [driving § 6, § 11](driving.md), [vehicle § 3](vehicle.md).

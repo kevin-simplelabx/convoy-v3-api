@@ -47,9 +47,11 @@ module Portal
 
     def wait_for_approval(booking)
       booking.trips.reload.each { it.update!(status: "awaiting_client") }
+      Bookings::Emails.approval(booking)
     end
 
     def send_on(booking)
+      Bookings::Emails.update(booking, "received", trips: booking.trips)
       Bookings::Notify.call(booking:, kind: "new_booking", actor_name: @user.name,
                             message: "New booking from #{@user.name} (#{@client.name}) in the #{@source == 'app' ? 'Convoy App' : 'Client Portal'}")
     end

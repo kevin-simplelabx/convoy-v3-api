@@ -2,8 +2,8 @@
 # nothing, and the line keeps pushed_at empty.
 module Push
   class Off
-    def deliver(token:, title:, body:, data:, silent: false)
-      Rails.logger.info("[push off]#{" (silent)" if silent} #{title} — #{body} #{data.to_json} → #{token.truncate(16)}")
+    def deliver(token:, title:, body:, data:, silent: false, alert: false)
+      Rails.logger.info("[push off]#{" (silent)" if silent}#{" (alert)" if alert} #{title} — #{body} #{data.to_json} → #{token.truncate(16)}")
       :off
     end
   end

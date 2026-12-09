@@ -27,6 +27,18 @@ RSpec.describe Push::Fcm do
     )
   end
 
+  it "sends the Driver app's New trip or notice sound on its own channel for an alert, and none for a silent push" do
+    sent = []
+    stub_fcm { |s| s.post(path) { |env| sent << JSON.parse(env.request_body)["message"]; [ 200, {}, "{}" ] } }
+    client = described_class.new({ type: "service_account", project_id: "convoy-test" }.to_json)
+    client.deliver(token: "fcm-1", title: "New trip", body: "Today 08:00.", data: {}, alert: true)
+    client.deliver(token: "fcm-1", title: "Bus is near", body: "2 stops away.", data: {}, silent: true)
+    expect(sent.map { [ it.dig("android", "notification"), it.dig("apns", "payload", "aps") ] }).to eq([
+      [ { "channel_id" => "trip_alerts", "sound" => "alert_new_trip" }, { "sound" => "alert_new_trip.caf" } ],
+      [ { "channel_id" => "quiet" }, {} ]
+    ])
+  end
+
   it "answers :unregistered for a token Firebase no longer knows or never issued" do
     stub_fcm { |s| s.post(path) { [ 404, {}, { error: { status: "NOT_FOUND", details: [ { errorCode: "UNREGISTERED" } ] } }.to_json ] } }
     expect(deliver).to eq(:unregistered)

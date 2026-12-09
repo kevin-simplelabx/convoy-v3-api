@@ -3,6 +3,8 @@ require "rails_helper"
 # Ops Control: runs with a first pick-up in the next 2 hours checked against the rules (driver app, not started, ETA,
 # late arrival, GPS), alerts kept (raised, escalated after 3 min, acknowledged, cleared), KPIs, banner and the Alert Log.
 RSpec.describe "Ops Control" do
+  include ActiveJob::TestHelper
+
   let(:company) { create(:company) }
   let(:now) { Time.zone.local(2026, 11, 2, 8, 0) }
   let(:pickup) { [ 1.3000, 103.8000 ] }
@@ -77,10 +79,22 @@ RSpec.describe "Ops Control" do
   end
 
   it "escalates unacknowledged action alerts, acknowledges a trip and logs alerts until they clear" do
+    create(:user, :admin, company:, name: "Kevin Tan", email: "kevin@simpledrive.sg")
+    create(:user, company:, name: "Ops Lead", email: "lead@simpledrive.sg", permissions: %w[schools plans planview vehicles finview])
     get api_v1_ops_control_path
     travel 4.minutes
-    get api_v1_ops_control_path
+    perform_enqueued_jobs { get api_v1_ops_control_path }
     expect(json.dig(:data, :banner, :trips).map { |t| t[:escalated] }).to all(be(true))
+
+    # E12 to the Admin and the Operations Manager (not to Nur Aisyah, vehicles only), once per alert
+    mails = ActionMailer::Base.deliveries
+    expect(mails.flat_map(&:to).tally).to eq("kevin@simpledrive.sg" => 2, "lead@simpledrive.sg" => 2)
+    login = mails.find { it.to == [ "kevin@simpledrive.sg" ] && it.subject.start_with?("Unacknowledged alert: Driver not logged in") }
+    expect(login.subject).to eq("Unacknowledged alert: Driver not logged in — WEN Shuttle")
+    expect(login.text_part.body.to_s).to include("Hi Kevin Tan", "for 4 minutes", "(severity: high)", "Vehicle: SBA0001A", "Raised At: 08:00",
+                                                 "Driver: Driver SBA0001A", "https://os.convoy.sg/ops-control")
+    perform_enqueued_jobs { get api_v1_ops_control_path }
+    expect(mails.size).to eq(4)
 
     occ = data[:waiting][:occ]
     post api_v1_ops_control_acknowledge_path(occ)

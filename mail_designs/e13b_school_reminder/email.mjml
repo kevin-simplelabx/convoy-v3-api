@@ -1,0 +1,42 @@
+<mjml lang="en">
+  <mj-include path="../layout/head.mjml" />
+  <mj-head>
+    <mj-title>Convoy</mj-title>
+    <mj-preview>Bill {{bill_no}} was due on {{due_date}}.</mj-preview>
+  </mj-head>
+  <mj-body>
+    <mj-include path="../layout/header.mjml" />
+    <mj-section>
+      <mj-column>
+        <mj-text mj-class="h1" padding="0 0 12px 0">Bill Overdue</mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section>
+      <mj-column>
+        <mj-text>Hi {{parent_name}},</mj-text>
+        <mj-text>This bill was due on <strong style="color:#aa5800;white-space:nowrap;">{{due_date}} ({{days_overdue}} days ago)</strong>.</mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section padding="0 32px 16px 32px">
+      <mj-column background-color="#f4f4f4" border-radius="8px" padding="12px 20px">
+        <mj-table css-class="box">
+          <tr><td class="k">School</td><td class="v">{{school}}</td></tr>
+          <tr><td class="k">Children</td><td class="v">{{children}}</td></tr>
+          <tr><td class="k">Period</td><td class="v">{{period}}</td></tr>
+          <tr><td class="k">Bill No.</td><td class="v">{{bill_no}}</td></tr>
+          <tr><td class="k">Subtotal</td><td class="v">{{subtotal}}</td></tr>
+          <tr><td class="k">GST</td><td class="v">{{gst}}</td></tr>
+          <!-- if late_fee --><tr><td class="k">Late Fee</td><td class="v">{{late_fee}}</td></tr><!-- end if -->
+          <tr class="total"><td class="k">Total<!-- if late_fee --> (incl. late fee)<!-- end if --></td><td class="v">{{total}}</td></tr>
+          <tr><td class="k">Due Date</td><td class="v">{{due_date}}</td></tr>
+        </mj-table>
+      </mj-column>
+    </mj-section>
+    <mj-section>
+      <mj-column>
+        <mj-button href="{{pay_url}}" padding="8px 0 24px 0">Pay Now</mj-button>
+      </mj-column>
+    </mj-section>
+    <mj-include path="../layout/footer.mjml" />
+  </mj-body>
+</mjml>

@@ -4,6 +4,16 @@ Changes to existing Convoy OS endpoints made while building other apps (Convoy D
 on (renamed, removed or changed fields and endpoints). New optional fields are not listed here; they are in the menu
 documents. Newest first. Each item: what changed, before → after, and what the front-end has to do.
 
+## 09/12/2026 — Forgot Password and pages for email links
+
+Not breaking (new endpoints, new pages). Spec: [README § Signing in](../README.md#signing-in-bearer-token), [emails.md](../emails.md).
+
+| # | Where | Change | Front-end |
+| --- | --- | --- | --- |
+| 1 | Sign-in page | `POST /password/forgot` `{ email }` → `204` (always) emails a reset link (E8) | Add **Forgot Password?**: ask for the email, then say "If this email has an account, we sent a link" |
+| 2 | New page `/reset-password?token=…` | `POST /password/reset` `{ token, password, password_confirmation }` → `204`; `422` when the link expired or was used | Set a New Password page; on success go to sign-in (all devices are signed out) |
+| 3 | Email links | E12 opens `/ops-control`, E15 opens `/bookings/:id` | Serve both paths (open the booking by id) |
+
 ## 08/12/2026 — Second parent contact name on a School Run list (V3 I3)
 
 Not breaking (new optional field). Spec: [scheduler.md](scheduler.md) (`students_attributes`, Passenger List).

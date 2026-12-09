@@ -1,0 +1,13 @@
+{
+  "manager_name": "Kevin Tan",
+  "alert_name": "Run not started",
+  "message": "AM 13 should have started at 06:30",
+  "severity": "high",
+  "trip_name": "St. Stephen's AM 13",
+  "run_date": "6 Jan 2027",
+  "driver": "Eric Pang",
+  "vehicle": "PC7475L",
+  "raised_at": "06:40",
+  "minutes_open": 15,
+  "alert_url": "https://convoy.sg/ops"
+}

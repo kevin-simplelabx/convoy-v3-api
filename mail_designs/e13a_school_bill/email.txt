@@ -1,0 +1,14 @@
+Hi {{parent_name}},
+
+Your school bus bill for {{period}} is ready.
+
+School: {{school}}
+Children: {{children}}
+Period: {{period}}
+Bill No.: {{bill_no}}
+Subtotal: {{subtotal}}
+GST: {{gst}}
+Total: {{total}}
+Due Date: {{due_date}}
+
+Pay Now: {{pay_url}}

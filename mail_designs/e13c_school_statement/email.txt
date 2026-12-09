@@ -1,0 +1,13 @@
+Hi {{parent_name}},
+
+Here is your school bus statement for {{period}}.
+
+Opening Balance: {{opening_balance}}
+
+<!-- each lines -->
+{{date}}  {{description}}  {{amount}}
+<!-- end each -->
+
+Closing Balance: {{closing_balance}}
+
+View Statement: {{statement_url}}

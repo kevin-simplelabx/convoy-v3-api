@@ -101,6 +101,7 @@ module ConvoyApp
           booking = ::Bookings::Save.call(booking:, params:, actor: @account.app_account)
           priced!(booking)
           payment = ::Bookings::Prepaid.pay!(booking:, option:)
+          ::Bookings::Emails.update(booking, "received", trips: booking.trips)
           ::Bookings::Notify.call(booking:, kind: "new_booking", actor_name: booker[:name],
                                   message: "New booking from #{booker[:name]} (personal) in the Convoy App, #{Bookings.money(payment.charged)} paid by #{option.label}")
           booking

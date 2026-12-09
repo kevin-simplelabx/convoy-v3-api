@@ -1,5 +1,11 @@
-<mj-section background-color="#0B6E6E" padding="16px 0">
+<mj-section padding="20px 32px 4px 26px" border-radius="8px 8px 0 0">
   <mj-column>
-    <mj-text color="#FFFFFF" font-size="20px" font-weight="700">Convoy</mj-text>
+    <!-- logo has a white background on purpose, so it stays readable if an email app switches to dark mode -->
+    <mj-image src="images/logo.png" alt="Convoy" width="132px" align="left" href="https://convoy.sg" />
+  </mj-column>
+</mj-section>
+<mj-section padding="0 32px">
+  <mj-column>
+    <mj-divider padding="16px 0 24px 0" />
   </mj-column>
 </mj-section>

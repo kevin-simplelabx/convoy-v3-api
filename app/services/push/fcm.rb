@@ -7,6 +7,10 @@ module Push
     # another Firebase project) is not one: it is a set-up error, raised and reported, and the token is kept.
     GONE = %w[UNREGISTERED].freeze
     QUIET_CHANNEL = "quiet".freeze
+    # alert: the Driver app's "New trip or notice" bell, on its own Android channel (made by the app with res/raw/alert_new_trip)
+    # and the sound file shipped in the iOS bundle (API-ISSUES #46).
+    ALERT_CHANNEL = "trip_alerts".freeze
+    ALERT_SOUND = { android: "alert_new_trip", ios: "alert_new_trip.caf" }.freeze
 
     def initialize(credentials_json)
       @project_id = JSON.parse(credentials_json).fetch("project_id")
@@ -16,8 +20,8 @@ module Push
     end
 
     # :sent, or :unregistered (forget the token). Raises Push::Error on anything else.
-    def deliver(token:, title:, body:, data:, silent: false)
-      res = @http.post("/v1/projects/#{@project_id}/messages:send", { message: message(token, title, body, data, silent) }.to_json,
+    def deliver(token:, title:, body:, data:, silent: false, alert: false)
+      res = @http.post("/v1/projects/#{@project_id}/messages:send", { message: message(token, title, body, data, silent:, alert:) }.to_json,
                        "Authorization" => "Bearer #{access_token}", "Content-Type" => "application/json")
       return :sent if res.success?
       return :unregistered if gone?(res)
@@ -29,10 +33,14 @@ module Push
 
     private
 
-    # silent: no sound key on iOS, and the app's Android channel "quiet" (made by the app without sound).
-    def message(token, title, body, data, silent = false)
-      android = silent ? { channel_id: QUIET_CHANNEL } : { sound: "default" }
-      aps = silent ? {} : { sound: "default" }
+    # silent: no sound key on iOS, and the app's Android channel "quiet" (made by the app without sound). alert: the app's
+    # "trip_alerts" channel and sound. Otherwise the default sound.
+    def message(token, title, body, data, silent: false, alert: false)
+      android, aps =
+        if silent then [ { channel_id: QUIET_CHANNEL }, {} ]
+        elsif alert then [ { channel_id: ALERT_CHANNEL, sound: ALERT_SOUND[:android] }, { sound: ALERT_SOUND[:ios] } ]
+        else [ { sound: "default" }, { sound: "default" } ]
+        end
       { token:, notification: { title:, body: }, data:,
         android: { priority: "high", notification: android },
         apns: { headers: { "apns-priority" => "10" }, payload: { aps: } } }

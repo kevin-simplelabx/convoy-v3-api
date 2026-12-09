@@ -1,0 +1,12 @@
+{
+  "parent_name": "Rachel Tan",
+  "school": "St. Stephen's School",
+  "children": "Ethan Tan, Lucas Tan",
+  "period": "Term 1 2027",
+  "bill_no": "SB-2027-0031",
+  "subtotal": "S$620.00",
+  "gst": "S$55.80",
+  "total": "S$675.80",
+  "due_date": "15 Jan 2027",
+  "pay_url": "https://convoy.sg/pay/abc"
+}

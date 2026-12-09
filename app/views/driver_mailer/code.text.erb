@@ -1,5 +1,16 @@
 <%# Built from mail_designs/e01_driver_code by bin/rails mail:build. Edit the design, not this file. -%>
-<% if @reason.to_s == "new_device" %>Your Convoy Driver account is logging in on a new phone. Enter this code to confirm it is you:<% end %><% if @reason.to_s == "reset_password" %>Enter this code to set a new password for Convoy Driver:<% end %><% if @reason.to_s == "verify_email" %>Enter this code to confirm this email for your Convoy Driver account:<% end %><% if @reason.to_s == "change_mobile_email" %>Enter this code to change the mobile number of your Convoy Driver account:<% end %>
+<% if @reason.to_s == "new_device" %>
+Your Convoy Driver account is logging in on a new phone. Enter this code to confirm it is you:
+<% end %>
+<% if @reason.to_s == "reset_password" %>
+Enter this code to set a new password for Convoy Driver:
+<% end %>
+<% if @reason.to_s == "verify_email" %>
+Enter this code to confirm this email for your Convoy Driver account:
+<% end %>
+<% if @reason.to_s == "change_mobile_email" %>
+Enter this code to change the mobile number of your Convoy Driver account:
+<% end %>
 
 <%= @code %>
 

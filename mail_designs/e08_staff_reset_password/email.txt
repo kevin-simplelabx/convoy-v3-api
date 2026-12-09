@@ -1,0 +1,7 @@
+Hi {{name}},
+
+We received a request to reset the password of your Convoy OS account.
+
+Set a New Password: {{reset_url}}
+
+The link works once, for {{minutes}} minutes. If you did not ask for it, you can ignore this email; your password stays the same.

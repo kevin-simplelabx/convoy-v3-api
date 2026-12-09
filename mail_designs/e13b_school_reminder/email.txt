@@ -1,0 +1,17 @@
+Hi {{parent_name}},
+
+This bill was due on {{due_date}} ({{days_overdue}} days ago).
+
+School: {{school}}
+Children: {{children}}
+Period: {{period}}
+Bill No.: {{bill_no}}
+Subtotal: {{subtotal}}
+GST: {{gst}}
+<!-- if late_fee -->
+Late Fee: {{late_fee}}
+<!-- end if -->
+Total<!-- if late_fee --> (incl. late fee)<!-- end if -->: {{total}}
+Due Date: {{due_date}}
+
+Pay Now: {{pay_url}}

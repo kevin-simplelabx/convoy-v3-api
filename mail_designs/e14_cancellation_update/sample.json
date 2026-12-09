@@ -1,0 +1,37 @@
+{
+  "name": "Rachel Tan",
+  "company": "SimpleDrive",
+  "booking_ref": "BK-2027-0142",
+  "status": "cancelled",
+  "scope": "day",
+  "day": "15 Jan 2027",
+  "trips": [
+    {
+      "trip_date": "15 Jan 2027",
+      "pickup_time": "08:30",
+      "pickup": "1 Fusionopolis Way",
+      "dropoff": "Changi Airport T3",
+      "fee": "S$90.00",
+      "rule": "50%, less than 48 hours before"
+    },
+    {
+      "trip_date": "15 Jan 2027",
+      "pickup_time": "18:00",
+      "pickup": "Changi Airport T3",
+      "dropoff": "1 Fusionopolis Way",
+      "fee": "S$90.00",
+      "rule": "50%, less than 48 hours before"
+    }
+  ],
+  "fee_type": "reduced",
+  "policy_fee": "S$180.00",
+  "fee_total": "S$90.00",
+  "cancelled_by": "SimpleDrive, at your request",
+  "billing": "refund",
+  "paid_amount": "S$360.00",
+  "refund_amount": "S$270.00",
+  "invoice_no": "SD27000088",
+  "bill_to": "rachel.tan@gmail.com",
+  "gst": "yes",
+  "booking_url": "https://convoy.sg/b/abc"
+}

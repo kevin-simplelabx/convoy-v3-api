@@ -133,8 +133,17 @@ Call it after sign-in and whenever Firebase gives a new token (`onTokenRefresh`)
 
 ### 5.3 The message
 
-`notification` = the bell line's `title` and `body` (default sound). `data` (all values are strings; keys with no value
-are left out):
+`notification` = the bell line's `title` and `body`. Sound:
+
+| Lines | Android | iOS (`aps.sound`) |
+| --- | --- | --- |
+| `run_assigned`, `run_changed`, `run_cancelled`, `run_removed`, and `notice` lines of an Acknowledge notice (`notice.kind = ack`) | `channel_id` **`trip_alerts`**, `sound` `alert_new_trip` | `alert_new_trip.caf` |
+| every other kind (`run_unassigned`, `vehicle_switch`, Open notices, `connection_request`, `welcome`) | `sound` `default` (no channel: the default one) | `default` |
+
+The app creates the Android channel `trip_alerts` with `res/raw/alert_new_trip` ("New trip or notice", two-note bell) and
+ships `alert_new_trip.caf` in the iOS bundle; a missing channel or file falls back to the default sound.
+
+`data` (all values are strings; keys with no value are left out):
 
 ```json
 { "type": "driver_notification", "id": "41", "kind": "run_assigned", "company_id": "3", "membership": "driver-12",

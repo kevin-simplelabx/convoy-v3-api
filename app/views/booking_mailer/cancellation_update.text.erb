@@ -1,0 +1,53 @@
+<%# Built from mail_designs/e14_cancellation_update by bin/rails mail:build. Edit the design, not this file. -%>
+Hi <%= @name %>,
+
+<% if @status.to_s == "requested" %>
+<%= @company %> has received your request to cancel the trips below on booking <%= @booking_ref %>. They are confirmed, so a cancellation fee applies under <%= @company %>'s cancellation policy. The trips stay booked until <%= @company %> confirms the cancellation.
+<% end %>
+<% if @status.to_s == "cancelled" %>
+The trips below on booking <%= @booking_ref %> with <%= @company %> are cancelled.
+<% end %>
+<% if @scope.to_s == "booking" %>
+This is the whole booking.
+<% end %>
+<% if @scope.to_s == "day" %>
+This is every trip on <%= @day %>; the rest of the booking stays as it is.
+<% end %>
+<% if @scope.to_s == "trip" %>
+The rest of the booking stays as it is.
+<% end %>
+<% if @cancelled_by.present? %>
+Cancelled by <%= @cancelled_by %>.
+<% end %>
+
+<% @trips.each do |row| %>
+<%= row[:trip_date] %>, <%= row[:pickup_time] %>, <%= row[:pickup] %> to <%= row[:dropoff] %>: <%= row[:fee] %> (<%= row[:rule] %>)
+<% end %>
+<% if @policy_fee.present? %>
+Policy Fee: <%= @policy_fee %>
+<% end %>
+<% if @status.to_s == "requested" %>Expected Fee<% end %><% if @status.to_s == "cancelled" %>Cancellation Fee<% end %><% if @gst.to_s == "yes" %> (incl. GST)<% end %>: <%= @fee_total %>
+
+<% if @fee_type.to_s == "none" %>
+No cancellation fee: these trips were not confirmed yet.
+<% end %>
+<% if @fee_type.to_s == "reduced" %>
+<%= @company %> reduced the fee from <%= @policy_fee %> to <%= @fee_total %>.
+<% end %>
+<% if @fee_type.to_s == "waived" %>
+<%= @company %> waived the cancellation fee of <%= @policy_fee %>.
+<% end %>
+<% if @billing.to_s == "refund" %>
+<%= @company %> will refund <%= @refund_amount %> (<%= @paid_amount %> paid, less the cancellation fee).<% if @invoice_no.present? %> Invoice <%= @invoice_no %> for the fee is sent to <%= @bill_to %>.<% end %>
+<% end %>
+<% if @billing.to_s == "refund_full" %>
+<%= @company %> will refund <%= @refund_amount %>, everything you paid for these trips.
+<% end %>
+<% if @billing.to_s == "due" %>
+<%= @amount_due %> of the cancellation fee is still to pay after what you paid for these trips.<% if @invoice_no.present? %> Invoice <%= @invoice_no %> for the fee is sent to <%= @bill_to %>.<% end %>
+<% end %>
+<% if @billing.to_s == "next_invoice" %>
+The <%= @fee_total %> cancellation fee will be a line on your next invoice.
+<% end %>
+
+View Booking: <%= @booking_url %>

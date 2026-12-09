@@ -41,9 +41,9 @@ module Push
 
     # Sends one message to a device; true when the phone got it. A token Firebase no longer knows is forgotten; other
     # failures are reported (the line stays in the bell / inbox).
-    # silent: shown without sound (child quiet time).
-    def deliver(device, title:, body:, data:, silent: false)
-      case client.deliver(token: device.push_token, title:, body:, data: data.compact.transform_values(&:to_s), silent:)
+    # silent: shown without sound (child quiet time). alert: the Driver app's "New trip or notice" sound and channel.
+    def deliver(device, title:, body:, data:, silent: false, alert: false)
+      case client.deliver(token: device.push_token, title:, body:, data: data.compact.transform_values(&:to_s), silent:, alert:)
       when :sent then true
       when :unregistered then forget(device) && false
       else false

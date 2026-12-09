@@ -1,16 +1,27 @@
-<mjml>
+<mjml lang="en">
+  <mj-include path="../layout/head.mjml" />
   <mj-head>
-    <mj-include path="../layout/head.mjml" />
+    <mj-title>Convoy</mj-title>
+    <mj-preview>{{code}} is your Client Portal code. It works once, for {{minutes}} minutes.</mj-preview>
   </mj-head>
-  <mj-body background-color="#F5F7FA" width="600px">
+  <mj-body>
     <mj-include path="../layout/header.mjml" />
-    <mj-section background-color="#FFFFFF" padding="16px 0">
+    <mj-section>
+      <mj-column>
+        <mj-text mj-class="h1" padding="0 0 12px 0">Your Client Portal Code</mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section>
       <mj-column>
         <mj-text>
-          <!-- if reason = first -->Welcome to the Client Portal. Enter this code, then choose your password:<!-- end if -->
-          <!-- if reason = reset -->Enter this code to set a new password for the Client Portal:<!-- end if -->
+        <!-- if reason = first -->
+          Welcome to the Client Portal. Enter this code, then choose your password:
+        <!-- end if -->
+        <!-- if reason = reset -->
+          Enter this code to set a new password for the Client Portal:
+        <!-- end if -->
         </mj-text>
-        <mj-text css-class="code">{{code}}</mj-text>
+        <mj-text padding="4px 0 24px 0"><span class="code">{{code}}</span></mj-text>
         <mj-text>The code works once, for {{minutes}} minutes. If you did not ask for it, you can ignore this email.</mj-text>
       </mj-column>
     </mj-section>

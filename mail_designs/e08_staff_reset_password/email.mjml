@@ -1,0 +1,24 @@
+<mjml lang="en">
+  <mj-include path="../layout/head.mjml" />
+  <mj-head>
+    <mj-title>Convoy</mj-title>
+    <mj-preview>The link works once, for {{minutes}} minutes.</mj-preview>
+  </mj-head>
+  <mj-body>
+    <mj-include path="../layout/header.mjml" />
+    <mj-section>
+      <mj-column>
+        <mj-text mj-class="h1" padding="0 0 12px 0">Reset Your Password</mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section>
+      <mj-column>
+        <mj-text>Hi {{name}},</mj-text>
+        <mj-text>We received a request to reset the password of your Convoy OS account.</mj-text>
+        <mj-button href="{{reset_url}}">Set a New Password</mj-button>
+        <mj-text>The link works once, for {{minutes}} minutes. If you did not ask for it, you can ignore this email; your password stays the same.</mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-include path="../layout/footer.mjml" />
+  </mj-body>
+</mjml>

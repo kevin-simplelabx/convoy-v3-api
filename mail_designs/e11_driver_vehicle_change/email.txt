@@ -1,0 +1,13 @@
+Hi {{name}},
+
+Your trip {{trip_name}} on {{run_date}} at {{pickup_time}} has a change:
+
+<!-- if new_driver -->
+New Driver: {{new_driver}} ({{new_driver_phone}}), was {{old_driver}}
+<!-- end if -->
+<!-- if new_vehicle -->
+New Vehicle: {{new_vehicle}}, was {{old_vehicle}}
+<!-- end if -->
+<!-- if reason -->
+Reason: {{reason}}
+<!-- end if -->

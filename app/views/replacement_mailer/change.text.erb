@@ -1,0 +1,14 @@
+<%# Built from mail_designs/e11_driver_vehicle_change by bin/rails mail:build. Edit the design, not this file. -%>
+Hi <%= @name %>,
+
+Your trip <%= @trip_name %> on <%= @run_date %> at <%= @pickup_time %> has a change:
+
+<% if @new_driver.present? %>
+New Driver: <%= @new_driver %> (<%= @new_driver_phone %>), was <%= @old_driver %>
+<% end %>
+<% if @new_vehicle.present? %>
+New Vehicle: <%= @new_vehicle %>, was <%= @old_vehicle %>
+<% end %>
+<% if @reason.present? %>
+Reason: <%= @reason %>
+<% end %>

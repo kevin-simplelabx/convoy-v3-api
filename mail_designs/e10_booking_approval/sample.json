@@ -1,0 +1,12 @@
+{
+  "approver_name": "Jason Lee",
+  "requested_by": "Mei Lin Ong",
+  "booking_ref": "BK-2027-0143",
+  "trip_date": "20 Jan 2027",
+  "pickup_time": "18:00",
+  "pickup": "10 Bayfront Ave",
+  "dropoff": "Jewel Changi",
+  "price": "S$220.00",
+  "approve_url": "https://convoy.sg/a/yes",
+  "decline_url": "https://convoy.sg/a/no"
+}

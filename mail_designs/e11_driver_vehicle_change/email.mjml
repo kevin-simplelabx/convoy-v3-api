@@ -1,0 +1,36 @@
+<mjml lang="en">
+  <mj-include path="../layout/head.mjml" />
+  <mj-head>
+    <mj-title>Convoy</mj-title>
+    <mj-preview>{{trip_name}} on {{run_date}} at {{pickup_time}} has a change.</mj-preview>
+  </mj-head>
+  <mj-body>
+    <mj-include path="../layout/header.mjml" />
+    <mj-section>
+      <mj-column>
+        <mj-text mj-class="h1" padding="0 0 12px 0">Change to Your Trip</mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section>
+      <mj-column>
+        <mj-text>Hi {{name}},</mj-text>
+        <mj-text>Your trip <strong>{{trip_name}}</strong> on <span style="white-space:nowrap;">{{run_date}}</span> at {{pickup_time}} has a change:</mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section padding="0 32px 16px 32px">
+      <mj-column background-color="#f4f4f4" border-radius="8px" padding="12px 20px">
+        <mj-table css-class="box">
+          <!-- if new_driver --><tr><td class="k">New Driver</td><td class="v">{{new_driver}}<br /><a href="tel:{{new_driver_phone}}" style="color:#004f59;">{{new_driver_phone}}</a><br /><span style="color:#6c6c6c;font-weight:400;">Was {{old_driver}}</span></td></tr><!-- end if -->
+          <!-- if new_vehicle --><tr><td class="k">New Vehicle</td><td class="v">{{new_vehicle}}<br /><span style="color:#6c6c6c;font-weight:400;">Was {{old_vehicle}}</span></td></tr><!-- end if -->
+          <!-- if reason --><tr><td class="k">Reason</td><td class="v">{{reason}}</td></tr><!-- end if -->
+        </mj-table>
+      </mj-column>
+    </mj-section>
+    <mj-section>
+      <mj-column>
+        <mj-spacer height="8px" />
+      </mj-column>
+    </mj-section>
+    <mj-include path="../layout/footer.mjml" />
+  </mj-body>
+</mjml>

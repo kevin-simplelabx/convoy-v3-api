@@ -1,0 +1,2 @@
+<%# Built from mail_designs/e15_cancellation_notice by bin/rails mail:build. Edit the design, not this file. -%>
+<% if @status.to_s == "requested" %>Cancellation to confirm: <%= @client %>, booking <%= @booking_ref %><% end %><% if @status.to_s == "cancelled" %>Cancelled by client: <%= @client %>, booking <%= @booking_ref %><% end %>

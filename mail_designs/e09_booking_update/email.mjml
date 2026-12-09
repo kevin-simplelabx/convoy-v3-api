@@ -1,0 +1,56 @@
+<mjml lang="en">
+  <mj-include path="../layout/head.mjml" />
+  <mj-head>
+    <mj-title>Convoy</mj-title>
+    <mj-preview>Booking {{booking_ref}} on {{trip_date}} at {{pickup_time}}.</mj-preview>
+  </mj-head>
+  <mj-body>
+    <mj-include path="../layout/header.mjml" />
+    <mj-section>
+      <mj-column>
+        <mj-text mj-class="h1" padding="0 0 12px 0"><!-- if status = received -->Booking Received<!-- end if --><!-- if status = confirmed -->Booking Confirmed<!-- end if --><!-- if status = changed -->Booking Changed<!-- end if --><!-- if status = cancelled -->Booking Cancelled<!-- end if --></mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section>
+      <mj-column>
+        <mj-text>Hi {{name}},</mj-text>
+        <mj-text>
+        <!-- if status = received -->
+          {{company}} has received your booking and will confirm it soon.
+        <!-- end if -->
+        <!-- if status = confirmed -->
+          {{company}} has confirmed your booking.
+        <!-- end if -->
+        <!-- if status = changed -->
+          {{company}} has changed your booking. Please check the new details.
+        <!-- end if -->
+        <!-- if status = cancelled -->
+          {{company}} has cancelled your booking.
+        <!-- end if -->
+        <!-- if reason -->
+          <br />Reason: {{reason}}
+        <!-- end if -->
+        </mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section padding="0 32px 16px 32px">
+      <mj-column background-color="#f4f4f4" border-radius="8px" padding="12px 20px">
+        <mj-table css-class="box">
+          <tr><td class="k">Booking No.</td><td class="v">{{booking_ref}}</td></tr>
+          <tr><td class="k">Date</td><td class="v">{{trip_date}}</td></tr>
+          <tr><td class="k">Pickup Time</td><td class="v">{{pickup_time}}</td></tr>
+          <tr><td class="k">From</td><td class="v">{{pickup}}</td></tr>
+          <tr><td class="k">To</td><td class="v">{{dropoff}}</td></tr>
+          <tr><td class="k">Vehicle</td><td class="v">{{vehicle_type}}</td></tr>
+          <!-- if price --><tr><td class="k">Price</td><td class="v">{{price}}</td></tr><!-- end if -->
+        </mj-table>
+      </mj-column>
+    </mj-section>
+    <mj-section>
+      <mj-column>
+        <mj-button href="{{booking_url}}" padding="8px 0 24px 0">View Booking</mj-button>
+      </mj-column>
+    </mj-section>
+    <mj-include path="../layout/footer.mjml" />
+  </mj-body>
+</mjml>

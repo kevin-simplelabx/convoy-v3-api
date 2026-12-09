@@ -4,6 +4,15 @@ Answers to the front-end's findings (API-ISSUES.md) about the Client Portal, and
 make. Newest first. Each row: the claim, the class, the answer and, for a BE bug, what changed.
 Class: **BE bug** (fixed), **Doc gap** (documented now), **FE answer** (works as designed), **Not valid**. **B** = breaking.
 
+## 09/12/2026 — Pages for email links
+
+Doc: [emails.md](../emails.md). Not breaking (new pages).
+
+| # | Change | Class | What the front-end does |
+| --- | --- | --- | --- |
+| 1 | E9 / E14 link to `/bookings/:id` | New | Serve the path: open the booking detail (after sign-in when needed) |
+| 2 | E10 links to `/bookings/:id?action=approve` and `?action=decline` | New | Open the booking with the Approve / Decline dialog open (Decline asks for the reason); never decide on page load |
+
 ## 08/12/2026 — Driver name on the map (V3 G4)
 
 Doc: [map.md](map.md). Not breaking (same field, different value).

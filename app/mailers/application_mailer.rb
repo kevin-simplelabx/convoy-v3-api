@@ -2,6 +2,7 @@
 class ApplicationMailer < ActionMailer::Base
   default from: ENV.fetch("MAIL_FROM", "Convoy <no-reply@convoy.sg>")
   layout "mailer"
+  self.delivery_job = TenantMailDeliveryJob
 
   helper do
     # Absolute URL of a design image (public/mail, copied there by bin/rails mail:build).
@@ -12,9 +13,15 @@ class ApplicationMailer < ActionMailer::Base
 
   private
 
-  # mail with the subject of the design (<action>_subject.text.erb, built from subject.txt).
-  def designed_mail(to:)
+  # mail with the subject of the design (<action>_subject.text.erb, built from subject.txt). Business emails (E9–E15)
+  # pass the transport company: sent as "SimpleDrive via Convoy" from the Convoy address, replies to its ops email.
+  def designed_mail(to:, company: nil)
     subject = render_to_string(template: "#{mailer_name}/#{action_name}_subject", formats: [ :text ], layout: false)
-    mail(to:, subject: subject.squish)
+    headers = { to:, subject: subject.squish }
+    if company
+      headers[:from] = email_address_with_name(Mail::Address.new(self.class.default[:from]).address, "#{company.name} via Convoy")
+      headers[:reply_to] = company.ops_email if company.ops_email.present?
+    end
+    mail(**headers)
   end
 end

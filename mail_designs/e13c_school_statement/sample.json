@@ -1,0 +1,19 @@
+{
+  "parent_name": "Rachel Tan",
+  "period": "Jan 2027",
+  "opening_balance": "S$0.00",
+  "lines": [
+    {
+      "date": "2 Jan 2027",
+      "description": "Bill SB-2027-0031",
+      "amount": "S$675.80"
+    },
+    {
+      "date": "5 Jan 2027",
+      "description": "Payment PayNow",
+      "amount": "-S$675.80"
+    }
+  ],
+  "closing_balance": "S$0.00",
+  "statement_url": "https://convoy.sg/s/abc"
+}

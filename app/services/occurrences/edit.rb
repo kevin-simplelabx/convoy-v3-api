@@ -9,13 +9,17 @@ module Occurrences
       @occ.lock_version = lock_version.to_i if lock_version.present?
     end
 
-    # by_client: cancelled at the client's request (Trip History: Cancelled by Client), else by us.
+    # by_client: cancelled at the client's request (Trip History: Cancelled by Client), else by us: a run made from a
+    # booking then tells the person who booked (E9 cancelled).
     # at: when it counts as cancelled (a client's cancellation request: when the client asked, for the late-cancel rule).
     def cancel!(by_client: false, at: Time.current)
       raise ApplicationService::Error, "This run is already cancelled" if @occ.cancelled?
 
-      save!(status: "cancelled", cancelled_at: at, cancelled_by: @user, cancelled_by_client: by_client, overridden_fields: add(:status))
-        .tap { DriverApp::RunNotifications.cancelled(it) }
+      save!(status: "cancelled", cancelled_at: at, cancelled_by: @user, cancelled_by_client: by_client, overridden_fields: add(:status)).tap do
+        DriverApp::RunNotifications.cancelled(it)
+        bt = it.trip&.booking_trip
+        Bookings::Emails.update(bt.booking, "cancelled", trips: [ bt ]) if bt && !by_client
+      end
     end
 
     def restore!

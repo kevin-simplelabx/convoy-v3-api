@@ -1,0 +1,43 @@
+<mjml lang="en">
+  <mj-include path="../layout/head.mjml" />
+  <mj-head>
+    <mj-title>Convoy</mj-title>
+    <mj-preview>Closing balance {{closing_balance}}.</mj-preview>
+  </mj-head>
+  <mj-body>
+    <mj-include path="../layout/header.mjml" />
+    <mj-section>
+      <mj-column>
+        <mj-text mj-class="h1" padding="0 0 12px 0">Your Statement for {{period}}</mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section>
+      <mj-column>
+        <mj-text>Hi {{parent_name}},</mj-text>
+        <mj-text>Here is your school bus statement for {{period}}.</mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section padding="0 32px 16px 32px">
+      <mj-column background-color="#f4f4f4" border-radius="8px" padding="12px 14px">
+        <mj-table css-class="box" padding="0 0 8px 0">
+          <tr><td class="k" style="white-space:nowrap;">Opening Balance</td><td class="v" style="text-align:right;white-space:nowrap;">{{opening_balance}}</td></tr>
+        </mj-table>
+        <mj-table css-class="lines" padding="0 0 4px 0">
+          <tr><th>Date</th><th>Description</th><th class="amt">Amount</th></tr>
+          <!-- each lines -->
+          <tr><td style="white-space:nowrap;padding-right:12px;">{{date}}</td><td>{{description}}</td><td class="amt">{{amount}}</td></tr>
+          <!-- end each -->
+        </mj-table>
+        <mj-table css-class="box">
+          <tr class="total"><td class="k" style="white-space:nowrap;">Closing Balance</td><td class="v" style="text-align:right;white-space:nowrap;">{{closing_balance}}</td></tr>
+        </mj-table>
+      </mj-column>
+    </mj-section>
+    <mj-section>
+      <mj-column>
+        <mj-button href="{{statement_url}}" padding="8px 0 24px 0">View Statement</mj-button>
+      </mj-column>
+    </mj-section>
+    <mj-include path="../layout/footer.mjml" />
+  </mj-body>
+</mjml>

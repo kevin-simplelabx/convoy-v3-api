@@ -1,20 +1,39 @@
-<mjml>
+<mjml lang="en">
+  <mj-include path="../layout/head.mjml" />
   <mj-head>
-    <mj-include path="../layout/head.mjml" />
+    <mj-title>Convoy</mj-title>
+    <mj-preview>{{code}} is your Convoy code. It works once, for {{minutes}} minutes.</mj-preview>
   </mj-head>
-  <mj-body background-color="#F5F7FA" width="600px">
+  <mj-body>
     <mj-include path="../layout/header.mjml" />
-    <mj-section background-color="#FFFFFF" padding="16px 0">
+    <mj-section>
+      <mj-column>
+        <mj-text mj-class="h1" padding="0 0 12px 0">Your Convoy Code</mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section>
       <mj-column>
         <mj-text>
-          <!-- if reason = sign_up -->Welcome to Convoy. Enter this code to create your account:<!-- end if -->
-          <!-- if reason = work -->Enter this code to sign in to Convoy with your work email:<!-- end if -->
-          <!-- if reason = new_device -->Your Convoy account is signing in on a new phone. Enter this code to confirm it is you:<!-- end if -->
-          <!-- if reason = reset -->Enter this code to set a new password for Convoy:<!-- end if -->
-          <!-- if reason = confirm -->Enter this code to confirm it is you:<!-- end if -->
-          <!-- if reason = change -->Enter this code to add this email to your Convoy account:<!-- end if -->
+        <!-- if reason = sign_up -->
+          Welcome to Convoy. Enter this code to create your account:
+        <!-- end if -->
+        <!-- if reason = work -->
+          Enter this code to sign in to Convoy with your work email:
+        <!-- end if -->
+        <!-- if reason = new_device -->
+          Your Convoy account is signing in on a new phone. Enter this code to confirm it is you:
+        <!-- end if -->
+        <!-- if reason = reset -->
+          Enter this code to set a new password for Convoy:
+        <!-- end if -->
+        <!-- if reason = confirm -->
+          Enter this code to confirm it is you:
+        <!-- end if -->
+        <!-- if reason = change -->
+          Enter this code to add this email to your Convoy account:
+        <!-- end if -->
         </mj-text>
-        <mj-text css-class="code">{{code}}</mj-text>
+        <mj-text padding="4px 0 24px 0"><span class="code">{{code}}</span></mj-text>
         <mj-text>The code works once, for {{minutes}} minutes. If you did not ask for it, you can ignore this email.</mj-text>
       </mj-column>
     </mj-section>

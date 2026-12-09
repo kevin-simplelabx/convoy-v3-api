@@ -6,3 +6,13 @@ e04_mobile_moved: app_mailer/identity_moved
 e05_email_changed: app_mailer/email_changed
 e06_deletion_requested: app_mailer/delete_requested
 e07_app_code: app_mailer/code
+e08_staff_reset_password: user_mailer/reset_password
+e13a_school_bill: school_mailer/bill
+e13b_school_reminder: school_mailer/reminder
+e13c_school_statement: school_mailer/statement
+e12_ops_escalation: ops_mailer/escalation
+e11_driver_vehicle_change: replacement_mailer/change
+e09_booking_update: booking_mailer/update
+e10_booking_approval: booking_mailer/approval
+e14_cancellation_update: booking_mailer/cancellation_update
+e15_cancellation_notice: booking_mailer/cancellation_notice

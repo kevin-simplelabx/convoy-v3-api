@@ -1,13 +1,20 @@
-<mjml>
+<mjml lang="en">
+  <mj-include path="../layout/head.mjml" />
   <mj-head>
-    <mj-include path="../layout/head.mjml" />
+    <mj-title>Convoy</mj-title>
+    <mj-preview>Your Family, trips and invoices stay with you.</mj-preview>
   </mj-head>
-  <mj-body background-color="#F5F7FA" width="600px">
+  <mj-body>
     <mj-include path="../layout/header.mjml" />
-    <mj-section background-color="#FFFFFF" padding="16px 0">
+    <mj-section>
+      <mj-column>
+        <mj-text mj-class="h1" padding="0 0 12px 0">Your Mobile Number Moved</mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section>
       <mj-column>
         <mj-text>{{mobile}} was verified on another Convoy account. Mobile numbers get reissued, so it has moved to that account and nothing else went with it: your Family, trips and invoices stay with you.</mj-text>
-        <mj-text>Sign in with your email, and add your new mobile number under Account &gt; Mobile and Emails.</mj-text>
+        <mj-text padding="0 0 24px 0">Sign in with your email, and add your new mobile number under <strong>Account &gt; Mobile and Emails</strong>.</mj-text>
       </mj-column>
     </mj-section>
     <mj-include path="../layout/footer.mjml" />

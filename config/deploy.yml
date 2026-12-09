@@ -64,6 +64,9 @@ env:
     # Email sender (SendGrid-verified) and, on staging, only these domains get real mail (MailGuard; seeds hold real-looking
     # addresses). Leave MAIL_ONLY_TO out in production.
     MAIL_FROM: "Convoy <hello@convoy.sg>"
+    # Front ends the email links open (WebLinks; .api-documents/emails.md). PORTAL_WEB_URL / APP_WEB_URL default to
+    # portal.convoy.sg / app.convoy.sg until those front ends have a staging address.
+    OS_WEB_URL: https://convoy-v3-transport-company.web.app
     MAIL_ONLY_TO: simplelabx.io,convoy.sg
     # Staging only: no limits on one-time codes (Driver app, Client Portal, Convoy App; see OtpLimits). Never in production.
     OTP_LIMITS_OFF: 1

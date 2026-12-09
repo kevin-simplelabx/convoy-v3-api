@@ -11,6 +11,7 @@ folder with one document per menu, listing the screen actions and the API call b
 | Convoy App (parents, shuttle staff, people who book buses; phone) | [`convoy-app/`](convoy-app/) — start with [convoy-app/README.md](convoy-app/README.md) (Phase 1: account, sign-in, Mobile and Emails) |
 
 Live updates for the Driver app and the Convoy App come over a WebSocket (no polling): [websocket.md](websocket.md).
+Emails the API sends, and the front-end pages their links open: [emails.md](emails.md).
 
 ## Convoy OS
 
@@ -90,6 +91,8 @@ Authorization: Bearer eyJhbGciOiJIUzI1NiJ9...
 | Who am I (on page load) | `GET /session` |
 | Sign out (this token) | `DELETE /session` → `204` |
 | Convoy Admin picks the company to view (for this token) | `PATCH /session` `{ "company_id": 1 }` |
+| Forgot Password (no token) | `POST /password/forgot` `{ "email": "..." }` → `204` always (the same answer for an unknown email); emails the link `<OS>/reset-password?token=…` (E8, works once, for 60 minutes) |
+| Set a New Password (the page that link opens, no token) | `POST /password/reset` `{ "token": "<from the link>", "password": "...", "password_confirmation": "..." }` → `204`, then send them to sign in (every device is signed out). `422` "This link has expired or was already used. Ask for a new one"; a weak password → `422` with `details.password` (8 to 128 characters) |
 
 `POST /session` response = the `GET /session` response below plus the token:
 
@@ -179,6 +182,7 @@ Show the message, and keep the button disabled for `retry_after` seconds (counti
 | What | Limit |
 | --- | --- |
 | Staff sign-in `POST /session` | 10 a minute per IP, 5 a minute per email |
+| Staff Forgot Password `POST /password/forgot`, `POST /password/reset` | 10 a minute per IP; `forgot` also 3 per 10 minutes per email |
 | Client Portal email step: `POST /portal/session/lookup`, `POST /portal/session/code` | 30 a minute per IP (and 5 codes an hour per account, a `422`) |
 | Client Portal password step: `POST /portal/session`, `POST /portal/session/verify`, `POST /portal/password` | 10 a minute per IP, 5 a minute per email (not for `/portal/password`) |
 | Driver app code / challenge steps: `POST /driver/session/code`, `…/new_device/code`, `…/challenge`, `POST /driver/password/code` | 30 a minute per IP (and 5 codes an hour per mobile / email, a `422`) |

@@ -31,6 +31,6 @@ RSpec.describe AppMailer do
     expect(mail.to).to eq([ "rachel.tan@gmail.com" ])
     expect(mail.subject).to eq("Your Convoy account will be deleted")
     expect(mail.text_part.body.to_s).to include("removed on 3 Jan 2027")
-    expect(mail.html_part.body.to_s).to include("removed on 3 Jan 2027")
+    expect(ActionView::Base.full_sanitizer.sanitize(mail.html_part.body.to_s)).to include("removed on 3 Jan 2027")
   end
 end

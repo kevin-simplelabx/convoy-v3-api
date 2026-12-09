@@ -1,0 +1,2 @@
+<%# Built from mail_designs/e09_booking_update by bin/rails mail:build. Edit the design, not this file. -%>
+<% if @status.to_s == "received" %>Booking <%= @booking_ref %> received<% end %><% if @status.to_s == "confirmed" %>Booking <%= @booking_ref %> confirmed<% end %><% if @status.to_s == "changed" %>Booking <%= @booking_ref %> changed<% end %><% if @status.to_s == "cancelled" %>Booking <%= @booking_ref %> cancelled<% end %>

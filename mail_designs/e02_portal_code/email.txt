@@ -1,4 +1,9 @@
-<!-- if reason = first -->Welcome to the Client Portal. Enter this code, then choose your password:<!-- end if --><!-- if reason = reset -->Enter this code to set a new password for the Client Portal:<!-- end if -->
+<!-- if reason = first -->
+Welcome to the Client Portal. Enter this code, then choose your password:
+<!-- end if -->
+<!-- if reason = reset -->
+Enter this code to set a new password for the Client Portal:
+<!-- end if -->
 
 {{code}}
 
