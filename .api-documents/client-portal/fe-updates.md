@@ -4,6 +4,14 @@ Answers to the front-end's findings (API-ISSUES.md) about the Client Portal, and
 make. Newest first. Each row: the claim, the class, the answer and, for a BE bug, what changed.
 Class: **BE bug** (fixed), **Doc gap** (documented now), **FE answer** (works as designed), **Not valid**. **B** = breaking.
 
+## 09/12/2026 — API-ISSUES #45: trip `cancellation` is never `null`
+
+Doc: [bookings § 3](bookings.md). Not breaking.
+
+| # | Change | Class | What the front-end does |
+| --- | --- | --- | --- |
+| 1 | #45 `trips[].cancellation` is always an object `{ status, text, can_cancel }` (every trip needs `can_cancel` for **Cancel Trip**); with no request, no cancellation and not under way, `status` and `text` are `null`. The doc said "`null`, or …" | Doc gap | Nothing (you handle both): show the line when `text` is set, Cancel Trip when `can_cancel` |
+
 ## 09/12/2026 — Pages for email links
 
 Doc: [emails.md](../emails.md). Not breaking (new pages).

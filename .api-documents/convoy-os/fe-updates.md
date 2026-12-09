@@ -4,6 +4,17 @@ Changes to existing Convoy OS endpoints made while building other apps (Convoy D
 on (renamed, removed or changed fields and endpoints). New optional fields are not listed here; they are in the menu
 documents. Newest first. Each item: what changed, before → after, and what the front-end has to do.
 
+## 09/12/2026 — API-ISSUES #44, #46: booking cancellations, bell follow-up `since`
+
+Not breaking. Docs: [trips § Cancellations, § Notifications](trips.md).
+
+| # | Where | Change | Front-end |
+| --- | --- | --- | --- |
+| 1 | Booking detail › Cancellations (#44) | `cancellation.request_waiting` is now `null` when nothing waits (was `false`, the doc said `null`) | Nothing if you already treat `false` as none |
+| 2 | Same (#44) | The banner text says "in the office" for a request recorded in Convoy OS (was "in the the office"); "in the Client Portal" / "in the Convoy App" unchanged | Nothing: show `text` as sent |
+| 3 | Same (#44) | Requests recorded before 17/11 had no trips (`trips_count: 0`, `items: []`, S$0, e.g. SD26000005): they now have the trips they asked to cancel (the trip, the day's trips or the booking's), with the fee quoted then shared between them (data fix, on staging with the next deploy) | Nothing |
+| 4 | Bell › follow-up (#46) | Your reading is right: `since` is a boolean (follow-up date before today); build "Since 4 Dec" from `due_on`, else "Today". Doc wording fixed | Nothing |
+
 ## 09/12/2026 — Forgot Password and pages for email links
 
 Not breaking (new endpoints, new pages). Spec: [README § Signing in](../README.md#signing-in-bearer-token), [emails.md](../emails.md).

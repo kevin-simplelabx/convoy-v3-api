@@ -66,7 +66,7 @@ in full:
 | `acknowledgement { at, by, how }` | "Changes accepted by <by> (<how>)" |
 | `rejection { at, by, by_client, reason }` | "Declined by <by>: <reason>" (`by_client`: in your approval flow) |
 | `can_accept_changes` | Show **Accept Changes** |
-| `cancellation` | `null`, or `{ status: requested \| cancelled \| live, text, can_cancel }` — the line under the trip and **Cancel Trip** (§ 6) |
+| `cancellation` | always `{ status, text, can_cancel }`: `status` `requested` \| `cancelled` \| `live`, or `null` with `text` `null` when there is nothing to show — the line under the trip (`text`) and **Cancel Trip** (`can_cancel`) (§ 6) |
 
 **Payment** (V3 F2): `payment: { key, label, tone, sub, timing, timing_label, timing_text, copied }` → a badge `label` (`tone`)
 beside the booking status, and a Payment line: `sub` (why: invoice number, amount, due date) and "When you pay:

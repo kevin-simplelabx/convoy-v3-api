@@ -13,13 +13,13 @@ module Bookings
       {
         policy: { text: policy.text(gst: gst.on?), copied: policy.copied, source: policy.source,
                   note: policy.copied ? "Policy taken when the booking was made" : "No copy on this older booking: #{policy.source == 'client' ? 'the client’s own' : 'the company’s'} policy now" },
-        request_waiting: waiting.any? && {
+        request_waiting: waiting.any? ? {
           ids: waiting.map(&:id), requested_by_name: waiting.first.requested_by_name, requested_at: waiting.first.requested_at,
           source: waiting.first.source, trips_count: waiting.sum { it.items.size }, policy_fee: waiting.sum(0.to_d, &:policy_fee),
           text: "#{waiting.first.requested_by_name} asked to cancel #{n_trips(waiting.sum { it.items.size })} on " \
-                "#{waiting.first.requested_at.strftime('%-d %b %Y')} in the #{BookingCancellation::SOURCE_LABELS[waiting.first.source]}. " \
+                "#{waiting.first.requested_at.strftime('%-d %b %Y')} in #{where(waiting.first.source)}. " \
                 "Policy fee #{money(waiting.sum(0.to_d, &:policy_fee), gst.on?)}. The trips stay booked until #{company || 'the company'} confirms."
-        },
+        } : nil,
         log: booking.cancellations.sort_by { [ it.cancelled_at || it.requested_at, it.id ] }.reverse.map { entry(it, internal:, company:) }
       }
     end
@@ -89,6 +89,12 @@ module Bookings
           text: "Cancelled #{row.cancelled_at.strftime('%-d %b %Y')} by #{row.cancelled_by_name}. Cancellation fee #{money(i.final_fee, gst)} (#{tier})" \
                 "#{", policy fee #{Cancellations.money(i.policy_fee)}" if i.final_fee.to_d < i.policy_fee}" }
       end
+    end
+
+    # "the office" (recorded in Convoy OS), "the Client Portal", "the Convoy App".
+    def where(source)
+      label = BookingCancellation::SOURCE_LABELS[source]
+      label.start_with?("the ") ? label : "the #{label}"
     end
 
     def money(x, gst_on) = "#{Cancellations.money(x)}#{' incl. GST' if gst_on}"

@@ -182,6 +182,7 @@ RSpec.describe "Booking cancellations" do
     sign_in_as(staff)
     post decline_api_v1_booking_cancellation_path(data[:id], request_id), params: { note: "Buses already on the way" }, as: :json
     expect(json.dig(:data, :cancellation, :log, 0)).to include(status: "declined", resolution_note: "Buses already on the way")
+    expect(json[:data][:cancellation]).to include(request_waiting: nil)
     expect(json.dig(:data, :days, 0, :trips, 0, :status)).to eq("approved")
 
     get preview_api_v1_booking_cancellations_path(data[:id]), params: { scope: "booking", fee_kind: "waive" }
@@ -198,6 +199,28 @@ RSpec.describe "Booking cancellations" do
     get api_v1_portal_booking_path(data[:id]), headers: as(portal_token(f[:mo]))
     expect(json.dig(:data, :cancellation, :log, 0, :summary)).to eq("No cancellation fee, fee waived by SimpleDrive.")
     expect(response.body).not_to include("Weather")
+  end
+
+  # OS API-ISSUES #44: a request recorded before 17/11 kept no trips (the old model fell back to the scope's trips).
+  it "gives old requests recorded with no trips their trips back, with the fee quoted then, and says \"in the office\"" do
+    require Rails.root.join("db/migrate/20261209120000_backfill_old_cancellation_request_items")
+    data = portal_book(f[:mo], date: "2026-11-05", trips: [ trip("09:00"), trip("18:00") ])
+    approve_all(data[:id])
+    old = within_tenant(company) do
+      Booking.find(data[:id]).cancellations.create!(company_id: company.id, kind: "request", status: "open", source: "os", scope: "booking",
+                                                    requested_by_name: "Jason Lee", requested_by: staff, requested_at: Time.current, policy_fee: 30)
+    end
+    ActiveRecord::Migration.suppress_messages { BackfillOldCancellationRequestItems.new.migrate(:up) }
+
+    items = within_tenant(company) { old.reload.items.to_a }
+    expect(items.map(&:booking_trip_id)).to eq(data[:trips].map { it[:id] })
+    expect(items.sum(&:policy_fee)).to eq(30)
+    expect(old.value).to eq(items.sum(&:price))
+    sign_in_as(staff)
+    get api_v1_booking_path(data[:id])
+    expect(json.dig(:data, :cancellation, :request_waiting)).to include(
+      trips_count: 2, policy_fee: "30.0", text: a_string_starting_with("Jason Lee asked to cancel 2 trips on 2 Nov 2026 in the office. Policy fee S$30.00")
+    )
   end
 
   it "tells the customer to call when a trip is under way" do

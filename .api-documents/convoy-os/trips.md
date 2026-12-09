@@ -589,7 +589,7 @@ include GST." when GST is on.
   booking with no copy: "No copy on this older booking: the client’s own / the company’s policy now").
 - Buttons: **Cancel Booking** when `can_cancel_booking`; **Cancel Day** per day in `cancel_day_ids` (only on bookings of more
   than one day); **Cancel Trip** on each trip in `cancel_trip_ids`. Read-only users (Convoy Admin): no buttons.
-- `request_waiting` (or null): orange banner with `text` and **Confirm Cancellation** (and Decline).
+- `request_waiting` (`null` when nothing waits): orange banner with `text` and **Confirm Cancellation** (and Decline).
 - `log` (newest first): one card per entry. `kind` `request` (`status` open / accepted / declined) or `cancellation` (`done`).
   Header: "Requested" / "Cancelled" + date + who (`requested_by_name` or `cancelled_by_name`), "(Client Portal / Convoy App,
   asked by …)" from `source_label`, or "for <requested_by_name> (<how_label>)" when the office did it. Badge: Waiting
@@ -827,7 +827,8 @@ not settled, **first in `data`** (most overdue first, max 20; `meta.follow_up_co
 No preference switch. Shape: `{ "id": "follow_up-5" (string), "kind": "follow_up", "message": "Follow up: SD26000005 | Google Asia Pacific",
 "detail": "Overdue: Invoice INV-… was due 8 Dec 2026. Last: No answer", "status": "Overdue", "last_note": "No answer", "due_on": "2026-12-05",
 "since": true, "booking_id": 5, "booking_number": "SD26000005", "client_name": "Google Asia Pacific", "tab": "approved", "actor_name": null, "occurred_at": null,
-"unseen": true, "booking_trip_id": null }` → show `message` as the title, `detail` as the line, "Since 5 Dec" (`since`) or "Today", opens Bookings on the All tab
+"unseen": true, "booking_trip_id": null }` → show `message` as the title, `detail` as the line, and "Since 5 Dec" (made from `due_on`) when
+`since` is `true` (a boolean: the follow-up date is before today), else "Today"; opens Bookings on the All tab
 with booking `booking_id`. (`id` is a string here: do not use it as a number.)
 
 - Badge = `meta.unseen_count` (events not seen + follow-ups due). Opening the bell: `PATCH /booking_notifications/seen`.
