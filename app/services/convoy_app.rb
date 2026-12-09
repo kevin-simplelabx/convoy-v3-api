@@ -40,9 +40,18 @@ module ConvoyApp
   FREE_MAIL = %w[gmail.com googlemail.com hotmail.com outlook.com live.com msn.com yahoo.com yahoo.com.sg ymail.com icloud.com me.com
                  mac.com aol.com proton.me protonmail.com qq.com 163.com 126.com singnet.com.sg zoho.com gmx.com mail.com yandex.com].freeze
 
-  # The one-time code. No SMS or email provider yet, so it is always the same (APP_OTP_CODE, default 123456) and nothing
-  # is sent; swap this for a random code once codes go out.
+  # The one-time code sent to a mobile. No SMS provider yet, so it is always the same (APP_OTP_CODE, default 123456) and
+  # nothing is sent; swap this for a random code once SMS goes out.
   def otp_code = ENV["APP_OTP_CODE"].presence || "123456"
+
+  # The one-time code sent to an email (AppMailer.code): random in production; APP_OTP_CODE fixes it (staging only, so
+  # testers sign in with seeded addresses MailGuard does not mail; refused in production by the boot check).
+  # Development and test use otp_code.
+  def email_code
+    return otp_code if ENV["APP_OTP_CODE"].present? || !Rails.env.production?
+
+    format("%06d", SecureRandom.random_number(1_000_000))
+  end
 
   def free_mail?(domain) = FREE_MAIL.include?(domain.to_s.downcase)
 

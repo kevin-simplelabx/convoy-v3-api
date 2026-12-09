@@ -37,6 +37,10 @@ Rails.application.configure do
   # Set localhost to be used by links generated in mailer templates.
   config.action_mailer.default_url_options = { host: "localhost", port: 3000 }
 
+  # Mailer previews at /rails/mailers (spec/mailers/previews; sample data, nothing is sent).
+  config.action_mailer.show_previews = true
+  config.action_mailer.preview_paths = [ Rails.root.join("spec/mailers/previews").to_s ]
+
   # Print deprecation notices to the Rails logger.
   config.active_support.deprecation = :log
 

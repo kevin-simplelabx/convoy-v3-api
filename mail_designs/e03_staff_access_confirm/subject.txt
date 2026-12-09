@@ -1,0 +1,1 @@
+Confirm @{{domain}} for {{company}} in the Convoy App

@@ -40,3 +40,6 @@
 /.kamal/sendgrid_api_key
 
 .notes*
+
+# Node tooling for bin/rails mail:build (dev only)
+/node_modules

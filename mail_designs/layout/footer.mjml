@@ -1,0 +1,6 @@
+<mj-section padding="16px 0">
+  <mj-column>
+    <mj-divider border-width="1px" border-color="#E4E7EB" padding="0 24px 12px" />
+    <mj-text font-size="12px" line-height="18px" color="#7B8794">Convoy · convoy.sg · hello@convoy.sg</mj-text>
+  </mj-column>
+</mj-section>

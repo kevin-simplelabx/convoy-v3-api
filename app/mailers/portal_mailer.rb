@@ -3,8 +3,8 @@
 class PortalMailer < ApplicationMailer
   def sign_in_code(account, code, purpose)
     @code = code
-    @purpose = purpose
+    @reason = purpose
     @minutes = PortalSignInCode::TTL.in_minutes.to_i
-    mail to: account.email, subject: "#{code} is your Client Portal code"
+    designed_mail to: account.email
   end
 end

@@ -1,0 +1,5 @@
+<!-- if reason = new_device -->Your Convoy Driver account is logging in on a new phone. Enter this code to confirm it is you:<!-- end if --><!-- if reason = reset_password -->Enter this code to set a new password for Convoy Driver:<!-- end if --><!-- if reason = verify_email -->Enter this code to confirm this email for your Convoy Driver account:<!-- end if --><!-- if reason = change_mobile_email -->Enter this code to change the mobile number of your Convoy Driver account:<!-- end if -->
+
+{{code}}
+
+The code works once, for {{minutes}} minutes. If you did not ask for it, you can ignore this email; if it was about a new phone, change your password in Convoy Driver.

@@ -1,4 +1,5 @@
-<%= @purpose == "reset" ? "Enter this code to set a new password for the Client Portal:" : "Welcome to the Client Portal. Enter this code, then choose your password:" %>
+<%# Built from mail_designs/e02_portal_code by bin/rails mail:build. Edit the design, not this file. -%>
+<% if @reason.to_s == "first" %>Welcome to the Client Portal. Enter this code, then choose your password:<% end %><% if @reason.to_s == "reset" %>Enter this code to set a new password for the Client Portal:<% end %>
 
 <%= @code %>
 

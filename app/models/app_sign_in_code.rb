@@ -7,8 +7,8 @@
 # - confirm: "Confirm it is you", to the current contact (before a change, or turning on Face ID)
 # - change: to a mobile / email being added (Mobile and Emails, Create Account step 4)
 # Only an HMAC of the code is kept. It works once, for 10 minutes, with 5 tries; a new code replaces older ones for the
-# same target, purpose and account. Until SMS and email go out the code is always ConvoyApp.otp_code (123456) and nothing
-# is sent (backlog: random codes before production).
+# same target, purpose and account. Codes to an email are random (ConvoyApp.email_code) and emailed (AppMailer.code, E7);
+# codes to a mobile are always ConvoyApp.otp_code (123456) and not sent until SMS goes out.
 # == Schema Information
 #
 # Table name: app_sign_in_codes
@@ -45,16 +45,21 @@ class AppSignInCode < ApplicationRecord
 
   scope :usable, -> { where(used_at: nil).where("expires_at > ?", Time.current).where("attempts < ?", MAX_ATTEMPTS) }
 
-  # A new code for the target (older unused ones stop working); 422 after 5 codes an hour (OtpLimits). Returns the record.
+  # A new code for the target (older unused ones stop working), emailed when the target is an email; 422 after 5 codes an
+  # hour (OtpLimits). Returns the record.
   def self.issue!(target, purpose:, account: nil, ip: nil)
     if OtpLimits.on? && where(target:, created_at: 1.hour.ago..).count >= PER_HOUR
       raise ApplicationService::Error, "Too many codes asked for. Try again in an hour"
     end
 
-    transaction do
+    email = target.include?("@")
+    code = email ? ConvoyApp.email_code : ConvoyApp.otp_code
+    record = transaction do
       where(target:, purpose:, app_account_id: account&.id, used_at: nil).update_all(used_at: Time.current) # rubocop:disable Rails/SkipsModelValidations
-      create!(target:, purpose:, app_account: account, code_digest: digest(ConvoyApp.otp_code), expires_at: TTL.from_now, ip:)
+      create!(target:, purpose:, app_account: account, code_digest: digest(code), expires_at: TTL.from_now, ip:)
     end
+    AppMailer.code(target, code, purpose.to_s).deliver_later if email
+    record
   end
 
   def self.digest(code) = OpenSSL::HMAC.hexdigest("SHA256", Rails.application.secret_key_base, "app-code:#{code}")

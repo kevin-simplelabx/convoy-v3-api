@@ -1,7 +1,8 @@
-Hi <%= @contact %>,
+<%# Built from mail_designs/e03_staff_access_confirm by bin/rails mail:build. Edit the design, not this file. -%>
+Hi <%= @contact_name %>,
 
 <%= @company %> wants to show its shuttles to everyone with an email at <%= @domain %> in the Convoy App. Confirm?
 
-Confirm or say This Is Not Right: <%= @url %>
+Confirm or Say This Is Not Right: <%= @confirm_url %>
 
 The link works once, for <%= @days %> days. Staff will only see the shuttles after you confirm and Convoy approves. If you do not know <%= @company %>, choose This Is Not Right.

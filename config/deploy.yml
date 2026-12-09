@@ -47,6 +47,8 @@ env:
   clear:
     DB_HOST: convoy_v3-db
     APP_HOST: convoy-api-staging.convoy.sg
+    # This host is staging: allows the staging-only settings below (StagingOnlyEnv refuses them anywhere else).
+    APP_ENV: staging
     SOLID_QUEUE_IN_PUMA: true
     WEB_CONCURRENCY: 2
     # FE runs from localhost (any port) and mobile apps while the team tests.
@@ -65,6 +67,9 @@ env:
     MAIL_ONLY_TO: simplelabx.io,convoy.sg
     # Staging only: no limits on one-time codes (Driver app, Client Portal, Convoy App; see OtpLimits). Never in production.
     OTP_LIMITS_OFF: 1
+    # Staging only: Convoy App codes sent to an email are this fixed code instead of random (seeded addresses get no mail,
+    # see MAIL_ONLY_TO); they are still emailed. Never in production (random codes).
+    APP_OTP_CODE: 123456
     # Staging only: seeds / live_map:simulate may write sample GPS data (Live Map, Ops Control). Never in production.
     SAMPLE_DATA: 1
     # School Bus routing engine (accessory "routing" below)

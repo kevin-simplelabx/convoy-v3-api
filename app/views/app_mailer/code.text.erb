@@ -1,0 +1,6 @@
+<%# Built from mail_designs/e07_app_code by bin/rails mail:build. Edit the design, not this file. -%>
+<% if @reason.to_s == "sign_up" %>Welcome to Convoy. Enter this code to create your account:<% end %><% if @reason.to_s == "work" %>Enter this code to sign in to Convoy with your work email:<% end %><% if @reason.to_s == "new_device" %>Your Convoy account is signing in on a new phone. Enter this code to confirm it is you:<% end %><% if @reason.to_s == "reset" %>Enter this code to set a new password for Convoy:<% end %><% if @reason.to_s == "confirm" %>Enter this code to confirm it is you:<% end %><% if @reason.to_s == "change" %>Enter this code to add this email to your Convoy account:<% end %>
+
+<%= @code %>
+
+The code works once, for <%= @minutes %> minutes. If you did not ask for it, you can ignore this email.

@@ -1,0 +1,16 @@
+<mjml>
+  <mj-head>
+    <mj-include path="../layout/head.mjml" />
+  </mj-head>
+  <mj-body background-color="#F5F7FA" width="600px">
+    <mj-include path="../layout/header.mjml" />
+    <mj-section background-color="#FFFFFF" padding="16px 0">
+      <mj-column>
+        <mj-text>We received your request to delete your Convoy account. Your account, Family and household links are removed on {{delete_on}}.</mj-text>
+        <mj-text>Student and trip records that schools and transport companies must keep stay with them for 7 years after the service ends.</mj-text>
+        <mj-text>Changed your mind? Sign in to the Convoy app before then and your account stays.</mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-include path="../layout/footer.mjml" />
+  </mj-body>
+</mjml>

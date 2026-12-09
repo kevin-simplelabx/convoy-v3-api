@@ -1,0 +1,17 @@
+<mjml>
+  <mj-head>
+    <mj-include path="../layout/head.mjml" />
+  </mj-head>
+  <mj-body background-color="#F5F7FA" width="600px">
+    <mj-include path="../layout/header.mjml" />
+    <mj-section background-color="#FFFFFF" padding="16px 0">
+      <mj-column>
+        <mj-text>Hi {{contact_name}},</mj-text>
+        <mj-text>{{company}} wants to show its shuttles to everyone with an email at <strong>{{domain}}</strong> in the Convoy App. Confirm?</mj-text>
+        <mj-button href="{{confirm_url}}" align="left">Confirm or Say This Is Not Right</mj-button>
+        <mj-text>The link works once, for {{days}} days. Staff will only see the shuttles after you confirm and Convoy approves. If you do not know {{company}}, choose This Is Not Right.</mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-include path="../layout/footer.mjml" />
+  </mj-body>
+</mjml>

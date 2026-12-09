@@ -1,0 +1,8 @@
+# Design folder → mailer template (app/views/<mailer>/<action>). bin/rails mail:build builds only these.
+e01_driver_code: driver_mailer/code
+e02_portal_code: portal_mailer/sign_in_code
+e03_staff_access_confirm: staff_access_mailer/confirm
+e04_mobile_moved: app_mailer/identity_moved
+e05_email_changed: app_mailer/email_changed
+e06_deletion_requested: app_mailer/delete_requested
+e07_app_code: app_mailer/code

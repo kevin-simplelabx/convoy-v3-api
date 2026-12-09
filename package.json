@@ -1,0 +1,8 @@
+{
+  "name": "convoy-v3-api-mail",
+  "private": true,
+  "description": "Dev-only tooling: bin/rails mail:build compiles mail_designs/ (MJML) into app/views mailer templates. Not used in production.",
+  "devDependencies": {
+    "mjml": "^4.15.3"
+  }
+}

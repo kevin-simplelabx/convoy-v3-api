@@ -1,0 +1,5 @@
+<!-- if reason = sign_up -->Welcome to Convoy. Enter this code to create your account:<!-- end if --><!-- if reason = work -->Enter this code to sign in to Convoy with your work email:<!-- end if --><!-- if reason = new_device -->Your Convoy account is signing in on a new phone. Enter this code to confirm it is you:<!-- end if --><!-- if reason = reset -->Enter this code to set a new password for Convoy:<!-- end if --><!-- if reason = confirm -->Enter this code to confirm it is you:<!-- end if --><!-- if reason = change -->Enter this code to add this email to your Convoy account:<!-- end if -->
+
+{{code}}
+
+The code works once, for {{minutes}} minutes. If you did not ask for it, you can ignore this email.

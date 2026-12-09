@@ -39,7 +39,9 @@ Screens: V2 `Convoy App.dc.html` (`v.signin`, `v.signup`, `v.otp`, `v.setup`, `v
 - Errors are `422` with `error.code` (show `error.message`): `no_account`, `account_exists`, `wrong_password`,
   `no_password`, `work_email`, `personal_email`, `email_needed`, `confirm_needed`, `sign_in_expired`, `reset_expired`,
   `biometric_off`, `biometric_failed`, or `invalid` (a form field, `details`).
-- **No SMS or email is sent yet: every code is `123456`.** Nothing changes in the app when real codes start.
+- **Codes to an email are emailed** (random in production; always `123456` on staging, which also emails them only to
+  allowed test domains). **Codes to a mobile are `123456` and not sent** until SMS is set up. Nothing changes in the app
+  when real codes start.
 
 ## 2. Log In, Mobile tab
 

@@ -1,0 +1,5 @@
+<mj-section background-color="#0B6E6E" padding="16px 0">
+  <mj-column>
+    <mj-text color="#FFFFFF" font-size="20px" font-weight="700">Convoy</mj-text>
+  </mj-column>
+</mj-section>

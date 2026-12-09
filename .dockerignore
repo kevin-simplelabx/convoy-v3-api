@@ -46,3 +46,6 @@
 
 # Routing service (Node), built and deployed on its own
 /routing-service/
+
+# Dev-only MJML tooling
+/node_modules
