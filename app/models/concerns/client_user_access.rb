@@ -5,9 +5,10 @@
 module ClientUserAccess
   extend ActiveSupport::Concern
 
-  # What each role may do. The prototype also lists cancel and notices (super, adm, …): not built, so not here.
+  # What each role may do. The prototype also lists notices (super, adm, …): not built, so not here.
   CAN = {
     book: %w[super adm ssa sa member],
+    cancel: %w[super adm ssa sa member],
     see_all: %w[super adm fin ssa sa sfin],
     approve: %w[super adm fin ssa sa sfin],
     step_in: %w[super adm],
@@ -56,6 +57,15 @@ module ClientUserAccess
   ].freeze
 
   def can?(what) = CAN.fetch(what.to_sym).include?(role)
+
+  # Cancel a booking (V3 F1): the person who booked it, Super Admins and Admins, and the Site Super Admins and Site Admins
+  # of the booking's site. Everyone else sees the policy and the status only.
+  def may_cancel?(booking)
+    return true if booking.created_by_client_user_id == id
+    return true if %w[super adm].include?(role)
+
+    %w[ssa sa].include?(role) && booking.client_site_id.present? && covers?(booking.client_site_id)
+  end
 
   # Every site of the client: an organisation-wide role, or a client with no sites.
   def all_sites? = wide? || !client_has_sites?

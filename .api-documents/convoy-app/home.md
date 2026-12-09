@@ -203,7 +203,7 @@ in the app (withdrew a request, cancelled a booking) is not told about it. Each 
 | `booking_confirmed` | SD26000141 confirmed by SimpleDrive | the company confirms a trip. Booking alerts reach a school link only while it can open the booking (accepted, booking role, work email verified within 12 months) |
 | `booking_changed` | Changes to SD26000149 Sports Day | the company changes trips (Accept Changes / Can't Accept) |
 | `booking_declined` | SD26000150 declined | the company declines a trip |
-| `booking_cancelled` / `booking_cancel_declined` | Cancellation accepted / not accepted | the company answers a cancellation request |
+| `booking_cancelled` / `booking_cancel_declined` | Cancellation confirmed / not accepted | the company answers a cancellation request |
 | `invite_employer` / `invite_bookings` | Google Asia Pacific added you to its staff shuttle | a work email matches an employer / a school's client user |
 | `invite_family` | Rachel Tan invited you to the Tan Family | an adult invites the person (Manual Invite) |
 

@@ -9,6 +9,7 @@ class DriverCompanyProfileBlueprint < Blueprinter::Base
     { id: c.id, name: c.name, display_name: c.display_name, logo: c.logo_info, initial: c.name.to_s.strip[0]&.upcase, theme_color: c.theme_color,
       verified: h[:company].verified?, email: c.ops_email, phone:, website: c.website }
   end
+  field(:shown_to_customers) { |h| DriverMembership.shown_to_customers(h[:member]) }
   field(:connected) { |h| h[:connected] }
   field(:connected_on) { |h| h[:member].joined_at&.to_date if h[:member].active? }
   field(:ended_on) { |h| h[:member].left_at&.to_date if h[:member].past? }

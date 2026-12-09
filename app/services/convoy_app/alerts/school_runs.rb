@@ -102,7 +102,7 @@ module ConvoyApp
         return if occ.vehicle.nil? || regular.nil? || occ.vehicle_id == regular.id
         return if stop[:planned_at] && @now < stop[:planned_at] - LEAD
 
-        relief = occ.original_driver_id && occ.driver ? ", with a relief driver, #{occ.driver.name}" : ""
+        relief = occ.original_driver_id && occ.driver ? ", with a relief driver, #{occ.driver.customer_name}" : ""
         same = run.am? ? "Pick-up" : "Drop-off"
         base(occ, kid, run.am?).merge(kind: "school_bus_change", title: "Different bus for #{kid.dependant.first_name} today",
                                       body: "Today #{occ.vehicle.plate} instead of #{regular.plate}#{relief}. #{same} time is the same.",

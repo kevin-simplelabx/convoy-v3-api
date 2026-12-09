@@ -64,7 +64,7 @@ module ConvoyApp
       end
 
       def bus(o, n)
-        info = o.decorate.driver_info
+        info = o.decorate.customer_driver_info
         on_road = ::Portal::RunState.on_road?(::Portal::RunState.call(o, @now))
         live = on_road && o.vehicle&.live_position
         { n:, occurrence_id: o.id, way: o.trip.is_return ? "back" : "there", plate: o.vehicle&.plate,

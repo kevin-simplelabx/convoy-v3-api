@@ -27,7 +27,7 @@ class VehicleDecorator < ApplicationDecorator
   # Driver today: { id, kind own|operator|external, name, phone, photo (thumb link, nil for external) }.
   def driver_today
     d = default_driver_on(Date.current)
-    if d then { id: d.id, kind: d.is_a?(Driver) ? "own" : "operator", name: d.name, phone: d.phone, photo: d.decorate.photo_thumb }
+    if d then { id: d.id, kind: d.is_a?(Driver) ? "own" : "operator", name: d.name, preferred_name: d.preferred_name, phone: d.phone, photo: d.decorate.photo_thumb }
     elsif driver_name.present? then { id: nil, kind: "external", name: driver_name, phone: driver_phone, photo: nil }
     end
   end
@@ -37,6 +37,6 @@ class VehicleDecorator < ApplicationDecorator
     return [] unless own?
 
     driver_schedules.select { |s| s.starts_on > Date.current }.sort_by(&:sort_key)
-                    .map { |s| { starts_on: s.starts_on, start_time: s.start_time_hm, driver: s.driver && { id: s.driver.id, name: s.driver.name } } }
+                    .map { |s| { starts_on: s.starts_on, start_time: s.start_time_hm, driver: s.driver && { id: s.driver.id, name: s.driver.name, preferred_name: s.driver.preferred_name } } }
   end
 end

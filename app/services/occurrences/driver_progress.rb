@@ -1,5 +1,5 @@
 # The driver starts or ends a run in the Convoy Driver app (Ops Control, Live Map). The driver app endpoint calls this
-# when it comes; the simulator uses it now. A run can be started early; it ends once.
+# when it comes; the simulator uses it now. A run can be started early; it ends once. A start records early_min / late_min (minutes before / after Point 1's planned time).
 module Occurrences
   class DriverProgress < ApplicationService
     ACTIONS = %w[start end].freeze
@@ -16,11 +16,21 @@ module Occurrences
       raise Error, "This run has ended" if @occ.ended_at
 
       if @action == "start"
-        @occ.update!(started_at: @at) unless @occ.started_at
+        @occ.update!(started_at: @at, **punctuality) unless @occ.started_at
       else
         @occ.update!(started_at: @occ.started_at || @at, ended_at: @at)
       end
       @occ
+    end
+
+    private
+
+    # How early or late the start was against Point 1's planned time, in whole minutes (disposals keep theirs on the disposal).
+    def punctuality
+      return {} if @occ.kind == "disposal"
+
+      minutes = ((@occ.starts_at - @at) / 60).round
+      { early_min: minutes.positive? ? minutes : nil, late_min: minutes.negative? ? -minutes : nil }
     end
   end
 end

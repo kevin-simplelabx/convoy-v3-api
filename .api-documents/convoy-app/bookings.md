@@ -116,6 +116,8 @@ The card fields plus:
                 { "name": "On the day", "meta": "Plates and drivers shared the day before · live tracking", "state": "current" },
                 { "name": "Invoiced", "meta": "After the trip, to the school's finance office", "state": "todo" } ],
   "actions": { "cancel": true, "cancel_label": "Request Cancellation", "book_again": true, "call_ops": false, "track": false },
+  "payment_status": { "key": "after", "label": "Billed After Trip", "tone": "neutral", "sub": "On the month-end invoice",
+                      "timing": "month", "timing_label": "After the trip, monthly", "timing_text": "After the trip, monthly, 30 days", "copied": true },
   "payments": [], "cancel_parts": [], "replies": [], "receipt": null }
 ```
 
@@ -130,13 +132,18 @@ The card fields plus:
   `no_bus_text` ("Buses are assigned once approved and confirmed." / "SimpleDrive shares the plates and drivers the day before.").
   `track: true` → **Track Buses** (§9).
 - **Rows** as given (label / value). Personal: Requested by "· personal", Payment; school: Approver, Bill to, Payment. Each
-  cancellation part: "Cancelled" / "Cancel requested" · "Day … · S$x charge / no charge". **Total** `label` / `amount`.
+  cancellation part: "Cancelled" / "Cancel requested" · "Day … · <fee_text>" (§7). **Total** `label` / `amount` ("Cancellation fee"
+  on a cancelled school / company booking).
 - **Timeline** state `done` (green), `current` (teal ring), `todo` (grey). Personal: Requested, Paid, Provider confirmation,
   On the day, Receipt.
 - **Actions**: `cancel` → the Cancel sheet (§7) with `cancel_label`; `call_ops` → "A trip under way can't be cancelled in the
   app. Call the provider for changes on the day." + Call `company.ops_phone`; `book_again` → §8.
 - `payments` (Personal / Pay Myself): `{ kind: payment|refund, method: card|paynow, method_label, amount, card_fee, charged,
   reference, paid_at, note }`. `replies`: your Can't Accept replies. `receipt`: the company name on the receipt (Personal).
+- **Payment status row** (V3 F2): `payment_status.label` as a chip (`tone`) with `sub` under it; the same labels as Convoy OS.
+  Personal / Pay Myself: **Paid**, then **Released** once every trip is cancelled or declined and refunded in full (Card Held is
+  never sent: payments are simulated and taken when the booking is sent). School / company: as the organisation pays
+  (Billed After Trip, Invoiced, Not Invoiced Yet, Awaiting Payment, Paid …).
 - The invoice / receipt itself is not shown (text only), as in the design.
 
 ## 4. New Booking
@@ -255,33 +262,43 @@ Status `changed` (the company changed a trip). The banner text lists the changes
 
 ## 7. Cancel
 
-`GET /app/bookings/:id/cancel` → the choices with the charge **before** sending:
+The fee comes from the **booking's cancellation policy** (the copy kept when it was sent; older bookings: the client's
+policy now), per trip by the tier that applies now, on the trip's price incl. GST (V3 F1; the fixed 24 / 48-hour rule is
+gone). The word is always "cancellation fee".
+
+`GET /app/bookings/:id/cancel` → the choices with the fee **before** sending:
 
 ```json
 { "data": { "reasons": ["Trip postponed", "Trip called off", "Booked by mistake", "Booking again with changes", "Other reason"],
   "scopes": [
-    { "key": "booking", "label": "Whole Booking", "trip_ids": [40, 41], "fee": "276.0", "confirmed": true, "late_cancel_hours": 24,
-      "fee_text": "Per trip: full charge within 24 hours of the start, free before that",
-      "note": "SimpleDrive confirms the cancellation and the charge. The buses stay booked until then." },
-    { "key": "day-31", "label": "Day 1 · Tue 17 Nov", "trip_ids": [40], "fee": "276.0", "confirmed": true,
-      "fee_text": "Full charge: less than 24 hours before the trip", "note": "…" },
-    { "key": "day-32", "label": "Day 2 · Wed 25 Nov", "trip_ids": [41], "fee": "0.0", "confirmed": true,
-      "fee_text": "No charge: more than 24 hours before the trip", "note": "…" } ] } }
+    { "key": "booking", "label": "Whole Booking", "trip_ids": [40, 41], "fee": "340.0", "fee_text": "S$340.00 incl. GST", "confirmed": true,
+      "policy_text": "Free if cancelled 48 hours or more before pick-up; 50% of the trip price if less than 48 hours before; the full price on the day of the trip. Fees include GST.",
+      "policy_copied": true,
+      "rows": [ { "trip_id": 40, "label": "Ad Hoc / Charter · Tue 17 Nov 08:00", "tier": "50%, less than 48 hours before", "fee": "340.0" },
+                { "trip_id": 41, "label": "Ad Hoc / Charter · Wed 25 Nov 09:00", "tier": "Free, 48 hours or more before", "fee": "0.0" } ],
+      "note": "SimpleDrive confirms the cancellation and the cancellation fee. The buses stay booked until then." },
+    { "key": "day-31", "label": "Day 1 · Tue 17 Nov", "trip_ids": [40], "fee": "340.0", "fee_text": "S$340.00 incl. GST", "…": "…" } ] } }
 ```
 
 - Scopes: **Whole Booking** ("Rest of the Booking" once part has gone), each **Day** (several days), each **Trip** (a day with
-  several trips). Only trips not cancelled, declined or already asked about, from tomorrow on, or today before the pick-up and
-  not under way. `scopes: []` → no Cancel button (and a trip under way: `actions.call_ops`).
-- **Charge** (the transport company's rule, Convoy OS › client `late_cancel_hours`, 24 by default): a trip the company has not
-  confirmed is free; a confirmed trip starting within that many hours is charged in full, free before that. Fee box: red with
-  `fee` when > 0, green otherwise; `fee_text`; `note`.
+  several trips). Only trips not cancelled, declined or already asked about, not started (pick-up time not passed) and not
+  under way. `scopes: []` → no Cancel button (and a trip under way: `actions.call_ops`).
+- The sheet lists `rows` (each trip with its tier, "Free, not confirmed yet" for trips the company has not confirmed, and its
+  fee), the total `fee_text` ("S$340.00 incl. GST"; "incl. GST" only when the company charges GST), `policy_text` under it,
+  and `note`. Fee box red when `fee` > 0, green otherwise.
 - Send: `POST /app/bookings/:id/cancel { scope: key, reason, note }` → the booking + `meta: { cancelled_trip_ids, request_id }`.
   - Trips not confirmed yet are **cancelled at once** (free; a Personal booking is refunded for them; flash "Booking cancelled" /
     "Day cancelled").
-  - Confirmed trips become a **request** the company accepts or declines in Convoy OS (flash "Cancellation request sent to
-    SimpleDrive"); the booking shows Cancel Requested / `cxreq`. If accepted, the charge is what was quoted here.
+  - Confirmed trips become a **request** the company confirms (possibly with a lower fee) or declines in Convoy OS (flash
+    "Cancellation request sent to SimpleDrive"); the booking shows Cancel Requested / `cxreq`. The fee is measured when you
+    send it, not when the company confirms.
   - Button label: "Cancel Booking / Day / Trip" (nothing confirmed) or "Send Request"; second button "Keep Booking".
 - `422`: "Pick a reason"; `not_cancellable` (the scope is gone: e.g. the trip started meanwhile).
+- After the company confirms, the detail's `cancel_parts` (and rows) show it:
+  `{ id, scope, label, status: open | done, fee, policy_fee, fee_type: none | policy | reduced | waived, fee_text, billing, refund, due, reason,
+  requested_at, trips: [{ trip_id, tier, fee }] }` — `fee_text`: "S$40.88 incl. GST cancellation fee, S$34.12 refunded"
+  (paid), "S$90.00 incl. GST cancellation fee, on St. Stephen's School's next invoice" (school / company), "no cancellation
+  fee", or for a request "S$45.00 incl. GST cancellation fee if confirmed". The company's reason for lowering a fee is never sent.
 
 ## 8. Book Again
 
@@ -329,10 +346,10 @@ new dates are `null`).
 ## 10. Money: what is paid and when
 
 - **School / company** (`payer: "client"`): nothing is paid in the app. Amount = the estimate, or the confirmed price once
-  every trip left is confirmed; a cancellation charge is added to the organisation's invoice. "Invoiced after the trip".
+  every trip left is confirmed; a cancellation fee goes on the organisation's next invoice. "Invoiced after the trip".
 - **Personal / Pay Myself** (`payer: "self"`): paid **when sent** (simulated: card or PayNow is "collected" at once; card fee from
   the company's Finance Settings). Amount = what you paid less refunds. Refunds happen at once when unconfirmed trips are
-  cancelled, when the company declines a trip, and when it accepts a cancellation (less the charge quoted). These bookings
+  cancelled, when the company declines a trip, and when it confirms a cancellation (less the cancellation fee). These bookings
   are settled in the app; the company does not invoice them again. If the company confirms at a different price, what you paid
   does not change.
 
@@ -347,3 +364,5 @@ new dates are `null`).
 | `422 no_changes` | Accept / reply with nothing changed |
 | `422 not_cancellable` | the scope can't be cancelled any more |
 | `403` | saving an organisation point without being its booking admin |
+
+> **Driver name (V3 G4):** every driver `name` / `photo` here is what the company shows its customers: its Display Name and Display Photo for the driver, else the driver's first name and the photo they shared. The full name is never sent.

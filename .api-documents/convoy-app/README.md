@@ -20,6 +20,7 @@ explains it (or "FE only" / "Not built").
 | Screen and button → call | [screen-map.md](screen-map.md) |
 | Log In (Mobile, Email, Work), Create Account, new phone, Face ID, Forgot / Set / Change Password, the session, Sign Out, several phones, push token, `profile_required`, rate limits | [auth.md](auth.md) |
 | Create Your Account, Account (name, photo, notifications), Mobile and Emails, Suggest Convoy, Delete Account | [account.md](account.md) |
+| What's new in each version (public call, no screen in the HTML yet) | [whats-new.md](whats-new.md) |
 | Household: Set Up Your Family, children, Quick / Manual Invite, Asked to Join, Accept / Not Me, adult photo, Authorised Guardians, Delete Family, Child Login (parent side) | [household.md](household.md) |
 | Child mode on the child's phone: Child Sign-In, the child token, boarding pass key, child WebSocket, Home, My Stops, Account, bell + push, Ask My Parent, Watch Live | [child.md](child.md) |
 | School Bus (parents): School Bus page, Bus Information, Request School Bus, Application Status, Renew / Change Service / Stop, Change of Address, Bus Not Required, School Calendar, Contact + Report an Issue, Stop Photos | [school.md](school.md) |
@@ -43,8 +44,8 @@ The shared rules (JSON in snake_case, `{ data }` answers, the error format, rate
   ([account.md § 4](account.md#4-mobile-and-emails)).
 - **Log In** (tabs Mobile | Email | Work): mobile → one-time code; personal email → password; work email → code (never a
   password). Log In never creates an account except the Work tab; **Create Account** is its own 4-step flow. A phone the
-  account has not used gets a second code; Face ID per phone; Forgot Password by code ([auth.md](auth.md)). Codes are
-  always `123456` until SMS and email are set up. Every log-in sends `device_id`. Send `Authorization: Bearer <token>`
+  account has not used gets a second code; Face ID per phone; Forgot Password by code ([auth.md](auth.md)). Codes to an
+  email are emailed (random in production; `123456` on staging); codes to a mobile are `123456` until SMS is set up. Every log-in sends `device_id`. Send `Authorization: Bearer <token>`
   on every call. The token has its own scope: a Convoy OS, Client Portal or Driver app token gets `401` here, and an app
   token gets `401` on their endpoints.
 - **Several phones at once**: each sign-in has its own token; Sign Out ends only that phone.

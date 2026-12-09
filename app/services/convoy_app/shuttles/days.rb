@@ -2,6 +2,7 @@
 # occurrence, else a day the trip does not run) or changed times (the day's runs start earlier / later than the timing, from
 # the calendar or an Every Run From Today change), and which runs have another bus, a relief driver or are cancelled.
 #   Days.new(trip, from, to).day(date) -> Day
+#   Days.batch(trips, from, to, resume_days: 0) -> { trip_id => Days } (one query for a list of routes)
 # Reads occurrences once for the range (+ 14 days to find "Service resumes"). Run inside the company.
 module ConvoyApp
   module Shuttles
@@ -10,16 +11,26 @@ module ConvoyApp
 
       attr_reader :occurrences
 
-      def initialize(trip, from, to)
+      def self.rows(trip_ids, from, to)
+        TripOccurrence.where(trip_id: trip_ids, date: from..to).where.not(status: "removed").includes(:replacement, :school_route, :vehicle)
+                      .order(:date, :starts_at, :slot_no, :part)
+      end
+
+      def self.batch(trips, from, to, resume_days: RESUME_DAYS)
+        rows = rows(trips.map(&:id), from, to + resume_days).to_a.group_by(&:trip_id)
+        trips.to_h { [ it.id, new(it, from, to, rows: rows[it.id] || [], resume_days:) ] }
+      end
+
+      def initialize(trip, from, to, rows: nil, resume_days: RESUME_DAYS)
         @trip = trip
         @from = from
         @to = to
+        @resume_days = resume_days
         @runs = trip.runs.index_by(&:id)
-        rows = TripOccurrence.where(trip_id: trip.id, date: from..(to + RESUME_DAYS)).where.not(status: "removed").includes(:replacement, :school_route, :vehicle)
-                             .order(:date, :starts_at, :slot_no, :part).to_a
+        rows ||= self.class.rows(trip.id, from, to + resume_days).to_a
         rows.each do |occ| # the route as loaded (stops, runs and their times), not read again per run
-          occ.association(:trip).target = trip
-          occ.association(:trip_run).target = @runs[occ.trip_run_id] if occ.trip_run_id
+          occ.association(:trip).inversed_from(trip)
+          occ.association(:trip_run).inversed_from(@runs[occ.trip_run_id]) if occ.trip_run_id
         end
         @by_date = rows.group_by(&:date)
         @occurrences = @by_date
@@ -36,6 +47,22 @@ module ConvoyApp
       end
 
       def strip(from = @from, count = STRIP_DAYS) = (from...(from + count)).map { day(it) }
+
+      # A day the route normally runs (its weekdays, from its first day). Weekends and other days it never runs are not a
+      # "change" (V3 H1: no notice, no dot).
+      def run_day?(date) = @trip.days.include?(date.wday) && date >= @trip.starts_on
+
+      # The first run day in `count` days from `from` with no service, changed times or a changed run (another bus, relief
+      # driver, cancelled), or nil: the Your Shuttles card line, the route page's "Next change" banner.
+      def next_change(from, count = NEXT_CHANGE_DAYS)
+        (from...(from + count)).each do |date|
+          next unless run_day?(date)
+
+          found = day(date)
+          return found if found.state != "service" || found.changes.any?
+        end
+        nil
+      end
 
       # The occurrences of a date that run (not skipped).
       def runs_on(date) = (@by_date[date] || []).reject(&:skipped?)
@@ -62,7 +89,7 @@ module ConvoyApp
 
       # The first day after with a run, within RESUME_DAYS (nil when none yet).
       def resumes_on(date)
-        (1..RESUME_DAYS).map { date + it }.find { |d| d <= @to + RESUME_DAYS && runs_on(d).any? }
+        (1..RESUME_DAYS).map { date + it }.find { |d| d <= @to + @resume_days && runs_on(d).any? }
       end
     end
   end

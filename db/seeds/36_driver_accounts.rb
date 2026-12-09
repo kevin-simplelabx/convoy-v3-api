@@ -52,7 +52,7 @@ end
 
 profiles = {
   eric_phone => {
-    name: "Eric Pang", date_of_birth: Date.new(1979, 6, 21), nationality: "Singaporean", residential_status: "Citizen",
+    name: "Eric Pang", preferred_name: "Ric", date_of_birth: Date.new(1979, 6, 21), nationality: "Singaporean", residential_status: "Citizen",
     id_number: "S7912345D", address: "Blk 120 Jurong West St 52 #03-150", postal_code: "640120", photo: "drv-2.png",
     email: "eric.pang@gmail.com", singpass: %w[name id_number date_of_birth nationality residential_status address postal_code],
     licences: [ { kind: "dl", classes: "Class 3, 4", number: "S7912345D", issued_on: Date.new(2004, 3, 2), expires_on: Date.new(2039, 6, 21), captured: true },
@@ -65,7 +65,7 @@ profiles = {
 }
 profiles.each do |phone, p|
   account = DriverAccount.for_phone!(phone)
-  account.assign_attributes(p.slice(:name, :date_of_birth, :nationality, :residential_status, :id_number, :address, :postal_code, :email))
+  account.assign_attributes(p.slice(:name, :preferred_name, :date_of_birth, :nationality, :residential_status, :id_number, :address, :postal_code, :email))
   account.phone_verified_at ||= 1.month.ago
   account.country ||= "SG"
   account.email_verified_at ||= 2.weeks.ago if p[:email]

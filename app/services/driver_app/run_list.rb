@@ -20,7 +20,7 @@ module DriverApp
         trip_label: occ.trip_label, title: occ.school_route&.title || occ.trip&.title, label: occ.school_route&.label || occ.trip&.label,
         kind: Runs.kind(occ), kind_label: Runs::KIND_LABELS[Runs.kind(occ)], direction: Runs.direction(occ), client: Runs.client(occ),
         status:, status_label: Runs::STATUS_LABELS[status], seen: occ.driver_seen_at.present? || !mine,
-        started_at: occ.started_at, ended_at: occ.ended_at, gps_off_at: occ.gps_off_at, driver_end: driver_end(occ),
+        started_at: occ.started_at, ended_at: occ.ended_at, gps_off_at: occ.gps_off_at, early_min: occ.early_min, late_min: occ.late_min, driver_end: driver_end(occ),
         points_count: points.size, first_point: points.first&.dig(:name), last_point: points.last&.dig(:name),
         standby: Runs.standby(occ, points: planned), expected_pax: expected(occ), requires: Runs.requires(occ), contractor: Runs.contractor(occ), vehicle: vehicle && { id: vehicle.id, plate: vehicle.plate },
         replaced_by: (status == "replaced" ? replaced_by(occ) : nil)

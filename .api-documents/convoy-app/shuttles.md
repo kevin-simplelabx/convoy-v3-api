@@ -28,8 +28,10 @@ Times are `"HH:MM"` in the transport company's time zone (Singapore); `*_at` fie
   `employers: []` and every `/shuttles/:employer_id/…` call is `404`.
 - `:employer_id` is the `id` of an employer in `GET /app/shuttles` (the link id), not the client id. All of an employer's data
   is read in its transport company; "today" is that company's today.
-- A route = a corporate shuttle of the employer (Convoy OS › Trips). **Tags** (the chips) = the employer's site names on the
-  route's stops + the route's own tags. Routes that ended are not listed.
+- A route = a corporate shuttle of the employer (Convoy OS › Trips). Routes that ended are not listed. `tags` (site names +
+  the route's own tags) are still on the route page, but the list no longer has tag chips (V3 H1).
+- **Regions (V3 H1).** The same employer (work email domain) can have shuttles with several transport companies, one region each
+  (§2). Each region is its own `employer_id`; only links the person accepted count.
 - **Dates.** Real runs exist from today to 120 days ahead (no virtual runs). The route page takes a date from today to today + 92
   days; past days and days beyond that are `422`. Changes (another bus, relief driver, cancelled) show for **any** day in range,
   not only today.
@@ -38,40 +40,117 @@ Times are `"HH:MM"` in the transport company's time zone (Singapore); `*_at` fie
 
 ## 2. Route list: `GET /app/shuttles`
 
-Query: `employer_id` (default: the first employer), `tag` (`All` default, `Pinned`, or any chip; case-insensitive; an unknown
-tag gives an empty list).
+**Rebuilt 09/12/2026 (V3 H1, note `2026-12-01-app-shuttles-list.md`).** The tag chips and the Morning / Evening lines are gone.
+The page = **Your Shuttles** (at most 5 cards), **Find a Route** (search, Going to, all routes) and, for an employer with
+shuttles in more than one region, **Travelling?** One call gives everything; call it again when the search, the Going to chip,
+the region or the phone's location changes.
+
+Query (all optional):
+
+| Param | Meaning |
+| --- | --- |
+| `employer_id` | any `id` from `employers` (the employer switch). Default: the first employer |
+| `region_id` | a region picked by hand (`travel[].employer_id`, or `home_region.employer_id` for **Back to Singapore**). Default: the region the phone is in, else the home region |
+| `lat`, `lng` | the phone's location. Leave out when Location is off. Used only for "near you" and to switch region on arrival; it never hides a route |
+| `q` | search "Route label, stop or road": matches the label, route name, either end, any stop name or address (case-insensitive). Fills `found` |
+| `site` | a Going to chip (`sites[]`, case-insensitive). Fills `found`; send nothing to clear it |
 
 ```json
 { "data": {
-  "employers": [ { "id": 1, "name": "Google Asia Pacific", "mark": "GA", "by": "SimpleDrive", "company_id": 1 } ],
-  "employer": { "id": 1, "name": "Google Asia Pacific", "mark": "GA", "by": "SimpleDrive", "company_id": 1 },
-  "usual": { "trip_id": 8, "route": "MBC Campus Shuttle", "direction": 1, "run_id": 1, "stop_id": 15, "time": "07:45", "stop": "Alexandra Road" },
-  "tags": ["All", "Pinned", "Campus", "Mapletree Business City", "Staff"], "tag": "All",
-  "routes": [ { "id": 8, "name": "MBC Campus Shuttle", "label": "mbc", "tags": ["Mapletree Business City", "Campus", "Staff"],
-                "by": "SimpleDrive", "pinned": true, "no_fixed_bus": false,
-                "directions": [ { "direction": 1, "name": "Morning", "timings": 3, "first": "07:45", "last": "08:45" },
-                                { "direction": 2, "name": "Evening", "timings": 2, "first": "17:30", "last": "18:15" } ],
-                "now": { "state": "next", "time": "08:15" },
-                "usual": { "time": "07:45", "stop": "Alexandra Road" } } ] } }
+  "employers": [ { "id": 1, "name": "Google Asia Pacific", "mark": "GA", "by": "SimpleDrive", "company_id": 1, "region": { "code": "SG", "name": "Singapore" } } ],
+  "employer": { "id": 1, "name": "Google Asia Pacific", "mark": "GA", "by": "SimpleDrive", "company_id": 1, "region": { "code": "SG", "name": "Singapore" } },
+  "region": { "employer_id": 1, "code": "SG", "name": "Singapore", "by": "SimpleDrive", "client": "Google Asia Pacific", "sites": ["CBP Tower 1", "East Coast Office"], "routes": 7 },
+  "home_region": { "employer_id": 1, "code": "SG", "name": "Singapore", "…": "" },
+  "away": null,
+  "travel": [ { "employer_id": 68, "code": "TW", "name": "Taiwan", "by": "Taipei Star Coaches", "client": "Google Taiwan", "sites": ["TPKD"], "routes": 3 } ],
+  "location": { "given": true, "counts": true },
+  "usual": { "trip_id": 8, "route": "MBC Campus Shuttle", "route_label": "F", "direction": 1, "run_id": 1, "stop_id": 15, "time": "07:45", "stop": "Alexandra Road" },
+  "mine": [ { "id": 8, "why": "usual", "distance_m": 16444 }, { "id": 85, "why": "pinned", "distance_m": null }, { "id": 78, "why": "near", "distance_m": 56 } ],
+  "sites": ["CBP Tower 1", "East Coast Office", "Mapletree Business City", "WEN"], "q": null, "site": null, "found": null,
+  "groups": [ { "site": "CBP Tower 1", "route_ids": [85, 76, 77] } ],
+  "routes": [ { "…": "one card per route, below" } ] } }
 ```
 
-- Header: `employer.name` only (V2 29/11; no "· by"). Each route card has a line with a bus icon "Run by `by`" (`by` = the
-  transport company that runs the route's Corporate Shuttle trip; `employer.by` stays for the employer switch). **Employer switch** shows when `employers.size > 1` (it resets the tag to All).
-- **My Usual Shuttle** card: `usual` (`"07:45 · MBC Campus Shuttle"`) or "Choose My Usual Shuttle"; Change opens the sheet (§3).
-- Chips = `tags`. Routes come **pinned first**, then by name. Empty list: "No routes with this tag."
-- Card: `name`, `tags`, a line per `directions[]` ("Morning 07:45 to 08:45 · 3 timings"; the app has no "every N min"),
-  the pin, and `now`: `{ state: "now", time }` a run is on the road ("Now 07:45"), `next` ("Next 08:15"), `done` ("Done for
-  today": all ended or cancelled), `none` (nothing runs today). `usual` on the card (only the usual route): "Your usual: 07:45
-  from Alexandra Road". Tap → the route page.
-- More: Alert Settings (§7 list), Report a Lost Item / Contact Transport Desk (the shared contact page, Phase 4b), Send Feedback
-  is Coming Soon (not built).
+**Route card** (`routes[]`, every route of the region on show, sorted by `route_label`; `mine`, `found` and `groups` point to
+them by `id`):
+
+```json
+{ "id": 78, "name": "Evening Express to Punggol", "label": "seed-…", "route_label": "Punggol / Sengkang / Office",
+  "route_color": "#1E8E3E", "route_text_color": "#FFFFFF", "by": "SimpleDrive", "pinned": false, "no_fixed_bus": false,
+  "shape": "one_way", "from": "East Coast Office", "to": "Punggol MRT, Exit C",
+  "stops": ["East Coast Office, Lobby A", "Sengkang MRT, Exit B", "Punggol MRT, Exit C"],
+  "site": "East Coast Office", "sites": ["East Coast Office"], "distance_m": 56,
+  "direction": 1, "dest": "To Punggol MRT, Exit C", "every_minutes": 30, "back": null,
+  "next": { "stop": { "id": 301, "name": "Sengkang MRT, Exit B" }, "date": "2026-12-09", "day": "today",
+            "times": ["18:25", "18:55", "19:25"], "more": 2, "last": "20:25" },
+  "late_minutes": null,
+  "next_change": { "date": "2026-12-10", "weekday": 4, "state": "changed", "reason": null, "resumes_on": null, "changes": [],
+                   "shifts": [ { "direction": 1, "name": "Morning", "dest": "To Punggol MRT, Exit C", "minutes": -60 } ] },
+  "directions": [ { "direction": 1, "name": "Morning", "dest": "To Punggol MRT, Exit C", "timings": 5, "first": "18:00", "last": "20:00", "every_minutes": 30 } ],
+  "now": { "state": "next", "time": "18:00" }, "usual": null }
+```
+
+- **Label band**: `route_label` (the Route Label set in Convoy OS, else the trip name) on `route_color` with `route_text_color`
+  (dark on Yellow). `route_color` is `null` only for routes saved before G1: use teal-800.
+- **Line 1, where it goes** from `shape`: `both` "`from` ⇄ `to`", `one_way` "`from` → `to`", `loop` "Loop: " + `stops` joined by
+  " · ". `from` / `to` = the first and last stop of Direction 1, named by their client site when they have one. Then **why it is
+  here** from `mine[].why`: `usual` "Your usual", `pinned` "Pinned", `near` "Stop 200 m away" (`distance_m`: under 1000 → round to
+  100 m, else km with one decimal).
+- **Line 2**: `next.day` `today` → "Next · `next.stop.name`", else "Tomorrow · …" (`day` `tomorrow`; `later` = a later date,
+  e.g. after a weekend: show the date), then `next.times` and "+`more`" when `more` > 0 (only today). `next.stop` = the usual
+  boarding stop on the usual route and direction, else the boarding stop nearest the phone, else the first stop. `next.times`
+  are the real runs (cancelled runs left out, calendar shifts included). `next.day` `null` = nothing runs in the next 7 days.
+- **Line 3, one fact**, first that applies: `late_minutes` > 0 "Running N min late" (orange; a run on the road, from the
+  bus's live position as on the route page); `shape` `loop` "Loops every `every_minutes` min until `next.last`"; `one_way`
+  "One way to `to` only · last bus `next.last`"; `every_minutes` "Every N min until `next.last`" + "· back `back.first`–`back.last`";
+  else "Last bus `next.last`" (+ back). `every_minutes` = the gap when 3+ timings of the card's `direction` are evenly spaced.
+- **Card direction** (`direction`, `dest`): the usual direction on the usual route; else the direction whose next run today
+  leaves first; else Direction 1. Tap a card → the route page with `direction` (and the usual `run_id` on the usual route).
+- **Notice line** (`next_change`, or `null`): the first day in the next 7 days (from tomorrow) the route normally runs that has no
+  service (`state` `no_service`, `reason` e.g. "Deepavali"), changed times (`changed`, `shifts`, minutes < 0 = earlier) or a
+  changed run (`changes`: `cancelled`, `bus`, `driver`, set in the Scheduler for Just This Date). **Weekends and other days the
+  route never runs are never a change.** Text: "Fri 16: evening 60 min earlier" (orange, `schedule`), "Mon 9: no shuttle
+  (Deepavali)" (grey, `event_busy`); for `changes` only, e.g. "Thu 10: different bus". Tap → the route page on that `date`.
+- Old fields kept for the current screen: `label` (the office's own trip label, not the bus sign), `directions[]`, `now`,
+  `usual` (only on the usual route: "Your usual: 07:45 from Alexandra Road").
+
+**Your Shuttles** = `mine` (max 5): the usual first, then pinned routes, then routes with a **home-end stop within 1.5 km** of
+the phone, nearest first. The home end = Direction 1 stops that are not at a client site (the work end); a route with no site
+uses all but its last stop; loops never count. With no card: `location.counts` true → "No route stops near you yet. Find one
+below and pin it, or choose your usual shuttle."; `away` set and `location.counts` false → "Pin a route here to keep it at the
+top while you are there."; else "Location is off. …". Below the cards: **Choose / Change My Usual Shuttle** (`usual`, §3).
+
+**Find a Route**: the search box sends `q`; **Going to** chips = `sites` (show only when 2+); a chip sends `site` (tap again
+= send nothing). `found` = matching route ids (`null` when neither `q` nor `site` is sent): result line "1 route matching
+"sengkang"" / "No routes match "x". Try a route label or a stop name.", rows as two-line rows (label chip, line 1; "Next bus
+**07:10** · from `next.stop.name` · every 20 min" / "tmrw 06:40" when `next.day` is not today). **Show All N Routes** (N =
+`routes.size`, folded by default) = `groups` ("CBP Tower 1 · 3"); a route is listed under its `site` (the site at the end of
+Direction 1, else at its start).
+
+**Regions** (Always "Region", never "Country"). A region = one transport company's account where the employer runs shuttles.
+Riders get one employer per work email domain: if the person has **accepted** the staff link of Google in two transport
+companies (Organisations), `employers` lists Google once and the other company is a region. An invited, not accepted link
+gives nothing (accept it on Organisations first).
+- Home region (`home_region`) = the one with the person's usual shuttle, else the first link. Day to day only it shows.
+- `travel` (only while the home region is on show): "Travelling? See shuttles at other offices", a row per region:
+  "`name` · `sites` · `routes` routes · run by `by`". Tap → call with `region_id: travel[].employer_id`.
+- `away` (`null` at home): `from_location` true → "You are in `region.name`. Showing `region.name` shuttles (`region.sites`)."
+  (the phone is there); false → "Showing `region.name` shuttles (…)." Button **Back to `home_region.name`** → call with
+  `region_id: home_region.employer_id`.
+- The phone is "in" a region when one of its stops is within 60 km. `location.counts` = the location is inside the region on
+  show (only then are routes "near").
+- Use `employer.id` (the region on show) for every `/shuttles/:employer_id/…` call of a route on the page.
+
+More menu: Alert Settings (§7 list), Report a Lost Item / Contact Transport Desk (the shared contact page, Phase 4b), Send
+Feedback is Coming Soon (not built).
 
 ## 3. My Usual Shuttle
 
 One per employer: the route, the **timing** (required) and **where you board** (the alighting stop is the last stop).
 
 - `GET /app/shuttles/:employer_id/usual` → `{ employer, usual: { trip_id, run_id, stop_id, direction } | null, routes: [ { id, name,
-  directions: [ { direction, name, timings: [ { run_id, time } ], stops: [ { id, name } ] } ] } ] }`. `stops` are the stops where
+  route_label, route_color, directions: [ { direction, name, dest, timings: [ { run_id, time } ], stops: [ { id, name } ] } ] } ] }`
+  (`dest` "To East Coast Office" / "Loop" names the direction, V3 H1). `stops` are the stops where
   riders **board** in that direction (the evening list starts from the other end and swaps pick-up and drop-off). Changing the
   route or the direction resets the timing and the stop in the FE.
 - `PUT /app/shuttles/:employer_id/usual { trip_id, run_id, stop_id? }` (**Save as My Usual**) → the same body as GET. `stop_id`
@@ -98,15 +177,17 @@ button and the timing pills.
 
 ```json
 { "data": {
-  "employer": { "id": 1, "name": "Google Asia Pacific", "mark": "GA", "by": "SimpleDrive", "company_id": 1 },
-  "route": { "id": 8, "name": "MBC Campus Shuttle", "label": "mbc", "tags": ["Campus", "Staff"], "no_fixed_bus": false, "pinned": true,
-             "usual": true, "directions": [ { "direction": 1, "name": "Morning" }, { "direction": 2, "name": "Evening" } ] },
-  "today": "2026-11-16", "date": "2026-11-17", "direction": 1, "direction_name": "Morning",
+  "employer": { "id": 1, "name": "Google Asia Pacific", "mark": "GA", "by": "SimpleDrive", "company_id": 1, "region": { "code": "SG", "name": "Singapore" } },
+  "route": { "id": 8, "name": "MBC Campus Shuttle", "label": "mbc", "route_label": "F", "route_color": "#3267D6", "route_text_color": "#FFFFFF",
+             "shape": "both", "from": "Labrador Park MRT Exit A", "to": "Mapletree Business City", "site": "Mapletree Business City",
+             "sites": ["Mapletree Business City"], "tags": ["Campus", "Staff"], "no_fixed_bus": false, "pinned": true, "usual": true,
+             "directions": [ { "direction": 1, "name": "Morning", "dest": "To Mapletree Business City" }, { "direction": 2, "name": "Evening", "dest": "To Labrador Park MRT Exit A" } ] },
+  "today": "2026-11-16", "date": "2026-11-17", "direction": 1, "direction_name": "Morning", "direction_dest": "To Mapletree Business City",
   "day": { "state": "service", "reason": null, "resumes_on": null, "shifts": [] },
-  "strip": [ { "date": "2026-11-16", "weekday": 1, "state": "service", "reason": null, "resumes_on": null, "shifts": [], "changes": [] },
-             { "date": "2026-11-17", "weekday": 2, "state": "service", "changes": ["driver", "bus"], "…": "" },
-             { "date": "2026-11-21", "weekday": 6, "state": "no_service", "reason": "Weekend", "resumes_on": "2026-11-23", "changes": [], "shifts": [] } ],
-  "next_change": { "date": "2026-11-21", "state": "no_service", "reason": "Weekend", "resumes_on": "2026-11-23", "shifts": [] },
+  "strip": [ { "date": "2026-11-16", "weekday": 1, "state": "service", "reason": null, "resumes_on": null, "shifts": [], "changes": [], "run_day": true },
+             { "date": "2026-11-17", "weekday": 2, "state": "service", "changes": ["driver", "bus"], "run_day": true, "…": "" },
+             { "date": "2026-11-21", "weekday": 6, "state": "no_service", "reason": "Weekend", "resumes_on": "2026-11-23", "changes": [], "shifts": [], "run_day": false } ],
+  "next_change": { "date": "2026-11-17", "state": "service", "reason": null, "resumes_on": null, "shifts": [], "changes": ["driver", "bus"] },
   "usual": { "run_id": 1, "direction": 1, "time": "07:45", "stop": { "id": 15, "name": "Alexandra Road" } },
   "timings": [ { "run_id": 1, "time": "07:45", "shift_minutes": 0, "state": "scheduled", "state_label": "Scheduled", "live": false, "past": false,
                  "usual": true, "change": "driver", "buses": 2 } ],
@@ -120,8 +201,18 @@ negative = earlier: "Evening 120 min earlier. Timings below are for <date>") or 
 the client's day off by its name, `"Weekend"`, `"Not a service day"`, `"Not running yet"`, `"Service ended"`; `resumes_on` =
 "Service resumes <date>", the next day with a run within 14 days or `null`). Dot colours: grey `no_service`, orange `changed`.
 `strip[].changes` lists what happened on runs that day: `cancelled`, `bus`, `driver` (use them for a red / orange dot).
-`next_change` = the next day within the next 7 days that is not plain `service` (the "Next change" banner; tap → that date) or
-`null`. On a `no_service` day `timings` is `[]`, `timing` is `null` and `stops` lists the stops with `time: null` ("—").
+`next_change` = the first day in the next 7 days (from tomorrow) the route normally runs with no service, changed times or a
+changed run (`changes`), the same as the list card's notice line (the "Next change" banner; tap → that date) or `null`.
+**Weekends and other days the route never runs are left out** (V3 H1): `run_day: false` on the strip = no dot on the date
+dropdown. On a `no_service` day `timings` is `[]`, `timing` is `null` and `stops` lists the stops with `time: null` ("—") plus
+`address`, `note`, `photos`, `street_view_url` (the picture row still works).
+
+**Header (V3 H1).** Label band under the header = `route.route_label` on `route.route_color` / `route_text_color`, full width,
+up to 2 lines. Name up to 2 lines; under it "`direction_dest` · `employer.name`" ("To East Coast Office · Google Asia Pacific").
+Directions are named by `directions[].dest` ("To East Coast Office" / "To Bedok", or "Loop"); a route with one direction has no
+swap button. Date dropdown: "Today ▾" / "Tomorrow" / "Fri 16" (tinted when not today), with a dot on a day of `strip` when
+`run_day` and (`state` ≠ `service` or `changes` any): orange `changed` or a changed run, grey `no_service`. The 14 date buttons
+stay folded until the dropdown is tapped. On the selected day a banner under the band when `day.state` ≠ `service`.
 
 **Timing pills** (`timings`, one per run of the direction, in time order): `time` (already moved by `shift_minutes`),
 `state` `scheduled | on_the_way | started | ended | cancelled`, `live` (on the road → teal-100), `past` (ended → grey),
@@ -143,7 +234,9 @@ timing: 1 or more; **every vehicle is shown**), `occurrence_ids` (its runs, for 
                            "alert": { "stop": "Alexandra Road", "alert_at": "2026-11-17T06:40:00+08:00", "alerted_at": null } } } ],
   "stops": [ { "position": 0, "stop_id": 14, "name": "Labrador Park MRT", "address": "Exit A", "planned_time": "07:45", "planned_at": "…",
                "boarding": true, "alighting": false, "my_stop": false, "bell": false, "done": false, "next": false, "arrived_at": null,
-               "street_view_url": null, "lat": 1.2722, "lng": 103.8026 } ],
+               "note": "Bus bay outside Exit A",
+               "photos": [ { "url": "/api/v1/downloads/…", "thumb_url": "/api/v1/downloads/…", "name": "stop.png", "size": 12213, "content_type": "image/png" } ],
+               "street_view_url": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=1.2722,103.8026", "lat": 1.2722, "lng": 103.8026 } ],
   "line": [ [1.2722, 103.8026], [1.2779, 103.8009] ],
   "position": { "lat": 1.27, "lng": 103.80, "speed_kmh": 28, "heading": 90, "recorded_at": "…" } }
 ```
@@ -170,9 +263,16 @@ timing: 1 or more; **every vehicle is shown**), `occurrence_ids` (its runs, for 
     "Set by <company> at <set_at> and may still change. You will be alerted at <alert_at>, 1 hour before the bus reaches <alert.stop>.";
     no `alert` → "Riders are alerted 1 hour before the bus reaches their stop."
 - **Stops**: number, `planned_time` (already shifted), `boarding` (orange up) / `alighting` (green down), `my_stop` badge (the
-  usual boarding stop on the usual timing), `bell`, `done` (grey strike-through), `next` (filled), `arrived_at`, `street_view_url`
-  (opens Google Maps), `address`. On the evening direction pick-up and drop-off are already swapped. The office's driver notes are
-  **not** shown to riders.
+  usual boarding stop on the usual timing), `bell`, `done` (grey strike-through), `next` (filled), `arrived_at`, `address`.
+  On the evening direction pick-up and drop-off are already swapped.
+- **Stop picture (V3 H2, note `2026-12-07-app-shuttle-stop-photo.md`)**, the same data as the Driver app's stop viewer:
+  `note` = the stop description (Convoy OS Stop Details › Description for the Driver: "Drivers and riders both see this"; shown
+  under the stop name and in the viewer); `photos` = the stop photos (up to 3, signed download links; **the app shows
+  `photos[0]`**, `thumb_url` for the 104 px picture); `street_view_url` = the Street View link (**Street View exists** when it is
+  not `null`; the still comes from the Google Street View Static API at the stop's `lat` / `lng`, the button opens the link).
+  Picture on the row: `photos[0]` labelled "Photo"; no photo but `street_view_url` → the placeholder `stop-no-photo.svg`
+  labelled "Street View"; neither → no picture. The viewer opens on the photo when there is one, else on Street View; its Street
+  View tab is hidden when `street_view_url` is `null`.
 - Header actions: bell → Alert Settings (§7); swap_vert → the same call with the other `direction`; menu: Set as My Usual (§3),
   View Schedule (§6), Legends / Alert Settings (FE).
 
@@ -258,5 +358,7 @@ route. In the inbox a shuttle alert's `target` is `{ kind: "shuttle_route", id: 
 | --- | --- |
 | `401` | missing / wrong token |
 | `403 profile_required` | Create Your Account not finished |
-| `404` | an employer or route that is not the person's (no live link, paused link, another person's `employer_id`, an ended route, another employer's route) |
+| `404` | `GET /app/shuttles` with an `employer_id` / `region_id` that is not one of the person's live links (`region_id` must be a link of the same employer); an employer or route that is not the person's (no live link, paused link, another person's `employer_id`, an ended route, another employer's route) |
 | `422` | the messages above (usual, alert settings, pause), a date outside today … today + 92 days (`"Pick a day from today to 2027-02-16"`), a month outside `first_month … last_month`, a direction the route does not run |
+
+> **Driver name (V3 G4):** every driver `name` / `photo` here is what the company shows its customers: its Display Name and Display Photo for the driver, else the driver's first name and the photo they shared. The full name is never sent.

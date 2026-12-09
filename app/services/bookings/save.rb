@@ -5,7 +5,8 @@
 # or an app account (Convoy App Personal / Pay Myself, new bookings only). Self-service (client user, app account) also
 # needs: the first day today or later, passengers and enough seats for them, vehicle types the client may book (Bookable
 # Vehicles); no standby areas; a client user also the site (one they cover) when the client has sites.
-# source: where it was made (console, portal, app); default by actor.
+# source: where it was made (console, portal, app); default by actor. A new booking keeps a copy of its client's
+# cancellation policy (Cancellations::Policy.copy_to!) and When They Pay with the Payment Terms (V3 F2).
 module Bookings
   class Save < ApplicationService
     BOOKING_FIELDS = %i[client_id client_site_id client_end_customer_id service_for coordinator_name coordinator_org
@@ -212,12 +213,17 @@ module Bookings
     # Days are saved after moved ones step aside (unique booking + date); trips after their days; removed days last,
     # once their kept trips have moved to another day.
     def persist
-      if @booking.new_record?
+      created = @booking.new_record?
+      if created
         @booking.number = Booking.next_number(ActsAsTenant.current_tenant)
         @booking.source = @source if @source
         @booking.stamp_actor(:created, @actor)
+        # When They Pay and the Payment Terms at submission (V3 F2): a later change to the client only affects new bookings.
+        @booking.assign_attributes(payment_timing: @booking.client.payment_timing_now, payment_terms_days: @booking.client.terms_days)
       end
       @booking.save!
+      # A copy of the client's cancellation policy as it is now: later changes only affect new bookings (V3 F1).
+      Cancellations::Policy.copy_to!(@booking) if created
       days = @days.map(&:first)
       days.select { |d| d.persisted? && d.date_changed? }.each_with_index do |d, i|
         date = d.date

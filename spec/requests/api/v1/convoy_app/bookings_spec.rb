@@ -15,7 +15,7 @@ RSpec.describe "Convoy App bookings" do
       small = create(:vehicle_type, name: "13-seater", seats: 13)
       big = create(:vehicle_type, name: "40-seater", seats: 40)
       RateCards::Save.call(card: RateCard.new, params: RateCards::Standard.params(name: "Standard Rates", types: [ small, big ]))
-      school = create(:client, name: "St. Stephen's School", late_cancel_hours: 24)
+      school = create(:client, name: "St. Stephen's School")
       fund = school.bill_funds.create!(company_id: company.id, name: "CCA Fund")
       head = create(:client_user, client: school, email: "lim@ststephens.edu.sg", name: "Lim Hui Ling", role: "adm")
       teacher = create(:client_user, client: school, email: "priya@moe.edu.sg", name: "Priya Nair", role: "member")
@@ -134,6 +134,8 @@ RSpec.describe "Convoy App bookings" do
     expect(response).to have_http_status(:created), json.inspect
     expect(data).to include(status: "pending", payer: "self", short_notice: true, receipt: { name: "Tan Family Office", uen: "201912345K", address: "1 Raffles Place" })
     expect(data[:banner][:text]).to include("Short notice")
+    # Payment status row (V3 F2): paid in the app at once, so Paid (never Card Held while payments are simulated)
+    expect(data[:payment_status]).to include(key: "paid", label: "Paid", tone: "success", timing: "before", copied: true)
     submit(other_rachel, payer: "self", **params)
     expect(response).to have_http_status(:created), json.inspect
 
@@ -212,7 +214,9 @@ RSpec.describe "Convoy App bookings" do
     get "/api/v1/app/bookings/#{data[:id]}/cancel", headers: rachel[:h]
     scopes = json.dig(:data, :scopes)
     expect(scopes.pluck(:label)).to eq([ "Whole Booking", "Day 1 · Fri 20 Nov", "Day 2 · Sat 21 Nov" ])
-    expect(scopes[1]).to include(fee: "0.0", confirmed: false, fee_text: "No charge: SimpleDrive has not confirmed the buses yet")
+    expect(scopes[1]).to include(fee: "0.0", confirmed: false, fee_text: "S$0.00",
+                                 policy_text: a_string_starting_with("Free if cancelled 48 hours or more before pick-up"))
+    expect(scopes[1][:rows].sole).to include(tier: "Free, not confirmed yet", fee: "0.0")
 
     post "/api/v1/app/bookings/#{data[:id]}/cancel", params: { scope: scopes[1][:key], reason: "Nope" }, headers: rachel[:h], as: :json
     expect(json.dig(:error, :message)).to eq("Pick a reason")
@@ -226,10 +230,17 @@ RSpec.describe "Convoy App bookings" do
       cancelled = b.trips.find(&:cancelled?)
       expect(refund.amount).to eq(cancelled.estimate_amount)
       expect(BookingEvent.where(booking: b, kind: "client_cancelled").sole.message).to include("Trip postponed: Rain")
+      # Refunded at once in the app: the cancellation is marked refunded with the refund's reference (V3 F2)
+      expect(b.cancellations.sole).to have_attributes(refunded_at: refund.paid_at, refund_reference: refund.reference)
     end
+    expect(json.dig(:data, :payment_status, :key)).to eq("paid")
+
+    # The rest goes too: everything is back on the card, so Released
+    post "/api/v1/app/bookings/#{data[:id]}/cancel", params: { scope: "booking", reason: "Trip postponed" }, headers: rachel[:h], as: :json
+    expect(json.dig(:data, :payment_status)).to include(key: "released", label: "Released", tone: "neutral")
   end
 
-  it "quotes the late-cancel charge first, sends a request for confirmed trips, and OS accepting cancels the runs as asked" do
+  it "quotes the cancellation fee by the booking's policy first, sends a request for confirmed trips, and OS confirming cancels the runs as asked" do
     t = teacher
     data = submit(t, booking: booking(days: [ [ "2026-11-17", [ trip(start: "08:00") ] ], [ "2026-11-25", [ trip ] ] ], client_bill_fund_id: f[:fund].id))[:data]
     approve_all(data[:id])
@@ -237,29 +248,35 @@ RSpec.describe "Convoy App bookings" do
     runs = within_tenant(company) { TripOccurrence.visible.where(trip_id: Trip.where(booking_trip_id: day1.trips.ids).select(:id)).to_a }
     expect(runs.size).to eq(1)
 
+    half = within_tenant(company) { (day1.trips.first.estimate_amount / 2).round(2) }
     get "/api/v1/app/bookings/#{data[:id]}/cancel", headers: t[:h]
     by = json.dig(:data, :scopes).index_by { it[:key] }
-    expect(by["day-#{day1.id}"]).to include(fee: runs.sum(&:price).to_s, confirmed: true, fee_text: "Full charge: less than 24 hours before the trip")
-    expect(by["day-#{day2.id}"]).to include(fee: "0.0", fee_text: "No charge: more than 24 hours before the trip")
-    expect(by["booking"][:fee_text]).to eq("Per trip: full charge within 24 hours of the start, free before that")
+    expect(by["day-#{day1.id}"]).to include(fee: half.to_s, confirmed: true, fee_text: "S$#{format('%.2f', half)}")
+    expect(by["day-#{day1.id}"][:rows].sole).to include(tier: "50%, less than 48 hours before")
+    expect(by["day-#{day2.id}"]).to include(fee: "0.0", fee_text: "S$0.00")
+    expect(by["day-#{day2.id}"][:rows].sole).to include(tier: "Free, 48 hours or more before")
+    expect(by["booking"][:rows].pluck(:fee)).to eq([ half.to_s, "0.0" ])
     expect(show(t, data[:id])[:data][:actions]).to include(cancel: true, cancel_label: "Request Cancellation")
 
     post "/api/v1/app/bookings/#{data[:id]}/cancel", params: { scope: "day-#{day1.id}", reason: "Trip called off" }, headers: t[:h], as: :json
     expect(response).to have_http_status(:ok), json.inspect
     expect(json.dig(:data, :trips, 0, :status)).to eq("cancel_requested")
     within_tenant(company) do
-      request = BookingCancelRequest.find(json.dig(:meta, :request_id))
-      expect(request).to have_attributes(scope: "day", booking_day: day1, fee_quoted: runs.sum(&:price), requested_by_client_user: f[:teacher], reason: "Trip called off")
+      request = BookingCancellation.find(json.dig(:meta, :request_id))
+      expect(request).to have_attributes(kind: "request", source: "app", scope: "day", booking_day: day1, policy_fee: half,
+                                         requested_by_client_user: f[:teacher], reason: "Trip called off")
+      expect(request.items.sole).to have_attributes(tier_text: "50%, less than 48 hours before", policy_fee: half, confirmed: true)
       travel 30.minutes
-      Bookings::CancelRequest.call(request:, decision: "accept", user: ops)
+      done = Bookings::Cancel.confirm(request:, user: ops).done.sole
+      expect(done).to have_attributes(kind: "cancellation", request:, fee: half, billing: "next_invoice")
       run = runs.first.reload
       expect(run).to have_attributes(status: "cancelled", cancelled_by_client: true, cancelled_at: request.requested_at)
       expect(day1.trips.first.reload).to be_cancelled
       expect(day2.trips.first.reload).to be_approved
       entity = ClientInvoices::Billable.call(month: Date.new(2026, 11, 1), today: Date.new(2026, 11, 30), client_id: f[:school].id).sole
-      expect(entity.late.map(&:id)).to eq([ run.id ]) # billed as the late cancellation quoted
+      expect(entity.fees.map { [ it.item, it.occ, it.amount ] }).to eq([ [ done.items.sole, nil, half ] ]) # the fee confirmed, not the run's policy
     end
-    expect(show(t, data[:id])[:data][:rows]).to include(hash_including(label: "Cancelled", value: a_string_including("charge")))
+    expect(show(t, data[:id])[:data][:rows]).to include(hash_including(label: "Cancelled", value: a_string_including("cancellation fee, on St. Stephen's School's next invoice")))
   end
 
   it "asks to cancel a whole confirmed booking (Cancel Requested) and refuses a trip under way" do
@@ -278,11 +295,13 @@ RSpec.describe "Convoy App bookings" do
     post "/api/v1/app/bookings/#{other[:id]}/cancel", params: { scope: "booking", reason: "Trip called off" }, headers: rachel[:h], as: :json
     expect(json[:data]).to include(status: "cxreq", status_label: "Cancel Requested", note: "Cancellation sent · SimpleDrive confirms it")
     within_tenant(company) do
-      request = BookingCancelRequest.find(json.dig(:meta, :request_id))
-      expect(request).to have_attributes(scope: "booking", fee_quoted: 0, requested_by_app_account: rachel[:account])
-      Bookings::CancelRequest.call(request:, decision: "accept", user: ops)
+      request = BookingCancellation.find(json.dig(:meta, :request_id))
+      expect(request).to have_attributes(scope: "booking", requested_by_app_account: rachel[:account])
+      expect(request.policy_fee).to eq((request.items.sole.price / 2).round(2)) # less than 48 hours before: 50%
+      done = Bookings::Cancel.confirm(request:, user: ops).done.sole
       b = Booking.find(other[:id])
-      expect(Bookings::Prepaid.left(b)).to eq(0) # refunded in full: more than 24 hours before
+      expect(done).to have_attributes(billing: "refund", paid_amount: b.trips.sole.paid_amount, refund_amount: b.trips.sole.paid_amount - request.policy_fee)
+      expect(Bookings::Prepaid.left(b)).to eq(request.policy_fee) # the cancellation fee is kept, the balance refunded
     end
     expect(show(rachel, other[:id])[:data]).to include(status: "cancelled", tab: "past")
   end
@@ -297,11 +316,11 @@ RSpec.describe "Convoy App bookings" do
     post "/api/v1/app/bookings/#{data[:id]}/cancel", params: { scope: "booking", reason: "Trip called off" }, headers: rachel[:h], as: :json
     expect(response).to have_http_status(:ok), json.inspect
     within_tenant(company) do
-      first = BookingCancelRequest.find(json.dig(:meta, :request_id))
-      stale = BookingCancelRequest.find(first.id)
-      Bookings::CancelRequest.call(request: first, decision: "accept", user: ops)
-      expect { Bookings::CancelRequest.call(request: stale, decision: "accept", user: ops) }
-        .to raise_error(ApplicationService::Error, "This request is accepted already")
+      first = BookingCancellation.find(json.dig(:meta, :request_id))
+      stale = BookingCancellation.find(first.id)
+      Bookings::Cancel.confirm(request: first, user: ops)
+      expect { Bookings::Cancel.confirm(request: stale, user: ops) }.to raise_error(ApplicationService::Error, "This request is accepted already")
+      expect { Bookings::Cancel.decline(request: stale, user: ops) }.to raise_error(ApplicationService::Error, "This request is accepted already")
       expect(Booking.find(data[:id]).payments.count(&:refund?)).to eq(1)
     end
 
@@ -334,10 +353,10 @@ RSpec.describe "Convoy App bookings" do
     expect(json.dig(:data, :trips).to_h { [ it[:id], it[:status] ] }).to include(d2.id => "cancel_requested", d3.id => "cancel_requested")
     expect(json.dig(:data, :trips).find { it[:id] == ran.id }[:status]).not_to eq("cancel_requested")
     within_tenant(company) do
-      request = BookingCancelRequest.find(json.dig(:meta, :request_id))
-      expect(request.request_trips.map(&:booking_trip_id)).to contain_exactly(d2.id, d3.id)
+      request = BookingCancellation.find(json.dig(:meta, :request_id))
+      expect(request.items.map(&:booking_trip_id)).to contain_exactly(d2.id, d3.id)
       d2.update_column(:estimate_amount, 999) # rubocop:disable Rails/SkipsModelValidations -- an estimate worked out again later
-      Bookings::CancelRequest.call(request:, decision: "accept", user: ops)
+      Bookings::Cancel.confirm(request:, user: ops)
       expect([ ran, d2, d3 ].map { it.reload.status }).to eq(%w[approved cancelled cancelled])
       b = Booking.find(data[:id])
       expect(b.payments.select(&:refund?).sum(&:amount)).to eq(d2.paid_amount + d3.paid_amount)
@@ -474,7 +493,7 @@ RSpec.describe "Convoy App bookings" do
       Occurrences::Move.call(occurrence: occ, vehicle: bus, scope: "one", user: ops)
     end
     bus = show(rachel, data[:id])[:data][:trips][0][:buses].sole
-    expect(bus).to include(plate: "PC7475L", driver: hash_including(name: "Eric Pang"))
+    expect(bus).to include(plate: "PC7475L", driver: hash_including(name: "Eric"))
     expect(bus[:driver]).not_to have_key(:phone)
     get "/api/v1/app/bookings/#{data[:id]}/track", headers: rachel[:h]
     expect(response).to have_http_status(:not_found) # not on the road yet
@@ -485,7 +504,7 @@ RSpec.describe "Convoy App bookings" do
     expect(response).to have_http_status(:ok), json.inspect
     trip = json.dig(:data, :trips, 0)
     expect(trip).to include(badge: "0 of 1 here", depart: { time: "10:00", name: "St. Stephen's School" })
-    expect(trip[:buses].sole).to include(n: 1, plate: "PC7475L", state: "on_the_way", driver: hash_including(name: "Eric Pang", phone: "+6592104100"))
+    expect(trip[:buses].sole).to include(n: 1, plate: "PC7475L", state: "on_the_way", driver: hash_including(name: "Eric", phone: "+6592104100"))
     expect(json.dig(:data, :company, :ops_phone)).to eq("+65 6123 4567")
 
     # WebSocket (TrackChannel): the trip's bus; its position once it reports one

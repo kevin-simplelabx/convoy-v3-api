@@ -19,6 +19,7 @@ Start with [screen-map.md](screen-map.md): every screen and button → the call 
 | Disposal: start and end odometer, runs, Extend Time, the block clock | [disposal.md](disposal.md) |
 | My Vehicle Today, Switch Vehicle (handover inspection), Vehicle History | [vehicle.md](vehicle.md) |
 | My Earnings: the month, parts, trips by day, the statement of earlier months; Show Pay to Drivers | [earnings.md](earnings.md) |
+| What's new in each version (public, no sign-in): the card after an update, the page, About Convoy | [whats-new.md](whats-new.md) |
 | The bell: trip changes, vehicle switch, notices from the office (Open, Acknowledge), connection requests, Welcome; Important / Recent | [notifications.md](notifications.md) |
 | Live updates: the WebSocket (ticket, DriverChannel, reconnecting) | [../websocket.md](../websocket.md) |
 | What the app works out itself, and changes the app must make | [fe-updates.md](fe-updates.md) |

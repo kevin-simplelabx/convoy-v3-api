@@ -112,37 +112,34 @@ RSpec.describe "Booking approval flow and notifications" do
     expect(json.dig(:error, :message)).to eq("This trip is awaiting client approval, so it can't be changed here")
   end
 
-  it "records a client's cancellation request, then cancels the trip and its runs when accepted" do
+  it "cancels a confirmed trip for the client with its runs, then the trip not confirmed yet at once" do
     data = record([ one_way, one_way("13:00") ])
     a, b = data.dig(:days, 0, :trips)
     post approve_api_v1_booking_trip_path(a[:id]), params: { trip_value: 1 }, as: :json
 
-    post api_v1_booking_cancel_requests_path(data[:id]), params: { booking_trip_id: a[:id], reason: "Event moved", requested_by_name: "Alex" }, as: :json
-    expect(response).to have_http_status(:created)
-    req = json.dig(:data, :cancel_requests, 0)
-    expect(req).to include(status: "open", trip_date: "2026-11-04", requested_by_name: "Alex")
-
-    patch api_v1_booking_cancel_request_path(data[:id], req[:id]), params: { decision: "accept", note: "Told Alex" }, as: :json
-    expect(json.dig(:data, :cancel_requests, 0)).to include(status: "accepted", resolved_by: user.name)
-    expect(trip_of(json[:data])).to include(status: "cancelled", status_label: "Cancelled")
+    post api_v1_booking_cancellations_path(data[:id]), params: { scope: "trip-#{a[:id]}", requested_by_name: "Alex", how: "phone", reason: "Event moved" }, as: :json
+    expect(response).to have_http_status(:created), response.body
+    log = json.dig(:data, :cancellation, :log, 0)
+    expect(log).to include(kind: "cancellation", status: "done", source: "os", requested_by_name: "Alex", how_label: "Phone", fee: "0.0",
+                           fee_type: "none", billing: "none", override: nil)
+    expect(log[:items].sole).to include(booking_trip_id: a[:id], tier: "Free, 48 hours or more before")
+    expect(trip_of(json[:data])).to include(status: "cancelled", status_label: "Cancelled", cancellation: hash_including(status: "cancelled", fee: "0.0"))
     within_tenant(company) do
-      expect(TripOccurrence.where(trip: Trip.where(booking_trip_id: a[:id])).pluck(:status)).to eq(%w[cancelled])
+      expect(TripOccurrence.where(trip: Trip.where(booking_trip_id: a[:id])).pluck(:status, :cancelled_by_client)).to eq([ [ "cancelled", true ] ])
     end
 
-    post api_v1_booking_cancel_requests_path(data[:id]), params: { reason: "Changed plans" }, as: :json
-    req = json.dig(:data, :cancel_requests, 1)
-    expect(req).to include(booking_trip_id: nil, requested_by_name: "Alex")
-    patch api_v1_booking_cancel_request_path(data[:id], req[:id]), params: { decision: "decline" }, as: :json
-    expect(trip_of(json[:data], 1)[:status]).to eq("pending")
-    patch api_v1_booking_cancel_request_path(data[:id], req[:id]), params: { decision: "accept" }, as: :json
-    expect(json.dig(:error, :message)).to eq("This request is declined already")
-    expect(b[:status]).to eq("pending")
+    post api_v1_booking_cancellations_path(data[:id]), params: { scope: "booking", requested_by_name: "Alex", how: "email" }, as: :json
+    expect(json.dig(:data, :cancellation, :log, 0, :items).sole).to include(booking_trip_id: b[:id], confirmed: false, tier: "Free, not confirmed yet")
+    expect(json[:data]).to include(tab: "cancelled", status_label: "Cancelled")
+    post api_v1_booking_cancellations_path(data[:id]), params: { scope: "booking", requested_by_name: "Alex", how: "email" }, as: :json
+    expect(json.dig(:error, :code)).to eq("not_cancellable")
   end
 
   it "rings the bell for the events each coordinator wants, and records the emails" do
     data = record([ one_way, one_way("13:00") ])
-    a, = data.dig(:days, 0, :trips)
-    post api_v1_booking_cancel_requests_path(data[:id]), params: { booking_trip_id: a[:id], requested_by_name: "Alex" }, as: :json
+    within_tenant(company) do
+      Bookings::Notify.call(booking: Booking.find(data[:id]), kind: "cancel_request", actor_name: "Alex", message: "Alex asks to cancel the trip on Wed 4/11")
+    end
     travel 1.hour
     within_tenant(company) { Bookings::Notify.call(booking: Booking.find(data[:id]), kind: "client_approved", actor_name: "Priya", message: "Approved by Priya, sent to you") }
 

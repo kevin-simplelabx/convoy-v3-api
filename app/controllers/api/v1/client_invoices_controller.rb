@@ -3,16 +3,17 @@
 module Api
   module V1
     class ClientInvoicesController < BaseController
-      INCLUDES = [ :client, :invoice, { lines: :runs, payments: :recorded_by, credit_notes: [], sends: :sent_by } ].freeze
+      INCLUDES = [ :client, :invoice, :booking, :log_item, { lines: { runs: :waived_by }, payments: :recorded_by, credit_notes: [], sends: :sent_by } ].freeze
 
-      # GET /finance/invoices?tab=drafts|unpaid|paid|void|credit_notes&client_id=&q=
+      # GET /finance/invoices?tab=drafts|in_log|unpaid|paid|void|credit_notes&client_id=&q=
+      # in_log = invoices waiting in the Invoice Log (Manual invoicing, V3 F3: no number yet).
       def index
         authorize :finance, :index?
         list = ClientInvoice.includes(:client, :invoice, :payments, :credit_notes).order(Arel.sql("COALESCE(issued_on, created_at::date) DESC"), id: :desc)
         list = list.where(client_id: params[:client_id]) if params[:client_id].present?
         list = list.where("number ILIKE :q OR bill_to_name ILIKE :q", q: "%#{ClientInvoice.sanitize_sql_like(params[:q])}%") if params[:q].present?
         rows = list.to_a
-        tabs = { "drafts" => rows.select(&:draft?), "unpaid" => rows.select { |i| i.invoice? && i.issued? && i.balance > 0.005 },
+        tabs = { "drafts" => rows.select(&:draft?), "in_log" => rows.select { |i| i.invoice? && i.todo? }, "unpaid" => rows.select { |i| i.invoice? && i.issued? && i.balance > 0.005 },
                  "paid" => rows.select { |i| i.invoice? && i.issued? && i.balance <= 0.005 }, "void" => rows.select { |i| i.invoice? && i.void? },
                  "credit_notes" => rows.select(&:credit_note?) }
         tab = tabs.key?(params[:tab]) ? params[:tab] : "drafts"
@@ -35,7 +36,7 @@ module Api
         trips = Trip.kept.where(days: []).where(starts_on: (Date.current - 90)..).includes(:client).order(starts_on: :desc).limit(60)
         rows = trips.filter_map do |t|
           e = ClientInvoices::Billable.call(trip: t, client_id: t.client_id).first
-          next unless e && (e.bill + e.late).any?
+          next unless e && (e.bill.any? || e.fees.any?)
 
           { trip_id: t.id, ref: t.decorate.trip_id, title: t.title, client: { id: t.client_id, name: t.client.name }, date: t.starts_on,
             amount: e.amount, done: t.starts_on < Date.current, client_site_id: e.site&.id }
@@ -100,12 +101,14 @@ module Api
         render_invoice invoice, status: :created
       end
 
-      # PATCH /finance/invoices/:id { invoice: { bill_to_name, …, manual_lines: [], remove_line_ids: [], waived_run_ids: [] } }
+      # PATCH /finance/invoices/:id { invoice: { bill_to_name, …, manual_lines: [], remove_line_ids: [],
+      #                                          waivers: [{ run_id, reason }] (cancellation fees waived; the rest billed) } }
       def update
         authorize :finance, :update?
         render_invoice edit.update(invoice_params)
       end
 
+      # Issue (Convoy Invoices: numbered) or Add to Invoice Log (Manual: waits there with no number).
       def issue
         authorize :finance, :update?
         render_invoice edit.issue!
@@ -135,19 +138,19 @@ module Api
       end
 
       def invoice_params
-        params.expect(invoice: [ *ClientInvoices::Edit::FIELDS, { remove_line_ids: [], waived_run_ids: [] },
+        params.expect(invoice: [ *ClientInvoices::Edit::FIELDS, { remove_line_ids: [], waivers: [ %i[run_id reason] ] },
                                  { manual_lines: [ %i[ref description details period_text quantity unit_price amount] ] },
                                  { lines: [ %i[id ref description details period_text quantity amount] ] } ])
       end
 
       def ready_row(e, drafts)
-        { client_id: e.client.id, client_site_id: e.site&.id, name: e.name, trips: (e.bill + e.late).map(&:trip_id).uniq.size,
-          runs: e.bill.size, late_cancels: e.late.size, amount: e.amount, drafts_open: drafts[e.key].to_i,
+        { client_id: e.client.id, client_site_id: e.site&.id, name: e.name, trips: e.trips_count,
+          runs: e.bill.size, cancellation_fees: e.fees.size, amount: e.amount, drafts_open: drafts[e.key].to_i,
           blocked: e.blocked.map { |o, why| { date: o.date, trip_label: o.trip_label, reason: why } } }
       end
 
       def render_invoice(invoice, status: :ok)
-        render_data ClientInvoice.includes(INCLUDES).find(invoice.id), ClientInvoiceBlueprint, view: :detail, status:
+        render_data ClientInvoice.includes(INCLUDES).find(invoice.id), ClientInvoiceBlueprint, view: :detail, status:, manual: FinanceSetting.manual?
       end
     end
   end

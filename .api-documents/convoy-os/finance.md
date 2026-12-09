@@ -1,7 +1,7 @@
 # Finance — API Guide
 
 The Finance menu (rail icon `account_balance`): **Client Invoices**, **Documents**, **Operator Payments**,
-**Vehicle Financials**, **Finance Settings**, and **School Bus Collections** (see [school-bus-finance § 6](school-bus-finance.md#6-company-finance-pages)). What is not built
+**Vehicle Financials**, **Finance Settings**, **Invoice Log** ([§ 10](#10-how-you-invoice-and-the-invoice-log-v3-f3)), and **School Bus Collections** (see [school-bus-finance § 6](school-bus-finance.md#6-company-finance-pages)). What is not built
 yet is in [§ 8](#8-not-built-yet).
 
 Conventions (sign-in, errors, paging, files, background reads) are in [README.md](../README.md). All paths start with `/api/v1`.
@@ -10,7 +10,9 @@ Conventions (sign-in, errors, paging, files, background reads) are in [README.md
 Vehicle Financials need `vehfin`. Unlock needs an Admin (admin, Super Admin or the `users` permission). Convoy Admin: read only.
 
 **Document numbers.** Every document type has its own prefix (Finance Settings) and a running number that restarts each
-year: `INV-2026-000001`. Numbers are given when a document is issued and never repeat.
+year: `INV-2026-000001`. Numbers are given when a document is issued and never repeat (taken inside the same transaction as
+the save, so a failed issue gives the number back: no gaps, no duplicates under concurrency). With **Manual** invoicing
+([§ 10](#10-how-you-invoice-and-the-invoice-log-v3-f3)) the number is the one from the company's own software, typed at Mark Done.
 
 **Printing.** Invoices, statements, credit notes and payment notices are printed by the front end from the data of each
 call (the prototype's layouts). Email is recorded only (no email is sent yet).
@@ -26,6 +28,7 @@ call (the prototype's layouts). Email is recorded only (no email is sent yet).
 7. [Vehicle Financials: profit and loss](#7-vehicle-financials-profit-and-loss)
 8. [Not built yet](#8-not-built-yet)
 9. [Changes to existing endpoints (02/11/2026)](#9-changes-to-existing-endpoints-02112026)
+10. [How You Invoice and the Invoice Log (V3 F3)](#10-how-you-invoice-and-the-invoice-log-v3-f3)
 
 ---
 
@@ -36,6 +39,7 @@ call (the prototype's layouts). Email is recorded only (no email is sent yet).
 | Open | `GET /finance/settings` |
 | Save / Save & Lock | `PATCH /finance/settings { settings: {...}, lock: false }` |
 | Lock / Unlock (Admin) | `POST /finance/settings/lock`, `POST /finance/settings/unlock` |
+| How You Invoice (saved at once) | `PATCH /finance/settings/invoicing { mode: convoy \| manual }` → the settings ([§ 10](#10-how-you-invoice-and-the-invoice-log-v3-f3)) |
 
 Fields (save body = response):
 
@@ -48,7 +52,8 @@ Fields (save body = response):
 | On Documents | `brand_name`, `brand_uen`, `brand_address`, `brand_phone`, `brand_email`, `brand_note` (+ the company logo) |
 | Document Numbers | `prefix_inv`, `prefix_cn`, `prefix_dn`, `prefix_rcp`, `prefix_pv`, `prefix_pn`, `prefix_pb` (upper-cased, A–Z 0–9, up to 6); `doc_types` (read only) = the label of each prefix |
 
-Also: `locked`, `locked_at`, `locked_by`, `active_users`, `maker_checker_warning` ("Maker-checker is on, but only 1 active
+Also: `invoicing_mode` (`convoy` \| `manual`), `invoicing_modes [{ value, label }]` (Convoy Invoices / Manual (Your Own Software)),
+`invoicing_text` (the line under the choice), `locked`, `locked_at`, `locked_by`, `active_users`, `maker_checker_warning` ("Maker-checker is on, but only 1 active
 user is left, so no pay run can be approved. Switch to One Person"). Disable Maker-Checker when `active_users < 2`
 ("Needs at least two active users…"). GST examples on the mode cards are worked out on the front end from the rate.
 
@@ -75,10 +80,10 @@ range); one-off trips can be invoiced any time, before or after the trip (Invoic
 | Ad Hoc Trips | `GET /finance/invoices/ad_hoc` |
 | Create Draft | `POST /finance/invoices { client_id, client_site_id, month: "2026-10" }` |
 | Invoice Now | `POST /finance/invoices { trip_id }` |
-| Tabs Drafts / Unpaid / Paid / Void / Credit Notes | `GET /finance/invoices?tab=drafts\|unpaid\|paid\|void\|credit_notes&client_id=&q=` (`meta { page, limit, count, pages, tab, counts }`; a missing or unknown `tab` = `drafts`) |
+| Tabs Drafts / In Invoice Log / Unpaid / Paid / Void / Credit Notes | `GET /finance/invoices?tab=drafts\|in_log\|unpaid\|paid\|void\|credit_notes&client_id=&q=` (`meta { page, limit, count, pages, tab, counts }`; a missing or unknown `tab` = `drafts`) |
 | Open an invoice | `GET /finance/invoices/:id` |
 | Save Draft | `PATCH /finance/invoices/:id { invoice: {...} }` |
-| Issue | `POST /finance/invoices/:id/issue` |
+| Issue / Add to Invoice Log (Manual) | `POST /finance/invoices/:id/issue` |
 | Void (confirm in the prototype) | `POST /finance/invoices/:id/void` |
 | Delete draft ("Delete this draft? Its runs go back to Ready to Invoice") | `DELETE /finance/invoices/:id` |
 | Billing Details (a client) | `GET` / `PATCH /finance/billing/:client_id` |
@@ -89,23 +94,36 @@ range); one-off trips can be invoiced any time, before or after the trip (Invoic
   invoice that is not void.
 - A run with no client price → not billed ("No client price on the trip"); with an issue raised → not billed ("An issue is
   raised on this run"). These come back in `blocked` for the tooltip.
-- A run **the client cancelled** (`cancelled_by_client`) less than the client's cut-off (`late_cancel_hours`, 24 by default)
-  before its start → billed in full as a **late cancellation** (can be waived run by run on the draft). Other cancelled runs are not billed.
+- **Cancellation fees** (V3 F1; the old cut-off `late_cancel_hours` is gone):
+  - a Scheduler run **the client cancelled** (`cancelled_by_client`, Scheduler › Cancel Trip "by the client") is charged by
+    the client's cancellation policy (its own, else the company's; [trips § Cancellations](trips.md#cancellations-v3-f1)),
+    measured from when it was cancelled (`cancelled_at`, date and time), on the run's price incl. GST. No fee = not billed;
+  - a trip cancelled **from a booking** carries the fee confirmed then (from the booking's cancellation, not from its runs);
+    prepaid bookings carry none (settled in the app);
+  - the company cancelling for its own reasons (Cancel Trip not "by the client") is never billed (E9).
+  Each fee is one line ("Cancellation fee, 15 Jan 08:30 trip, 50%, less than 48 hours before (title)") that can be Waived
+  (with a reason) or Billed on the draft. Other cancelled runs are not billed.
 - Runs of a booking **paid in the Convoy App** (`payer: "self"`: Personal / Pay Myself) are never billed here: the person paid
   when booking (refunds and cancellation charges are settled in the app).
+- **When They Pay** (V3 F2, the booking's copy, else the client's setting now): runs of a booking paid **before the trip** are
+  on the booking's own invoice and never billed here (not even Invoice Now); runs of a booking invoiced **per booking** are
+  left off the month-end (Invoice Booking on the booking takes them; Invoice Now on one trip still can). Cancellation fees
+  of a prepaid cancellation (before the trip) are settled on the booking (Refund Due / Balance Due), never here.
 - A trip whose site is billed as its own entity (Clients > site > own billing) bills that site; otherwise the client.
 
-Ready to Invoice row: `{ client_id, client_site_id, name ("<billing name> | <site>" for a site), trips, runs, late_cancels, amount,
-drafts_open, blocked [{ date, trip_label, reason }] }` → "N trips, M runs", "N late cancellations", "N cannot be billed", "N drafts open".
+Ready to Invoice row: `{ client_id, client_site_id, name ("<billing name> | <site>" for a site), trips, runs, cancellation_fees, amount,
+drafts_open, blocked [{ date, trip_label, reason }] }` → "N trips, M runs", "N cancellation fees", "N cannot be billed", "N drafts open".
 Ad Hoc row: `{ trip_id, ref, title, client { id, name }, date, amount, done, client_site_id }` (chip Upcoming / Done; up to 12).
 
 ### 2.2 The invoice
 
 List row: `{ id, kind, number, status, display_status, client_id, client_name, client_site_id, invoice_id, trip_id, bill_to_name,
 issued_on, due_on, period_from, period_to, period_label, subtotal, gst, total, balance }`.
-`display_status`: `draft`, `void`, `paid`, `overdue`, `partly_paid`, `issued` (chips Draft / Void / Paid / Overdue / Partly Paid / Issued).
+`display_status`: `draft`, `in_log`, `void`, `paid`, `overdue`, `partly_paid`, `issued` (chips Draft / In Invoice Log / Void / Paid / Overdue / Partly Paid / Issued).
+`status` can be **`todo`** (Manual invoicing: waiting in the Invoice Log, `number: null`, `balance: null`; never counts as
+invoiced or paid). `booking_cancellation_id`: the cancellation a credit note / cancellation fee invoice was made for (V3 F3).
 
-Tabs: `drafts` (kind `invoice` or `credit_note`, status `draft`), `unpaid` (issued invoices with a balance), `paid` (issued,
+Tabs: `drafts` (kind `invoice` or `credit_note`, status `draft`), `in_log` (invoices waiting in the Invoice Log), `unpaid` (issued invoices with a balance), `paid` (issued,
 nothing left), `void`, `credit_notes` (every credit note). `kind`: `invoice` / `credit_note`; a credit note has `invoice_id` and
 `invoice_number` (list rows too: "For INV-…").
 
@@ -113,12 +131,20 @@ Invoice (`GET /finance/invoices/:id`) adds `bill_to_uen, bill_to_address, attent
 notes, reason, issued_at, voided_at, created_at, invoice_number, paid, credited, lines, payments, credit_notes, sends`
 ([§ 3](#3-client-invoices-payments-credit-notes-reports)). `reason` = a credit note's reason; `invoice_number` = the
 invoice a credit note is for (`null` on an invoice).
-`payments [{ id, paid_on, amount, method, reference, by }]` (`by` = the user's shown name),
-`credit_notes [{ id, number, issued_on, total, reason, status }]`, `sends [{ at, to, cc, by }]`.
+`payments [{ id, paid_on, amount, method, reference, credit_note_id, by }]` (`by` = the user's shown name; `method: "Credit note"` +
+`credit_note_id` = paid from a credit note, see [§ 10](#10-how-you-invoice-and-the-invoice-log-v3-f3)),
+`credit_notes [{ id, number, issued_on, total, credit_applied, reason, status }]`, `sends [{ at, to, cc, by }]`.
+V3 F3 also adds `credit_applied` (a credit note: how much of it paid another invoice), `issue_label` ("Issue Invoice" or, with
+Manual invoicing, **"Add to Invoice Log"**: the draft dialog's button) and `log_item { id, status, reference }` (a record that
+came from the Invoice Log, else `null`).
 Line: `{ id, source: trip | late_cancel | manual, trip_id, ref, description, details, period_text, quantity, unit_price, amount,
 amount_overridden, runs_amount (not on manual lines),
-runs [{ id, occurrence_id, date, start_time, trip_label, amount, waived, cancelled_hours_before }] }`. `cancelled_hours_before`
-(late cancellation runs, else `null`): hours before the start the client cancelled, rounded → "<date> <time> | <trip> | cancelled 3 h before". Never below 0 (as the prototype): a run cancelled at or after its start shows `0`.
+runs [{ id, occurrence_id, booking_cancellation_item_id, date, start_time, trip_label, amount, waived, waive_reason, waived_by, waived_at,
+fee_text, cancelled_hours_before }] }`. A `late_cancel` line is one cancellation fee: `description` = "Cancellation fee, 4 Dec 08:00
+trip, 50%, less than 48 hours before (trip title)", `amount` = the fee before GST when prices are quoted before GST, one
+"run": a Scheduler run (`occurrence_id`) or a booking cancellation's trip (`booking_cancellation_item_id`, `occurrence_id`
+null, `date` null). `fee_text` = the tier. `cancelled_hours_before` (runs only, else `null`): hours before the start the
+client cancelled, rounded → "<date> <time> | <trip> | cancelled 3 h before". Never below 0.
 
 Save Draft body (drafts only, `422` "Only drafts can be changed"):
 
@@ -129,7 +155,7 @@ Save Draft body (drafts only, `422` "Only drafts can be changed"):
                                    "quantity": 1, "unit_price": 15, "amount": null } ],
                "lines": [ { "id": 10, "ref": "TID103716", "description": "MBC Shuttle (Corporate Shuttle)", "period_text": "1 to 31 Oct 2026",
                             "details": "Route A | Labrador MRT to MBC", "quantity": 1, "amount": 2400 } ],
-               "remove_line_ids": [12], "waived_run_ids": [88] } }
+               "remove_line_ids": [12], "waivers": [ { "run_id": 88, "reason": "Client goodwill" } ] } }
 ```
 
 - `manual_lines` is the whole list of manual lines (Add Line): `ref` (the Trip ID box), `description`, `details`, `period_text`, `quantity`,
@@ -141,24 +167,43 @@ Save Draft body (drafts only, `422` "Only drafts can be changed"):
   to compare with a typed amount. Changes are audited. Editing a line keeps its runs on the invoice; only removing the line
   sends them back to Ready to Invoice.
 - `remove_line_ids`: trip / late cancellation lines taken off (their runs go back to Ready to Invoice).
-- `waived_run_ids`: late cancellation runs Waived (the rest are Billed).
+- `waivers`: the whole list of cancellation fees **Waived**, each with its reason (dialog "Why Waive This Fee (internal)",
+  required: `422` "Enter why this fee is waived"); who and when are kept (`waived_by`, `waived_at`). A fee left out of the list
+  is billed (**Bill It** = send the list without it).
 - GST (`gst_on`, `gst_rate`) comes from Finance Settings when the draft is made; `gst_mode` can change while a draft:
   `excl` "Charge GST on Top", `incl` "Prices Include GST". With GST off in Finance Settings, no GST is charged (the front end shows the note; the API has no message for it).
 - Bill-to, attention, terms and PO start from the client (or the site billed as its own entity). Terms: the client's
   `payment_terms_days`, else 0 for individuals ("Due on receipt") and 30 for others.
 
+- Invoices made for a booking (V3 F2) have `booking_id` (and `booking_number` in the dialog): pay before the trip (issued
+  at once from the booking, lines `source: "booking_trip"`, each with one run `{ booking_trip_id, start_time, trip_label,
+  amount }` and no `occurrence_id`) or Invoice Booking (a normal draft of the booking's runs). Show "Booking SD26…" on the
+  invoice and in the list; the line sources `booking_trip` behave as `trip` lines (amount from their run).
+
 Issue: numbered `INV-2026-000001` (year of the invoice date), `issued_on` = the date set or today, `due_on` = date + terms.
+Manual invoicing: the same call returns `status: "todo"`, `number: null` and adds a **New Invoice** item to the Invoice Log
+(toast "Added to the Invoice Log").
 `422`: "Add at least one line", "Enter who the invoice is billed to". Void: issued invoices with no payments
 (`422` "<number> has payments. Use a credit note instead"); its runs go back to Ready to Invoice.
 
 ### 2.3 Billing Details
 
-`{ client_id, name, kind, billing_name, bill_name, uen, billing_address, payment_terms_days, terms_days, default_po, late_cancel_hours,
-billing_contacts [{ id, name, email, send_as, attention }] }`.
+`{ client_id, name, kind, billing_name, bill_name, uen, billing_address, payment_terms_days, terms_days, default_po,
+cancellation_policy: { own, text }, payment: { timing, timing_label, set, terms_days, text }, payment_timings: [{ value, label }],
+billing_contacts [{ id, name, email, send_as, attention }] }`. `cancellation_policy`
+replaces the Late Cancellation Cut-off field: show `text` (read only) with a **Change** link that opens the client's policy
+(Managed Clients › Cancellation Policy, [clients.md](clients.md#cancellation-policy)).
 `payment_terms_days` = the saved value (`null` = not set; this is the field to edit), `terms_days` = the terms used (read
 only: the saved value, else 0 for individuals and 30 for others). Save body `{ billing: { billing_name, uen, billing_address,
-payment_terms_days, default_po, late_cancel_hours, billing_contacts: [...] } }` (people rules as Edit Site,
+payment_terms_days, payment_timing, default_po, billing_contacts: [...] } }` (people rules as Edit Site,
 [clients § 2.1](clients.md#21-sites)).
+
+- **When They Pay** (V3 F2), next to Payment Terms: a select from `payment_timings` (`month` "After the trip, monthly",
+  `booking` "After the trip, per booking", `before` "Before the trip"); `payment.timing` = the one used, `payment.set` =
+  chosen here (`false` = the default: before the trip for individuals, monthly for the others). Save `payment_timing`
+  (`""` = back to the default); another value → 422 with `details.payment_timing`. Hint under it: "Only new bookings take
+  a change." `payment.text` is the sentence ("Before the trip: due 7 days after the invoice, no later than 3 days before the
+  first trip" / "After the trip, monthly, 30 days"). What each does: [trips § Payment](trips.md#payment-v3-f2).
 
 - **Billing Name** (field "Billing Name"): the legal name invoices are billed to; blank = the client's name. `bill_name` is
   the one used (new invoices' `bill_to_name`). The client can also change it in the Client Portal (Legal Name), with UEN,
@@ -184,10 +229,16 @@ All three need an issued invoice (`422` "Only an issued invoice can take this") 
   front end. `422` "Enter the amount received", "More than the balance of S$x", "Pick how it was paid".
   Shown as "<paid_on> | <method> <reference>".
 - **Credit note**: a document of its own (`kind: credit_note`, `CN-2026-000001`, no GST breakdown) that reduces the invoice's balance.
+  Manual invoicing: `status: "todo"`, `number: null` + a **Credit Note** item in the Invoice Log; it reduces the balance only
+  once ticked off (Mark Done with the credit note number from their software).
   `422` "Enter the credit amount", "More than the balance of S$x", "Enter the reason". Listed in the Credit Notes tab and in the invoice's `credit_notes`.
 - **Email**: no email is sent yet; `to` / `cc` default to the billing people (To / CC). `422` "Add who the invoice goes To in Billing Details".
   `sends [{ at, to, cc, by }]` → "Emailed to <to> on <date> (recorded)".
-- Invoice amounts: `paid`, `credited`, `balance` = total − paid − credit notes (not below 0).
+- Invoice amounts: `paid`, `credited`, `balance` = total − paid − credit notes (not below 0). `credited` counts issued credit
+  notes only, less what of them was applied to another invoice (`credit_applied`), so a credit is never counted twice.
+- `Credit note` payments (a cancellation fee invoice paid from the credit note for the cancelled trips) are made by Convoy,
+  never typed: `method` stays one of the five above in Record Payment. They are not money received: **Collected** and the
+  Statement leave them out (the credit note is on the Statement once, at its full value).
 
 Summary: `{ owed, owed_count, overdue, overdue_count, invoiced, collected, month, aging [{ key, label, amount, count }] }` — Owed to You
 (open balances; "`owed_count` unpaid invoices"), Overdue ("`overdue_count` past the due date"), Invoiced <Mon> (issued that month), Collected <Mon> (payments that month). Aging buckets: `current`
@@ -431,3 +482,75 @@ insurance renewals (last premium total), road tax expiry (estimated from the Roa
 | --- | --- | --- |
 | `GET /vehicles/:id` | `financials: null` | The Vehicle Financials summary for users with `vehfin` ([§ 6](#6-vehicle-financials-purchase-and-loan)) |
 | `GET /users` | `meta.counts` | Also `meta.maker_checker_warning` ([settings § 1.2](settings.md#12-list-get-users)) |
+
+## 10. How You Invoice and the Invoice Log (V3 F3)
+
+<a id="10-how-you-invoice-and-the-invoice-log-v3-f3"></a>**Finance Settings › Client Invoices › How You Invoice** (`finset`, saved at once, refused while the
+settings are locked: `422` "Finance Settings are locked. Unlock to change them"; unknown mode `422` "Pick Convoy Invoices or Manual"):
+
+| `invoicing_mode` | Label | What happens |
+| --- | --- | --- |
+| `convoy` (default) | Convoy Invoices | Convoy numbers and issues invoices and credit notes, records payments, keeps payment status |
+| `manual` | Manual (Your Own Software) | The company makes invoices in its own accounting software. Convoy keeps a record of each (no number, `status: "todo"`) so bookings, the Client Portal and payment status work, and lists every change to make in the **Invoice Log** |
+
+Linking Xero / QuickBooks is not built (Integrations later; decided 08/12/2026: Xero stays manual, no API, no import file).
+
+**What goes to the Invoice Log** (Manual only; Convoy Invoices makes the documents itself):
+
+| Item `kind` | `kind_label` | From |
+| --- | --- | --- |
+| `invoice` | New Invoice | A pay-before booking once every trip is decided / Issue Invoice; Invoice Extra Trips (a separate invoice); any Client Invoices draft (Invoice Booking, Create Draft, Invoice Now) at **Add to Invoice Log** |
+| `credit_note` | Credit Note | Client Invoices › Credit Note; after a cancellation: the full value of cancelled trips already invoiced or prepaid |
+| `fee_invoice` | Cancellation Fee Invoice | After a cancellation with a fee (prepaid or already invoiced); a line says the credit to apply |
+| `refund` | Refund | What is left of the credit after the fee (prepaid). In sync with the booking: Mark Done marks the refund paid back; **Mark Refunded** on the booking ticks it off (note "Marked refunded on the booking") |
+| `other` | Change | The fee still to collect after a prepaid cancellation ("Collect S$x still due …") |
+
+Billed after the trip and not invoiced yet: nothing goes to the log (the fee goes on the next invoice, § 2.1).
+
+| Action | Call |
+| --- | --- |
+| Finance flyout | `GET /finance/invoice_log/summary` → `{ mode, manual, open_count, done_count, shown }`: show **Invoice Log (`open_count`)** when `shown` (Manual on, or items still open after switching to Convoy Invoices) |
+| Page (To Do / Done, search) | `GET /finance/invoice_log?tab=open\|done&q=&page=` (newest first; `q` = title, sub, client, booking number, reference) → `meta { page, limit, count, pages, tab, mode, manual, open_count, done_count, shown }` |
+| Mark Done | `POST /finance/invoice_log/:id/done { reference, note }` → the item + `meta` (summary) |
+| Undo | `POST /finance/invoice_log/:id/undo` → the item + `meta` |
+
+Item:
+
+```json
+{ "id": 41, "kind": "invoice", "kind_label": "New Invoice", "status": "open",
+  "title": "Invoice booking ICS26000001, due 15 Dec 2026", "sub": "Pay before the trip",
+  "lines": [ "ICS26000001 Ad Hoc / Charter, 22 Dec 2026 09:00 (Mapletree Business City to Resorts World Sentosa): S$123.00" ],
+  "amount": "134.07", "client": { "id": 9, "name": "Mapletree Investments" }, "booking": { "id": 77, "number": "ICS26000001" },
+  "booking_cancellation_id": null, "client_invoice": { "id": 310, "kind": "invoice", "number": null, "status": "todo" },
+  "reference": null, "reference_label": "Invoice Number in Your Software", "needs_number": true,
+  "hint": "The number goes on Convoy's record of this invoice, so bookings and the Client Portal show it with its payment status.",
+  "note": null, "created_by": "Island Coaches Finance", "created_at": "…", "done_by": null, "done_at": null, "done_text": null }
+```
+
+Row: icon by `kind`, `kind_label`, `title`, sub line = client | "Booking " + number | date (`created_at`), `lines`, `amount`
+(when not null), **Open Booking** when `booking`, **Mark Done** (open) / **Undo** (done) for finance users (`finance`; Convoy
+Admin and `finview` read only). Done rows show `done_text` ("Done by Mei Ling on 9 Dec 2026 | INV-0042 | Sent by email").
+Empty: "Nothing to do. New invoices, credit notes and refunds show here as they come up." / "Nothing ticked off yet" /
+"Nothing matches" (search).
+
+**Mark Done** dialog "Mark Done | <title>": field `reference_label` (Invoice Number in Your Software / Credit Note Number /
+Reference), Note, `hint`. When `needs_number` the number is required (`422` "Enter the invoice number from your software" /
+"Enter the credit note number from your software") and must be unused in the company (`422` "<number> is already used by
+another invoice or credit note"); it goes on Convoy's record, which becomes `issued` with that number (booking, Client Portal and
+Record Payment work as usual). A cancellation fee invoice ticked off is paid from that cancellation's credit note (payment
+`method: "Credit note"`). `422` `code: "already_done"` when ticked twice.
+
+**Undo**: back to To Do; the record goes back to waiting (`todo`, no number). Refused: `code: "has_payments"` ("<number> has a
+payment recorded, so it cannot go back to the list"), `code: "has_credit_notes"`, `code: "credit_applied"` (a credit note already
+used to pay the fee invoice: undo the fee invoice first). The credit applied to a fee invoice is taken back; a refund item
+un-marks the booking's refund.
+
+**Switching** Manual → Convoy Invoices keeps open items (`shown` stays true) until they are ticked off; new invoices are then
+numbered by Convoy.
+
+**Convoy Invoices after a cancellation** (prepaid booking, or trips already on an issued invoice; not Convoy App personal
+bookings): Convoy issues a **credit note** for the full value of the cancelled trips (against the invoice they are on; reason
+"Cancelled trips on booking SD… (full value)") and a **cancellation fee invoice** (`booking_cancellation_id` set, due today,
+GST standard-rated, one `late_cancel` line whose runs are the fee items, so Client Invoices never bills them again), paid from
+the credit note (payment `method: "Credit note"`, `reference` = the credit note number). The refund left stays on the booking
+(Refund Due, Mark Refunded). The booking's Accounting Steps list both ([trips § Cancellations](trips.md#cancellations-v3-f1)).

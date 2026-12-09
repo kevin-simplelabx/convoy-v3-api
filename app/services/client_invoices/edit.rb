@@ -1,6 +1,7 @@
 # Client Invoices > the invoice dialog on a draft: bill-to, attention, PO, date, terms, notes, GST mode (draft only),
-# manual lines (the whole list), lines removed (their runs go back to Ready to Invoice), late cancellation runs
-# billed or waived. Then Issue (numbered), Void (issued with no payments: runs go back) or delete the draft.
+# manual lines (the whole list), lines removed (their runs go back to Ready to Invoice), cancellation fees billed or
+# waived (Waive needs the reason, kept with who and when; Bill It undoes it). Then Issue (numbered; Manual invoicing: Add to
+# Invoice Log, V3 F3), Void (issued with no payments: runs go back) or delete the draft.
 module ClientInvoices
   class Edit < ApplicationService
     FIELDS = %i[bill_to_name bill_to_uen bill_to_address attention po issued_on terms_days notes gst_mode].freeze
@@ -18,10 +19,7 @@ module ClientInvoices
         @inv.lines.where(id: Array(params[:remove_line_ids])).where.not(source: "manual").destroy_all if params.key?(:remove_line_ids)
         save_manual(params[:manual_lines]) if params.key?(:manual_lines)
         edit_lines(params[:lines]) if params.key?(:lines)
-        if params.key?(:waived_run_ids)
-          ids = Array(params[:waived_run_ids]).map(&:to_i)
-          @inv.runs.where(client_invoice_lines: { source: "late_cancel" }).find_each { |r| r.update!(waived: ids.include?(r.id)) }
-        end
+        waive(params[:waivers]) if params.key?(:waivers)
         @inv.lines.reset
         @inv.recalculate!
       end
@@ -33,10 +31,7 @@ module ClientInvoices
       raise Error, "Add at least one line" if @inv.lines.empty?
       raise Error, "Enter who the invoice is billed to" if @inv.bill_to_name.blank?
 
-      date = @inv.issued_on || Date.current
-      @inv.update!(status: "issued", issued_on: date, due_on: date + @inv.terms_days, number: Finance::Numbering.next!("inv", date:),
-                   issued_at: Time.current, issued_by: @user, audit_comment: "Issued")
-      @inv
+      Issue.call(invoice: @inv, user: @user, date: @inv.issued_on || Date.current)
     end
 
     def void!
@@ -59,6 +54,22 @@ module ClientInvoices
     private
 
     TEXT = %i[ref description details period_text].freeze
+
+    # The whole list of waived cancellation fees: [{ run_id, reason }]; a fee not listed is billed (Bill It).
+    def waive(list)
+      reasons = Array(list).to_h { |w| w = w.to_h.symbolize_keys; [ w[:run_id].to_i, w[:reason].to_s.squish ] }
+      raise Error, "Enter why this fee is waived" if reasons.values.any?(&:empty?)
+
+      runs = @inv.runs.where(client_invoice_lines: { source: "late_cancel" }).to_a
+      raise ActiveRecord::RecordNotFound unless (reasons.keys - runs.map(&:id)).empty?
+
+      runs.each do |r|
+        why = reasons[r.id]
+        if why.nil? then r.update!(waived: false, waive_reason: nil, waived_by: nil, waived_at: nil)
+        elsif !r.waived || r.waive_reason != why then r.update!(waived: true, waive_reason: why, waived_by: @user, waived_at: Time.current)
+        end
+      end
+    end
 
     # Trip and late cancellation lines as typed on the draft: Trip ID, description, period, details; a trip line's amount and
     # quantity too (kept; the unit price goes, it no longer adds up). An empty amount goes back to the runs' total. A late

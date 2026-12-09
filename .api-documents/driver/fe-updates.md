@@ -2,6 +2,45 @@
 
 Things the app does by itself (no server field or call) and changes the app has to act on. Newest first.
 
+## 08/12/2026 — Gap list 1.2–1.7 data, Skip Trip with passengers on board, stop picture (V3 I3, I5, I8)
+
+Not breaking (new fields, new optional params, one rule relaxed). Docs: [runs § 4](runs.md#4-trip-details-get-driverrunsid), [driving § 6, § 11](driving.md), [vehicle § 3](vehicle.md).
+
+| # | What to change | Doc |
+| --- | --- | --- |
+| 1 | **1.5 Passenger card**: `passengers[].contact2 { name, phone }` ("2nd number", "Call 2nd number"; `null` when none) and `passengers[].marks[]` = TODAY (kind, at, point, how, by `{ name, role }`; includes Bus Not Required from the Convoy App). Attendance marks may send `how` (`scan` / `tick` / `not_boarded` / `all` / `correction`) and the call `marked_by_role` (`driver` / `attendant`); the server works `how` out when you do not | [runs § 4](runs.md#4-trip-details-get-driverrunsid), [driving § 6](driving.md#6-take-attendance-post-driverrunsidattendance) |
+| 2 | **1.6 Handover markup**: send `marks[<side>]` (400 × 300 shapes) as before; the pencil after the upload is `PATCH /driver/vehicle/handovers/:handover_id/photos/:id { marks, marked }`. Handover photos now have an `id` | [vehicle § 3.1](vehicle.md) |
+| 3 | **1.3 Main Contractor**: `contractor` also has `app_name`, and is sent whenever the trip is sub-contracted (name, `requires_app`, `choice`, `chosen_at`) | [runs § 1, § 4](runs.md) |
+| 4 | **1.2 Disposal record, 1.4 Day n of N, 1.7 Directed by**: no change, the fields are already on Trip Details (`disposal.record`, `series`, `contacts[role=coordinator]`). `series` is `null` unless the booking has 2+ days; `of` counts cancelled days | [runs § 4](runs.md#4-trip-details-get-driverrunsid), [disposal.md](disposal.md) |
+| 5 | **4.4 Skip Trip with passengers on board**: `POST /driver/runs/:id/skip` is allowed after Point 1 while anyone is on board; they are recorded as got off at the current point (each child's last mark `trip_skipped`), `meta.alighted_on_skip` = how many. With nobody on board after Point 1 it is still `started` (use Force End Trip) | [driving § 11](driving.md#11-skip-the-whole-trip-post-driverrunsidskip) |
+| 6 | **I8 One stop picture**: nothing new. Picture = `photos[0]`, Street View exists = `street_view_url` present (photos stay signed links) | [runs § 4](runs.md#4-trip-details-get-driverrunsid) |
+
+## 08/12/2026 — Preferred Name and Name Shown to Customers (V3 I4, G4)
+
+Not breaking (new field, new object). Doc: [profile § 1–2, § 5](profile.md).
+
+| # | What to change | Doc |
+| --- | --- | --- |
+| 1 | **Preferred Name** (optional, 20 characters, "What people call you. The app greets you with it."): send `profile.preferred_name` on `PATCH /driver/profile` from Complete My Profile and Personal Details; it is editable even when the Full Name is verified with Singpass. Returned as `preferred_name` on the session account and `GET /driver/profile` (`null` when empty). Greeting = `preferred_name`, else `name`. Over 20 characters: `422` `details.preferred_name` | [profile](profile.md) |
+| 2 | **Name Shown to Customers** (Account › Transport Company): `membership.shown_to_customers` `{ set, name, photo, set_by, set_at }` on `GET /driver/company` (also in `GET /driver/companies` rows and `GET /driver/companies/:key`). Read only. `set: false` → "Not set" + "Customers see the name and photo you shared"; `set: true` → `name` with "Set by `set_by` for its customers. Ask Operations to change it". Each company sends only its own value | [profile § 5](profile.md#5-transport-company-get-drivercompany) |
+
+## 08/12/2026 — Start Trip Early and late start (V3 I1, I2)
+
+Not breaking (one new optional param, two new fields). Doc: [driving § 2](driving.md#2-start-the-trip-post-driverrunsidstart).
+
+| # | What to change | Doc |
+| --- | --- | --- |
+| 1 | **Start Trip Early** Confirm sends `POST /driver/runs/:id/start { client_id, at, early: true }` (the swipe before the 60-minute window still sends nothing and gets `too_early`). No approval; the office sees it in Ops Control and the bell. Not for disposals (`early_not_offered`) and **nothing is sent in Practice Mode** (the app stays local) | [driving § 2](driving.md#2-start-the-trip-post-driverrunsidstart) |
+| 2 | Run list card, Trip Details and Trip History have `early_min` / `late_min` (whole minutes against Point 1's planned time, the other `null`). The "more than 30 min late, confirm" dialog stays the app's own | [driving § 2](driving.md#2-start-the-trip-post-driverrunsidstart) |
+
+## 08/12/2026 — What's new (V3 I6)
+
+Not breaking (a new public call). Doc: [whats-new.md](whats-new.md).
+
+| # | What to change | Doc |
+| --- | --- | --- |
+| 1 | Replace `relLive()` (localStorage `convoy.releases.v1` / `data/releases-seed.js`) with `GET /apps/driver/releases?up_to=<installed version>&lang=<en\|zh-Hans\|zh-Hant>`: no sign-in, live releases only, newest first, Chinese already falls back to English. Keep `last_seen_version` on the device | [whats-new § 1–2](whats-new.md) |
+
 ## 02/12/2026 — API-ISSUES #39–#42: fuel, disposal coordinator, `not_riding` position, sample data
 
 **Live on staging** (`3dd914c`, deployed and re-seeded 02/12; each row checked on staging). No breaking change: three new

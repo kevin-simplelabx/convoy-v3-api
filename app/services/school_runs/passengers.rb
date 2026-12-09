@@ -31,7 +31,7 @@ module SchoolRuns
     private
 
     def student(st, mark)
-      { key: st.key, name: st.name, class_name: st.class_name, parent_name: st.parent_name, phone: st.phone, phone2: st.phone2,
+      { key: st.key, name: st.name, class_name: st.class_name, parent_name: st.parent_name, phone: st.phone, phone2: st.phone2, phone2_name: st.phone2_name,
         note: st.note, status: mark&.state || "expected", boarded_at: mark&.boarded_at, alighted_at: mark&.alighted_at,
         by: mark&.marked_by, at: mark&.updated_at }
     end

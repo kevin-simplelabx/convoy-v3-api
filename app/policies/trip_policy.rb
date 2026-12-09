@@ -8,10 +8,10 @@ class TripPolicy < ApplicationPolicy
               trip_value trip_value_mode trip_value_rounding operator_cost operator_cancel_rule subcontracted
               client_end_customer_id service_for contractor_contact_name contractor_contact_phone require_contractor_app
               shuttle_return shuttle_separate_return price_by trip_value_per trip_value_return color approved_riders_only
-              seat_reservation head_count route_tags no_fixed_bus session paid_months_mode unpaid_month_share
+              seat_reservation head_count route_tags route_label route_color no_fixed_bus session paid_months_mode unpaid_month_share
               charge_no_school_days lock_version].freeze
   PHOTOS = [ :id, :photo, :position, :_destroy ].freeze
-  STUDENT = %i[id position name class_name parent_name phone phone2 note _destroy].freeze
+  STUDENT = %i[id position name class_name parent_name phone phone2 phone2_name note _destroy].freeze
   STOP = [ :id, :direction, :position, :name, :return_name, :use, :address, :lat, :lng, :driver_note, :street_view_url,
            :client_site_id, :scheduled_time, :_destroy, { photos_attributes: PHOTOS, students_attributes: STUDENT } ].freeze
   RUN_SLOT = %i[id slot_no vehicle_id unassigned group_key _destroy].freeze

@@ -1,0 +1,75 @@
+# Release notes seeded for Convoy Admin > App Releases (from Convoy Project V3 data/releases-seed.js). app: driver | consumer (Convoy App).
+- app: driver
+  version: 1.0.1
+  build: 2
+  release_date: 2026-12-07
+  status: live
+  items:
+    - icon: volume_up
+      title_en: Sounds for each step
+      title_zh_hans: 每一步都有提示音
+      title_zh_hant: 每一步都有提示音
+      line_en: "A sound and a buzz when you start, arrive, leave and finish, and when a scan needs a look. Try them in Configurations > Test Sounds."
+      line_zh_hans: 开始、到达、离开和完成时都会响一声并振动，扫描需要留意时也会提示。可在 设置 > 测试声音 里试听。
+      line_zh_hant: 開始、到達、離開和完成時都會響一聲並震動，掃描需要留意時也會提示。可在 設定 > 測試聲音 裡試聽。
+    - icon: photo_camera
+      title_en: One stop picture
+      title_zh_hans: 一张站点图片
+      title_zh_hant: 一張站點圖片
+      line_en: On Route shows the stop photo, or Street View when there is no photo yet. Tap it to see it big.
+      line_zh_hans: 行驶中会显示站点照片；还没有照片时显示街景。点一下可放大查看。
+      line_zh_hant: 行駛中會顯示站點照片；還沒有照片時顯示街景。點一下可放大查看。
+    - icon: schedule
+      title_en: Start a trip early
+      title_zh_hans: 提前开始行程
+      title_zh_hant: 提前開始行程
+      line_en: Need to leave earlier? Start the trip early from the trip menu. The office is told.
+      line_zh_hans: 需要早点出发？可在行程菜单里提前开始行程，系统会通知调度。
+      line_zh_hant: 需要早點出發？可在行程選單裡提前開始行程，系統會通知調度。
+    - icon: help
+      title_en: Help Centre with pictures
+      title_zh_hans: 带图片的帮助中心
+      title_zh_hant: 附圖片的說明中心
+      line_en: "Short answers with pictures of the real screens: running a trip, attendance, GPS and switching vehicles."
+      line_zh_hans: 配有真实画面截图的简短解答：行程、点名、GPS 和换车。
+      line_zh_hant: 附真實畫面截圖的簡短解答：行程、點名、GPS 和換車。
+    - icon: face
+      title_en: Your preferred name
+      title_zh_hans: 您的称呼
+      title_zh_hant: 您的稱呼
+      line_en: Tell the app what to call you in Profile > Personal Details.
+      line_zh_hans: 在 个人资料 > 个人信息 里设置 App 怎么称呼您。
+      line_zh_hant: 在 個人資料 > 個人資訊 裡設定 App 怎麼稱呼您。
+- app: driver
+  version: 1.0.0
+  build: 1
+  release_date: 2026-11-20
+  status: live
+  items:
+    - icon: auto_awesome
+      title_en: Welcome to Convoy Driver
+      title_zh_hans: 欢迎使用 Convoy Driver
+      title_zh_hant: 歡迎使用 Convoy Driver
+      line_en: Your trips, attendance and vehicle checks in one app.
+      line_zh_hans: 行程、点名和车辆检查，都在一个 App 里。
+      line_zh_hant: 行程、點名和車輛檢查，都在一個 App 裡。
+- app: consumer
+  version: 1.0.1
+  build: 2
+  release_date: 2026-12-07
+  status: draft
+  items:
+    - icon: photo_camera
+      title_en: Shuttle stop pictures
+      title_zh_hans: 班车站点图片
+      title_zh_hant: 班車站點圖片
+      line_en: "See exactly where to wait: the stop photo, or Street View when there is no photo yet."
+      line_zh_hans: 清楚看到在哪里等车：站点照片，没有照片时显示街景。
+      line_zh_hant: 清楚看到在哪裡等車：站點照片，沒有照片時顯示街景。
+    - icon: schedule
+      title_en: Upcoming changes
+      title_zh_hans: 即将到来的变动
+      title_zh_hant: 即將到來的變動
+      line_en: Your Shuttles tells you when times or stops change on a coming day.
+      line_zh_hans: “我的班车”会提前告诉您哪天的时间或站点有变。
+      line_zh_hant: 「我的班車」會提前告訴您哪天的時間或站點有變。

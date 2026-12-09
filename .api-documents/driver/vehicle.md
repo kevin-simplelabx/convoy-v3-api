@@ -65,9 +65,17 @@ Multipart:
 → `201` the handover: `{ id, at, declared_at, note, vehicle { id, plate }, photos: [{ side, label, photo, marked_photo, marks }],
 highlights: [{ id, photo, marked_photo, marks }] }` (`photos` = the six sides).
 
+- `photos[].id` is the photo's id. Marks are shapes on a **400 × 300** grid, the same as Anything to Highlight (`circle`: `x`, `y`, `r`
+  or `rx` / `ry`; `path`: `d`; `color`); anything that is not an object is dropped.
 - `422` code `photos_needed` with `details.missing: ["inside"]`; `declaration_needed`; `not_your_bus`; "Each highlight needs
   a photo" / "Add 10 highlight photos at most" (`details.highlights`).
 - Photos and marks are kept for the office (incidents, damage claims).
+
+### 3.1 Mark a photo up again: `PATCH /driver/vehicle/handovers/:handover_id/photos/:id`
+
+The pencil on a taken tile (V3 I3, gap 1.6). `:id` = the photo's `id` or its `side` (`front`…`inside`). Multipart or JSON:
+`marks` (the whole set of shapes; `[]` clears them, so the pencil turns off) and `marked` (the photo with the marks drawn on it,
+optional). → `200` the handover (as § 3). Only your own handovers (`404` otherwise). The pencil is red when `marks` is not empty.
 
 ## 4. Vehicle History: `GET /driver/vehicle/history`
 

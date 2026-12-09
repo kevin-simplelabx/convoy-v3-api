@@ -121,5 +121,6 @@ carry `{ client_id, at }` ([driving.md § 1](driving.md#1-how-every-action-works
 | Employment History | `GET /driver/companies` | [auth § 10.1](auth.md#101-list-companies-get-drivercompanies) |
 | My Vehicle Today, Vehicle History | `GET /driver/vehicle`, `GET /driver/vehicle/history` | [vehicle § 1, 4](vehicle.md#1-my-vehicle-today-get-drivervehicle) |
 | App Language, Appearance, Larger Text, Date / Time Format | app only (defaults: `GET /driver/config`) | [gps § 1](gps.md#1-app-settings-get-driverconfig) |
-| Help Centre, Terms, Privacy, Permissions, About | app only (static pages) | — |
+| Help Centre, Terms, Privacy, Permissions | app only (static pages) | — |
+| Drive card "What's new in Convoy Driver {v}", What's new page, About Convoy › What's new in this version | `GET /apps/driver/releases?up_to=&lang=` (public) | [whats-new](whats-new.md) |
 | Log Out (this phone) | `DELETE /driver/session` | [auth § 9.2](auth.md#92-log-out-delete-driversession) |

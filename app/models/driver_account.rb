@@ -26,6 +26,7 @@
 #  phone_verified_at     :datetime
 #  photo                 :string
 #  postal_code           :string
+#  preferred_name        :string
 #  residential_status    :string
 #  shift_changed_at      :timestamptz
 #  singpass_fields       :string           default([]), not null, is an Array
@@ -45,7 +46,9 @@ class DriverAccount < ApplicationRecord
   # Delete Account: the profile, licences and photos are removed this long after the request unless the driver signs in.
   DELETION_GRACE = 30.days
   # Personal Details the driver can fill in; the ones Singpass verified (singpass_fields) are locked.
-  PROFILE_FIELDS = %w[name date_of_birth nationality residential_status id_number address postal_code].freeze
+  # Longest Preferred Name (what the driver goes by; the app greets them with it).
+  PREFERRED_NAME_MAX = 20
+  PROFILE_FIELDS = %w[name preferred_name date_of_birth nationality residential_status id_number address postal_code].freeze
   # Regions the app offers before log-in (sent with every sign-in, kept as the account's market).
   COUNTRIES = %w[SG MY TW TH HK].freeze
   # Password rules of the Driver app (V2): 8+ characters with a lower case, an upper case, a number and a special character.
@@ -72,9 +75,10 @@ class DriverAccount < ApplicationRecord
 
   normalizes :phone, with: PhoneNormalizer
   normalizes :email, with: ->(v) { v.to_s.strip.downcase.presence }
-  normalizes :name, with: ->(v) { v.to_s.squish.presence }
+  normalizes :name, :preferred_name, with: ->(v) { v.to_s.squish.presence }
 
   validates :phone, presence: true, uniqueness: true, phone: { possible: true, allow_blank: true }
+  validates :preferred_name, length: { maximum: PREFERRED_NAME_MAX }
   validates :email, uniqueness: true, format: { with: URI::MailTo::EMAIL_REGEXP }, allow_nil: true
   validates :password, length: { within: Devise.password_length, message: "needs at least 8 characters" }, confirmation: true, allow_nil: true
   validate :password_rules

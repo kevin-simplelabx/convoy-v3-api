@@ -74,6 +74,13 @@ module InvitedDriver
     save!
   end
 
+  # The driver's own Preferred Name (their app account), shown beside the full name in Convoy OS. Load driver_account to avoid N+1.
+  def preferred_name = driver_account&.preferred_name
+
+  # What this company's customers see: its Display Name, else the first name the driver shared (V3 G4). The Display Name is
+  # on this company's record only, so another company never sees it.
+  def customer_name = (display_set_at && display_name.presence) || name.to_s.split.first
+
   def phone_display = Phonelib.parse(phone).then { |p| p.valid? ? p.international : phone }
 
   # The request ran out without an answer: declined by the clock (the company sees Expired).

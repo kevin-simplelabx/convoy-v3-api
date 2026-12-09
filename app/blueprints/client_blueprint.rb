@@ -9,6 +9,14 @@ class ClientBlueprint < ApplicationBlueprint
     field(:school_calendar) { |c| c.school&.calendar && { id: c.school.calendar.id, name: c.school.calendar.name } }
     # Bookable Vehicles: [] = All Vehicle Types.
     field(:bookable_vehicle_type_ids) { |c| c.bookable_vehicle_types.map(&:vehicle_type_id).sort }
+    # Cancellation Policy card (V3 F1): Company Policy or Own Policy and the sentence customers see; Edit opens
+    # GET / PUT /clients/:id/cancellation_policy.
+    field(:cancellation_policy) do |c|
+      resolved = Cancellations::Policy.for_client(c)
+      { own: resolved.source == "client", text: resolved.text(gst: Cancellations::Gst.current.on?) }
+    end
+    # Payment card (V3 F2): When They Pay and the Payment Terms; Billing Details opens GET / PATCH /finance/billing/:client_id.
+    field(:payment) { |c| BookingPayments.client_card(c) }
     association :sites, blueprint: ClientSiteBlueprint
     association :end_customers, blueprint: ClientEndCustomerBlueprint
     association :pickup_points, blueprint: ClientPickupPointBlueprint

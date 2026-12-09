@@ -1,6 +1,7 @@
 # Client Portal › Bookings: the list (Upcoming, Awaiting Approval, Past), a booking's details, New Booking (its form
 # data, the live estimate with the approval it will get, Submit) and Accept Changes on a trip the transport company
-# changed. Bookings cannot be edited or cancelled here (not in the design).
+# changed, and cancelling (V3 F1: Whole Booking / One Day / One Trip; trips not confirmed yet cancel at once, confirmed
+# ones become a request the transport company confirms). Bookings cannot be edited here (not in the design).
 module Api
   module V1
     module Portal
@@ -8,8 +9,10 @@ module Api
         include Pagy::Backend
 
         TABS = %w[upcoming awaiting past].freeze
-        LIST_INCLUDES = [ :client, :created_by, { client_site: [], days: { trips: [ :day, :points, :changes_made ] }, approval: ::Portal::Approval::INCLUDES } ].freeze
-        FULL_INCLUDES = [ *LIST_INCLUDES, :attachments, { days: { trips: [ :day, :points, :changes_made, { vehicles: :vehicle_type } ] } } ].freeze
+        LIST_INCLUDES = [ :client, :created_by, { cancellations: :items, client_site: [], days: { trips: [ :day, :points, :changes_made, :booking ] },
+                                                  approval: ::Portal::Approval::INCLUDES } ].freeze
+        FULL_INCLUDES = [ *LIST_INCLUDES, :attachments, :payments, { cancellation_policy: :tiers, cancellations: %i[items booking_trip booking_day],
+                                                          trips: %i[day points], days: { trips: [ :day, :points, :changes_made, :booking, { vehicles: :vehicle_type } ] } } ].freeze
 
         # GET /portal/bookings?tab=upcoming|awaiting|past&page= — newest first; meta.counts: the three tabs.
         def index
@@ -58,6 +61,26 @@ module Api
           authorize_portal Booking, :show?
           ::Portal::Approval.for(visible.find(params[:id])).decline!(current_client_user, note: params[:note])
           render_booking visible.find(params[:id])
+        end
+
+        # GET /portal/bookings/:id/cancel — the cancel dialog: { policy_text, kinds, choices: [{ key, scope, label, rows,
+        # total_fee, fee_text, what, action }] } (who may cancel only).
+        def cancel_options
+          authorize_portal Booking, :cancel?
+          booking = visible.includes(*FULL_INCLUDES).find(params[:id])
+          render json: { data: ::Portal::BookingCancel.new(booking, current_client_user).dialog }
+        end
+
+        # POST /portal/bookings/:id/cancel { scope: booking | day-<id> | trip-<id>, reason } → the booking
+        def cancel
+          authorize_portal Booking, :cancel?
+          booking = visible.find(params[:id])
+          raise Pundit::NotAuthorizedError unless current_client_user.may_cancel?(booking)
+
+          choice = Bookings::Cancel.choice(booking, params.require(:scope))
+          result = Bookings::Cancel.call(booking:, choice:, actor: current_client_user, source: "portal", mode: "request", reason: params[:reason])
+          render json: { data: PortalBookingBlueprint.render_as_hash(visible.includes(*FULL_INCLUDES).find(booking.id), view: :full, **view_options([ booking ])),
+                         meta: { cancelled_trip_ids: result.done.flat_map { it.items.map(&:booking_trip_id) }, request_id: result.request&.id } }
         end
 
         # PATCH /portal/booking_trips/:id/accept_changes

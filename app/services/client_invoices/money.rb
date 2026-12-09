@@ -1,4 +1,5 @@
-# Client Invoices: Record Payment, Credit Note and Email (recorded) on an issued invoice.
+# Client Invoices: Record Payment, Credit Note (Manual invoicing: added to the Invoice Log, V3 F3) and Email (recorded) on an
+# issued invoice; a credit note applied to an invoice as a payment (method "Credit note": cancellation fee invoices).
 module ClientInvoices
   class Money < ApplicationService
     def initialize(invoice:, user:)
@@ -23,11 +24,33 @@ module ClientInvoices
       raise Error, "More than the balance of #{money(@inv.balance)}" if amount > @inv.balance + 0.005
       raise Error, "Enter the reason" if reason.to_s.strip.empty?
 
-      ClientInvoice.create!(company_id: @inv.company_id, kind: "credit_note", status: "issued", invoice: @inv, client: @inv.client,
-                            client_site: @inv.client_site, bill_to_name: @inv.bill_to_name, bill_to_uen: @inv.bill_to_uen,
-                            bill_to_address: @inv.bill_to_address, attention: @inv.attention, issued_on: Date.current, terms_days: 0,
-                            subtotal: amount, total: amount, reason: reason.squish, number: Finance::Numbering.next!("cn"),
-                            issued_at: Time.current, issued_by: @user, created_by: @user, gst_on: false, gst_mode: @inv.gst_mode)
+      ClientInvoice.transaction do
+        cn = self.class.credit_note!(@inv, amount:, reason: reason.squish, user: @user)
+        Issue.call(invoice: cn, user: @user, title: "Credit note for #{@inv.number} (#{cn.reason})")
+      end
+    end
+
+    # A credit note against an invoice, not issued yet (ClientInvoices::Issue numbers it or adds it to the Invoice Log).
+    def self.credit_note!(inv, amount:, reason:, user:, **extra)
+      ClientInvoice.create!(company_id: inv.company_id, kind: "credit_note", status: "draft", invoice: inv, client: inv.client,
+                            client_site: inv.client_site, bill_to_name: inv.bill_to_name, bill_to_uen: inv.bill_to_uen,
+                            bill_to_address: inv.bill_to_address, attention: inv.attention, terms_days: 0, subtotal: amount, total: amount, reason:,
+                            created_by: (user if user.is_a?(User)), gst_on: false, gst_mode: inv.gst_mode, **{ booking: inv.booking }.merge(extra))
+    end
+
+    # Pay this invoice from a credit note (a cancellation fee invoice from the credit for the cancelled trips): as much as
+    # both have left. The credit note's credit_applied keeps it counted once (ClientInvoice#credited).
+    def apply_credit!(credit_note)
+      issued!
+      ClientInvoice.transaction do
+        credit_note.lock!
+        amount = [ @inv.balance, credit_note.unapplied ].min.round(2)
+        next unless amount.positive?
+
+        credit_note.update!(credit_applied: credit_note.credit_applied + amount)
+        @inv.payments.create!(paid_on: Date.current, amount:, method: ClientInvoicePayment::CREDIT_NOTE, credit_note:, reference: credit_note.number,
+                              recorded_by: (@user if @user.is_a?(User)))
+      end
     end
 
     # Email: to / cc default to the billing people (To / CC). Nothing is sent yet; the send is recorded.

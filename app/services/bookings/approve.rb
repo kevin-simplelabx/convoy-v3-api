@@ -2,6 +2,7 @@
 # Unassigned), or for a Two Way an outbound and its return linked as a pair (Trips::Save). Price from the estimate:
 # a Two Way splits it between the two trips; Meet and Greet goes to its own fee. Trip value is entered when approving.
 # A trip waiting for the client to acknowledge changes can be approved without waiting: say how the client agreed.
+# Pay before the trip: once every trip is decided, the confirmed ones are invoiced (Bookings::Invoicing.auto!).
 module Bookings
   class Approve < ApplicationService
     KINDS = { "one_way" => "ad_hoc", "two_way" => "ad_hoc", "disposal" => "disposal", "airport" => "airport_transfer" }.freeze
@@ -31,6 +32,7 @@ module Bookings
         @trip.update!(approved_at: Time.current, approved_by: @user, approval_how: @how, approval_note: @note)
         @booking.update!(updated_at: Time.current)
         ConvoyApp::Alerts.safely { ConvoyApp::Alerts::Bookings.call(booking: @booking, kind: "confirmed", trip: @trip) }
+        Invoicing.auto!(booking: @booking, user: @user) # pay before the trip: invoiced once every trip is decided (V3 F2)
         [ result.trip, result.return_trip ].compact
       end
     end

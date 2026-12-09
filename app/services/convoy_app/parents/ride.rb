@@ -109,7 +109,7 @@ module ConvoyApp
         driver = occ&.driver || occ&.operator_driver
         list = []
         if driver || v&.driver_name.present?
-          list << { role: "Driver", name: driver&.name || v.driver_name, phone: driver&.phone || v&.driver_phone, relief: false }
+          list << { role: "Driver", name: driver&.customer_name || v.driver_name.split.first, phone: driver&.phone || v&.driver_phone, relief: false }
         end
         list << { role: "Bus Attendant", name: route.attendant.name, phone: route.attendant.phone, relief: false } if route.attendant
         list

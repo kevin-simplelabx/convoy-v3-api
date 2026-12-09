@@ -245,7 +245,7 @@ Staff reach an employer only through an accepted, not paused link ([organisation
 
 | Screen / button | Call | Doc |
 | --- | --- | --- |
-| Shuttles (header, employer switch, My Usual Shuttle card, tag chips, route cards, "Now / Next / Done for today") | `GET /app/shuttles?employer_id=&tag=` | [shuttles § 2](shuttles.md#2-route-list-get-appshuttles) |
+| Shuttles (header, employer switch, Your Shuttles cards, Choose / Change My Usual Shuttle, Find a Route: search, Going to, Show All; Travelling? / You are in … / Back to …) | `GET /app/shuttles?employer_id=&region_id=&lat=&lng=&q=&site=` | [shuttles § 2](shuttles.md#2-route-list-get-appshuttles) |
 | Pin on a route card / the route | `PUT /app/shuttles/:employer_id/routes/:id/pin { pinned }` | [shuttles § 4](shuttles.md#4-pin-and-bell) |
 | Choose / Change My Usual Shuttle (sheet `usual`), route menu Set as My Usual | `GET /app/shuttles/:employer_id/usual` | [shuttles § 3](shuttles.md#3-my-usual-shuttle) |
 | Save as My Usual / Clear | `PUT` / `DELETE /app/shuttles/:employer_id/usual` | [shuttles § 3](shuttles.md#3-my-usual-shuttle) |

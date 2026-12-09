@@ -27,7 +27,7 @@ The Account card, Personal Details, Complete My Profile and the Driving Credenti
 ```json
 { "data": {
   "id": 1, "phone": "+6592104100", "phone_display": "+65 9210 4100", "phone_verified": true,
-  "name": "Eric Pang", "email": "eric.pang@gmail.com", "password_set": true,
+  "name": "Eric Pang", "preferred_name": "Ric", "email": "eric.pang@gmail.com", "password_set": true,
   "photo": { "url": "/api/v1/downloads/...", "thumb_url": "/api/v1/downloads/...", "name": "drv-2.png", "size": 48211, "content_type": "image/png" },
   "date_of_birth": "1979-06-21", "nationality": "Singaporean", "residential_status": "Citizen",
   "id_label": "NRIC", "id_number": "S****345D",
@@ -165,6 +165,10 @@ plus `card_version`, `captured`, `captured_at`):
   `expires_on`). `captured: false` (and no classes) = still "Add Driving License" on the checklist.
 - The companies get the new list and expiry (their copy never has the photos).
 
+**Preferred Name** (`preferred_name`, optional, up to 20 characters, trimmed; empty = `null`): sent in `PATCH /driver/profile` with the
+other fields (Complete My Profile under Full Name, Personal Details). It is **never locked** by Singpass. The Drive greeting is
+`preferred_name`, else `name`. More than 20 characters: `422` with `details.preferred_name`. Convoy OS shows it beside the full name.
+
 ## 5. Transport Company: `GET /driver/company`
 
 Account › Transport Company, Contact Operations and Company Links, for the company picked for the sign-in
@@ -181,6 +185,10 @@ Account › Transport Company, Contact Operations and Company Links, for the com
 } }
 ```
 
+- **Name Shown to Customers** (read only): `membership.shown_to_customers` = `{ set, name, photo, set_by, set_at }`. `set: false` → "Not set",
+  "Customers see the name and photo you shared". `set: true` → `name` ("Mr Ahmad") and "Set by `set_by` for its customers. Ask Operations to
+  change it". It is this company's own value (a driver in two companies sees each company's own); the company changes it in Convoy OS.
+  The same object is on every membership (`GET /driver/companies`, `GET /driver/companies/:key`).
 - Card rows: company name + "Current", "UEN `uen` · `vehicles_count` vehicles"; Your Role = `role` (a managed driver:
   "Driver, Hup Seng"), "Since" `membership.joined_at`; Operations = `operations.phone` and `hours`; Company Links = the
   count of `links`. Any value may be null (the company has not filled it in): hide that row.

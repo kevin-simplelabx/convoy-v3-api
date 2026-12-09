@@ -1,5 +1,5 @@
-# A line of a client invoice: a trip (its runs in the period), its late cancellations (each run can be waived) or a
-# manual line (quantity × unit price, or an amount).
+# A line of a client invoice: a trip (its runs in the period), its late cancellations (each run can be waived), a booking
+# trip billed before the trip (V3 F2) or a manual line (quantity × unit price, or an amount).
 # == Schema Information
 #
 # Table name: client_invoice_lines
@@ -38,7 +38,8 @@ class ClientInvoiceLine < ApplicationRecord
   belongs_to :trip, optional: true
   has_many :runs, -> { order(:occurrence_date, :start_time) }, class_name: "ClientInvoiceLineRun", dependent: :delete_all, inverse_of: :line
 
-  enum :source, { trip: "trip", late_cancel: "late_cancel", manual: "manual" }, prefix: :from, validate: true
+  # booking_trip: a booking trip billed before the trip (V3 F2), its run is the booking trip.
+  enum :source, { trip: "trip", late_cancel: "late_cancel", manual: "manual", booking_trip: "booking_trip" }, prefix: :from, validate: true
 
   validates :description, presence: true
   validates :amount, numericality: true

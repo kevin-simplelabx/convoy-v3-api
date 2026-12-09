@@ -55,6 +55,40 @@ RSpec.describe "Trips" do
       post api_v1_trips_path, params: { trip: base }, as: :json
       expect(response).to have_http_status(:created)
     end
+
+    describe "route label and colour (V3 G1)" do
+      def create_shuttle(extra = {})
+        post api_v1_trips_path, params: { trip: shuttle_attrs.merge(extra) }, as: :json
+      end
+
+      it "trims the label, keeps the colour, defaults to Teal and sends the text colour" do
+        create_shuttle(route_label: "  WEN CCK  ", route_color: "#f9ab00")
+        expect(response).to have_http_status(:created), json.inspect
+        expect(json[:data]).to include(route_label: "WEN CCK", route_color: "#F9AB00", route_text_color: "#212121")
+
+        create_shuttle
+        expect(json[:data]).to include(route_label: nil, route_color: "#007A80", route_text_color: "#FFFFFF")
+      end
+
+      it "refuses a label over 32 characters and a colour outside the swatches" do
+        create_shuttle(route_label: "x" * 33)
+        expect(response).to have_http_status(:unprocessable_content)
+        create_shuttle(route_color: "#123456")
+        expect(response).to have_http_status(:unprocessable_content)
+      end
+
+      it "clears the label and colour when the trip is not a Corporate Shuttle" do
+        post api_v1_trips_path, params: { trip: base.merge(route_label: "F", route_color: "#3267D6") }, as: :json
+        expect(response).to have_http_status(:created), json.inspect
+        expect(json[:data]).to include(route_label: nil, route_color: nil, route_text_color: nil)
+      end
+
+      it "updates the label and colour of an existing shuttle" do
+        create_shuttle(route_label: "F")
+        patch api_v1_trip_path(json.dig(:data, :id)), params: { trip: { route_label: "N", route_color: "#D93025" } }, as: :json
+        expect(json[:data]).to include(route_label: "N", route_color: "#D93025", route_text_color: "#FFFFFF")
+      end
+    end
   end
 
   it "creates a trip with its stops, buses and standby" do

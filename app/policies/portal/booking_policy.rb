@@ -8,6 +8,8 @@ module Portal
     def show? = true
     def create? = user.can?(:book)
     def accept_changes? = user.can?(:book)
+    # Cancel (V3 F1): roles that may; the booking itself is checked by ClientUser#may_cancel? (booker, its site's admins).
+    def cancel? = user.can?(:cancel)
 
     class Scope < ApplicationPolicy::Scope
       def resolve

@@ -12,14 +12,25 @@ module ConvoyApp
     RESUME_DAYS = 14
     # The schedule month picker ends this many days from today.
     SCHEDULE_DAYS = 92
+    # V3 H1: a stop this close to the phone puts a route in Your Shuttles; a region "has" the phone when one of its stops is
+    # this close; a loop = Direction 1 ends this close to where it starts (or at the same site / name).
+    NEAR_M = 1_500
+    REGION_M = 60_000
+    LOOP_M = 150
 
+    # A region = one transport company's account (its country) where the employer has shuttles; `domain` = the work email
+    # domain the link matched, which ties the employer's links in several companies together.
     Employer = Data.define(:link, :company, :client) do
       def id = link.id
+      def domain = link.matched_email.to_s.split("@").last.to_s.downcase
+
+      def region = { id:, code: company.country, name: Country.find(company.country)&.name || company.country, by: company.name }
 
       def json
         name = client.name
         caps = name.scan(/[A-Z]/)
-        { id:, name:, mark: (caps.size >= 2 ? caps.join : name.split.map { it[0] }.join).first(2).upcase, by: company.name, company_id: company.id }
+        { id:, name:, mark: (caps.size >= 2 ? caps.join : name.split.map { it[0] }.join).first(2).upcase, by: company.name, company_id: company.id,
+          region: region.slice(:code, :name) }
       end
     end
 
@@ -71,7 +82,56 @@ module ConvoyApp
 
     def hm(minutes) = Clock.hm(minutes)
 
-    # { 1 => "Morning" } of the directions a route has.
-    def direction_list(trip) = directions(trip).map { { direction: it, name: DIRECTIONS.fetch(it) } }
+    # { direction: 1, name: "Morning", dest: "To East Coast Office" } of the directions a route has.
+    def direction_list(trip) = directions(trip).map { { direction: it, name: DIRECTIONS.fetch(it), dest: dest(trip, it) } }
+
+    # V3 G1 / H1: what the bus sign says (Route Label, else the trip name).
+    def route_label(trip) = trip.route_label.presence || trip.title
+
+    # Direction 1 ends where it starts (same site, same name or within LOOP_M).
+    def loop?(trip)
+      stops = trip.stops_in(1)
+      return false if stops.size < 2
+
+      a, b = stops.first, stops.last
+      (a.client_site_id && a.client_site_id == b.client_site_id) || a.name.casecmp?(b.name) ||
+        (a.lat && b.lat && Geo.metres([ a.lat, a.lng ], [ b.lat, b.lng ]) <= LOOP_M)
+    end
+
+    # "loop", "both" (Return Direction on, both directions run) or "one_way".
+    def shape(trip)
+      return "loop" if loop?(trip)
+
+      directions(trip).size == 2 ? "both" : "one_way"
+    end
+
+    # A stop as riders name a place: its client site, else the stop name.
+    def place(stop, direction = 1) = stop.client_site&.name || stop.name_in(direction)
+
+    # A direction named by where it goes: "To East Coast Office", or "Loop".
+    def dest(trip, direction)
+      return "Loop" if loop?(trip)
+
+      last = trip.stops_in(direction).last
+      last ? "To #{place(last, direction)}" : DIRECTIONS.fetch(direction)
+    end
+
+    # The sites a route serves (Going to): the trip's site and every stop's site.
+    def sites(trip) = ([ trip.client_site ] + trip.stops.map(&:client_site)).compact.map(&:name).uniq
+
+    # The one site a route is listed under: the site at the end of Direction 1, else at its start, else the trip's, else the last stop.
+    def route_site(trip)
+      stops = trip.stops_in(1)
+      stops.last&.client_site&.name || stops.first&.client_site&.name || trip.client_site&.name || stops.last&.name
+    end
+
+    # The home end of a route (what "near you" measures): Direction 1 stops that are not at a client site (the work end), or
+    # all but the last stop when no stop has a site. Loops have none.
+    def home_stops(trip)
+      return [] if loop?(trip)
+
+      stops = trip.stops_in(1)
+      stops.any?(&:client_site_id) ? stops.reject(&:client_site_id) : stops[0...-1]
+    end
   end
 end

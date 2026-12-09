@@ -34,6 +34,8 @@ Rails.application.routes.draw do
           member do
             post :approve
             post :decline
+            get :cancel, action: :cancel_options
+            post :cancel
           end
         end
         resources :approvals, only: :index
@@ -115,7 +117,9 @@ Rails.application.routes.draw do
         end
         resource :vehicle, only: :show, controller: :vehicle do
           get :history
-          resources :handovers, only: :create, controller: :vehicle_handovers
+          resources :handovers, only: :create, controller: :vehicle_handovers do
+            resources :photos, only: :update, controller: :vehicle_handover_photos
+          end
         end
         resources :runs, only: %i[index show] do
           collection do
@@ -325,6 +329,7 @@ Rails.application.routes.draw do
 
       # Convoy Admin
       resources :message_terms, only: %i[index create update destroy]
+      resources :app_releases, only: %i[index create update destroy]
       get "leads", to: "company_leads#index"
       resources :staff_access_requests, only: :index do
         member do
@@ -615,7 +620,13 @@ Rails.application.routes.draw do
         resource :settings, controller: :finance_settings, only: %i[show update] do
           post :lock
           post :unlock
+          patch :invoicing
         end
+        # Invoice Log (V3 F3): what Manual invoicing queues for finance to make in their own software.
+        get "invoice_log", to: "invoice_log#index", as: :invoice_log
+        get "invoice_log/summary", to: "invoice_log#summary", as: :invoice_log_summary
+        post "invoice_log/:id/done", to: "invoice_log#done", as: :invoice_log_done
+        post "invoice_log/:id/undo", to: "invoice_log#undo", as: :invoice_log_undo
         resources :invoices, controller: :client_invoices do
           collection do
             get :ready
@@ -749,6 +760,7 @@ Rails.application.routes.draw do
       resources :access_requests, only: :index # Convoy App Request Access asks routed to this company (no HTML screen yet)
       resources :clients do
         put :bookable_vehicle_types, on: :member
+        resource :cancellation_policy, controller: :client_cancellation_policies, only: %i[show update]
         resources :users, controller: :client_users, only: %i[index create update destroy]
         resources :riders, controller: :client_riders, only: %i[index destroy]
         resources :email_domains, controller: :client_email_domains, only: %i[index create destroy] do
@@ -847,9 +859,30 @@ Rails.application.routes.draw do
       # Bookings
       resources :bookings, only: %i[index show create update] do
         post :estimate, on: :collection
+        # Payment (V3 F2): Issue Invoice / Invoice Extra Trips (pay before the trip), Invoice Booking (after the trip, per booking)
+        member do
+          post :issue_invoice
+          post :invoice_booking
+        end
         resources :attachments, controller: :booking_attachments, only: %i[create destroy]
-        resources :cancel_requests, controller: :booking_cancel_requests, only: %i[create update]
+        # Payment follow-up (V3 F4): Add Follow-up (no edit, no delete); a read-only invoice / credit note of the payment timeline
+        resources :follow_ups, controller: :booking_follow_ups, only: :create
+        get "invoices/:id", to: "booking_invoices#show", as: :invoice
+        # Cancellations (V3 F1): cancel for the client, confirm / decline a customer's request, Accounting Steps
+        resources :cancellations, controller: :booking_cancellations, only: :create do
+          get :preview, on: :collection
+          member do
+            post :confirm
+            post :decline
+            get :accounting
+            # Prepaid cancellation money (V3 F2): the refund paid back / the fee still due received
+            post :mark_refunded
+            post :mark_received
+          end
+        end
       end
+      # Cancellation Policy: the company's (Bookings page) and a Managed Client's (own or the company's)
+      resource :cancellation_policy, only: %i[show update]
       resources :booking_trips, only: [] do
         member do
           post :approve
@@ -861,6 +894,11 @@ Rails.application.routes.draw do
         patch :seen
         get :preferences
         patch :preferences, action: :update_preferences
+      end
+
+      # The bell's Trips section (Start Trip Early)
+      resource :trip_notifications, only: :show do
+        patch :seen
       end
 
       # Rate Cards page
@@ -898,6 +936,8 @@ Rails.application.routes.draw do
         get "share_forms/:token", to: "share_forms#show", as: :share_form
         post "share_forms/:token", to: "share_forms#create"
       end
+      # What's new for the Driver app (driver) and the Convoy App (consumer), no sign-in
+      get "apps/:app/releases", to: "public/app_releases#index", as: :app_store_releases
 
       # Trip History
       get "trip_history", to: "trip_history#index", as: :trip_history

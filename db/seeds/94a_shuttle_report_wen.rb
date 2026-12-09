@@ -15,7 +15,7 @@ with_company("SD") do
 
     unless Trip.kept.exists?(label: "seed-wen-shuttle")
       Trips::Save.call(trip: Trip.new(label: "seed-wen-shuttle"), user: admin, attributes: {
-        kind: "corporate_shuttle", client_id: google.id, title: "WEN Regular Shuttle", starts_on: Date.new(2026, 2, 1),
+        kind: "corporate_shuttle", client_id: google.id, title: "WEN Regular Shuttle", route_label: "WEN CCK", route_color: "#C25E00", starts_on: Date.new(2026, 2, 1),
         days: [ 1, 2, 3, 4, 5 ], end_mode: "date", ends_on: Date.new(2026, 7, 31), vehicles_count: 1, shuttle_return: true,
         price_by: "all", price_basis: "trip", route_tags: "Shuttle",
         stops_attributes: [
@@ -65,4 +65,5 @@ with_company("SD") do
     puts "  WEN Regular Shuttle: #{runs.size} runs, #{added} given stop events" \
          "#{", #{missing} with no day in the report" if missing.positive?}"
   end
+  Trip.kept.where(label: "seed-wen-shuttle", route_label: nil).update_all(route_label: "WEN CCK", route_color: "#C25E00") # V3 G1
 end

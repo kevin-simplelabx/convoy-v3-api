@@ -83,8 +83,8 @@ RSpec.describe "Convoy App child Home, My Stops, Account, notifications" do
 
       set_run(occ, vehicle_id: f[:bus].id, driver_id: f[:keith].id, original_driver_id: f[:adha].id)
       leg = home_data[:leg]
-      expect(leg[:change]).to eq(text: "Today a relief driver, Keith Lee, is driving your bus instead of Adha bin Ali.")
-      expect(leg[:crew].first).to include(role: "Driver", name: "Keith Lee", covering_today: true)
+      expect(leg[:change]).to eq(text: "Today a relief driver, Keith, is driving your bus instead of Adha.")
+      expect(leg[:crew].first).to include(role: "Driver", name: "Keith", covering_today: true)
     end
 
     it "shows Coming up for a changed afternoon bus, and for tomorrow morning after school" do
@@ -96,8 +96,8 @@ RSpec.describe "Convoy App child Home, My Stops, Account, notifications" do
 
       set_run(occ(f[:route], day + 1), driver_id: f[:keith].id, original_driver_id: f[:adha].id)
       travel_to Time.zone.local(2026, 11, 3, 9, 0)
-      expect(home_data[:coming_up]).to include(when: "Tomorrow morning", kind: "driver", big: "Keith Lee",
-                                               sub: "Instead of Adha bin Ali. Same bus SBA3546K, same route.")
+      expect(home_data[:coming_up]).to include(when: "Tomorrow morning", kind: "driver", big: "Keith",
+                                               sub: "Instead of Adha. Same bus SBA3546K, same route.")
     end
 
     it "is child-token only: a parent token or no token gets 401" do

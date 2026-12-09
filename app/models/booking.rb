@@ -14,10 +14,13 @@
 #  cost_centre               :string
 #  created_by_name           :string
 #  estimate_amount           :decimal(12, 2)   default(0.0), not null
+#  follow_up_on              :date
 #  lock_version              :integer          default(0), not null
 #  notes                     :text
 #  number                    :string           not null
 #  payer                     :string           default("client"), not null
+#  payment_terms_days        :integer
+#  payment_timing            :string
 #  po_number                 :string
 #  receipt_address           :text
 #  receipt_name              :string
@@ -42,19 +45,20 @@
 #
 # Indexes
 #
-#  index_bookings_on_booked_via_client_user_id  (booked_via_client_user_id)
-#  index_bookings_on_client_bill_fund_id        (client_bill_fund_id)
-#  index_bookings_on_client_end_customer_id     (client_end_customer_id)
-#  index_bookings_on_client_id                  (client_id)
-#  index_bookings_on_client_site_id             (client_site_id)
-#  index_bookings_on_company_id                 (company_id)
-#  index_bookings_on_company_id_and_created_at  (company_id,created_at)
-#  index_bookings_on_company_id_and_number      (company_id,number) UNIQUE
-#  index_bookings_on_copied_from_booking_id     (copied_from_booking_id)
-#  index_bookings_on_created_by_app_account_id  (created_by_app_account_id)
-#  index_bookings_on_created_by_client_user_id  (created_by_client_user_id)
-#  index_bookings_on_created_by_id              (created_by_id)
-#  index_bookings_on_submit_token               (submit_token) UNIQUE WHERE (submit_token IS NOT NULL)
+#  index_bookings_on_booked_via_client_user_id    (booked_via_client_user_id)
+#  index_bookings_on_client_bill_fund_id          (client_bill_fund_id)
+#  index_bookings_on_client_end_customer_id       (client_end_customer_id)
+#  index_bookings_on_client_id                    (client_id)
+#  index_bookings_on_client_site_id               (client_site_id)
+#  index_bookings_on_company_id                   (company_id)
+#  index_bookings_on_company_id_and_created_at    (company_id,created_at)
+#  index_bookings_on_company_id_and_follow_up_on  (company_id,follow_up_on) WHERE (follow_up_on IS NOT NULL)
+#  index_bookings_on_company_id_and_number        (company_id,number) UNIQUE
+#  index_bookings_on_copied_from_booking_id       (copied_from_booking_id)
+#  index_bookings_on_created_by_app_account_id    (created_by_app_account_id)
+#  index_bookings_on_created_by_client_user_id    (created_by_client_user_id)
+#  index_bookings_on_created_by_id                (created_by_id)
+#  index_bookings_on_submit_token                 (submit_token) UNIQUE WHERE (submit_token IS NOT NULL)
 #
 # Foreign Keys
 #
@@ -77,7 +81,7 @@ class Booking < ApplicationRecord
   MAX_SPAN_DAYS = 10
   MAX_TRIPS_A_DAY = 10
   MAX_ATTACHMENTS = 10
-  TABS = %w[pending approved rejected completed].freeze
+  TABS = %w[pending approved rejected cancelled completed].freeze
   WAITING = %w[pending awaiting_ack awaiting_client].freeze
 
   belongs_to :client
@@ -91,13 +95,19 @@ class Booking < ApplicationRecord
   include ActorStamp
   actor_stamp :created, app_account: true
   has_many :days, -> { order(:date) }, class_name: "BookingDay", dependent: :destroy, inverse_of: :booking
-  has_many :trips, class_name: "BookingTrip", dependent: :destroy, inverse_of: :booking
+  has_many :trips, -> { order(:id) }, class_name: "BookingTrip", dependent: :destroy, inverse_of: :booking
   has_many :attachments, class_name: "BookingAttachment", dependent: :destroy, inverse_of: :booking
-  has_many :cancel_requests, -> { order(:requested_at) }, class_name: "BookingCancelRequest", dependent: :destroy, inverse_of: :booking
+  # Cancellation log (requests and cancellations done) and the policy copied when it was submitted (V3 F1).
+  has_many :cancellations, -> { order(:requested_at, :id) }, class_name: "BookingCancellation", dependent: :destroy, inverse_of: :booking
+  has_one :cancellation_policy, dependent: :destroy
   has_many :events, class_name: "BookingEvent", dependent: :delete_all, inverse_of: :booking
   has_one :approval, class_name: "BookingApproval", dependent: :destroy, inverse_of: :booking
   has_many :change_replies, -> { order(:created_at) }, class_name: "BookingChangeReply", dependent: :destroy, inverse_of: :booking
   has_many :payments, -> { order(:paid_at, :id) }, class_name: "BookingPayment", dependent: :restrict_with_error, inverse_of: :booking
+  # Invoices made for the booking (V3 F2): pay before the trip (Issue Invoice, Invoice Extra Trips) or Invoice Booking.
+  has_many :invoices, -> { order(:created_at, :id) }, class_name: "ClientInvoice", dependent: :restrict_with_error, inverse_of: :booking
+  # Payment follow-ups (V3 F4), oldest first; follow_up_on = the latest one's "follow up again on" date.
+  has_many :follow_ups, -> { order(:created_at, :id) }, class_name: "BookingFollowUp", dependent: :delete_all, inverse_of: :booking
 
   enum :source, { console: "console", portal: "portal", app: "app" }, prefix: :from, validate: true
   # client: billed to the client (invoiced after the trip); self: paid in the Convoy App when sent (Personal, Pay Myself).
@@ -111,17 +121,27 @@ class Booking < ApplicationRecord
   validates :coordinator_email, format: { with: URI::MailTo::EMAIL_REGEXP }, allow_blank: true
   validates :title, length: { maximum: 120 }
   validates :receipt_uen, format: { with: Uen::FORMAT, message: Uen::MESSAGE }, allow_nil: true
+  validates :payment_timing, inclusion: { in: BookingPayments::TIMINGS.keys }, allow_nil: true
+
+  # When They Pay of a booking in SQL (needs bookings joined to clients): its copy, else the client's setting now.
+  TIMING_SQL = "COALESCE(bookings.payment_timing, clients.payment_timing, " \
+               "CASE WHEN clients.kind = 'individual' THEN 'before' ELSE 'month' END)"
 
   # Tab of each booking, from its trips (same rules as #tab):
-  # pending — a trip waits (for us or the client); rejected — no trip approved; completed — every approved trip's date
-  # has passed; approved — otherwise.
+  # cancelled — every trip cancelled or declined, at least one cancelled (V3 F1); pending — a trip waits (for us or the
+  # client) or a cancellation request waits; rejected — no trip approved; completed — every approved trip's date has
+  # passed; approved — otherwise.
   TAB_SQL = <<~SQL.squish.freeze
-    CASE WHEN s.waiting THEN 'pending' WHEN s.approved = 0 THEN 'rejected'
+    CASE WHEN s.live = 0 AND s.cancelled > 0 THEN 'cancelled'
+         WHEN s.waiting OR EXISTS (SELECT 1 FROM booking_cancellations c WHERE c.booking_id = bookings.id AND c.status = 'open') THEN 'pending'
+         WHEN s.approved = 0 THEN 'rejected'
          WHEN s.last_approved < :today THEN 'completed' ELSE 'approved' END
   SQL
   STATS_SQL = <<~SQL.squish.freeze
     JOIN (SELECT bt.booking_id, BOOL_OR(bt.status IN ('pending', 'awaiting_ack', 'awaiting_client')) AS waiting,
                  COUNT(*) FILTER (WHERE bt.status = 'approved') AS approved,
+                 COUNT(*) FILTER (WHERE bt.status = 'cancelled') AS cancelled,
+                 COUNT(*) FILTER (WHERE bt.status NOT IN ('cancelled', 'rejected')) AS live,
                  MAX(bd.date) FILTER (WHERE bt.status = 'approved') AS last_approved
           FROM booking_trips bt JOIN booking_days bd ON bd.id = bt.booking_day_id GROUP BY bt.booking_id) s ON s.booking_id = bookings.id
   SQL
@@ -139,14 +159,42 @@ class Booking < ApplicationRecord
 
   def self.tab_counts(scope, today = Date.current)
     counts = scope.joins(STATS_SQL).group(Arel.sql(sanitize_sql_array([ TAB_SQL, { today: } ]))).count
-    TABS.index_with { |t| counts[t].to_i }
+    TABS.index_with { |t| counts[t].to_i }.merge("all" => counts.values.sum)
   end
+
+  # Payment filter of the Bookings list (V3 F4), in SQL: not_paid (open), overdue, follow_up_due (follow-up date has come and still
+  # open), paid. See BookingPayments::Groups. Any other value: no filter.
+  scope :payment_filter, lambda { |filter, today = Date.current|
+    next all unless BookingPayments::Groups::FILTERS.include?(filter.to_s)
+
+    scope = joins("JOIN #{BookingPayments::Groups.sql(today:)} ON pay.booking_id = bookings.id")
+    case filter.to_s
+    when "not_paid" then scope.where("pay.grp = 'open'")
+    when "overdue" then scope.where("pay.od")
+    when "follow_up_due" then scope.where("pay.grp = 'open' AND bookings.follow_up_on <= ?", today)
+    else scope.where("pay.grp = 'paid'")
+    end
+  }
+
+  # Counts of the four filters over the scope (one query). Follow-up Due is shown by the screen only when it is above 0.
+  def self.payment_counts(scope, today = Date.current)
+    row = scope.joins("JOIN #{BookingPayments::Groups.sql(today:)} ON pay.booking_id = bookings.id").pick(
+      Arel.sql("COUNT(*) FILTER (WHERE pay.grp = 'open')"), Arel.sql("COUNT(*) FILTER (WHERE pay.od)"),
+      Arel.sql(sanitize_sql_array([ "COUNT(*) FILTER (WHERE pay.grp = 'open' AND bookings.follow_up_on <= ?)", today ])),
+      Arel.sql("COUNT(*) FILTER (WHERE pay.grp = 'paid')")
+    )
+    %i[not_paid overdue follow_up_due paid].zip(row).to_h.transform_values(&:to_i)
+  end
+
+  # A follow-up date has come (V3 F4) and the booking is not settled: the bell and the row's "Follow up today / since".
+  scope :follow_up_due, ->(today = Date.current) { where("bookings.follow_up_on <= ?", today).payment_filter("follow_up_due", today) }
 
   def tab(today = Date.current)
     return self[:tab_value] if has_attribute?(:tab_value)
 
     statuses = trips.map(&:status)
-    return "pending" if statuses.intersect?(WAITING)
+    return "cancelled" if statuses.include?("cancelled") && (statuses - %w[cancelled rejected]).empty?
+    return "pending" if statuses.intersect?(WAITING) || cancellation_requested?
 
     approved = trips.select(&:approved?)
     return "rejected" if approved.empty?
@@ -154,20 +202,32 @@ class Booking < ApplicationRecord
     approved.map { |t| t.day.date }.max < today ? "completed" : "approved"
   end
 
-  # Status shown on the booking: a waiting trip first, else Unassigned / Assigned (approved trips, from
-  # Bookings::Assignment), Completed, Rejected or Cancelled.
+  # A customer's cancellation request waits for us (V3 F1).
+  def cancellation_requested? = cancellations.any?(&:open?)
+
+  # Status shown on the booking: Cancelled, a cancellation request waiting, a waiting trip, else Unassigned / Assigned
+  # (approved trips, from Bookings::Assignment), Completed or Rejected.
   def status_label(today = Date.current)
     statuses = trips.map(&:status)
+    return "Cancelled" if tab(today) == "cancelled"
+    return "Cancellation Requested" if cancellation_requested?
     return "Pending Client Acknowledgement" if statuses.include?("awaiting_ack")
     return "Awaiting Client Approval" if statuses.include?("awaiting_client")
     return "Ready for Approval" if statuses.include?("pending")
 
     case tab(today)
-    when "rejected" then statuses.all?("cancelled") ? "Cancelled" : "Rejected"
+    when "rejected" then "Rejected"
     when "completed" then "Completed"
     else trips.select(&:approved?).any?(&:unassigned) ? "Unassigned" : "Assigned"
     end
   end
+
+  # When They Pay and the Payment Terms copied when it was made (V3 F2); older bookings use the client's setting now.
+  def payment_copied? = payment_timing.present?
+  def payment_timing_now = payment_timing.presence || client.payment_timing_now
+  def payment_terms_now = payment_copied? ? payment_terms_days.to_i : client.terms_days
+  # Pay before the trip on an invoice (not paid in the Convoy App).
+  def pay_before? = paid_by_client? && payment_timing_now == "before"
 
   # Estimate of the booking: its trips but the rejected and cancelled ones.
   def estimate_total = trips.reject { |t| t.rejected? || t.cancelled? }.sum(&:estimate_amount)

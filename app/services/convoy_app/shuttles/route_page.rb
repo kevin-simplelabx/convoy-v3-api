@@ -32,10 +32,18 @@ module ConvoyApp
       end
 
       # Shared with Schedule: the pieces both pages show.
+      # V3 H1: the label band (route_label, else the name; route_color + route_text_color), shape, from / to, sites.
       def self.route_json(trip, pinned:, usual:)
-        { id: trip.id, name: trip.title, label: trip.label, tags: Shuttles.tags(trip), no_fixed_bus: trip.no_fixed_bus, pinned:,
-          directions: Shuttles.direction_list(trip), usual: usual.trip_id == trip.id }
+        stops = trip.stops_in(1)
+        { id: trip.id, name: trip.title, label: trip.label, route_label: Shuttles.route_label(trip), route_color: trip.route_color,
+          route_text_color: trip.route_text_color, shape: Shuttles.shape(trip), from: stops.first && Shuttles.place(stops.first),
+          to: stops.last && Shuttles.place(stops.last), site: Shuttles.route_site(trip), sites: Shuttles.sites(trip), tags: Shuttles.tags(trip),
+          no_fixed_bus: trip.no_fixed_bus, pinned:, directions: Shuttles.direction_list(trip), usual: usual.trip_id == trip.id }
       end
+
+      # H2: the stop picture row and viewer: the stop's photos (the app shows photos[0]), its Street View link, the description
+      # drivers and riders both see (Stop Details › Description for the Driver).
+      def self.stop_media(stop) = { note: stop.driver_note.presence, photos: stop.photos.map { it.decorate.file_info(:photo, versions: [ :thumb ]) }, street_view_url: stop.street_view_url }
 
       private
 
@@ -63,7 +71,7 @@ module ConvoyApp
         pinned = ShuttlePin.exists?(app_account_id: @account.id, trip_id: @trip.id)
         {
           employer: @employer.json, route: self.class.route_json(@trip, pinned:, usual: @usual),
-          today: @today, date: @date, direction: @direction, direction_name: DIRECTIONS.fetch(@direction),
+          today: @today, date: @date, direction: @direction, direction_name: DIRECTIONS.fetch(@direction), direction_dest: Shuttles.dest(@trip, @direction),
           day: day_json(day), strip: @days.strip.map { strip_json(it) }, next_change: next_change,
           usual: usual_json, timings: timings.map { timing_json(it) }, selected_run_id: chosen&.run&.id,
           timing: chosen && detail(chosen, timings), stops: chosen ? nil : closed_stops
@@ -81,13 +89,14 @@ module ConvoyApp
           shifts: day.shifts.map { { direction: it[:direction], name: DIRECTIONS[it[:direction]], minutes: it[:minutes] } } }
       end
 
+      # run_day false (a weekend or another day the route never runs): no dot on the date dropdown (V3 H1).
       def strip_json(day)
-        day_json(day).merge(date: day.date, weekday: day.date.wday, changes: day.changes)
+        day_json(day).merge(date: day.date, weekday: day.date.wday, changes: day.changes, run_day: @days.run_day?(day.date))
       end
 
       def next_change
-        found = @days.strip(@today + 1, NEXT_CHANGE_DAYS).find { it.state != "service" }
-        found && day_json(found).merge(date: found.date)
+        found = @days.next_change(@today + 1)
+        found && day_json(found).merge(date: found.date, changes: found.changes)
       end
 
       def usual_json
@@ -106,7 +115,9 @@ module ConvoyApp
       end
 
       def closed_stops
-        @trip.stops_in(@direction).map { { stop_id: it.id, name: it.name_in(@direction), time: nil } }
+        stops = @trip.stops_in(@direction)
+        ActiveRecord::Associations::Preloader.new(records: stops, associations: :photos).call
+        stops.map { { stop_id: it.id, name: it.name_in(@direction), time: nil, address: it.address, **self.class.stop_media(it) } }
       end
 
       def detail(timing, timings)
@@ -116,9 +127,9 @@ module ConvoyApp
         stops_list = lead.trip.stops_in(@direction)
         events = lead.stop_events.index_by(&:position)
         live = Portal::RunState.on_road?(timing.state)
-        nxt = planned.find { !(events[it[:position]]&.departed_at || events[it[:position]]&.skipped) } if live
+        nxt = Late.next_stop(lead, planned) if live
         position = live ? lead.vehicle&.live_position : nil
-        late = late_minutes(lead, position, nxt)
+        late = Late.minutes(lead, position, nxt, @now)
         {
           run_id: timing.run.id, occurrence_id: lead.id, time: lead.start_time_hm, state: timing.state, state_label: Portal::RunState::LABELS[timing.state] || "Cancelled",
           late_minutes: late, status: status(timing, lead, planned, events, nxt, position, timings),
@@ -126,15 +137,6 @@ module ConvoyApp
           line: planned.filter_map { [ it[:lat].to_f, it[:lng].to_f ] if it[:lat] && it[:lng] },
           position: position && { lat: position.lat.to_f, lng: position.lng.to_f, speed_kmh: position.speed_kmh&.round, heading: position.heading, recorded_at: position.recorded_at }
         }
-      end
-
-      # The next stop's ETA from the live bus against its planned time (never negative; the app shows it from a few minutes).
-      def late_minutes(occ, position, nxt)
-        return unless position && nxt && nxt[:lat] && nxt[:lng]
-
-        planned = LiveMap.at_minute(occ, nxt[:planned_minute])
-        eta = @now + LiveMap.eta_minutes([ position.lat.to_f, position.lng.to_f ], [ nxt[:lat].to_f, nxt[:lng].to_f ]).minutes
-        [ ((eta - planned) / 60).round, 0 ].max
       end
 
       def status(timing, lead, planned, events, nxt, position, timings)
@@ -166,7 +168,7 @@ module ConvoyApp
 
       def bus_json(occ, change, regulars, relief, alerts)
         v = occ.vehicle
-        info = occ.decorate.driver_info
+        info = occ.decorate.customer_driver_info
         { occurrence_id: occ.id, slot_no: occ.slot_no, part: occ.part, plate: v&.plate, description: v && [ v.make, v.model ].compact.join(" ").presence,
           seats: v&.seats, photo: v&.decorate&.photo_info, no_fixed_bus: @trip.no_fixed_bus,
           driver: info && { name: info[:name], photo: info[:photo], relief: change&.dig(:kind) == "driver", regular_name: relief[occ.id] },
@@ -188,7 +190,7 @@ module ConvoyApp
       def relief_names(occs)
         own = Driver.where(id: occs.filter_map(&:original_driver_id)).index_by(&:id)
         operator = OperatorDriver.where(id: occs.filter_map(&:original_operator_driver_id)).index_by(&:id)
-        occs.to_h { |o| [ o.id, (own[o.original_driver_id] || operator[o.original_operator_driver_id])&.name ] }
+        occs.to_h { |o| [ o.id, (own[o.original_driver_id] || operator[o.original_operator_driver_id])&.customer_name ] }
       end
 
       # For a bus change: where the rider boards, when they are (or were) told, 1 hour before the bus reaches that stop.
@@ -227,7 +229,7 @@ module ConvoyApp
           { position: s[:position], stop_id: stop.id, name: s[:name], address: stop.address, planned_time: s[:planned_time],
             planned_at: LiveMap.at_minute(lead, s[:planned_minute]), boarding: s[:use].in?(%w[pu both]), alighting: s[:use].in?(%w[do both]),
             my_stop: mine && default_bell, bell: bells.fetch(stop.id, default_bell), done: ended || !!(e&.departed_at || e&.skipped),
-            next: !!(nxt && nxt[:position] == s[:position]), arrived_at: e&.arrived_at, street_view_url: stop.street_view_url,
+            next: !!(nxt && nxt[:position] == s[:position]), arrived_at: e&.arrived_at, **self.class.stop_media(stop),
             lat: s[:lat]&.to_f, lng: s[:lng]&.to_f }
         end
       end

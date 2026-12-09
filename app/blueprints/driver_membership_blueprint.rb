@@ -10,6 +10,7 @@ class DriverMembershipBlueprint < Blueprinter::Base
   end
   field(:employer_name) { |m| DriverMembership.employer_name(m) }
   field(:managed_by) { |m| m.company.name if m.is_a?(OperatorDriver) }
+  field(:shown_to_customers) { |m| DriverMembership.shown_to_customers(m) }
   field(:name_on_record) { |m| m.name }
   fields :invited_at, :joined_at, :left_at
   # Employment History: completed runs at that company (pass metrics: DriverApp::Metrics.call).

@@ -94,7 +94,7 @@ module DriverApp
     def contractor(occ)
       return unless occ.trip&.subcontracted?
 
-      { name: occ.client&.name, requires_app: occ.trip.require_contractor_app, choice: occ.contractor_app_choice,
+      { name: occ.client&.name, app_name: occ.client&.name, requires_app: occ.trip.require_contractor_app, choice: occ.contractor_app_choice,
         chosen_at: occ.contractor_app_chosen_at }
     end
 

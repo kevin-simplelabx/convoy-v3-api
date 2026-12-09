@@ -3,7 +3,7 @@
 # then verified). The companies the driver works for get the new copy.
 module DriverApp
   class SaveProfile < ApplicationService
-    LABELS = { "name" => "Full Name", "date_of_birth" => "Date of Birth", "nationality" => "Nationality",
+    LABELS = { "name" => "Full Name", "preferred_name" => "Preferred Name", "date_of_birth" => "Date of Birth", "nationality" => "Nationality",
                "residential_status" => "Residential Status", "id_number" => "NRIC / FIN", "address" => "Residential Address",
                "postal_code" => "Postal Code" }.freeze
 

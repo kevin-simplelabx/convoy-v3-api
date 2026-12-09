@@ -145,6 +145,11 @@ class Rack::Attack
     req.ip if req.post? && req.path.start_with?("/api/v1/public/share_forms/")
   end
 
+  # What's new for the apps (public): 60 per minute per IP
+  throttle("app_releases/ip", limit: 60, period: 60) do |req|
+    req.ip if req.path.match?(%r{\A/api/v1/apps/[^/]+/releases})
+  end
+
   # Staff Access confirmation page (public, token in the URL): 30 per 10 minutes per IP, so links can't be guessed
   throttle("domain_confirmations/ip", limit: 30, period: 600) do |req|
     req.ip if req.path.start_with?("/domain_confirmations/")

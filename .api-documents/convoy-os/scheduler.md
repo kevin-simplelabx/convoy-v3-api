@@ -52,7 +52,7 @@ the unassigned runs (bottom or right tray) and the workshop visits (purple block
   "data": {
     "vehicles": [ { "id": 14, "plate": "PC8841T", "seats": 23, "make": "Toyota", "model": "Coaster", "ownership": "own",
                     "size": "medium", "size_name": "Medium Bus", "vip": false, "tags": [], "default_picture": "coaster",
-                    "photo": null, "driver": { "id": 10, "kind": "own", "name": "Siti Nurhaliza", "phone": "+6590034455", "photo": "/api/v1/downloads/<token>" },
+                    "photo": null, "driver": { "id": 10, "kind": "own", "name": "Siti Nurhaliza", "preferred_name": "Siti", "phone": "+6590034455", "photo": "/api/v1/downloads/<token>" },
                     "operator": null, "vehicle_team": { "id": 1, "name": "East", "color": "#0B6E6E" },
                     "insurance": { "insurer": null, "ends_on": null, "status": "none" }, "plate_conflict": false } ],
     "occurrences": [ { "id": 490, "key": "t8|2026-11-02|1|1|1", "date": "2026-11-02",
@@ -285,7 +285,7 @@ Drawer response = the run row plus:
 
 | Action | Call | Notes |
 | --- | --- | --- |
-| Cancel | `PATCH /occurrences/:id/cancel` `{ lock_version, by_client }` | `by_client: true` = cancelled at the client's request (Trip History: Cancelled by Client); default by us |
+| Cancel | `PATCH /occurrences/:id/cancel` `{ lock_version, by_client }` | `by_client: true` = cancelled at the client's request (Trip History: Cancelled by Client): `cancelled_at` keeps the date **and time**, and Client Invoices charges the client's cancellation policy measured from it (V3 F1). Default by us: no fee (E9) |
 | Restore | `PATCH /occurrences/:id/restore` `{ lock_version }` | |
 | More › Force End Trip | `PATCH /occurrences/:id/end` `{ lock_version }` | Show it on a run on the road (`grid_status: "live"`). The run ends now: `status: "completed"`, `grid_status: "done"`, `ended_at`, `ended_by`; the planned `ends_at` / `end_time` stay. No undo. `422`: "This run has not started", "This run has already ended", "This run has no bus", "This run is cancelled" |
 | Raise an Issue | `POST /occurrences/:id/issue` `{ reason }` | Only on a run that is done ("An issue can be raised on a completed run only"); holds the driver's pay. `422` "Driver pay for <Month YYYY> is confirmed. Reopen it in HR, Earnings first" once that month is confirmed; `422` "Say what the issue is" with no reason |
@@ -334,7 +334,7 @@ completed by the clock (its end time passed) keeps its version. Leaving `lock_ve
 { "data": { "list": "AM13 route list Nov.pdf",
             "stops": [ { "name": "Bedok Court Main Gate", "time": "06:35",
                          "students": [ { "key": "2d9ea1b7-...", "name": "Lim Jia Hui", "class_name": "P3", "parent_name": "Mdm Lim",
-                                         "phone": "91234567", "phone2": null, "note": null, "status": "expected",
+                                         "phone": "91234567", "phone2": null, "phone2_name": null, "note": null, "status": "expected",
                                          "boarded_at": null, "alighted_at": null, "by": null, "at": null } ] } ] } }
 ```
 
@@ -495,6 +495,18 @@ Sydney" / "Flight to London"), `terminal`, `wait_minutes` (arrival, > 0), `meet_
 `head_count` is kept on a **Corporate Shuttle** only; the server saves `false` for every other kind (Ad Hoc / Charter, Airport
 Transfer, Disposal: the form has no count option; School Run: counted by the Driver app when it has no name list).
 
+**Route Label and Colour** (V3 G1, Corporate Shuttle only; the box above Route Tags): `route_label` (optional, up to 32
+characters, spaces at the ends trimmed on save; empty → riders see the trip `title`) and `route_color` (hex, one of the 10
+swatches below; omitted → Teal). Other kinds ignore both: the server saves `null` (no error). A label over 32 characters or a
+colour outside the list → `422`. Both come back on the trip with `route_text_color` (the chip's text: `#212121` on Yellow,
+`#FFFFFF` on the rest; `null` when the trip has no colour). `color` (calendar colour) is a different field.
+
+| Swatch | Teal | Blue | Purple | Orange | Green | Red | Pink | Yellow | Slate | Black |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `route_color` | `#007A80` | `#3267D6` | `#7B4BC0` | `#C25E00` | `#1E8E3E` | `#D93025` | `#AD1457` | `#F9AB00` | `#5F6B70` | `#212121` |
+
+Preview chip: text = `route_label` or, when empty, the trip title; background `route_color`; text colour `route_text_color`.
+
 **School Run**: `session` (`am` / `pm`), `paid_months_mode` (`all`, `some`, `part`), `unpaid_months` (int[] 1–12),
 `unpaid_month_share` (% for `part`), `charge_no_school_days`. Read only: `school_time_estimated`, `route_list_name`, `route_list_imported_at`.
 
@@ -502,7 +514,7 @@ Transfer, Disposal: the form has no count option; School Run: counted by the Dri
 
 | Key | Item fields |
 | --- | --- |
-| `stops_attributes` | `id, direction (1, or 2 = return stops), position (0..), name, return_name, use (pu / do / both / via), address, lat, lng, driver_note, street_view_url, client_site_id, scheduled_time, _destroy, photos_attributes [{ id, photo, position, _destroy }], students_attributes [{ id, position, name, class_name, parent_name, phone, phone2, note, _destroy }]` |
+| `stops_attributes` | `id, direction (1, or 2 = return stops), position (0..), name, return_name, use (pu / do / both / via), address, lat, lng, driver_note, street_view_url, client_site_id, scheduled_time, _destroy, photos_attributes [{ id, photo, position, _destroy }], students_attributes [{ id, position, name, class_name, parent_name, phone, phone2, phone2_name, note, _destroy }]` |
 | `route_vias_attributes` | `id, direction, from_position (the stop before the pin), position, lat, lng, _destroy` |
 | `vehicle_requirements_attributes` | `id, vehicle_type_id, count, _destroy` |
 | `vehicle_slots_attributes` | `id, slot_no (1..vehicles_count), vehicle_id (empty = unassigned), price (when price_set each), _destroy` |
@@ -992,3 +1004,7 @@ Renew moves the policy to Past Policies and starts a new one with insurer, agent
 | Assignment `assignee` | `own`, `operator`, `none` |
 | Pay / cost basis | `run`, `day`, `month` (`hour` for Disposal drops) |
 | School plan session | `AM`, `PM`, `CCA` (`plan.session` in the route drawer) |
+
+### Driver names (V3 G4, G5)
+
+Convoy OS shows the driver's full `name` and, beside it, `preferred_name` (the driver's own name from the Driver app, `null` when empty) on the run `driver`, the vehicle `driver` and `upcoming_drivers[].driver`. **Share Tracking Link** `snapshot.driver` is not the full name: it is the company's Display Name for the driver (Drivers › Shown to Your Customers), else the first name, taken when the link is shared (share again to refresh).

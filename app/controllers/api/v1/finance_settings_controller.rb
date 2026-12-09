@@ -15,6 +15,17 @@ module Api
         render_settings
       end
 
+      # PATCH /finance/settings/invoicing { mode: convoy | manual } — How You Invoice, saved at once (V3 F3). Locked settings
+      # stay locked. Switching to Convoy Invoices keeps open Invoice Log items until they are ticked off.
+      def invoicing
+        authorize :finance, :update_settings?
+        raise ApplicationService::Error, "Finance Settings are locked. Unlock to change them" if settings.locked?
+        raise ApplicationService::Error, "Pick Convoy Invoices or Manual" unless FinanceSetting.invoicing_modes.key?(params[:mode].to_s)
+
+        settings.update!(invoicing_mode: params[:mode], audit_comment: "How You Invoice: #{FinanceSetting::INVOICING_MODES[params[:mode]]}")
+        render_settings
+      end
+
       def lock
         authorize :finance, :update_settings?
         settings.update!(locked_at: Time.current, locked_by: current_user) unless settings.locked?

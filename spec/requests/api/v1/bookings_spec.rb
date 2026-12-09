@@ -73,7 +73,7 @@ RSpec.describe "Bookings" do
     get api_v1_bookings_path
     expect(json[:data].first).to include(number: "SD26000001", kinds: [ "Ad Hoc / Charter", "Ad Hoc / Charter, Two Way", "Disposal", "Airport Transfer" ],
                                          dates: %w[2026-11-04 2026-11-05], trips_count: 4)
-    expect(json[:meta][:counts]).to eq(pending: 1, approved: 0, rejected: 0, completed: 0)
+    expect(json[:meta][:counts]).to eq(all: 1, pending: 1, approved: 0, rejected: 0, cancelled: 0, completed: 0)
     get api_v1_bookings_path, params: { q: "alex" }
     expect(json[:meta][:count]).to eq(1)
     get api_v1_bookings_path, params: { q: "nobody" }
@@ -143,7 +143,9 @@ RSpec.describe "Bookings" do
     approved = record([ { date: "2026-11-04", trips: [ one_way, one_way ] } ])
     rejected = record([ { date: "2026-11-04", trips: [ one_way ] } ])
     completed = record([ { date: "2026-11-03", trips: [ one_way ] } ])
+    cancelled = record([ { date: "2026-11-05", trips: [ one_way, one_way ] } ])
     within_tenant(company) do
+      Booking.find(cancelled[:id]).trips.each_with_index { |t, i| t.update!(status: i.zero? ? "cancelled" : "rejected") }
       Booking.find(approved[:id]).trips.each_with_index { |t, i| t.update!(status: i.zero? ? "approved" : "rejected") }
       Booking.find(rejected[:id]).trips.update_all(status: "rejected")
       Booking.find(completed[:id]).trips.update_all(status: "approved")
@@ -152,7 +154,9 @@ RSpec.describe "Bookings" do
 
     get api_v1_bookings_path, params: { tab: "approved" }
     expect(json[:data].pluck(:id, :status_label)).to eq([ [ approved[:id], "Assigned" ] ]) # no Scheduler trips here: nothing waits for a bus
-    expect(json[:meta]).to include(tab: "approved", counts: { pending: 1, approved: 1, rejected: 1, completed: 1 })
+    expect(json[:meta]).to include(tab: "approved", counts: { all: 5, pending: 1, approved: 1, rejected: 1, cancelled: 1, completed: 1 })
+    get api_v1_bookings_path, params: { tab: "cancelled" }
+    expect(json[:data].pluck(:id, :status_label)).to eq([ [ cancelled[:id], "Cancelled" ] ])
     get api_v1_bookings_path, params: { tab: "completed" }
     expect(json[:data].pluck(:id, :status_label)).to eq([ [ completed[:id], "Completed" ] ])
     get api_v1_bookings_path

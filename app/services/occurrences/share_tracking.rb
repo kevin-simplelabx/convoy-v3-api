@@ -1,5 +1,5 @@
 # Share Tracking Link (trip drawer): a public link for one run with a snapshot of the trip (stops with pins and times,
-# the bus, the driver's first name). One link per run, refreshed on every share; closes 24 hours after the run ends.
+# the bus, the driver's Display Name or first name). One link per run, refreshed on every share; closes 24 hours after the run ends.
 module Occurrences
   class ShareTracking < ApplicationService
     def initialize(occurrence, user)
@@ -40,9 +40,7 @@ module Occurrences
       { plate: v.plate, seats: v.seats, picture: v.decorate.default_picture }
     end
 
-    def driver_first_name
-      name = @occ.driver&.name || @occ.operator_driver&.name || @occ.driver_name
-      name&.split&.first
-    end
+    # What the customer sees: the company's Display Name for the driver, else their first name.
+    def driver_first_name = @occ.decorate.customer_driver_info&.dig(:name)
   end
 end

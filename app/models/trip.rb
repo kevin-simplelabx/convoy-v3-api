@@ -56,6 +56,8 @@
 #  requestor_phone          :string
 #  require_contractor_app   :boolean          default(FALSE), not null
 #  return_billing           :string
+#  route_color              :string(7)
+#  route_label              :string(32)
 #  route_list_imported_at   :datetime
 #  route_list_name          :string
 #  route_tags               :string           default([]), not null, is an Array
@@ -202,6 +204,14 @@ class Trip < ApplicationRecord
   normalizes :days, with: ->(v) { Array(v).compact_blank.map(&:to_i).uniq.sort }
   tag_list :route_tags
 
+  # Corporate Shuttle Route Label colours (the HTML's swatches, key => hex); Yellow takes dark text, the rest white.
+  ROUTE_COLORS = { "teal" => "#007A80", "blue" => "#3267D6", "purple" => "#7B4BC0", "orange" => "#C25E00", "green" => "#1E8E3E",
+                   "red" => "#D93025", "pink" => "#AD1457", "yellow" => "#F9AB00", "slate" => "#5F6B70", "black" => "#212121" }.freeze
+  DEFAULT_ROUTE_COLOR = ROUTE_COLORS.fetch("teal")
+  DARK_TEXT_ROUTE_COLORS = [ ROUTE_COLORS.fetch("yellow") ].freeze
+  normalizes :route_label, with: ->(v) { v.to_s.strip.presence }
+  normalizes :route_color, with: ->(v) { v.to_s.strip.upcase.presence }
+
   # Shuttle price table from the form: [{row: "all"|"d1"|"d1r0", col: "all"|"1", amount}] (written by Trips::Timetable).
   attr_accessor :price_cells_input
 
@@ -223,6 +233,8 @@ class Trip < ApplicationRecord
   validates :pax, numericality: { only_integer: true, greater_than_or_equal_to: 0 }
   validates :price, :meet_and_greet_fee, numericality: { greater_than_or_equal_to: 0 }
   validates :flight_city, length: { maximum: 80 }
+  validates :route_label, length: { maximum: 32 }
+  validates :route_color, inclusion: { in: ROUTE_COLORS.values, message: "must be one of the route colours" }, allow_nil: true
   validates :trip_value, numericality: { greater_than_or_equal_to: 0 }
   validates :wait_minutes, numericality: { greater_than: 0, message: "must be entered for an arrival" }, if: -> { airport_transfer? && arrival? }
   validates :airport_direction, presence: true, if: :airport_transfer?
@@ -298,6 +310,9 @@ class Trip < ApplicationRecord
     paid_months_some? ? 0 : unpaid_month_share / 100.0
   end
 
+  # Text colour on the route chip: dark on Yellow, white on the rest (nil when there is no chip).
+  def route_text_color = route_color && (DARK_TEXT_ROUTE_COLORS.include?(route_color) ? "#212121" : "#FFFFFF")
+
   private
 
   def fill_defaults
@@ -305,6 +320,12 @@ class Trip < ApplicationRecord
     self.end_mode = "never" if days.any? && ends_none?
     # Only a Corporate Shuttle has a head count option (a School Run counts when it has no name list, the rest never count).
     self.head_count = false unless corporate_shuttle?
+    # Route label + colour belong to a Corporate Shuttle only (ignored on other kinds); a shuttle always has a colour.
+    if corporate_shuttle?
+      self.route_color ||= DEFAULT_ROUTE_COLOR
+    else
+      self.route_label = self.route_color = nil
+    end
     # A trip for a main contractor is sub-contracted unless the form says otherwise.
     self.subcontracted = true if new_record? && client&.main_contractor? && !subcontracted_changed?
     self.service_for = client_end_customer.name if client_end_customer && service_for.blank?

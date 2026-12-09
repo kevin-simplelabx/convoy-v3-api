@@ -34,7 +34,7 @@ A run (Bookings, Shuttles):
 ```json
 { "id": 901, "date": "2026-11-04", "kind": "corporate_shuttle", "kind_label": "Shuttle, morning", "title": "Staff Shuttle", "label": "S-08", "site": { "id": 1, "name": "Punggol" },
   "starts_at": "…", "ends_at": "…", "state": "on_the_way", "state_label": "On the way",
-  "booking": null, "bus": { "plate": "PD6604E", "model": "Yutong ZK6107", "seats": 40 }, "driver": { "name": "Kumar" },
+  "booking": null, "bus": { "plate": "PD6604E", "model": "Yutong ZK6107", "seats": 40 }, "driver": { "name": "Kumar" },  /* Display Name set by the company, else the driver's first name */
   "next_stop": { "name": "Blk 101 Punggol Field", "planned_at": "…", "eta_at": "…" },
   "position": { "lat": 1.3984, "lng": 103.9072, "speed_kmh": 25, "heading": 90, "recorded_at": "…" },
   "line": [ [1.3984, 103.9072], [1.4043, 103.902] ] }
@@ -76,3 +76,5 @@ At least 2 characters (name, level or rider id); up to 6 legs from today's Schoo
 
 "Picked up / Dropped off HH:MM at <stop>"; click → the run (`run_id`) with the student highlighted. `status`: `waiting`,
 `on_board`, `at_school`, `dropped_off`, `not_required` (Bus Not Required), `no_show`.
+
+> **Driver name (V3 G4):** `driver.name` on the map and Shuttles is what the company shows its customers: its Display Name and Display Photo for the driver, else the driver's first name and the photo they shared. The full name is never sent.

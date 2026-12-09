@@ -314,7 +314,8 @@ Each trip is approved, edited or rejected **on its own** (see [Approve, reject a
 
 | Param | Description |
 | --- | --- |
-| `tab` | `pending` (default), `approved`, `rejected`, `completed` |
+| `tab` | `all` (first tab, V3 F4), `pending` (default), `approved`, `rejected`, `cancelled`, `completed`. With a `payment` filter and no `tab`, `all` |
+| `payment` | V3 F4: `not_paid`, `overdue`, `follow_up_due`, `paid` (omit for All). Filtered in SQL; picking one switches the screen to the **All** tab |
 | `q` | Search Booking ID, coordinator name / email / phone, client name |
 | `page`, `limit` | Paging. Newest first |
 
@@ -327,16 +328,32 @@ Each trip is approved, edited or rejected **on its own** (see [Approve, reject a
     "kinds": ["Ad Hoc / Charter, Two Way", "Ad Hoc / Charter", "Disposal", "Airport Transfer"],
     "dates": ["2026-11-05", "2026-11-06", "2026-11-07"], "trips_count": 4, "estimate_amount": "766.0" }
 ],
-  "meta": { "page": 1, "limit": 50, "count": 1, "pages": 1, "tab": "pending",
-            "counts": { "pending": 3, "approved": 0, "rejected": 1, "completed": 0 } } }
+  "meta": { "page": 1, "limit": 50, "count": 1, "pages": 1, "tab": "pending", "payment": null,
+            "counts": { "all": 4, "pending": 3, "approved": 0, "rejected": 1, "cancelled": 0, "completed": 0 },
+            "payment_counts": { "not_paid": 2, "overdue": 1, "follow_up_due": 1, "paid": 1 } } }
 ```
 
-- Tab labels: "Pending 3", "Approved 0"... from `meta.counts` (counts ignore `q`).
+- Tab labels: "All 4", "Pending 3", "Approved 0"... from `meta.counts` (counts ignore `q` but **follow the Payment filter**, V3 F4). Tabs in order:
+  All, Pending, Approved, Rejected, Cancelled, Completed.
+- **Payment** filter row under the tabs (V3 F4): All, **Not Paid (n)**, **Overdue (n)**, **Follow-up Due (n)** (show it only when
+  `follow_up_due > 0`), **Paid (n)**; counts from `meta.payment_counts` (whole company, ignore the tab and `q`). Picking one sends
+  `payment=` with `tab=all`. Not Paid = invoiced and not fully paid (Awaiting Payment, Due Now, Overdue, Partly Paid, Invoiced not
+  paid) or money left after a cancellation (Refund Due, Balance Due); Overdue = Overdue, Balance Due or an after-the-trip invoice
+  past its due date (a pay-before invoice already part paid reads Partly Paid, so it is not Overdue; Due Now is not Overdue);
+  Paid = Paid, Refunded or an after-the-trip invoice paid; Follow-up Due = the follow-up date has come and the booking is not
+  settled (Not Paid and Overdue rules above).
+- `follow_up` (V3 F4, every booking): `{ next_on, due, text, due_text }`. Under the payment badge show `text` in orange when
+  `due` ("Follow up today" / "Follow up since 05/12"); `next_on` is the latest follow-up's "follow up again on" date.
 - Columns: Booking ID `number`, Type `kinds`, Dates `dates`, Client `client.name` (+ `client_site.name`), Requested By
   `coordinator_name` / phone / email, Status `status_label`, Est. Total `estimate_amount`.
-- `tab` rules: **pending** — a trip waits (ready for approval, waiting for the client); **rejected** — no trip approved;
-  **completed** — every approved trip's date has passed; **approved** — the rest.
-- `status_label` → badge tone: Ready for Approval (info), Pending Client Acknowledgement (warning), Awaiting Client Approval
+- `tab` rules: **cancelled** — nothing left but cancelled / declined trips, at least one cancelled; **pending** — a trip
+  waits (ready for approval, waiting for the client) or a customer's cancellation request waits; **rejected** — no trip
+  approved; **completed** — every approved trip's date has passed; **approved** — the rest. Tabs in order: Pending,
+  Approved, Rejected, Cancelled, Completed.
+- A **Cancellation Policy** button before New Booking opens the company policy ([§ Cancellations](#cancellations-v3-f1)).
+- `payment` (V3 F2): the payment badge under the status, `{ key, label, tone, sub }`, worked out from the booking's
+  invoices ([§ Payment](#payment-v3-f2)); tone → colour as the other badges, `sub` as the tooltip.
+- `status_label` → badge tone: Cancellation Requested (warning), Ready for Approval (info), Pending Client Acknowledgement (warning), Awaiting Client Approval
   (neutral), Unassigned (neutral: an approved trip's Scheduler run has no vehicle yet), Assigned (success), Rejected (danger),
   Cancelled (neutral), Completed (success).
 - `client_approval` (list and details; `null` unless booked in the Client Portal with the client's approval flow on):
@@ -359,7 +376,7 @@ Convoy App fields (also on the list row: `title`, `payer`):
 | `title` | the booker's name for it ("P4 Learning Journey"); `null` for OS / Portal bookings. Show it beside the number when set |
 | `payer` | `client` (billed to the client after the trip, as before) or `self` (**paid in the Convoy App** when sent: a Personal booking, or "Pay Myself" from a school account; the client is the person's Individual client). `self` bookings are **never** on a Client Invoice |
 | `bill_fund` | `{ id, name }` the school / company fund it is billed to ("Bill to: CCA Fund"), or `null` |
-| `payments` | `self` only: `[{ id, kind: payment\|refund, method: card\|paynow, method_label, amount, card_fee, charged, reference, paid_at, note }]` (simulated). Refunds are made by the system: unconfirmed trips cancelled in the app, a trip you reject, a cancellation you accept (less the charge quoted). A refund is what the trip **paid** when the booking was sent, not its estimate now |
+| `payments` | `self` only: `[{ id, kind: payment\|refund, method: card\|paynow, method_label, amount, card_fee, charged, reference, paid_at, note }]` (simulated). Refunds are made by the system: unconfirmed trips cancelled in the app, a trip you reject, a cancellation you confirm (less the cancellation fee). A refund is what the trip **paid** when the booking was sent, not its estimate now |
 | `change_replies` | Can't Accept replies to your changes: `[{ id, reason, message, replied_by_name, created_at }]`. The trip stays `awaiting_ack`; send another option (edit the trip) |
 | `copied_from` | `{ id, number }` when made with Book Again |
 | `terms_accepted_at`, `receipt_name`, `receipt_uen`, `receipt_address` | charter terms accepted in the app; the company name a Personal booking's receipt is made out to |
@@ -511,36 +528,274 @@ Saving the booking form with changes to a trip that is not locked moves it to `a
 422 messages: `"Enter the trip value"`, `"Say how the client agreed to the changes"`, `"Enter the reason, the client sees it"`,
 `"This trip is <status> already"`, `"This trip is <status>, so it can't be changed here"`.
 
-### Cancellation requests
+### Cancellations (V3 F1)
 
-A client asks to cancel the booking (the rest of it), **one day** or one trip: from the Convoy App (confirmed trips only;
-trips you have not confirmed are cancelled at once there and you get a `client_cancelled` bell), or recorded here on their
-behalf. The booking shows them in `cancel_requests`:
+One rule set with the Client Portal and the Convoy App. The word is always **cancellation fee**.
 
-```json
-"cancel_requests": [ { "id": 2, "scope": "day", "booking_trip_id": null, "booking_day_id": 31, "trip_ids": [ 7, 8 ], "trip_date": "2026-11-04", "reason": "Trip called off",
-                       "note": "Rain", "fee_quoted": "276.0", "requested_by_name": "Priya Nair", "requested_by_kind": "client_user",
-                       "requested_at": "...", "status": "open", "resolved_at": null, "resolved_by": null, "resolution_note": null } ]
-```
-
-`scope`: `booking` | `day` (`booking_day_id`) | `trip` (`booking_trip_id`); `trip_date` = the trip's or day's date.
-`trip_ids`: the trips the request is for (what the client was quoted, or, recorded here, the scope's trips not cancelled,
-declined or started yet); show "Cancel requested" only on these. Requests made before 17/11/2026 may have `[]`: the whole scope.
-`fee_quoted`: the charge the client was shown before sending (runs starting within the client's `late_cancel_hours` in full,
-else 0); accepting it bills exactly that (the runs count as cancelled when the client asked). `requested_by_kind`: `user`,
-`client_user` or `app_account` (Personal booking).
+**Cancellation Policy** (Bookings page button; Managed Clients › a client, [clients.md](clients.md#cancellation-policy)):
 
 | Action | Call |
 | --- | --- |
-| Record a request | `POST /bookings/:booking_id/cancel_requests` `{ "booking_trip_id": 7 \| "booking_day_id": 31, "reason": "Event moved", "requested_by_name": "Alex" }` (omit both for the whole booking; name defaults to the coordinator) → 201 |
-| Accept | `PATCH /bookings/:booking_id/cancel_requests/:id` `{ "decision": "accept", "note": "Told Alex" }` |
-| Decline | `PATCH /bookings/:booking_id/cancel_requests/:id` `{ "decision": "decline" }` |
+| Company policy | `GET /cancellation_policy` |
+| Save it | `PATCH /cancellation_policy` `{ "tiers": [{ "when": "hours", "hours": 48, "fee": "pct", "value": 50 }, { "when": "day", "fee": "pct", "value": 100 }] }` |
 
-Recording a request when nothing in the scope is left to cancel → 422 `"Nothing left to cancel: every trip has gone, was declined or has started"`.
+```json
+{ "data": { "source": "default", "copied": false, "gst_on": true,
+  "text": "Free if cancelled 48 hours or more before pick-up; 50% of the trip price if less than 48 hours before; the full price on the day of the trip. Fees include GST.",
+  "tiers": [ { "when": "hours", "hours": 48, "fee": "pct", "value": 50, "text": "50%, less than 48 hours before" },
+             { "when": "day", "hours": null, "fee": "pct", "value": 100, "text": "Full, on the day" } ],
+  "gst_note": "GST is on in Finance Settings: % tiers apply to the price incl. GST, a fixed fee is entered incl. GST, and customers see \"incl. GST\"." } }
+```
 
-Accept cancels the request's `trip_ids` only (status `cancelled`), never a trip that had already run when it was sent; for approved trips their Scheduler runs not started yet are cancelled
-(they show as Cancelled on the Scheduler), or the Scheduler trip is removed when it has no runs yet. A booking whose
-trips are all cancelled shows "Cancelled" (Rejected tab). A resolved request can't be resolved again (422).
+- Dialog rows: When (`hours` = "Under X hours" / `day` = "On the day"), Hours, Fee (`pct` = "% of price" / `amount` =
+  "Fixed S$", incl. GST), value; Add Tier (up to 6), delete (at least 1); preview "What customers see" = `text` (send the
+  rows to `PATCH` to see the saved sentence; or build it as in [§ policy sentence](#policy-sentence)). `source`: `default`
+  (nothing saved: the default above), `company`.
+- 422: "Enter the hours for each tier", "A percentage is 0 to 100", "Enter a fixed fee of S$0 or more", "Only one On the Day
+  tier", "Two tiers have the same hours", "Add at least one tier", "No more than 6 tiers".
+- Rules: the matching tier with the **smallest window** wins ("on the day" counts from midnight; "under X hours" = less than
+  X hours before pick-up); earlier than every tier is free. Exactly X hours before is free for that tier. % tiers apply to
+  the trip price incl. GST (the estimate incl. GST when GST is on in Finance Settings).
+- Every new booking (Convoy OS, Client Portal, Convoy App) keeps a **copy** of its client's policy as it is then: a change
+  only affects new bookings.
+
+<a id="policy-sentence"></a>Policy sentence: "Free if cancelled H hours or more before pick-up" (the widest hours tier; only a day tier: "Free if
+cancelled before the day of the trip"), then each hours tier widest first "<what> if less than H hours before", then "<what>
+on the day of the trip"; <what> = "50% of the trip price", "the full price" (100%), "a S$50.00 admin fee" (fixed). "Fees
+include GST." when GST is on.
+
+**On the booking** (`GET /bookings/:id`, `cancellation`; each trip in `days[].trips[]` has `cancellation`):
+
+```json
+"cancellation": {
+  "policy": { "text": "Free if cancelled 48 hours …", "copied": true, "source": "booking", "note": "Policy taken when the booking was made" },
+  "request_waiting": { "ids": [ 12 ], "requested_by_name": "Priya Raman", "requested_at": "…", "source": "portal", "trips_count": 1, "policy_fee": "45.33",
+                       "text": "Priya Raman asked to cancel 1 trip on 8 Dec 2026 in the Client Portal. Policy fee S$45.33 incl. GST. The trips stay booked until SimpleDrive confirms." },
+  "can_cancel_booking": true, "cancel_day_ids": [ 31, 32 ], "cancel_trip_ids": [ 7, 8 ],
+  "log": [ { "id": 13, "kind": "cancellation", "status": "done", "source": "portal", "source_label": "Client Portal", "scope": "booking",
+             "booking_day_id": null, "booking_trip_id": null, "requested_by_name": "Priya Raman", "requested_by_kind": "client_user",
+             "requested_at": "…", "reason": "Team offsite cancelled", "note": null, "how": null, "how_label": null,
+             "cancelled_by_name": "Ops Amy", "cancelled_at": "…",
+             "items": [ { "booking_trip_id": 7, "date": "2026-12-06", "start_time": "08:30", "label": "Ad Hoc / Charter", "pickup": "Mapletree Business City",
+                          "dropoff": "Sentosa Cove", "price": "95.92", "confirmed": true, "tier": "25%, less than 48 hours before", "policy_fee": "23.98", "fee": "11.99" } ],
+             "value": "191.84", "policy_fee": "47.96", "fee": "23.98", "fee_type": "reduced", "gst_on": true,
+             "paid_amount": null, "billing": "next_invoice", "refund_amount": "0.0", "due_amount": "0.0", "bill_to_name": "Google Asia Pacific",
+             "request_id": 12, "answered_at": null, "answered_by": null, "resolution_note": null,
+             "override": { "kind": "reduce", "reason": "Contract client, first cancellation this year", "by": "Ops Amy", "at": "…" },
+             "accounting": true, "summary": "Cancellation fee S$23.98 incl. GST, reduced from S$47.96 incl. GST. Charged on your next invoice." } ] }
+```
+
+- **Cancellations** section under the coordinator: `policy.text`, and `policy.note` in small print (`copied` false = an older
+  booking with no copy: "No copy on this older booking: the client’s own / the company’s policy now").
+- Buttons: **Cancel Booking** when `can_cancel_booking`; **Cancel Day** per day in `cancel_day_ids` (only on bookings of more
+  than one day); **Cancel Trip** on each trip in `cancel_trip_ids`. Read-only users (Convoy Admin): no buttons.
+- `request_waiting` (or null): orange banner with `text` and **Confirm Cancellation** (and Decline).
+- `log` (newest first): one card per entry. `kind` `request` (`status` open / accepted / declined) or `cancellation` (`done`).
+  Header: "Requested" / "Cancelled" + date + who (`requested_by_name` or `cancelled_by_name`), "(Client Portal / Convoy App,
+  asked by …)" from `source_label`, or "for <requested_by_name> (<how_label>)" when the office did it. Badge: Waiting
+  (warning), Confirmed, Declined, Fee Waived, Fee Reduced, Policy Fee, No Fee (from `fee_type`: `none` / `policy` /
+  `reduced` / `waived`). Items: date time | label, `tier`, `fee` (final; `policy_fee` on requests). Sum: "Policy fee | Final
+  fee" incl. GST when `gst_on`; prepaid (`paid_amount` not null): refund / due; `billing` `next_invoice`: "On the next
+  invoice". "Customer’s reason: `reason`". `override` (orange, office only): "Internal: waived / reduced by `by`. `reason`".
+  **Accounting Steps** button when `accounting`.
+- Trip line `days[].trips[].cancellation` (null when none): `{ status: requested | cancelled, policy_fee, fee, tier, text }`
+  — show `text` (e.g. "Cancelled 8 Dec 2026 by Ops Amy. Cancellation fee S$11.99 incl. GST (25%, less than 48 hours
+  before), policy fee S$23.98"). The trip `status` is `cancelled` once done.
+
+**Cancel / Confirm Cancellation dialog**
+
+| Action | Call |
+| --- | --- |
+| Values for the dialog | `GET /bookings/:booking_id/cancellations/preview?scope=booking \| day-<id> \| trip-<id>` or `?request_id=12`, plus `&fee_kind=reduce&amount=20` / `&fee_kind=waive` as typed |
+| Cancel for the client | `POST /bookings/:booking_id/cancellations` `{ "scope": "day-31", "requested_by_name": "Alex", "how": "phone", "reason": "Event moved", "fee_kind": "policy" }` → 201, the booking |
+| Confirm a request | `POST /bookings/:booking_id/cancellations/:id/confirm` `{ "fee_kind": "reduce", "amount": 20, "internal_reason": "Goodwill" }` → the booking |
+| Decline a request | `POST /bookings/:booking_id/cancellations/:id/decline` `{ "note": "Buses already on the way" }` → the booking |
+| Accounting Steps | `GET /bookings/:booking_id/cancellations/:id/accounting` |
+
+```json
+{ "data": { "title": "Cancel Booking", "request_id": null, "policy": "Free if cancelled …", "gst_on": true,
+  "items": [ { "booking_trip_id": 7, "date": "2026-12-09", "start_time": "09:00", "label": "Ad Hoc / Charter", "price": "120.0",
+               "confirmed": true, "tier": "50%, less than 48 hours before", "fee": "60.0" } ],
+  "free_text": null, "value": "120.0", "policy_fee": "60.0", "can_lower": true, "fee": "60.0", "paid": null,
+  "billing": "next_invoice", "refund": "0.0", "due": "0.0",
+  "billing_text": "Billed after the trip: the fee goes on Google’s next invoice; the cancelled trips come off.",
+  "customer_text": "The customer sees the policy fee S$60.00 and the final fee S$60.00 incl. GST. The reason stays internal.",
+  "action": "Cancel for the Client" } }
+```
+
+- Rows: date time, label, price, `tier` ("Not confirmed yet: cancels free" for trips not confirmed), fee; total "Policy fee
+  `policy_fee`" (+ " incl. GST" when `gst_on`). `free_text` when some trips are not confirmed yet.
+- Office cancelling for the client (not a request): **Asked By** (`requested_by_name`, prefill the coordinator), **How**
+  (`how`: `phone` | `email` | `whatsapp` | `in_person`), **Their Reason** (`reason`, optional).
+- When `can_lower`: **Policy Fee / Reduce Fee / Waive Fee** (`fee_kind` `policy` | `reduce` | `waive`); Reduce: `amount`
+  (below the policy fee); Reduce and Waive: **Why** (`internal_reason`, never shown to the customer). Call `preview` again as
+  they type to refresh `fee`, `billing`, `billing_text`.
+- Button = `action` ("Cancel Now" when nothing is confirmed; "Cancel for the Client"; "Confirm Cancellation").
+- After a cancellation with confirmed trips, open Accounting Steps (`meta.cancellation_ids` on the response).
+- 422: "Enter who asked to cancel", "Pick how they asked: Phone, Email, WhatsApp or In person", "Enter the reason for the
+  lower fee (internal, never shown to the customer)", "Enter a fee below the policy fee of S$60.00", "This request is
+  accepted already"; `code: "not_cancellable"` "This can't be cancelled any more: it has gone, is under way or a cancellation
+  is already waiting" / "Nothing here can be cancelled now".
+- What happens: trips not confirmed yet cancel at once, free. Confirmed trips are cancelled with the final fee (split over the
+  trips by their policy fees); their Scheduler runs not started yet are cancelled as **cancelled by the client** (or the
+  Scheduler trip is removed when it has no runs yet). Billed after the trip: the fee goes on the next Client Invoice
+  (Finance › Client Invoices bills it from the cancellation, [finance.md](finance.md)). Prepaid (Convoy App Personal / Pay
+  Myself): `refund` (fee below what was paid: the balance is refunded), `refund_full` (no fee), `due` (fee above what was paid).
+- A trip under way, done or already cancelled cannot be cancelled; a trip in an open request cannot be cancelled again until
+  the request is answered. Fees of a request are as **when the customer asked**.
+
+**Accounting Steps** (was "What to Enter in Xero"; by hand, Xero stays manual):
+
+```json
+{ "data": { "cancellation_id": 13, "title": "Accounting Steps | SD26000101", "sub": "Prepaid S$75.00 | Cancellation fee S$40.88 incl. GST",
+  "steps": [ { "n": 1, "text": "Credit note to Rachel Tan for the full value of the cancelled trips: S$81.75 incl. GST." },
+             { "n": 2, "text": "Invoice for the cancellation fee: S$37.50 + GST S$3.38 (standard-rated), total S$40.88. Line: Cancellation fee, 9 Dec 21:00 trip, 50%, less than 48 hours before" },
+             { "n": 3, "text": "Apply the credit note to the fee invoice (S$40.88)." },
+             { "n": 4, "text": "Refund what is left of the credit: S$34.12." } ],
+  "billing": "refund", "fee_lines": [ "Cancellation fee, 9 Dec 21:00 trip, 50%, less than 48 hours before" ],
+  "documents": [ { "id": 51, "kind": "credit_note", "number": "CN-2026-000004", "total": "81.75", "status": "issued", "in_log": false, "paid": null,
+                   "text": "Credit note CN-2026-000004: S$81.75" },
+                 { "id": 52, "kind": "fee_invoice", "number": "INV-2026-000031", "total": "40.88", "status": "issued", "in_log": false, "paid": "40.88",
+                   "text": "Fee invoice INV-2026-000031: S$40.88" } ],
+  "log_items": [],
+  "note": "Convoy Invoices: Convoy made the credit note and the fee invoice below. The refund is paid outside Convoy; mark it on the booking once done. Linking an accounting software comes later (Integrations)." } }
+```
+
+V3 F3 (How You Invoice, [finance § 10](finance.md#10-how-you-invoice-and-the-invoice-log-v3-f3)): after a cancellation of trips
+already invoiced, or of a booking paid before the trip, `documents` lists the credit note (full value) and the cancellation
+fee invoice paid from it. **Convoy Invoices**: numbered, issued. **Manual**: `status: "todo"`, `number: null`, `in_log: true`
+("Fee invoice (in the Invoice Log): S$40.88, waiting in the Invoice Log"), and `log_items [{ id, kind, kind_label, title, status,
+reference }]` = what finance does in the Invoice Log (credit note, fee invoice, refund, fee still to collect). `note` says which:
+Manual "Manual invoicing: these steps are in the Invoice Log …", Convoy as above, none (billed after the trip, not invoiced: the fee
+goes on the next invoice) "Enter these in your accounting software by hand …". Show the documents (or the note) above the steps.
+Convoy App personal bookings never get documents.
+Emails E14 / E15 are not sent yet (on hold for the templates); everything they need is on the log entries.
+
+### Payment (V3 F2)
+
+<a id="payment-v3-f2"></a>Staff, clients and riders see one payment status, worked out from the booking's invoices and their
+payments (nobody sets it by hand). Draft and Void invoices do not count; credit notes reduce the balance.
+
+**When They Pay** is set per Managed Client in Finance › Client Invoices › Billing Details ([finance § 2.3](finance.md#23-billing-details))
+and copied onto each new booking (Convoy OS, Client Portal, Convoy App) with the Payment Terms; a change only affects new
+bookings, there is no per-booking override. Older bookings (made before 08/12/2026) use the client's setting now (`copied: false`).
+
+| `timing` | Label | What happens |
+| --- | --- | --- |
+| `month` | After the trip, monthly | The month's runs go on the month-end Client Invoice, due by the Payment Terms (default for companies) |
+| `booking` | After the trip, per booking | **Invoice Booking** once the trips are done: a draft from the booking's runs; left off the month-end |
+| `before` | Before the trip | Invoiced once every trip is decided (or **Issue Invoice**), due 7 days after the invoice and no later than 3 days before the first trip; booked less than 3 days ahead = due at once. Never on the month-end (default for individuals) |
+
+**On the booking** (`GET /bookings/:id`, `payment`; every booking response of the Bookings page has it):
+
+```json
+"payment": {
+  "key": "part", "label": "Partly Paid", "tone": "warning", "sub": "S$87.20 left on invoice INV-2026-000020, due 15 Dec 2026",
+  "timing": "before", "timing_label": "Before the trip", "copied": true, "terms_days": 30,
+  "timing_text": "Before the trip: due 7 days after the invoice, no later than 3 days before the first trip",
+  "invoices": [ { "id": 20, "number": "INV-2026-000020", "total": "174.4", "paid": "87.2", "credited": "0.0", "balance": "87.2", "due_on": "2026-12-15" } ],
+  "invoice_text": "Invoice INV-2026-000020: S$174.40, paid S$87.20, S$87.20 to pay",
+  "invoice_id": 20, "record_payment_open": true, "draft_invoice_id": null,
+  "can_issue_invoice": false, "issue_label": null, "trips_to_invoice": 0, "can_invoice_booking": false,
+  "cancellation_money": [], "in_invoice_log": false }
+```
+
+Payment section: status badge (`label`, `tone`) and the line `sub`; When They Pay `timing_text` with a **Billing Details**
+link (`GET /finance/billing/:client_id`); `invoice_text` when there is an invoice and `sub` does not already name it.
+
+| `key` | `label` | `tone` | When |
+| --- | --- | --- | --- |
+| `not_invoiced` | Not Invoiced Yet | neutral | Before the trip, no issued invoice ("Invoiced when the booking is confirmed"; Manual invoicing with the invoice waiting: "In the Invoice Log for finance to make", `in_invoice_log: true`) |
+| `awaiting` | Awaiting Payment | info | Issued, nothing paid, not due yet |
+| `due_now` | Due Now | danger | Due today |
+| `overdue` | Overdue | danger | Due date passed, nothing paid |
+| `part` | Partly Paid | warning | Something paid, a balance left |
+| `paid` | Paid | success | Balance 0 (also Convoy App personal bookings) |
+| `after` | Billed After Trip | neutral | After the trip, not invoiced yet ("On the month-end invoice" / "Invoiced once the trips are done" / "In the Invoice Log for finance to make") |
+| `invoiced` | Invoiced | info / success / danger | After the trip, on an issued invoice; `sub` "Invoice INV-…: Issued \| Partly Paid \| Paid \| Overdue" |
+| `refund_due` | Refund Due | warning | Prepaid cancellation: money to give back |
+| `refunded` | Refunded | neutral | Everything cancelled, the refund marked paid back |
+| `balance_due` | Balance Due | danger | Prepaid cancellation: fee above what was paid, not received yet, and not on an issued cancellation fee invoice (V3 F3: once Convoy / Mark Done issues the fee invoice, the amount is on the invoices: the status follows them and Record Payment settles it) |
+| `released` | Released | neutral | Convoy App personal: everything cancelled and refunded in full |
+
+`held` (Card Held) is in the list of the design but never sent: Convoy App payments are simulated and charged when the booking
+is sent. Several invoices (extra trips) add up: "Invoices INV-7, INV-8 …", `due_on` = the earliest still open.
+
+Actions (hide them for Convoy Admin, view only):
+
+| Button | Shown when | Call |
+| --- | --- | --- |
+| **Issue Invoice** / **Invoice Extra Trips** (`issue_label`) | `can_issue_invoice` (before the trip; `trips_to_invoice` confirmed trips are on no invoice yet) | `POST /bookings/:id/issue_invoice` → the booking (`data`) + `meta: { invoice_id, invoice_number, due_on }`. Toast "Invoice INV-… issued for booking SD…, due 15 Dec 2026". 422 "Every confirmed trip is already invoiced", "This booking is paid after the trip" |
+| **Invoice Booking** | `can_invoice_booking` (per booking: every trip decided, the confirmed ones' days gone, no issued invoice) | `POST /bookings/:id/invoice_booking` → the invoice as `GET /finance/invoices/:id` (a draft, `booking_id` set): open the invoice dialog. An open draft is returned again (`draft_invoice_id`). 422 "Nothing to invoice yet: the trips are not done" |
+| **Record Payment** / **View Invoice** | `invoice_id` set: **Record Payment** for finance users when `record_payment_open`, else **View Invoice** | Opens the invoice dialog (`GET /finance/invoices/:invoice_id`; Record Payment stays finance only) |
+| **Mark Refunded** / **Mark Received** | each `cancellation_money[]` row with `action` | `POST /bookings/:id/cancellations/:cancellation_id/mark_refunded` · `…/mark_received` `{ "reference": "DBS FAST 88123" }` (optional) → the booking. 422 "There is no refund on this cancellation", "Nothing is due on this cancellation", `code: "already_marked"`, `code: "on_invoice"` ("The fee is on invoice INV-…: record the payment there"). Mark Refunded also ticks off the cancellation's open Refund item in the Invoice Log |
+
+```json
+"cancellation_money": [ { "cancellation_id": 13, "kind": "refund", "amount": "54.5", "cancelled_at": "…", "done": false, "action": "Mark Refunded",
+                          "text": "Refund S$54.50 after the cancellation on 9 Dec 2026", "marked_at": null, "marked_by": null, "reference": null } ]
+```
+
+Rules:
+- Before the trip, the invoice is made **by itself** once no trip is waiting (approve, decline, the client's approval
+  declining, a cancellation); issued at once with the next number, one line per confirmed trip at its estimate
+  ("Ad Hoc / Charter, 20 Nov 2026 09:00", "Changi to Marina"), `booking_id` set. Trips confirmed later go on a
+  **separate** invoice (an issued invoice is never changed); Void frees its trips for Issue Invoice again.
+- A prepaid cancellation (before the trip) takes what was paid on the booking's invoices, shared by price over its trips;
+  nothing paid yet = S$0 (never the month-end invoice). V3 F3: the credit note and the fee invoice are made at once (Convoy
+  Invoices) or listed in the Invoice Log (Manual). `refund_due` stays until Mark Refunded (or the Refund item is ticked off);
+  a fee not covered by what was paid is on the invoices once the fee invoice is issued (no `balance_due`, no Mark Received).
+- Manual invoicing: the booking's invoice waits in the Invoice Log (`in_invoice_log: true`, Not Invoiced Yet / Billed After
+  Trip "In the Invoice Log for finance to make") until finance ticks it off with its number; it never counts as invoiced or
+  paid before that. Issue Invoice then returns `meta.in_invoice_log: true` and `invoice_number: null`: toast "Added to the Invoice Log: <title>".
+- The fee invoice made for a cancellation (`booking_cancellation_id`) is on `invoices[]` and adds up with the others; it does
+  not make later trips "extra" (Issue Invoice label) nor block Invoice Booking.
+- Convoy App personal bookings: refunds are made at once in the app, so their cancellations are marked refunded by themselves.
+
+### Payment follow-up and timeline (V3 F4)
+
+Companies without an accounts receivable team follow a booking until it is paid. Ops and finance both log who chased the client.
+`GET /bookings/:id` → `payment` has two more parts: `follow_up` and `timeline`.
+
+```json
+"follow_up": { "next_on": "2026-12-05", "due": true, "text": "Follow up since 05/12", "due_text": "Follow-up due since 5 Dec 2026" },
+"timeline": [
+  { "at": "2026-12-01T10:12:00.000+08:00", "icon": "receipt_long", "tone": "info", "title": "Invoice INV-2026-000020 issued: S$174.40, due 8 Dec 2026",
+    "sub": null, "by": "Ops Amy", "open": false, "end": false, "view": { "id": 20, "kind": "invoice" } },
+  { "at": "2026-12-01T10:15:00.000+08:00", "icon": "outgoing_mail", "tone": "info", "title": "Invoice INV-2026-000020 sent to ap@google.com, CC boss@google.com", "sub": null, "by": "Fin Fay", "open": false, "end": false, "view": null },
+  { "at": "2026-12-03T14:30:00.000+08:00", "icon": "call", "tone": "neutral", "title": "Called: No answer", "sub": "Follow up again on 5 Dec 2026", "by": "Ops Amy", "open": false, "end": false, "view": null },
+  { "at": "2026-12-09T00:00:00.000+08:00", "icon": "schedule", "tone": "danger", "title": "Invoice INV-2026-000020 overdue: S$174.40 not paid by 8 Dec 2026", "sub": null, "by": null, "open": false, "end": false, "view": null },
+  { "at": "2026-12-05T00:00:00.000+08:00", "icon": "support_agent", "tone": "warning", "title": "Follow-up due on 5 Dec 2026", "sub": null, "by": null, "open": true, "end": false, "view": null },
+  { "at": null, "icon": "payments", "tone": "neutral", "title": "Paid", "sub": null, "by": null, "open": true, "end": false, "view": null } ]
+```
+
+**Payment section.** Above the badge: an orange line `follow_up.due_text` when `follow_up.due`. Then the **Payment timeline**, oldest first,
+worked out on every read (nothing is typed into it but follow-ups): a dot per item (`open: true` = hollow dot, a step still to come; colour from
+`tone`: neutral grey / info teal / success green / warning orange / danger red), `icon`, `title`, `sub` (grey line), "by `by`", the date from `at`
+(the open steps have `at` null or a future date). Items: invoice issued (number, amount, due date; `sub` = the period of a month-end invoice) or
+waiting in the Invoice Log (Manual), made in the accounting software; invoice sent (To and CC); each payment received (method, reference), credit
+notes and credit applied; due date passed with the amount unpaid (red); voided; refund due / paid back, amount due / received after a cancellation;
+every follow-up (Called, Emailed, WhatsApp, Met: what happened; `sub` = follow up again on). Then the next steps as hollow dots (**Follow up on / Follow-up
+due on `date`**, **Paid** or **Refunded**), or one **Closed: paid in full** / **Closed: refunded** (`end: true`) once settled. A month-end-billed
+booking shows that invoice's steps (the whole month's invoice).
+
+**View** (`view` not null, on each invoice and credit note): finance users (permission Fares & Billing) open the invoice dialog with
+`GET /finance/invoices/:id`; everyone else gets the read-only printable invoice from `GET /bookings/:booking_id/invoices/:id` (same payload as the
+finance call; 404 for a document the timeline does not show). Record Payment stays finance only; others see View Invoice.
+
+#### Add Follow-up — `POST /bookings/:booking_id/follow_ups`
+
+Anyone who can edit bookings (ops and finance; Convoy Admin views only: 403). Button **Add Follow-up** (hide for Convoy Admin; it is
+available whatever the payment status). Dialog "Add Follow-up | SD26000141": **How** (Called, Emailed, WhatsApp, Met), **What Happened** (required),
+**Follow Up Again On** (optional; quick picks Tomorrow, In 3 days, In a week).
+
+```json
+{ "how": "call", "note": "Spoke to accounts, payment goes out Friday", "next_on": "2026-12-12" }
+```
+
+`how`: `call` | `email` | `wa` | `meet`. `next_on`: `YYYY-MM-DD`, today or later, optional. → `201` `{ data: the booking as GET /bookings/:id, meta: { follow_up_id } }`
+(refresh the section from it). Toast "Follow-up saved" (+ ". Follow up again on 12 Dec 2026" when `next_on`). 422: `"Write what happened"`,
+`"Pick today or a later date to follow up again"`, unknown `how`. A new follow-up **replaces** the earlier date (a follow-up without a date clears it);
+follow-ups cannot be edited or deleted. A follow-up stops being due once the booking is paid or refunded. It does not change `lock_version`.
 
 ### Notifications (the bell)
 
@@ -552,7 +807,7 @@ For coordinators (users who work on trips). Events of the last 14 days, newest f
 { "data": [ { "id": 9, "kind": "cancel_request", "message": "Alex asks to cancel the trip on Wed 4/11: Event moved", "actor_name": "Alex",
               "occurred_at": "...", "unseen": true, "booking_id": 5, "booking_trip_id": 7, "booking_number": "SD26000005",
               "client_name": "Google Asia Pacific", "tab": "approved" } ],
-  "meta": { "unseen_count": 1, "seen_at": null } }
+  "meta": { "unseen_count": 1, "follow_up_count": 0, "seen_at": null } }
 ```
 
 | `kind` | Icon idea | When |
@@ -563,14 +818,43 @@ For coordinators (users who work on trips). Events of the last 14 days, newest f
 | `acknowledged` | task_alt | The client accepted our changes |
 | `cancel_request` | event_busy | A cancellation request |
 | `change_reply` | feedback | The client can't accept your changes (Convoy App "Can't Accept": reason + message) |
-| `client_cancelled` | event_busy | The client cancelled trips you had not confirmed yet (Convoy App) |
+| `client_cancelled` | event_busy | The client cancelled trips you had not confirmed yet (Client Portal or Convoy App) |
+| `follow_up` (V3 F4) | support_agent (orange) | A payment follow-up is due, see below |
 
-- Badge = `meta.unseen_count`. Opening the bell: `PATCH /booking_notifications/seen`.
+**Follow up (V3 F4).** Every company user (ops and finance; not Convoy Admin) gets one item per booking whose follow-up date has come and that is
+not settled, **first in `data`** (most overdue first, max 20; `meta.follow_up_count` = all of them, included in `unseen_count`). It is always
+`unseen: true`: opening the bell does not clear it; it goes when a new follow-up with a later date is logged or the booking is paid / refunded.
+No preference switch. Shape: `{ "id": "follow_up-5" (string), "kind": "follow_up", "message": "Follow up: SD26000005 | Google Asia Pacific",
+"detail": "Overdue: Invoice INV-… was due 8 Dec 2026. Last: No answer", "status": "Overdue", "last_note": "No answer", "due_on": "2026-12-05",
+"since": true, "booking_id": 5, "booking_number": "SD26000005", "client_name": "Google Asia Pacific", "tab": "approved", "actor_name": null, "occurred_at": null,
+"unseen": true, "booking_trip_id": null }` → show `message` as the title, `detail` as the line, "Since 5 Dec" (`since`) or "Today", opens Bookings on the All tab
+with booking `booking_id`. (`id` is a string here: do not use it as a number.)
+
+- Badge = `meta.unseen_count` (events not seen + follow-ups due). Opening the bell: `PATCH /booking_notifications/seen`.
 - Clicking an item: open Bookings on `tab`, booking `booking_id`.
 - Settings dialog: `GET /booking_notifications/preferences` →
   `{ "data": { "email": true, "user": "Ops Admin", "kinds": [ { "kind": "new_booking", "label": "New booking", "description": "...", "on": true } ] } }`;
   change with `PATCH /booking_notifications/preferences` `{ "cancel_request": false, "email": false }`.
 - Email: when on, each event is **recorded** as an email to the user (not sent yet).
+
+#### Trips section (Start Trip Early, V3 G3)
+
+`GET /trip_notifications` — the **Trips** section above Bookings: runs a driver started more than 60 min before Point 1 (Start
+Trip Early) in the last 14 days, newest first (20). Same permission as Ops Control (vehicles or plans; `403` otherwise). Information
+only.
+
+```json
+{ "data": [ { "id": "trip_early-112", "kind": "trip_started_early", "message": "SBA7754E | Field Trip",
+              "detail": "Ong Chee Keong. Started 1h 15m early. First pick-up 08:05. No action needed", "client_name": "Nanyang Primary School",
+              "driver_name": "Ong Chee Keong", "early_min": 75, "first_pickup_at": "2026-11-03T08:05:00+08:00",
+              "occurred_at": "2026-11-03T06:50:00+08:00", "unseen": true, "occurrence_id": 112, "date": "2026-11-03" } ],
+  "meta": { "unseen_count": 1, "seen_at": null } }
+```
+
+- Show `message` as the title, `detail` as the line and `client_name` after a `|`, with the time ago from `occurred_at`. `id` is a string.
+- Add `meta.unseen_count` to the bell number. Opening the bell: `PATCH /trip_notifications/seen` (as well as `/booking_notifications/seen`;
+  seen is stored per user). Click opens Ops Control.
+- Convoy OS has no WebSocket: poll it with the bell (the same interval as `GET /booking_notifications`).
 
 ### Files — `POST /bookings/:booking_id/attachments` · `DELETE /bookings/:booking_id/attachments/:id`
 

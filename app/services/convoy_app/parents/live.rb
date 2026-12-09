@@ -158,7 +158,7 @@ module ConvoyApp
         def crew
           driver = @occ&.driver || @occ&.operator_driver
           list = []
-          list << { role: "Driver", name: driver.name, phone: driver.phone, relief: @occ.original_driver_id.present? } if driver
+          list << { role: "Driver", name: driver.customer_name, phone: driver.phone, relief: @occ.original_driver_id.present? } if driver
           list << { role: "Bus Attendant", name: @route.attendant.name, phone: @route.attendant.phone, relief: false } if @route.attendant
           list
         end
@@ -173,8 +173,8 @@ module ConvoyApp
           parts = []
           parts << "a different bus, #{vehicle.plate} instead of #{regular.plate}" if bus
           if relief
-            was = Driver.find_by(id: @occ.original_driver_id)&.name
-            parts << "a relief driver, #{(@occ.driver || @occ.operator_driver).name}#{" covering for #{was}" if was}"
+            was = Driver.find_by(id: @occ.original_driver_id)&.customer_name
+            parts << "a relief driver, #{(@occ.driver || @occ.operator_driver).customer_name}#{" covering for #{was}" if was}"
           end
           { title: "Not the usual bus or crew", text: "Today #{parts.join(', and ')}. Pick-up time is the same." }
         end

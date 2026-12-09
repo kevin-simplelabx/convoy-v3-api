@@ -22,7 +22,7 @@ Live updates for the Driver app and the Convoy App come over a WebSocket (no pol
 | Settings (rail footer icon `settings`): Company Settings, Users, Calendars, and the Profile dialog | [settings.md](convoy-os/settings.md) |
 | Clients (rail icon `corporate_fare`): Managed Clients, Client Users, and the Client Portal sign-in | [clients.md](convoy-os/clients.md) |
 | HR (rail icon `badge`): Drivers, Earnings, Pay Schemes, Rate Plans, Bonuses, Points, Rewards, Salary Simulator, Audit Log | [hr.md](convoy-os/hr.md) |
-| Convoy Admin (Convoy staff only): Transport Companies, Message Terms, Discover, Company Leads | [convoy-admin.md](convoy-os/convoy-admin.md) |
+| Convoy Admin (Convoy staff only): Transport Companies, Message Terms, Discover, Company Leads, App Releases | [convoy-admin.md](convoy-os/convoy-admin.md) |
 | Dashboard (rail icon `dashboard`): the Company Dashboard (widgets, layout per user) | [dashboard.md](convoy-os/dashboard.md) |
 | Reports (rail icon `insert_chart`): the Shuttle Report for clients | [reports.md](convoy-os/reports.md) |
 | School Bus › Schools & Year Setup (rail icon `school`): schools, riders, academic years, holidays, levels, sessions, bus attendants | [school-bus-setup.md](convoy-os/school-bus-setup.md) |
@@ -121,7 +121,7 @@ Authorization: Bearer eyJhbGciOiJIUzI1NiJ9...
   **view only**: every write returns `403 "View only. Convoy Admin cannot change company data"` (saving a Dashboard
   layout returns `422` with the same message). A Convoy Admin **can** write:
   - the Convoy Admin pages: Transport Companies (`POST /companies`, `PATCH /companies/:id` for any company, including the
-    Company Settings fields and the platform fields), Message Terms, Discover, Company Leads (company users get `403` there);
+    Company Settings fields and the platform fields), Message Terms, Discover, Company Leads, App Releases (company users get `403` there);
   - Vehicle Types (add / edit / remove; turning a type on or off stays with the company Admin);
   - approve / decline Vehicle Type Requests and Country Requests;
   - `PATCH /session` (pick a company), their own Profile and notification preferences.
@@ -184,6 +184,7 @@ Show the message, and keep the button disabled for `retry_after` seconds (counti
 | Driver app code / challenge steps: `POST /driver/session/code`, `…/new_device/code`, `…/challenge`, `POST /driver/password/code` | 30 a minute per IP (and 5 codes an hour per mobile / email, a `422`) |
 | Driver app credential checks: `POST /driver/session`, `…/email`, `…/new_device`, `…/biometric`, `POST /driver/password/verify`, `…/reset` | 10 a minute per IP, 5 a minute per mobile or email |
 | Share Form answers `POST /public/share_forms/:token` | 10 an hour per IP |
+| What's new `GET /apps/:app/releases` (public) | 60 a minute per IP |
 | Everything else under `/api` | 300 a minute per IP |
 
 The limits count fixed one-minute (or one-hour) windows, so the wait is at most the length of the window.

@@ -17,7 +17,7 @@ module ConvoyApp
       def booking(b, runs, today = Date.current)
         trips = b.trips.to_a
         return "cancelled" if trips.all?(&:cancelled?)
-        return "cxreq" if b.cancel_requests.any? { it.open? && it.for_booking? }
+        return "cxreq" if b.cancellations.any? { it.open? && it.for_booking? }
         return "changed" if trips.any?(&:awaiting_ack?)
 
         open = trips.reject { it.cancelled? || it.rejected? }
@@ -30,7 +30,7 @@ module ConvoyApp
       def trip(t, b, runs, today = Date.current)
         return "cancelled" if t.cancelled?
         return "declined" if t.rejected?
-        return "cancel_requested" if b.cancel_requests.any? { it.open? && it.trips.include?(t) }
+        return "cancel_requested" if b.cancellations.any? { |r| r.open? && r.items.any? { it.booking_trip_id == t.id } }
         return "changed" if t.awaiting_ack?
         return "pending" if t.awaiting_client?
         return approval_done?(b) ? "approved" : "pending" if t.pending?

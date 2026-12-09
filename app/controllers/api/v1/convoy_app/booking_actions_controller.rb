@@ -27,7 +27,7 @@ module Api
             scopes = ::ConvoyApp::Bookings::Cancel.scopes(b, runs).map do |s|
               { key: s.key, label: s.label, trip_ids: s.trips.map(&:id) }.merge(::ConvoyApp::Bookings::Cancel.quote(acc, b, s.trips, runs))
             end
-            render json: { data: { scopes:, reasons: BookingCancelRequest::REASONS } }
+            render json: { data: { scopes:, reasons: BookingCancellation::REASONS } }
           end
         end
 

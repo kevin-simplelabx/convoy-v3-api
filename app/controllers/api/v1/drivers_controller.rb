@@ -9,7 +9,7 @@ module Api
 
       def driver_class = Driver
       def driver_blueprint = DriverBlueprint
-      def driver_includes = %i[last_vehicle display_set_by kyc_profile]
+      def driver_includes = %i[last_vehicle display_set_by kyc_profile driver_account requested_by]
 
       # Bus today with the date it started, upcoming default driver changes, last bus of past drivers.
       def list_options(drivers)

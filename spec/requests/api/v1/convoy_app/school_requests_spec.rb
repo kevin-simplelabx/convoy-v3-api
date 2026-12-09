@@ -265,7 +265,7 @@ RSpec.describe "Convoy App school bus requests" do
       expect(b[:bus]).to include(plate: "PC7475L", seats: 40, model: "Yutong ZK6107")
       expect(b[:rows]).to eq([ { key: "Route", value: "SSS AM 1" }, { key: "Pick-up Point", value: "Blk 412 Bedok North Ave 2" },
                                { key: "Pick-up Time", value: "06:55" }, { key: "Arrive at School", value: "07:30" }, { key: "Days", value: "Mon to Fri" } ])
-      expect(b[:crew]).to eq([ { role: "Driver", name: "Ahmad Ali", phone: "+65 9123 4567", relief: false } ])
+      expect(b[:crew]).to eq([ { role: "Driver", name: "Ahmad", phone: "+65 9123 4567", relief: false } ])
       expect(b[:guardians]).to eq(count: 2, text: "2 people can receive Ethan")
 
       api(:get, api_v1_convoy_app_household_path)

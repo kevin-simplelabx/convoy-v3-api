@@ -9,7 +9,7 @@ class TripOccurrenceBlueprint < ApplicationBlueprint
   field(:start_time) { |o| o.start_time_hm }
   field(:end_time) { |o| o.end_time_hm }
   field(:grid_status) { |o| o.grid_status }
-  field(:driver) { |o| o.driver_info }
+  field(:driver) { |o| o.driver_info(preferred_name: true) }
   field(:plate) { |o| o.vehicle&.plate }
   # The bus a replacement moved this run from: the grid draws a ghost on it.
   field(:original_plate) { |o| o.original_vehicle&.plate }

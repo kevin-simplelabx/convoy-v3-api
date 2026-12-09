@@ -23,7 +23,7 @@ module Api
 
       def driver_class = OperatorDriver
       def driver_blueprint = OperatorDriverBlueprint
-      def driver_includes = %i[operator vehicle last_vehicle display_set_by kyc_profile]
+      def driver_includes = %i[operator vehicle last_vehicle display_set_by kyc_profile driver_account requested_by]
       def list_options(_drivers) = {}
 
       def driver_params = params.expect(operator_driver: %i[operator_id name phone photo remove_photo notes])

@@ -40,7 +40,8 @@ module OpsControl
         id: o.id, key: o.decorate.key, date: o.date, trip_label: o.trip_label, title: o.decorate.title, client: o.client&.slice(:id, :name),
         route: c.route_text, vehicle_id: o.vehicle_id, plate: o.vehicle&.plate, driver: driver(o),
         first_pickup_at: c.first_pickup_at, ends_at: o.ends_at, timeline_from: c.first_pickup_at - START[0].minutes,
-        state: c.state, severity: c.severity, arrived_at: c.arrived_at, app: c.app, gps: c.gps,
+        state: c.state, severity: c.severity, arrived_at: c.arrived_at, started_at: o.started_at, early_min: o.early_min, late_min: o.late_min,
+        app: c.app, gps: c.gps,
         eta: { at: c.eta_at, late_minutes: c.arrived? ? nil : c.eta_late_minutes },
         alerts: c.hits.map do |h|
           a = held[[ h.kind, h.severity ]]

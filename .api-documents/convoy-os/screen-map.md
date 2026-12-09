@@ -17,7 +17,7 @@ A reverse index for front-end developers: find the screen and the button you are
 - [Fleet](#fleet): Vehicles · Drivers · Bus Attendants · External Vehicles · Fuel & Energy · Maintenance · Vehicle Types
 - [Transport Operators](#transport-operators): Managed Operators · Operator Vehicles · Operator Drivers
 - [Clients](#clients): Managed Clients · client record · Client Users
-- [Convoy Admin](#convoy-admin): Transport Companies · Message Terms · Discover · Company Leads
+- [Convoy Admin](#convoy-admin): Transport Companies · Message Terms · Discover · Company Leads · App Releases
 - [Dashboard](#dashboard)
 - [Reports](#reports): Shuttle Report
 - [School Bus: Schools & Year Setup](#school-bus-schools--year-setup)
@@ -164,8 +164,13 @@ Rail icon `assignment`.
 | Reject | `PATCH /booking_trips/:id/reject` | [trips § 4](trips.md#approve-reject-and-the-clients-steps) |
 | Client Acknowledged / client approval done / declined | `PATCH /booking_trips/:id/acknowledge` / `client_approve` / `client_decline` | [trips § 4](trips.md#approve-reject-and-the-clients-steps) |
 | Open in Scheduler | FE (uses `scheduler_trips`) | [trips § 4](trips.md#approve-reject-and-the-clients-steps) |
-| Cancellation requests: record / accept / decline | `POST /bookings/:booking_id/cancel_requests`, `PATCH .../cancel_requests/:id` | [trips § 4](trips.md#cancellation-requests) |
+| Cancellation Policy (company) | `GET` / `PATCH /cancellation_policy` | [trips § 4](trips.md#cancellations-v3-f1) |
+| Cancel Booking / Day / Trip for the client, Confirm / Decline a request, dialog values | `POST /bookings/:booking_id/cancellations`, `.../cancellations/:id/confirm`, `.../decline`, `GET .../cancellations/preview` | [trips § 4](trips.md#cancellations-v3-f1) |
+| Accounting Steps | `GET /bookings/:booking_id/cancellations/:id/accounting` | [trips § 4](trips.md#cancellations-v3-f1) |
+| Payment filter + All tab, row follow-up line | `GET /bookings?tab=all&payment=` | [trips § 4](trips.md#list--get-bookings) |
+| Payment timeline, Add Follow-up, View (read only) | `GET /bookings/:id` (`payment.timeline`), `POST /bookings/:booking_id/follow_ups`, `GET /bookings/:booking_id/invoices/:id` | [trips § 4](trips.md#payment-follow-up-and-timeline-v3-f4) |
 | The bell: list, badge, mark seen | `GET /booking_notifications`, `PATCH /booking_notifications/seen` | [trips § 4](trips.md#notifications-the-bell) |
+| The bell: Trips section (Started early), mark seen | `GET /trip_notifications`, `PATCH /trip_notifications/seen` | [trips § 4](trips.md#trips-section-start-trip-early-v3-g3) |
 | The bell: Settings dialog | `GET` / `PATCH /booking_notifications/preferences` | [trips § 4](trips.md#notifications-the-bell) |
 | Files: add / remove | `POST /bookings/:booking_id/attachments` / `DELETE /bookings/:booking_id/attachments/:id` | [trips § 4](trips.md#files--post-bookingsbooking_idattachments--delete-bookingsbooking_idattachmentsid) |
 
@@ -303,7 +308,7 @@ Rail icon `corporate_fare`. The trip form also uses `/clients` (Client picker, A
 
 ## Convoy Admin
 
-Convoy staff only (rail items Discover, Company Leads, Transport Companies; Message Terms in the menu).
+Convoy staff only (rail items Discover, Company Leads, Transport Companies, App Releases; Message Terms in the menu).
 
 | Screen / element | API | Doc |
 | --- | --- | --- |
@@ -313,6 +318,7 @@ Convoy staff only (rail items Discover, Company Leads, Transport Companies; Mess
 | Discover: advertisers, placements, KPIs, pause / resume / end / duplicate | `/discover/advertisers`, `/discover/placements` | [convoy-admin § 3](convoy-admin.md#3-discover) |
 | Discover: Pause, Resume, End now, Duplicate | `POST /discover/placements/:id/pause` · `/resume` · `/end` · `/duplicate` | [convoy-admin § 3](convoy-admin.md#pause-resume-end-now-duplicate) |
 | Company Leads | `/leads` | [convoy-admin § 4](convoy-admin.md#4-company-leads) |
+| App Releases: Driver App / Convoy App switch, list, New Release, Edit, Delete, "In the app now" | `GET /app_releases?app=`, `POST` / `PATCH` / `DELETE /app_releases` | [convoy-admin § 7](convoy-admin.md#7-app-releases) |
 | Vehicle type requests (Add Type / Decline), country change requests | `/vehicle_type_requests`, `/country_requests` | [fleet § 5.2](fleet.md#52-request-a-new-type), [settings § 3.3](settings.md#33-request-a-country-change) |
 
 ---

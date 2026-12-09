@@ -12,8 +12,8 @@ module ConvoyApp
           usual = UsualOf.for(account, employer.client)
           { employer: employer.json, usual: usual.present? ? { trip_id: usual.trip_id, run_id: usual.run_id, stop_id: usual.stop_id, direction: usual.direction } : nil,
             routes: trips.map do |t|
-              { id: t.id, name: t.title,
-                directions: Shuttles.directions(t).map { |d| { direction: d, name: DIRECTIONS.fetch(d), timings: runs(t, d), stops: boarding(t, d) } } }
+              { id: t.id, name: t.title, route_label: Shuttles.route_label(t), route_color: t.route_color,
+                directions: Shuttles.directions(t).map { |d| { direction: d, name: DIRECTIONS.fetch(d), dest: Shuttles.dest(t, d), timings: runs(t, d), stops: boarding(t, d) } } }
             end }
         end
       end

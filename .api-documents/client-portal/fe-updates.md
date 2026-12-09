@@ -4,6 +4,42 @@ Answers to the front-end's findings (API-ISSUES.md) about the Client Portal, and
 make. Newest first. Each row: the claim, the class, the answer and, for a BE bug, what changed.
 Class: **BE bug** (fixed), **Doc gap** (documented now), **FE answer** (works as designed), **Not valid**. **B** = breaking.
 
+## 08/12/2026 — Driver name on the map (V3 G4)
+
+Doc: [map.md](map.md). Not breaking (same field, different value).
+
+| # | Change | Class | What the front-end does |
+| --- | --- | --- | --- |
+| 1 | `driver.name` on Map and Shuttles runs is the company's Display Name for the driver ("Mr Ahmad"), else the driver's first name; never the full name | Doc gap | Show as is |
+
+## 08/12/2026 — Invoice being prepared (V3 F3)
+
+Doc: [bookings.md § 3](bookings.md#3-booking-detail). Not breaking (a new `sub` text).
+
+| # | Change | Class | What the front-end does |
+| --- | --- | --- | --- |
+| 1 | When the transport company invoices in its own software (Manual invoicing) and the booking's invoice is not made yet, `payment.sub` reads **"Invoice being prepared"** (Not Invoiced Yet / Billed After Trip). After a cancellation of a prepaid / invoiced booking the company issues a credit note and a fee invoice, so a fee still to pay shows as the invoice's status (e.g. Due Now) instead of Balance Due | Doc gap | Nothing: show `sub` as before |
+
+## 08/12/2026 — Booking payment status (V3 F2)
+
+Doc: [bookings.md § 3](bookings.md#3-booking-detail). Not breaking (a new field).
+
+| # | Change | Class | What the front-end does |
+| --- | --- | --- | --- |
+| 1 | Booking detail **`payment`** `{ key, label, tone, sub, timing, timing_label, timing_text, copied }` | New | Payment badge beside the booking status and a Payment line (status, `sub`, "When you pay: `timing_text`") |
+| 2 | New bookings keep a copy of the client's When They Pay + Payment Terms (server side) | New | Nothing |
+
+## 08/12/2026 — Cancel a booking, a day or a trip (V3 F1)
+
+Doc: [bookings.md § 6](bookings.md#6-cancel-v3-f1). Not breaking (new fields and endpoints; a new status value).
+
+| # | Change | Class | What the front-end does |
+| --- | --- | --- | --- |
+| 1 | Booking / trip `status` can be **`cancel_requested`** ("Cancellation Requested"); a booking with every trip cancelled or declined and one cancelled is `cancelled` | New | Badge (warning) |
+| 2 | Booking detail **`cancellation`** `{ policy_text, policy_copied, can_cancel, request_text, log[] }`; each trip `cancellation { status, text, can_cancel }` | New | Cancellation Policy box, Cancel Booking, confirmed box (`summary`), trip lines, Cancel Trip, "Under way. To cancel, call …" |
+| 3 | `GET /portal/bookings/:id/cancel`, `POST /portal/bookings/:id/cancel { scope, reason }` | New | Cancel dialog: Whole Booking / One Day / One Trip, rows, total incl. GST, what will happen, Cancel Now / Send Cancellation Request |
+| 4 | `GET /portal/bookings/form` → `cancellation_policy_text` | New | Show the policy sentence on New Booking |
+
 ## 11/11/2026 — Portal Map: Bookings runs always carry their booking (item 21)
 
 Doc: [map.md](map.md). Not breaking.

@@ -4,6 +4,116 @@ Changes to existing Convoy OS endpoints made while building other apps (Convoy D
 on (renamed, removed or changed fields and endpoints). New optional fields are not listed here; they are in the menu
 documents. Newest first. Each item: what changed, before → after, and what the front-end has to do.
 
+## 08/12/2026 — Second parent contact name on a School Run list (V3 I3)
+
+Not breaking (new optional field). Spec: [scheduler.md](scheduler.md) (`students_attributes`, Passenger List).
+
+| # | Where | Change | Front-end |
+| --- | --- | --- | --- |
+| 1 | Trip form › School Run stops › students | `students_attributes[].phone2_name` (the second contact's name, shown as "2nd number" in the Driver app) next to `phone2`; returned in `stops[].students[]` and `GET /occurrences/:id/passengers` | Optional "2nd contact name" input beside the second phone |
+
+## 08/12/2026 — Driver Preferred Name (V3 G5, I4)
+
+Not breaking (new optional field). Spec: [fleet § 2](fleet.md), [scheduler.md](scheduler.md).
+
+| # | Where | Change | Front-end |
+| --- | --- | --- | --- |
+| 1 | Drivers and Operator Drivers (list, details, every action response) | `preferred_name` (the driver's own name from the Driver app, ≤ 20 characters, `null` when not set) | Show it beside the full name ("Ahmad bin Rahman · Ah Mad"); read only |
+| 2 | Scheduler run `driver`, vehicle `driver` / `upcoming_drivers[].driver`, default-driver entries | `preferred_name` on own / operator drivers (`null` on replacement / external) | Show it beside the full name in the drawer, grid hover and vehicle panel |
+| 3 | Shown to Your Customers | Unchanged. The Display Name now also reaches every customer screen (Portal, Convoy App, tracking link) | Nothing to do |
+
+## 08/12/2026 — Start Trip Early alert (V3 G3, I1, I2)
+
+Not breaking (new endpoint, new fields, one new alert kind with severity `0`). Spec: [ops-control § 2](ops-control.md#2-rules), [trips § Trips section](trips.md#trips-section-start-trip-early-v3-g3).
+
+| # | Where | Change | Front-end |
+| --- | --- | --- | --- |
+| 1 | Ops Control board rows, Alert Log | New alert `kind: "early"` with **`severity: 0`** (Info): "Started early: 75 min before first pick-up (Start Trip Early). No action needed". No alarm / escalation, not in At Risk / Action Now / banner / Needs Action tab; shown until 10 min after the first pick-up; **Acknowledge** works on it. Rows also carry `started_at`, `early_min`, `late_min`; `meta.rules.early_shown_minutes` | Teal fast-forward line under the row (and in the log); allow severity `0` everywhere severity is mapped; Acknowledge on `can_acknowledge`; rule row (Info) and the "Started early" How It Works tip are static text |
+| 2 | Bell | `GET /trip_notifications` (+ `PATCH /trip_notifications/seen`): the **Trips** section above Bookings, `meta.unseen_count` | Replace `convoy.tripEvents.v1` / `teSeen` (localStorage) with the API; add `unseen_count` to the bell number; call `seen` when the bell opens; click → Ops Control; poll with the bell |
+| 3 | Trip History record | New `early_min` / `late_min` (whole minutes against Point 1's planned time; the other `null`) | Start line "Started 11:50 · 10 min early" / "8 min late" when set |
+
+## 08/12/2026 — App Releases (V3 G2)
+
+Not breaking (a new Convoy Admin page). Spec: [convoy-admin § 7](convoy-admin.md#7-app-releases).
+
+| # | Where | Change | Front-end |
+| --- | --- | --- | --- |
+| 1 | Convoy Admin › App Releases (rail icon `new_releases`, side menu after Message Terms) | `GET /app_releases?app=driver\|consumer` (newest version first, `meta.in_app_now`, `meta.icons` / `statuses` / `languages`), `POST`, `PATCH /app_releases/:id` (the whole `items` list is replaced), `DELETE` | Replace `convoy.releases.v1` (localStorage): the page reads and saves through the API. Prototype app `app` = API `consumer`; prototype languages `en` / `zh` / `tw` = `_en` / `_zh_hans` / `_zh_hant` columns; the list's "English, 简体, 繁體" / "English only in places" is `languages_label`; Delete still asks first |
+## 08/12/2026 — Corporate Shuttle Route Label + Colour (V3 G1)
+
+Not breaking (new optional fields). Spec: [scheduler.md, trip form fields → Route Label and Colour](scheduler.md).
+
+| # | Where | Change | Front-end |
+| --- | --- | --- | --- |
+| 1 | `POST /trips`, `PATCH /trips/:id`, trip `full` view | `route_label` (≤ 32, trimmed), `route_color` (hex of the 10 swatches, default `#007A80`), read-only `route_text_color`; kept on `corporate_shuttle` only (`null` on other kinds); `422` for a long label or a colour outside the list | **Route Label** box + preview chip + 10 swatches above Route Tags (Corporate Shuttle only); send the hex; chip text colour = `route_text_color` |
+
+## 08/12/2026 — Booking payment follow-up (V3 F4)
+
+Not breaking (new endpoints and fields), except that `tab` now also accepts `all` and the bell can return an item whose `id` is a string. Spec:
+[trips § Payment follow-up and timeline](trips.md#payment-follow-up-and-timeline-v3-f4), [§ List](trips.md#list--get-bookings), [§ Notifications](trips.md#notifications-the-bell).
+
+| # | Where | Change | Front-end |
+| --- | --- | --- | --- |
+| 1 | Bookings list | `tab=all` (first tab) + `meta.counts.all`; new `payment=not_paid\|overdue\|follow_up_due\|paid`; `meta.payment` + `meta.payment_counts`; tab counts follow the filter | **All** tab first; **Payment** filter row (All, Not Paid, Overdue, Follow-up Due only when > 0, Paid, each with its count); picking a filter sends `tab=all` |
+| 2 | Bookings list row | `follow_up { next_on, due, text, due_text }` on every booking | Orange `text` ("Follow up today" / "Follow up since 05/12") under the payment badge when `due` |
+| 3 | Booking › Payment | `payment.follow_up`, `payment.timeline [{ at, icon, tone, title, sub, by, open, end, view }]` | Orange `follow_up.due_text` line; the **Payment timeline** (hollow dots for `open`, **Closed: …** for `end`); **View** on items with `view` |
+| 4 | Booking › Payment | `POST /bookings/:id/follow_ups { how call\|email\|wa\|meet, note, next_on }` → `201` booking + `meta.follow_up_id`; 422 "Write what happened" / "Pick today or a later date to follow up again" | **Add Follow-up** button + dialog (not for Convoy Admin) |
+| 5 | Booking › Payment › View | `GET /bookings/:booking_id/invoices/:id` (read only, same payload as `GET /finance/invoices/:id`) | Users without Finance: printable invoice from this call; finance keeps the invoice dialog |
+| 6 | Bell | `GET /booking_notifications` returns `kind: "follow_up"` items first (string `id` `follow_up-<booking_id>`, `message`, `detail`, `due_on`, `since`), `meta.follow_up_count`; `unseen_count` includes them; always unseen | Orange **Follow up: booking \| client** items (`support_agent`); opens Bookings (All tab) on `booking_id`; do not treat `id` as a number |
+
+## 08/12/2026 — How You Invoice + Invoice Log (V3 F3)
+
+Not breaking (new fields, endpoints and an invoice status), but **`status: "todo"`** is a new invoice status the screens must
+handle. Spec: [finance § 10](finance.md#10-how-you-invoice-and-the-invoice-log-v3-f3), [finance § 2.2–3](finance.md#22-the-invoice),
+[trips § Cancellations / Payment](trips.md#payment-v3-f2).
+
+| # | Where | Change | Front-end |
+| --- | --- | --- | --- |
+| 1 | Finance Settings | new `invoicing_mode`, `invoicing_modes [{ value, label }]`, `invoicing_text`; `PATCH /finance/settings/invoicing { mode }` (saved at once; refused while locked) | **How You Invoice** card: Convoy Invoices / Manual (Your Own Software), the line under it; toast "Manual invoicing on: new invoices go to the Invoice Log" / "Convoy Invoices on" |
+| 2 | Finance flyout | `GET /finance/invoice_log/summary` → `{ mode, manual, open_count, done_count, shown }` | **Invoice Log (`open_count`)** item when `shown` (icon `checklist`) |
+| 3 | Finance › Invoice Log (new page) | `GET /finance/invoice_log?tab=open\|done&q=`, `POST /finance/invoice_log/:id/done { reference, note }`, `POST …/undo` | Tabs To Do / Done (counts from `meta`), search, rows (kind icon, title, client \| booking \| date, lines, amount), Open Booking, Mark Done dialog (`reference_label`, Note, `hint`), Undo; the mode line at the top (Manual on / items left from Manual) |
+| 4 | Client Invoices | invoice `status` **`todo`** (`number: null`, `balance: null`, `display_status: "in_log"` chip **In Invoice Log**); tab **`in_log`** (`meta.counts.in_log`); dialog `issue_label` ("Add to Invoice Log" in Manual), `log_item`, `booking_cancellation_id`, `credit_applied`; payments `credit_note_id` | Show In Invoice Log rows without a number ("Not made yet"); the draft button reads `issue_label`; no Record Payment / Void / Credit Note on `todo`; a `Credit note` payment shows "Paid from credit note CN-…" (not typed in Record Payment) |
+| 5 | Credit Note (Client Invoices) | Manual: returns the invoice with the credit note `status: "todo"` (`number: null`) + a Credit Note log item; `credited` counts it once ticked off | Toast "Added to the Invoice Log" when the new credit note has no number |
+| 6 | Booking › Payment | new `in_invoice_log`; `sub` "In the Invoice Log for finance to make" (Not Invoiced Yet / Billed After Trip); `balance_due` no longer when the fee is on an issued fee invoice; Mark Received `422 code: "on_invoice"`; Issue Invoice `meta.in_invoice_log` | Show the line; toast "Added to the Invoice Log" when `meta.in_invoice_log` |
+| 7 | Accounting Steps | `documents [{ id, kind credit_note \| fee_invoice, number, total, status, in_log, paid, text }]`, `log_items [{ id, kind, kind_label, title, status, reference }]`, `note` by mode | List the documents (link to the invoice dialog by `id`) or "in the Invoice Log", then the steps; toast after cancelling "Credit note and fee invoice made" (Convoy, `documents` with numbers) / "Added to the Invoice Log" (Manual) |
+| 8 | Statement / KPIs | `Credit note` payments are left out of the Statement rows and of Collected | Nothing |
+
+## 08/12/2026 — Booking payment status + When They Pay (V3 F2)
+
+Not breaking (new fields, endpoints and a line source). Spec: [trips § Payment](trips.md#payment-v3-f2),
+[finance § 2.1–2.3](finance.md#23-billing-details), [clients § Payment card](clients.md#payment-card).
+
+| # | Where | Change | Front-end |
+| --- | --- | --- | --- |
+| 1 | Billing Details | new `payment { timing, timing_label, set, terms_days, text }`, `payment_timings [{ value, label }]`; save `payment_timing` (`month` \| `booking` \| `before`, `""` = default) | **When They Pay** select next to Payment Terms, hint "Only new bookings take a change" |
+| 2 | Managed Clients › client | new `payment { … }` on `GET /clients/:id` | **Payment** card: When They Pay, sentence, Billing Details button |
+| 3 | Bookings list | each row `payment { key, label, tone, sub }` | Payment badge under the status (tooltip `sub`) |
+| 4 | Booking detail | new `payment { …, invoices[], invoice_text, invoice_id, record_payment_open, draft_invoice_id, can_issue_invoice, issue_label, trips_to_invoice, can_invoice_booking, cancellation_money[] }` | **Payment** section: status + line, When They Pay + Billing Details link, Issue Invoice / Invoice Extra Trips, Invoice Booking, Record Payment / View Invoice, Mark Refunded / Mark Received |
+| 5 | Booking actions | new `POST /bookings/:id/issue_invoice`, `POST /bookings/:id/invoice_booking` (returns the draft invoice), `POST /bookings/:id/cancellations/:id/mark_refunded` · `mark_received` `{ reference }` | Wire the buttons; Invoice Booking opens the invoice dialog with the returned invoice |
+| 6 | Client Invoices | invoices have `booking_id` (+ `booking_number` in the dialog); line `source` can be **`booking_trip`** (run has `booking_trip_id`, no `occurrence_id`) | Show "Booking SD…"; treat `booking_trip` lines like `trip` lines |
+| 7 | Ready to Invoice | runs of pay-before bookings and (month-end) of per-booking bookings are no longer listed; prepaid cancellation fees neither | Nothing |
+| 8 | Approve / Decline / Cancel on a pay-before booking | once no trip waits, the invoice is issued by itself | Refresh the booking's Payment section after these actions |
+
+## 08/12/2026 — Cancellations: policy, cancel for the client, confirm / waive / reduce, Client Invoices fees (V3 F1)
+
+Breaking: `cancel_requests` and its endpoints are replaced; `late_cancel_hours` is gone. Spec: [trips § Cancellations](trips.md#cancellations-v3-f1),
+[clients § 1.3](clients.md#cancellation-policy), [finance § 2](finance.md). V3 checklist `CANCELLATIONS-CONVOY-OS.md` #1–#12:
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | Bookings list | tabs `pending approved rejected completed` → + **`cancelled`** (`meta.counts.cancelled`); `status_label` **"Cancellation Requested"** (warning, Pending tab) | Add the Cancelled tab and the badge; **Cancellation Policy** button before New Booking |
+| 2 | Cancellation Policy dialog | new `GET` / `PATCH /cancellation_policy` | Build the dialog (tiers, Add Tier, preview, 422 messages) |
+| 3 | Managed Clients › client | new `cancellation_policy { own, text }` on `GET /clients/:id`; `GET` / `PATCH /clients/:id/cancellation_policy` | Cancellation Policy card + dialog with Company Policy / Own Policy |
+| 4 | New booking | the booking keeps a copy of the policy (server side) | Nothing |
+| 5 | Booking detail | `cancel_requests[]` → **`cancellation`** `{ policy, request_waiting, can_cancel_booking, cancel_day_ids, cancel_trip_ids, log[] }` | Cancellations section, banner, cards, Accounting Steps button |
+| 6 | Trip in booking detail | new `days[].trips[].cancellation` (`null` \| `{ status, policy_fee, fee, tier, text }`) | Cancel Trip button (`cancel_trip_ids`), the line |
+| 7 | Cancel / Confirm dialog | `POST /bookings/:id/cancel_requests` + `PATCH …/cancel_requests/:id { decision }` → `GET …/cancellations/preview`, `POST …/cancellations`, `POST …/cancellations/:id/confirm`, `POST …/cancellations/:id/decline` | New dialog (Asked By, How, Their Reason; Policy / Reduce / Waive + internal reason). Convoy OS no longer *records* a request: it cancels for the client |
+| 8 | Accounting Steps | new `GET /bookings/:id/cancellations/:id/accounting` | Panel after confirming and on each card (`documents` empty until F3) |
+| 9 | Client Invoices | Ready row `late_cancels` → **`cancellation_fees`**; `late_cancel` line = one fee ("Cancellation fee, 4 Dec 08:00 trip, 50%, less than 48 hours before (title)"); runs + `booking_cancellation_item_id`, `fee_text`, `waive_reason`, `waived_by`, `waived_at`; Save Draft `waived_run_ids` → **`waivers: [{ run_id, reason }]`** | Waive asks "Why Waive This Fee (internal)"; Bill It; show who / when |
+| 10 | Billing Details | `late_cancel_hours` removed (also from the save body) → `cancellation_policy { own, text }` | Replace the cut-off field with the sentence + Change link |
+| 11 | Scheduler Cancel Trip | `cancelled_at` already keeps the time; `by_client: true` now charges the client's policy | Nothing (keep sending `by_client`) |
+| 12 | Emails E14 / E15 | on hold (templates) | Nothing |
+
 ## 02/12/2026 — Fuel Type on Edit Vehicle (Driver API-ISSUES #39)
 
 New optional field; no breaking change.

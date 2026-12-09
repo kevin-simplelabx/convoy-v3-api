@@ -1,6 +1,7 @@
 # The bell for bookings: events of the last 14 days the user wants (new bookings from the Portal or the App, client
 # approval done or declined, changes accepted or not, cancellation requests, trips the client cancelled before they were
-# confirmed), newest first, and how many are unseen.
+# confirmed), newest first, and how many are unseen. Payment follow-ups due (V3 F4, kind follow_up) come first: one per booking
+# whose follow-up date has come and that is not settled; always unseen and counted until a new follow-up or paid.
 module Api
   module V1
     class BookingNotificationsController < BaseController
@@ -23,7 +24,9 @@ module Api
         unseen = @pref.seen_at ? events.where("occurred_at > ?", @pref.seen_at) : events
         list = events.includes(booking: [ :client, { trips: :day } ]).limit(20).to_a
         Bookings::Assignment.load!(list.map(&:booking).uniq)
-        render json: { data: list.map { |e| item(e) }, meta: { unseen_count: unseen.count, seen_at: @pref.seen_at } }
+        due = follow_ups
+        render json: { data: due[:items] + list.map { |e| item(e) },
+                       meta: { unseen_count: unseen.count + due[:count], follow_up_count: due[:count], seen_at: @pref.seen_at } }
       end
 
       # PATCH /booking_notifications/seen — the bell was opened.
@@ -59,6 +62,25 @@ module Api
         { id: event.id, kind: event.kind, message: event.message, actor_name: event.actor_name, occurred_at: event.occurred_at,
           unseen: @pref.seen_at.nil? || event.occurred_at > @pref.seen_at, booking_id: b.id, booking_trip_id: event.booking_trip_id,
           booking_number: b.number, client_name: b.client.name, tab: b.tab }
+      end
+
+      # Follow-ups due, most overdue first (company users only: Convoy Admin has no bookings of its own).
+      def follow_ups
+        return { items: [], count: 0 } if current_user.convoy_admin?
+
+        scope = policy_scope(Booking).follow_up_due
+        list = scope.includes(:client, :follow_ups, :cancellations, :payments, { trips: :day }).order(:follow_up_on, :id).limit(20).to_a
+        results = BookingPayments::Loader.call(list)
+        { items: list.map { follow_up_item(it, results[it.id]) }, count: scope.count }
+      end
+
+      def follow_up_item(booking, result)
+        last = booking.follow_ups.last
+        status = [ result.status.label, result.status.sub.presence ].compact.join(": ")
+        { id: "follow_up-#{booking.id}", kind: "follow_up", message: "Follow up: #{booking.number} | #{booking.client.name}",
+          detail: "#{status}#{". Last: #{last.note}" if last}", status: result.status.label, last_note: last&.note, due_on: booking.follow_up_on,
+          since: booking.follow_up_on < Date.current, actor_name: nil, occurred_at: nil, unseen: true, booking_id: booking.id, booking_trip_id: nil,
+          booking_number: booking.number, client_name: booking.client.name, tab: booking.tab }
       end
 
       def render_preferences

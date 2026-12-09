@@ -90,4 +90,30 @@ RSpec.describe "Driver app vehicle switch" do
     expect(json.dig(:data, :days)).to eq([ { date: "2026-11-03", vehicles: [ { id: f[:old_bus].id, plate: "PC8812K", runs: 1 } ] } ])
     expect(json.dig(:data, :handovers).size).to eq(1)
   end
+
+  it "marks a handover photo up again with the pencil (by side or id, own handovers only, [] clears it) and ignores junk shapes" do
+    travel_to Time.zone.local(2026, 11, 3, 6, 0)
+    token = driver_token("91234567")
+    post api_v1_driver_app_vehicle_handovers_path, params: { client_id: SecureRandom.uuid, vehicle_id: f[:new_bus].id, photos:, declaration: true }, headers: as(token)
+    handover = json[:data]
+    front = handover[:photos].find { it[:side] == "front" }
+    expect(front[:marks]).to eq([])
+
+    shapes = [ { kind: "circle", x: 100, y: 80, r: 24, color: "#E53935" }, { kind: "path", d: "M10 10 L50 50", color: "#1E88E5" }, "junk" ]
+    patch api_v1_driver_app_vehicle_handover_photo_path(handover[:id], front[:id]), params: { marks: shapes.to_json,
+                                                                                               marked: fixture_file_upload("photo.png", "image/png") }, headers: as(token)
+    expect(response).to have_http_status(:ok), json.inspect
+    expect(json.dig(:data, :photos).find { it[:side] == "front" }).to include(marked_photo: hash_including(:url), marks: [
+      { kind: "circle", x: 100, y: 80, r: 24, color: "#E53935" }, { kind: "path", d: "M10 10 L50 50", color: "#1E88E5" } ])
+
+    patch api_v1_driver_app_vehicle_handover_photo_path(handover[:id], "left"), params: { marks: [ { kind: "circle", x: 1, y: 2, r: 3 } ] }, headers: as(token), as: :json
+    expect(json.dig(:data, :photos).find { it[:side] == "left" }[:marks]).to eq([ { kind: "circle", x: 1, y: 2, r: 3 } ])
+    patch api_v1_driver_app_vehicle_handover_photo_path(handover[:id], "front"), params: { marks: [] }, headers: as(token), as: :json
+    expect(json.dig(:data, :photos).find { it[:side] == "front" }[:marks]).to eq([])
+
+    other = within_tenant(company) { create(:driver, name: "Other", phone: "+6598765432") }
+    patch api_v1_driver_app_vehicle_handover_photo_path(handover[:id], "front"), params: { marks: [] }, headers: as(driver_token("98765432")), as: :json
+    expect(response).to have_http_status(:not_found)
+    expect(other).to be_present
+  end
 end

@@ -30,13 +30,10 @@ module ConvoyApp
         (occ.original_operator_driver_id && OperatorDriver.find_by(id: occ.original_operator_driver_id))
     end
 
-    # The name and photo the company shows customers (Display Name / Photo), else the driver's own.
-    def shown_name(person) = (person.display_set_at && person.display_name.presence) || person.name
+    # The name and photo the company shows customers (Display Name / Photo), else the driver's first name and own photo.
+    def shown_name(person) = person.customer_name
 
-    def shown_photo(person)
-      d = person.decorate
-      person.display_set_at && person.display_photo.present? ? d.file_info(:display_photo, versions: [ :thumb ]) : d.photo_info
-    end
+    def shown_photo(person) = person.decorate.customer_photo_info
 
     # Run running and the child's stop reached, or expected within 10 minutes (state near of Live Tracking, Watch Live).
     def near?(run, stop, now)

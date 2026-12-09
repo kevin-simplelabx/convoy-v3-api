@@ -7,7 +7,7 @@ module ConvoyApp
   module Bookings
     class Present
       INCLUDES = [ :client, :bill_fund, :copied_from, :payments, :change_replies, :created_by_client_user, :created_by_app_account,
-                   { cancel_requests: %i[booking_trip booking_day request_trips], days: { trips: [ :day, :points, :changes_made, { vehicles: :vehicle_type } ] },
+                   { cancellations: %i[booking_trip booking_day items], cancellation_policy: :tiers, days: { trips: [ :day, :points, :changes_made, { vehicles: :vehicle_type } ] },
                      trips: [ :day, :changes_made, { vehicles: :vehicle_type } ], approval: ::Portal::Approval::INCLUDES } ].freeze
       ICONS = { "one_way" => "arrow_forward", "two_way" => "sync_alt", "disposal" => "schedule", "airport" => "flight" }.freeze
 
@@ -37,6 +37,8 @@ module ConvoyApp
           company: { name: @account.tc, ops_phone: @account.company.ops_phone }, account: @account.key,
           banner:, days: days, trips: @b.days.flat_map { |d| d.trips.map { trip_json(it) } },
           rows:, total: { label: total_label, amount: amount }, timeline:, actions:, short_notice: short_notice?,
+          # Payment status row (V3 F2): the same labels as Convoy OS; personal bookings Paid / Released.
+          payment_status: BookingPayments::View.customer(@b, BookingPayments::Loader.one(@b, today: @today)),
           payments: @b.payments.map { it.slice(:kind, :method, :method_label, :amount, :card_fee, :reference, :paid_at, :note).merge(charged: it.charged) },
           cancel_parts: cancel_parts, replies: @b.change_replies.map { it.slice(:reason, :message, :replied_by_name, :created_at) },
           receipt: (@b.receipt_name && { name: @b.receipt_name, uen: @b.receipt_uen, address: @b.receipt_address })
@@ -53,8 +55,10 @@ module ConvoyApp
       def confirmed? = %w[confirmed ongoing changed].include?(@status)
       def short_notice? = Bookings.short_notice?(@b.days.first&.date, @b.created_at.to_date)
 
-      # The charge kept for cancelled parts: accepted requests (not a prepaid booking: its refunds already say it).
-      def charges = @b.cancel_requests.select(&:accepted?).sum(&:fee_quoted)
+      # The cancellation fees kept for cancelled parts (V3 F1; a prepaid booking: its refunds already say it).
+      def charges = done_cancellations.sum(0.to_d) { it.fee.to_d }
+      def done_cancellations = @b.cancellations.select(&:is_cancellation?)
+      def gst_text(row) = row&.gst_on ? " incl. GST" : ""
 
       def amount
         return ::Bookings::Prepaid.net_charged(@b) if @me
@@ -67,7 +71,7 @@ module ConvoyApp
       def quoted? = !@me && open_trips.any? && open_trips.all?(&:approved?)
 
       def total_label
-        return "Cancellation charge" if @status == "cancelled" && !@me
+        return "Cancellation fee" if @status == "cancelled" && !@me
         return "Paid" if @me
         return "Estimated" unless quoted?
 
@@ -130,14 +134,18 @@ module ConvoyApp
           [ "#{base}#{" Short notice: #{tc} first checks it has buses and drivers free." if short_notice?}",
             @me || !@b.approval&.waiting? ? "Waiting for confirmation" : "Pending approval", "hourglass_top" ]
         when "cxreq"
-          fee = @b.cancel_requests.select { it.open? }.sum(&:fee_quoted)
-          [ "#{tc} confirms the cancellation and the charge (#{fee.positive? ? Bookings.money(fee) : 'none'}). The buses stay booked until then.",
+          open = @b.cancellations.select(&:open?)
+          fee = open.sum(0.to_d, &:policy_fee)
+          [ "#{tc} confirms the cancellation and the cancellation fee (#{fee.positive? ? "#{Bookings.money(fee)}#{gst_text(open.first)}" : 'none'}). The buses stay booked until then.",
             "Cancellation requested", "hourglass_top" ]
         when "cancelled"
-          kept = @me ? ::Bookings::Prepaid.net_charged(@b) : charges
-          text = if kept.positive? then "Cancellation charge #{Bookings.money(kept)}#{@me ? '; the rest is refunded.' : " on #{@b.client.name}'s invoice."}"
-          elsif @me then "No charge. What you paid is refunded in full."
-          else "No charge."
+          fee = charges
+          inc = gst_text(done_cancellations.last)
+          refunded = @b.payments.select(&:refund?).sum(0.to_d, &:charged)
+          text = if fee.positive? && @me then "Cancellation fee #{Bookings.money(fee)}#{inc}. #{Bookings.money(refunded)} refunded."
+          elsif fee.positive? then "Cancellation fee #{Bookings.money(fee)}#{inc}, on #{@b.client.name}'s next invoice."
+          elsif @me then "No cancellation fee. What you paid is refunded in full."
+          else "No cancellation fee."
           end
           [ text, "Cancelled", "event_busy" ]
         when "completed"
@@ -179,7 +187,7 @@ module ConvoyApp
 
         runs = @runs.out(t)
         runs.map.with_index(1) do |o, n|
-          info = o.decorate.driver_info
+          info = o.decorate.customer_driver_info
           { n:, occurrence_id: o.id, plate: o.vehicle&.plate, desc: o.vehicle && [ [ o.vehicle.make, o.vehicle.model ].compact.join(" ").presence, ("#{o.vehicle.seats} seats" if o.vehicle.seats) ].compact.join(" · "),
             driver: info && { name: info[:name], photo: info[:photo] } }.merge(%w[done cancelled].include?(st) ? { state: nil, state_text: nil } : Track.state(o, @now))
         end
@@ -207,19 +215,30 @@ module ConvoyApp
         list << { key: "po", label: "PO", value: @b.po_number } if @b.po_number.present?
         list << { key: "copied_from", label: "Copied from", value: @b.copied_from.number } if @b.copied_from
         list << { key: "vehicles", label: "Vehicles", value: buses_count.to_s }
-        cancel_parts.each { list << { key: "cancel", label: it[:status] == "accepted" ? "Cancelled" : "Cancel requested", value: "#{it[:label]} · #{it[:fee].positive? ? "#{Bookings.money(it[:fee])} charge" : 'no charge'}" } }
+        cancel_parts.each { list << { key: "cancel", label: it[:status] == "done" ? "Cancelled" : "Cancel requested", value: "#{it[:label]} · #{it[:fee_text]}" } }
         list << { key: "receipt", label: "Receipt For", value: [ @b.receipt_name, (@b.receipt_uen && "UEN #{@b.receipt_uen}"), @b.receipt_address ].compact.join(" · ") } if @b.receipt_name
         list << { key: "notes", label: "Notes", value: @b.notes } if @b.notes.present?
         list
       end
 
+      # Requests waiting and cancellations done, in the customer's words (never the office's internal reason): the
+      # cancellation fee incl. GST, then a refund (paid) or "on the next invoice" (school / company).
       def cancel_parts
-        @b.cancel_requests.reject(&:declined?).map do |r|
+        @b.cancellations.select { it.open? || it.is_cancellation? }.map do |r|
           label = if r.for_trip? then "#{r.booking_trip.kind_name} · #{r.booking_trip.date.strftime('%a %-d %b')}"
           elsif r.for_day? then r.booking_day.date.strftime("%a %-d %b")
           else "Whole Booking"
           end
-          { id: r.id, scope: r.scope, label:, status: r.status, fee: r.fee_quoted, reason: r.reason, requested_at: r.requested_at }
+          fee = r.open? ? r.policy_fee : r.fee.to_d
+          inc = gst_text(r)
+          fee_text = if r.open? then fee.positive? ? "#{Bookings.money(fee)}#{inc} cancellation fee if confirmed" : "no cancellation fee"
+          elsif fee.positive? && r.billing_next_invoice? then "#{Bookings.money(fee)}#{inc} cancellation fee, on #{@b.client.name}'s next invoice"
+          elsif fee.positive? then "#{Bookings.money(fee)}#{inc} cancellation fee#{", #{Bookings.money(r.refund_amount)} refunded" if r.refund_amount.positive?}"
+          else "no cancellation fee#{", #{Bookings.money(r.refund_amount)} refunded" if r.refund_amount.positive?}"
+          end
+          { id: r.id, scope: r.scope, label:, status: r.status, fee:, policy_fee: r.policy_fee, fee_type: r.open? ? nil : r.fee_type, fee_text:,
+            billing: r.billing, refund: r.refund_amount, due: r.due_amount, reason: r.reason, requested_at: r.requested_at,
+            trips: r.items.map { { trip_id: it.booking_trip_id, tier: it.confirmed ? it.tier_text : "Free, not confirmed yet", fee: r.open? ? it.policy_fee : it.final_fee } } }
         end
       end
 

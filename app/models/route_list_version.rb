@@ -35,7 +35,7 @@ class RouteListVersion < ApplicationRecord
     trip.outbound_stops.each do |s|
       vs = version.stops.create!(position: s.position, name: s.name, scheduled_time: s.scheduled_time, address: s.address, driver_note: s.driver_note)
       s.students.each do |st|
-        vs.students.create!(st.slice(:key, :position, :name, :class_name, :parent_name, :phone, :phone2, :note))
+        vs.students.create!(st.slice(:key, :position, :name, :class_name, :parent_name, :phone, :phone2, :phone2_name, :note))
       end
     end
     version

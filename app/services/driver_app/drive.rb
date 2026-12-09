@@ -1,5 +1,7 @@
 # Driving a run in the Convoy Driver app, in the app's own words:
-#   start       Swipe to start (On the Way): from 60 minutes before the start, one trip on the road at a time
+#   start       Swipe to start (On the Way): from 60 minutes before the start, one trip on the road at a time; earlier only with
+#               early: true (Start Trip Early, not for disposals: no approval, Ops Control shows an Info alert); the run records
+#               early_min / late_min against Point 1's planned time
 #   arrive      at a point (by hand or after the geofence countdown)
 #   leave       a point: attendance or the count first when the route asks for it (force = leave anyway, recorded as left
 #               early with the children still missing); passengers on the bus after it
@@ -10,7 +12,9 @@
 #   complete    at the last point: everyone on board alights, optional feedback, the run ends; on_contractor_app: the
 #               driver drove it in the main contractor's app (stops and counts recorded there), the run ends as it is
 #   force_end   end where it is (a reason, after calling operations): the rest is not reached, who is on board is recorded
-#   skip        skip the whole trip before leaving the first point (a reason)
+#   skip        skip the whole trip (a reason); allowed with passengers on board: before leaving Point 1, or later only when someone
+#               is on board, who are then recorded as got off at the point the bus is at (their mark "Trip skipped"); the
+#               number is end_on_board
 #   standby_arrive / standby_leave / standby_skip  a separate standby area, after Start and before Point 1: Arrive at
 #               Standby Location, Go to Point 1, Skip Standby (only while heading there; also counts as left). Point 1
 #               can't be arrived at while the standby is open. At the first pick-up point there is no standby step:
@@ -69,7 +73,11 @@ module DriverApp
 
     def start
       raise Error.new("This trip has started", code: "started") if @occ.started_at
-      if @at < @occ.starts_at - START_EARLY
+      early = @at < @occ.starts_at - START_EARLY
+      if early && @occ.kind == "disposal" && early_flag?
+        raise Error.new("A disposal starts from its own Start sheet", code: "early_not_offered")
+      end
+      if early && !early_flag?
         raise Error.new("You can start this trip from #{Clock.hm(@occ.start_time - 60)}", code: "too_early")
       end
       busy = Runs.on_the_road(@member, on: @occ.date)
@@ -128,11 +136,11 @@ module DriverApp
 
     def attendance
       marks = Array(@params[:marks]).map do |m|
-        { key: m[:id], state: m[:state], method: m[:method], lat: m[:lat], lng: m[:lng], at: @at, position: mark_position(m) }
+        { key: m[:id], state: m[:state], method: m[:method], how: m[:how], lat: m[:lat], lng: m[:lng], at: @at, position: mark_position(m) }
       end
       raise Error, "Send the children's marks" if marks.empty?
 
-      Occurrences::MarkPassengers.call(occ: @occ, marks:, by: driver_name, source: "driver_app")
+      Occurrences::MarkPassengers.call(occ: @occ, marks:, by: driver_name, source: "driver_app", by_role: @params[:marked_by_role])
       recount
     end
 
@@ -249,11 +257,38 @@ module DriverApp
     def skip
       reason = @params[:reason].to_s
       raise Error.new("Pick a reason", details: { reason: [ "is not on the list" ] }) unless SKIP_TRIP_REASONS.include?(reason)
-      raise Error.new("This trip has started. Use Force End Trip", code: "started") if @occ.stop_events.any?(&:departed_at)
+      on_board = on_board_now
+      raise Error.new("This trip has started. Use Force End Trip", code: "started") if @occ.stop_events.any?(&:departed_at) && on_board.zero?
 
-      @occ.update_columns(status: "cancelled", cancelled_at: @at, cancelled_by_id: nil, cancelled_by_client: false, # rubocop:disable Rails/SkipsModelValidations
+      drop_on_board(on_board)
+      @occ.update_columns(end_on_board: on_board, status: "cancelled", cancelled_at: @at, cancelled_by_id: nil, cancelled_by_client: false, # rubocop:disable Rails/SkipsModelValidations
                           overridden_fields: @occ.overridden_fields | [ "status" ], ended_at: @occ.started_at && @at,
                           driver_end: "skipped", driver_end_reason: reason, updated_at: Time.current, **next_version)
+    end
+
+    # Everyone on the bus gets off where it is (the point it is at, else the next one): named runs get each child's mark
+    # (how: trip_skipped), counting runs the point's drop-off count.
+    def drop_on_board(on_board)
+      return if on_board.zero?
+
+      point = current_point || points.reject { it[:waypoint] }.find { |p| e = event_for(p); !e.departed_at && !e.skipped }
+      point ||= points.reject { it[:waypoint] }.last
+      event = event_for(point)
+      names = @occ.passenger_marks.select { it.state == "boarded" }
+      if names.any?
+        marks = names.map { { key: it.passenger_key, state: "alighted", at: @at, position: point[:position], how: "trip_skipped" } }
+        Occurrences::MarkPassengers.call(occ: @occ, marks:, by: driver_name, source: "driver_app", by_role: @params[:marked_by_role])
+      end
+      event.update!(arrived_at: event.arrived_at || @at, departed_at: event.departed_at || @at, skipped: false, skipped_at: nil, on_board: 0,
+                    alighted: names.any? ? event.alighted : event.alighted.to_i + on_board, source: "driver_app")
+      recount
+    end
+
+    # Passengers on the bus now: the children marked boarded (named runs), else the count after the last point left.
+    def on_board_now
+      return @occ.passenger_marks.count { it.state == "boarded" } if Runs.requires(@occ) == "attendance"
+
+      current_on_board
     end
 
     def standby_arrive
@@ -351,6 +386,9 @@ module DriverApp
     end
 
     def force? = ActiveModel::Type::Boolean.new.cast(@params[:force])
+
+    # Start Trip Early: the driver chose to start before the swipe window (no approval; the office is alerted by Ops Control).
+    def early_flag? = ActiveModel::Type::Boolean.new.cast(@params[:early])
 
     def standby = defined?(@standby) ? @standby : (@standby = Occurrences::Standby.for(@occ, points:))
 

@@ -15,6 +15,7 @@
 #  email            :boolean          default(TRUE), not null
 #  new_booking      :boolean          default(TRUE), not null
 #  seen_at          :datetime
+#  trips_seen_at    :datetime
 #  created_at       :datetime         not null
 #  updated_at       :datetime         not null
 #  company_id       :bigint           not null

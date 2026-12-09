@@ -1,7 +1,7 @@
 # Bookings (from the Convoy OS sample bkSeed): Google over three days (Two Way, One Way, Disposal, Airport) ready for
 # approval, DBS waiting for the client to acknowledge a change, Marina Bay Sands rejected, Tan Family ready for approval;
-# then the approval flow: Google approved (Scheduler trips, Unassigned) with an open cancellation request, Google
-# completed last week, a DBS booking taken by phone, and the bell's events. Client Portal bookings: 47_portal_bookings.
+# then the approval flow: Google approved (Scheduler trips, Unassigned), Google
+# completed last week, a DBS booking taken by phone, and the bell's events. Client Portal bookings: 47_portal_bookings. Cancellations: 99o_cancellations.
 # Dates follow today; keyed by PO number.
 with_company("SD") do
   ops = User.find_by!(email: "ops@simpledrive.sg")
@@ -89,7 +89,6 @@ with_company("SD") do
     one, two = booking.trips.order(:position).to_a
     Bookings::Approve.call(trip: one, user: ops, trip_value: 1)
     Bookings::Approve.call(trip: two.reload, user: ops, trip_value: 1, return_trip_value: 1)
-    Bookings::CancelRequest.record(booking:, trip: one.reload, reason: "Team offsite moved to next week", by_name: "Jason Lee", actor: ops, at: 2.hours.ago)
   end
 
   record.("Google Asia Pacific", "PO-GA-2026-097", google, [

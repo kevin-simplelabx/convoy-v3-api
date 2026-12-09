@@ -53,7 +53,16 @@ With a separate standby area: start → standby_arrive → standby_leave (or sta
 Swipe to start (On the Way). `{ client_id, at }`.
 
 - Allowed from 60 minutes before the start: `422` code `too_early` "You can start this trip from 07:00" (show the
-  countdown until then). Starting more than 30 minutes late is allowed (the app shows its warning from `starts_at`).
+  countdown until then). Starting more than 30 minutes late is allowed (the app shows its warning from `starts_at`; the
+  "more than 30 min late, confirm" dialog is the app's own, the server does not ask).
+- **Start Trip Early** (⋮ menu → Start Trip Early → Confirm after its 5-second countdown): send `early: true` with the start. It is
+  accepted before the 60-minute window with **no office approval**; without `early: true` the same call answers `too_early`.
+  Inside the window the flag is ignored. Not for a disposal (`422` `early_not_offered`: its Start sheet has "Now · early start"),
+  and **not in Practice Mode** (the app sends nothing there). The office is told: Ops Control shows an Info line and the bell
+  a Trips line ([ops-control § 2](../convoy-os/ops-control.md#2-rules)).
+- The server records how early or late the start was against Point 1's planned time, in whole minutes: `early_min` (started
+  before it; over 60 = Start Trip Early) or `late_min` (after it), the other `null`. Both are on the run list card, Trip Details
+  and Trip History. A disposal records neither (its own `late_minutes` / `early_start` are on the disposal record).
 - One trip on the road at a time: `422` code `busy` with `details.run_id` (show the other trip as Busy).
 - `422` code `started` if it was started already.
 - Starting puts the driver **On Shift** at once (if they were off; [gps § 5](gps.md#5-on-shift--off-shift-put-drivershift)). The app shows its "You'll go On Shift" dialog first.
@@ -102,12 +111,17 @@ Swipe to start (On the Way). `{ client_id, at }`.
 
 ## 6. Take attendance: `POST /driver/runs/:id/attendance`
 
-`{ client_id, at, position, marks: [ { id, state, method, lat, lng, position } ] }` — one or many children at once (Confirm on
+`{ client_id, at, position, marked_by_role?, marks: [ { id, state, method, how?, lat, lng, position } ] }` — one or many children at once (Confirm on
 the sheet, each QR scan, a correction in All Passengers).
 
 - `id`: the passenger `id` in Trip Details. A boarding pass scan is checked first with § 6.1, then saved here with
   `method: "qr"` on Confirm.
 - `state`: `boarded`, `not_boarded` (Not Boarded: not at the stop), `alighted`, or `expected` to undo a tick.
+- `how` (optional, V3 I3): how the mark was made, for the TODAY list on the passenger card: `scan` (boarding pass), `tick` (ticked on
+  the list), `not_boarded` (Marked not boarded), `all` (All boarded / All got off), `correction` (Corrected in All passengers).
+  When missing the server works it out (`method` qr / card / palm → `scan`, state `not_boarded` → `not_boarded`, else `tick`).
+  `marked_by_role` (optional): `driver` (default) or `attendant`, who is marking on the bus. Every change of state is kept as an event
+  (see [runs § 4 `passengers[].marks`](runs.md#4-trip-details-get-driverrunsid)); ticking the same state again adds nothing.
 - `position`: the point where it happens (a mark's own, else the call's, else the point the bus is at: arrived, not left yet).
   Stored as `board_position` / `alight_position` on the passenger. `422` "Unknown point" for a point not on this trip. Boarding keeps
   its first point and time; a child ticked Alighted who never boarded is boarded too. To move a boarding to another point
@@ -212,11 +226,17 @@ operations was called).
 
 ## 11. Skip the whole trip: `POST /driver/runs/:id/skip`
 
-`{ client_id, at, reason }`, before leaving the first point. `reason`: one of § 13.
+`{ client_id, at, reason }`. `reason`: one of § 13. Allowed before leaving the first point, **and later while anyone is on board**
+(Skip Trip stays offered then; V3 I5).
 
 - The trip is not run: `status: "skipped"` ("Skipped"); Trip History shows Skipped by Driver; the client is not charged
   and the driver is not paid for it (as a trip cancelled by the company).
-- After the first point is left: `422` code `started` "This trip has started. Use Force End Trip".
+- **Passengers on board**: everyone on the bus is recorded as **got off at the point the bus is at** (arrived, not left; between
+  points, the next one): the point's `record.alighted` counts them, `on_board` goes to 0, each child's `state` is `alighted` and their
+  last `marks[]` entry is `{ kind: "trip_skipped", how: "trip_skipped", position, point }` ("Trip skipped"). The response meta says how
+  many: `meta.alighted_on_skip` (`0` when nobody was on board; also `end_on_board` on the run). The app's orange sheet text
+  ("3 passengers are on board. Skipping records them as getting off at Point 2…") uses the number of children it shows as on board.
+- After the first point is left with **nobody** on board: `422` code `started` "This trip has started. Use Force End Trip".
 
 ## 12. Main contractor app: `POST /driver/runs/:id/app_choice`
 
@@ -245,9 +265,10 @@ continue using {name} and return to Convoy Driver App when the trip is completed
 
 | `error.code` | When | App |
 | --- | --- | --- |
-| `too_early` | Start more than 60 min before | countdown |
+| `too_early` | Start more than 60 min before, without `early: true` | countdown (⋮ → Start Trip Early) |
+| `early_not_offered` | `early: true` on a disposal | — |
 | `busy` | another trip is on the road (`details.run_id`) | Busy |
-| `started` | Start twice; Skip Trip after leaving a point | — / Force End instead |
+| `started` | Start twice; Skip Trip after leaving a point with nobody on board | — / Force End instead |
 | `not_started` | arrive, leave, skip a point, count, complete, force end, app choice before Start | Swipe first |
 | `not_arrived` | leave before arriving | arrive first |
 | `attendance_needed` | leave with names not ticked (`details.missing`, `names`) | Leave without attendance warning → `force: true` |

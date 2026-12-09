@@ -13,6 +13,7 @@ module OpsControl
   LATE_SHOWN = 10              # the late-arrival warning stays this long after arriving
   GPS = [ 3, 6 ].freeze        # no GPS for (a started run)
   ESCALATE_AFTER = 3           # action alerts not acknowledged within this escalate to the Ops Manager
+  EARLY_SHOWN = 10             # the "started early" Info stays until this long after the first pick-up
   NEAR_METRES = 1000           # "Driver is N m away but has not started"
   LOCK = 73_010                # advisory lock class (with the company id) for Sync
 
@@ -20,15 +21,18 @@ module OpsControl
 
   def rules
     { login_minutes: LOGIN, start_minutes: START, eta_late_minutes: ETA, miss_after_minutes: MISS_AFTER, late_after_minutes: LATE_AFTER,
-      gps_minutes: GPS, escalate_after_minutes: ESCALATE_AFTER, window_ahead_minutes: AHEAD.in_minutes.to_i,
+      gps_minutes: GPS, early_shown_minutes: EARLY_SHOWN, escalate_after_minutes: ESCALATE_AFTER, window_ahead_minutes: AHEAD.in_minutes.to_i,
       window_behind_minutes: BEHIND.in_minutes.to_i }
   end
 
   # Runs on the board (and the ones Sync checks): with a bus (runs without one are the Scheduler's Unassigned), not
-  # cancelled, first pick-up up to 2 hours ahead, not ended over 15 min ago.
+  # cancelled, first pick-up up to 2 hours ahead, not ended over 15 min ago; a run started early (Start Trip Early) is on it
+  # from its start until 10 min after the first pick-up, even when that is over 2 hours ahead.
   def runs(now)
     TripOccurrence.where(date: (now.to_date - 1)..now.to_date).where.not(status: LiveMap::NOT_DRIVEN).where.not(vehicle_id: nil)
-                  .where("starts_at <= ? AND COALESCE(ended_at, ends_at) > ?", now + AHEAD, now - BEHIND)
+                  .where("(starts_at <= :ahead AND COALESCE(ended_at, ends_at) > :behind) OR " \
+                         "(early_min > :early AND started_at IS NOT NULL AND ended_at IS NULL AND starts_at > :shown)",
+                         ahead: now + AHEAD, behind: now - BEHIND, early: DriverApp::Drive::START_EARLY.in_minutes.to_i, shown: now - EARLY_SHOWN.minutes)
   end
 
   INCLUDES = [ :client, :driver, :operator_driver, :stop_events, { vehicle: { live_position: :tracking_device }, trip: :stops,

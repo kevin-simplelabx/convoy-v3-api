@@ -34,7 +34,7 @@
 #  index_household_members_one_billing_contact     (household_id) UNIQUE WHERE billing_contact
 #  index_household_members_one_family_per_account  (app_account_id) UNIQUE WHERE ((status)::text = 'active'::text)
 #  index_household_members_one_invite_per_phone    (household_id,invite_phone) UNIQUE WHERE ((invite_phone IS NOT NULL) AND ((status)::text = 'invited'::text))
-#  index_household_members_one_per_account         (household_id,app_account_id) UNIQUE WHERE ((app_account_id IS NOT NULL) AND ((status)::text = ANY ((ARRAY['invited'::character varying, 'requested'::character varying, 'active'::character varying])::text[])))
+#  index_household_members_one_per_account         (household_id,app_account_id) UNIQUE WHERE ((app_account_id IS NOT NULL) AND ((status)::text = ANY (ARRAY[('invited'::character varying)::text, ('requested'::character varying)::text, ('active'::character varying)::text])))
 #
 # Foreign Keys
 #

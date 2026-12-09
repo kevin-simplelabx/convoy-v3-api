@@ -136,6 +136,19 @@ RSpec.describe "Maintenance, notices, tracking links and stop photos" do
       expect(response).to have_http_status(:gone)
     end
 
+    it "shows the company's Display Name for the driver, else the first name (V3 G4)" do
+      within_tenant(company) { f[:kumar].update!(display_name: "Mr Kumar", display_set_by: nil, display_set_at: Time.current) }
+      occ = run_on("2026-11-03")
+      post tracking_link_api_v1_occurrence_path(occ[:id]), as: :json
+      get api_v1_public_tracking_path(json.dig(:data, :token))
+      expect(json.dig(:data, :driver)).to eq("Mr Kumar")
+    end
+
+    it "sends the driver's Preferred Name to Convoy OS beside the full name (V3 G5)" do
+      within_tenant(company) { f[:kumar].update!(driver_account: DriverAccount.create!(phone: f[:kumar].phone, preferred_name: "Kum")) }
+      expect(run_on("2026-11-03")[:driver]).to include(name: "Kumar Rajan", preferred_name: "Kum")
+    end
+
     it "refreshes the link when shared again" do
       occ = run_on("2026-11-03")
       post tracking_link_api_v1_occurrence_path(occ[:id]), as: :json

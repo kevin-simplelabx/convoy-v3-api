@@ -34,7 +34,13 @@ module ConvoyApp
         { key: "client", label: @account.client.name, sub: "Invoiced after the trip · approver signs off", prepaid: false,
           vehicle_types: base[:vehicle_types], funds: @account.client.bill_funds.map { { id: it.id, name: it.name } },
           fund_required: @account.client.bill_funds.any?, sites: base[:sites].map { it.slice(:id, :name) }, site_required: base[:site_required],
-          default_po: @account.client.default_po, methods: [] }
+          default_po: @account.client.default_po, methods: [], cancellation_policy_text: policy_text(@account.client) }
+      end
+
+      # The cancellation policy sentence under the terms (V3 F1): the client's own, else the company's.
+      def policy_text(client)
+        resolved = client ? ::Cancellations::Policy.for_client(client) : ::Cancellations::Policy.company
+        resolved.text(gst: ::Cancellations::Gst.current.on?)
       end
 
       # Only the vehicle types the person's rate card (their Individual client's, else the default) has a rate for: a
@@ -46,6 +52,7 @@ module ConvoyApp
         { key: "self", label: "Pay Myself", sub: @account.personal? ? "Card or PayNow" : "Pay now by card or PayNow · no approval", prepaid: true,
           vehicle_types: types, funds: [], fund_required: false, sites: [], site_required: false, default_po: nil,
           methods: Bookings.payment_options.map { it.json.merge(fee_text: it.fee_kind == "pct" ? "+#{it.fee.to_s('F').delete_suffix('.0')}% card fee" : "No fee") },
+          cancellation_policy_text: policy_text(Bookings.individual_of(@account.app_account)),
           note: "#{'For trips the school does not fund. ' if @account.link?}You pay when you book. #{@account.tc} confirms the buses within 1 working day; if it can't, you are refunded in full." }
       end
 

@@ -11,6 +11,7 @@
 #  parent_name  :string
 #  phone        :string
 #  phone2       :string
+#  phone2_name  :string
 #  position     :integer          default(0), not null
 #  created_at   :datetime         not null
 #  updated_at   :datetime         not null

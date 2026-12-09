@@ -14,6 +14,7 @@
 #  driver_name                 :string
 #  driver_phone                :string
 #  driver_seen_at              :datetime
+#  early_min                   :integer
 #  end_on_board                :integer
 #  end_time                    :integer          not null
 #  ended_at                    :timestamptz
@@ -22,6 +23,7 @@
 #  issue_raised_at             :timestamptz
 #  issue_reason                :text
 #  kind                        :string           not null
+#  late_min                    :integer
 #  lock_version                :integer          default(0), not null
 #  max_delay_minutes           :integer
 #  operator_cost               :decimal(12, 2)
@@ -149,6 +151,8 @@ class TripOccurrence < ApplicationRecord
                      inverse_of: :occurrence, dependent: :destroy
   has_many :passenger_marks, class_name: "OccurrencePassenger", foreign_key: %i[occurrence_id occurrence_date], primary_key: %i[id date],
                        inverse_of: :occurrence, dependent: :delete_all
+  has_many :passenger_events, -> { order(:at, :id) }, class_name: "OccurrencePassengerEvent", foreign_key: %i[occurrence_id occurrence_date],
+                                                     primary_key: %i[id date], inverse_of: :occurrence, dependent: :delete_all
 
   # skipped: the calendar skips the date (public holiday, day off); kept for Trip History, never on the Scheduler.
   enum :status, { scheduled: "scheduled", cancelled: "cancelled", completed: "completed", removed: "removed", skipped: "skipped" },

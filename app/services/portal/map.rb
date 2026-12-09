@@ -138,7 +138,7 @@ module Portal
         starts_at: o.starts_at, ends_at: o.ends_at, state:, state_label: RunState::LABELS.fetch(state),
         booking: o.trip.booking_trip && { id: o.trip.booking_trip.booking_id, number: o.trip.booking_trip.booking.number },
         bus: o.vehicle && { plate: o.vehicle.plate, model: [ o.vehicle.make, o.vehicle.model ].compact.join(" ").presence, seats: o.vehicle.seats },
-        driver: o.decorate.driver_info&.slice(:name),
+        driver: o.decorate.customer_driver_info&.slice(:name),
         next_stop: ({ name: nxt[:name], planned_at: LiveMap.at_minute(o, nxt[:planned_minute]), eta_at: eta(live, nxt) } if nxt && state != "ended"),
         position: live ? { lat: live.lat.to_f, lng: live.lng.to_f, speed_kmh: live.speed_kmh&.round, heading: live.heading, recorded_at: live.recorded_at } : nil,
         line: planned.filter_map { [ it[:lat].to_f, it[:lng].to_f ] if it[:lat] && it[:lng] } }

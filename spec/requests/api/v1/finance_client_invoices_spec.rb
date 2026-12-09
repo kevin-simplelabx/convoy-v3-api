@@ -1,6 +1,6 @@
 require "rails_helper"
 
-# Finance > Client Invoices: Ready to Invoice, late cancellations, drafts, Issue (numbered), Void (runs go back), Invoice Now.
+# Finance > Client Invoices: Ready to Invoice, cancellation fees by the client's policy (V3 F1), drafts, Issue (numbered), Void (runs go back), Invoice Now.
 RSpec.describe "Finance client invoices" do
   let(:company) { create(:company) }
   let!(:data) do
@@ -29,10 +29,11 @@ RSpec.describe "Finance client invoices" do
     sign_in_as(create(:user, company:, name: "Marcus Lim", permissions: %w[finance]))
   end
 
-  it "lists what is ready, drafts the month, waives a late cancellation, issues and voids" do
+  it "lists what is ready, drafts the month, waives a cancellation fee with a reason, issues and voids" do
     get ready_api_v1_finance_invoices_path, params: { month: "2026-10" }
     row = json[:data].first
-    expect(row).to include(name: "Google", runs: 2, late_cancels: 1, amount: "360.0", drafts_open: 0)
+    # the 12th: cancelled 2 hours before = Full, on the day (S$130.80 incl. GST = S$120.00 before GST); the 13th: 3 days before = free
+    expect(row).to include(name: "Google", runs: 2, cancellation_fees: 1, amount: "360.0", drafts_open: 0)
     expect(row[:blocked].map { |b| b[:reason] }).to eq([ "No client price on the trip", "An issue is raised on this run" ])
 
     post api_v1_finance_invoices_path, params: { client_id: data[:google].id, month: "2026-10" }, as: :json
@@ -42,12 +43,16 @@ RSpec.describe "Finance client invoices" do
     expect(inv[:lines].map { |l| [ l[:source], l[:quantity], l[:unit_price], l[:amount] ] })
       .to eq([ [ "trip", "2.0", "120.0", "240.0" ], [ "late_cancel", "1.0", "120.0", "120.0" ] ])
 
+    expect(inv[:lines].second[:description]).to eq("Cancellation fee, 12 Oct 08:00 trip, Full, on the day (Office Shuttle)")
     late_run = inv[:lines].second[:runs].first[:id]
-    expect(inv[:lines].second[:runs].first[:cancelled_hours_before]).to eq(2) # 08:00 run cancelled at 06:00
-    patch api_v1_finance_invoice_path(inv[:id]), params: { invoice: { waived_run_ids: [ late_run ], po: "PO-77",
+    expect(inv[:lines].second[:runs].first).to include(cancelled_hours_before: 2, fee_text: "Full, on the day") # 08:00 run cancelled at 06:00
+    patch api_v1_finance_invoice_path(inv[:id]), params: { invoice: { waivers: [ { run_id: late_run, reason: "" } ] } }, as: :json
+    expect(json.dig(:error, :message)).to eq("Enter why this fee is waived")
+    patch api_v1_finance_invoice_path(inv[:id]), params: { invoice: { waivers: [ { run_id: late_run, reason: "Client goodwill" } ], po: "PO-77",
                                                                       manual_lines: [ { ref: "ERP-OCT", description: "ERP charges", amount: 15 } ] } }, as: :json
     expect(json[:data]).to include(po: "PO-77", subtotal: "255.0", total: "277.95")
     expect(json[:data][:lines].last).to include(source: "manual", ref: "ERP-OCT", amount: "15.0")
+    expect(json[:data][:lines].second[:runs].sole).to include(waived: true, waive_reason: "Client goodwill", waived_by: "Marcus Lim", waived_at: be_present)
 
     trip_line, late_line = inv[:lines].first(2).map { it[:id] }
     patch api_v1_finance_invoice_path(inv[:id]), params: { invoice: { lines: [ { id: trip_line, ref: "TID-9", description: "Office Shuttle (Oct)", period_text: "Oct 2026",
@@ -62,8 +67,14 @@ RSpec.describe "Finance client invoices" do
     expect(json.dig(:data, :lines, 0)).to include(amount: "240.0", unit_price: "120.0", amount_overridden: false)
     expect(json[:data]).to include(subtotal: "255.0", total: "277.95")
 
+    patch api_v1_finance_invoice_path(inv[:id]), params: { invoice: { waivers: [] } }, as: :json # Bill It
+    expect(json[:data][:lines].second[:runs].sole).to include(waived: false, waive_reason: nil)
+    expect(json[:data]).to include(subtotal: "375.0")
+    patch api_v1_finance_invoice_path(inv[:id]), params: { invoice: { waivers: [ { run_id: late_run, reason: "Client goodwill" } ] } }, as: :json
+    expect(json[:data]).to include(subtotal: "255.0", total: "277.95")
+
     get ready_api_v1_finance_invoices_path, params: { month: "2026-10" }
-    expect(json[:data].first).to include(runs: 0, late_cancels: 0, drafts_open: 1)
+    expect(json[:data].first).to include(runs: 0, cancellation_fees: 0, drafts_open: 1)
 
     post issue_api_v1_finance_invoice_path(inv[:id])
     expect(json[:data]).to include(status: "issued", number: "INV-2026-000001", issued_on: "2026-11-02", due_on: "2026-12-02", display_status: "issued", balance: "277.95")
@@ -73,7 +84,7 @@ RSpec.describe "Finance client invoices" do
     post void_api_v1_finance_invoice_path(inv[:id])
     expect(json[:data]).to include(status: "void")
     get ready_api_v1_finance_invoices_path, params: { month: "2026-10" }
-    expect(json[:data].first).to include(runs: 2, late_cancels: 1)
+    expect(json[:data].first).to include(runs: 2, cancellation_fees: 1)
   end
 
   it "invoices a one-off trip before it runs" do
@@ -87,9 +98,10 @@ RSpec.describe "Finance client invoices" do
   end
 
   it "keeps billing details on the client" do
-    patch api_v1_finance_billing_path(data[:google]), params: { billing: { payment_terms_days: 14, late_cancel_hours: 48,
+    patch api_v1_finance_billing_path(data[:google]), params: { billing: { payment_terms_days: 14,
                                                                           billing_contacts: [ { name: "AP", email: "ap@google.com" } ] } }, as: :json
-    expect(json[:data]).to include(terms_days: 14, late_cancel_hours: 48, billing_contacts: [ hash_including(email: "ap@google.com", send_as: "to") ])
+    expect(json[:data]).to include(terms_days: 14, billing_contacts: [ hash_including(email: "ap@google.com", send_as: "to") ],
+                                   cancellation_policy: { own: false, text: a_string_starting_with("Free if cancelled 48 hours or more before pick-up") })
 
     # Billing Name: the legal name on invoices (blank = the client's name).
     patch api_v1_finance_billing_path(data[:google]), params: { billing: { billing_name: "Google Asia Pacific Pte. Ltd." } }, as: :json

@@ -58,7 +58,7 @@ appears.
       "client": { "id": 3, "name": "Google" }, "route": "Boon Lay MRT to Mapletree Business City",
       "vehicle_id": 48, "plate": "SBA0001A", "driver": { "name": "Tan Wei Ming", "phone": "+6591234471" },
       "first_pickup_at": "2026-11-02T08:10:00+08:00", "ends_at": "2026-11-02T10:00:00+08:00", "timeline_from": "2026-11-02T07:55:00+08:00",
-      "state": "action_now", "severity": 2, "arrived_at": null,
+      "state": "action_now", "severity": 2, "arrived_at": null, "started_at": null, "early_min": null, "late_min": null,
       "app": { "status": "not_logged_in", "started_at": null, "ended_at": null, "signed_in_at": null, "last_seen_at": "2026-11-01T18:30:00+08:00" },
       "gps": { "status": "to_first_pickup", "last_ping_at": "2026-11-02T07:59:50+08:00", "distance_m": 300, "stops_reached": 0, "stops": 2,
               "speed_kmh": 24.0, "moving": true },
@@ -70,12 +70,12 @@ appears.
       "can_acknowledge": true, "acknowledged": null } ] },
   "meta": { "now": "2026-11-02T08:00:00+08:00", "duty": "Nur Aisyah",
             "rules": { "login_minutes": [20, 10], "start_minutes": [15, 5], "eta_late_minutes": [2, 5], "miss_after_minutes": 2,
-                       "late_after_minutes": 2, "gps_minutes": [3, 6], "escalate_after_minutes": 3,
+                       "late_after_minutes": 2, "gps_minutes": [3, 6], "early_shown_minutes": 10, "escalate_after_minutes": 3,
                        "window_ahead_minutes": 120, "window_behind_minutes": 15 } } }
 ```
 
 **Which runs are listed:** runs with a bus, not cancelled, whose first pick-up is up to 2 hours from now and that ended
-less than 15 minutes ago. A run without a bus belongs to the Scheduler's Unassigned list.
+less than 15 minutes ago; plus a run started with Start Trip Early, from its start until 10 minutes after its first pick-up. A run without a bus belongs to the Scheduler's Unassigned list.
 
 **KPIs** (cover all runs, not filtered):
 
@@ -107,6 +107,10 @@ Acknowledge. Add "+`more` more in the table below" when `more` > 0. `escalated: 
   | `scheduled` | Scheduled | info |
   | `completed` | Completed (row faded) | neutral |
 
+- `started_at`, `early_min`, `late_min`: when the driver pressed Start and how many whole minutes before (`early_min`) or after
+  (`late_min`) the first pick-up's planned time (the other is `null`). Show "Started 06:50 · 75 min early" / "Started 08:40 · 35 min late" in the
+  Driver App column sub-line when set (late is orange). An `early` alert (severity 0) is the teal info line under the row: no
+  alarm, the row stays out of Needs Action; show **Acknowledge** on it when `can_acknowledge`.
 - Time and countdown:
   - Show `first_pickup_at`.
   - Countdown before the pick-up: "in N min". After it: "N min overdue".
@@ -164,9 +168,10 @@ These are the same as the prototype. They are fixed values returned in `meta.rul
 | `miss` | Not at the first pick-up 2 min after the scheduled time | — | always |
 | `late` | Reached the first pick-up more than 2 min late (shown for 10 min after arriving) | always | — |
 | `gps` | Started, and no GPS for | 3 min | 6 min |
+| `early` | The driver used **Start Trip Early** (more than 60 min before the first pick-up; no approval). **Info, severity `0`** (teal fast-forward icon): message "Started early: 75 min before first pick-up (Start Trip Early). No action needed". No alarm, no escalation, **not** in At Risk / Action Now, the tab `needs_action`, the red banner or `kpis`. Raised at the start (within a minute, even when the first pick-up is over 2 hours away), shown until 10 min after the first pick-up (`meta.rules.early_shown_minutes`); acknowledge it like the others | — | — |
 | `gps_off` | The driver started with **Continue Without GPS** (Convoy Driver app: "If you continue without GPS, your company will be notified."). Message "Started without GPS at 07:48". Raised at start (within a minute), stays until the run ends, acknowledge it like the others | — | always |
 
-- Severity is `1` for Warning (At Risk) and `2` for Action.
+- Severity is `0` for Info (only `early`: a trip with just that alert has row `severity: 0`, so it is not on the Needs Action tab), `1` for Warning (At Risk) and `2` for Action.
 - An alert **clears** by itself when its condition stops. For example, the driver logs in, or the warning becomes an
   action, which is a new alert.
 - Action alerts not acknowledged within 3 minutes are **escalated** (`escalated: true`) to the Ops Manager. Only the time
@@ -181,6 +186,7 @@ These are the same as the prototype. They are fixed values returned in `meta.rul
 { "acknowledged": 2, "at": "2026-11-02T08:04:00+08:00", "by": "Nur Aisyah" }
 ```
 
+- Info alerts (`early`) can be acknowledged too (`can_acknowledge` is true while one is open).
 - It acknowledges every open alert of the run, as the signed-in user (the person on duty, `meta.duty`).
 - It stops the alarm and the escalation. The trip **stays flagged** until the problem clears.
 - Returns 422 "Nothing to acknowledge on this trip" when nothing is open and unacknowledged.
@@ -197,7 +203,7 @@ These are the same as the prototype. They are fixed values returned in `meta.rul
   "meta": { "count": 1 } }
 ```
 
-- `message` is the text at the time the alert was raised.
+- `message` is the text at the time the alert was raised. `kind: "early"` has `severity: 0`: teal fast-forward icon.
 - `status` maps to these chips: `open` (danger / warning), `acknowledged` (info), `escalated` (danger), `cleared`
   (success).
 - The sub-line is the trip and client, plus "Acknowledged HH:MM by Name".

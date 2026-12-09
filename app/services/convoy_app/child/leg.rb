@@ -125,7 +125,7 @@ module ConvoyApp
       def crew
         d = driver
         list = [ if d then { role: "Driver", name: SchoolLeg.shown_name(d), photo: SchoolLeg.shown_photo(d), covering_today: relief.present? }
-                 elsif vehicle&.driver_name.present? then { role: "Driver", name: vehicle.driver_name, photo: nil, covering_today: false }
+                 elsif vehicle&.driver_name.present? then { role: "Driver", name: vehicle.driver_name.split.first, photo: nil, covering_today: false }
                  else { role: "Driver", name: nil, photo: nil, covering_today: false }
                  end ]
         a = route.attendant

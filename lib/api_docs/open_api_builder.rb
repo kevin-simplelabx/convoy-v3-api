@@ -17,7 +17,7 @@ module ApiDocs
       "Common" => %w[sessions downloads document_reads banks],
       "Scheduler" => %w[scheduler occurrences replacements trip_assignments public/tracking],
       "Trips" => %w[trips trip_attachments trip_run_groups trip_stop_photos route_lists trip_history notices notice_templates
-                    bookings booking_trips booking_attachments booking_cancel_requests booking_notifications
+                    bookings booking_trips booking_attachments booking_cancellations cancellation_policies client_cancellation_policies booking_notifications
                     rate_cards rate_card_assignments],
       "Fleet" => %w[vehicles vehicle_teams vehicle_log_cards vehicle_insurance_policies vehicle_insurance_documents
                     vehicle_driver_schedules vehicle_types vehicle_type_requests drivers operator_drivers operators attendants

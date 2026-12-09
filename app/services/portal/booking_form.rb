@@ -19,6 +19,8 @@ module Portal
         vehicle_types: vehicle_types.map { { id: it.id, name: it.name, seats: it.seats } },
         rate_card: card&.slice(:id, :name),
         company: { name: @client.company.decorate.display_name, country: @client.company.country },
+        # The cancellation policy sentence (V3 F1): the booking takes a copy of it when it is submitted.
+        cancellation_policy_text: Cancellations::Policy.for_client(@client).text(gst: Cancellations::Gst.current.on?),
         limits: { days: Booking::MAX_DAYS, span_days: Booking::MAX_SPAN_DAYS, trips_a_day: Booking::MAX_TRIPS_A_DAY,
                   vehicles_a_trip: BookingTrip::MAX_VEHICLES, stops: BookingTrip::MAX_STOPS, files: Booking::MAX_ATTACHMENTS,
                   file_mb: SubmitBooking::MAX_FILE / 1.megabyte }

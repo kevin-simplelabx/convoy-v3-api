@@ -2,11 +2,25 @@ class TripOccurrenceDecorator < ApplicationDecorator
   # Stable key of the run for the front end (same across re-syncs): t<trip>|date|run|slot|part or r<route>|date|0|1|1.
   def key = [ trip_id ? "t#{trip_id}" : "r#{school_route_id}", date.iso8601, trip_run_id || 0, slot_no, part ].join("|")
 
-  def driver_info
-    if driver then { kind: "own", id: driver.id, name: driver.name, phone: driver.phone, photo: driver.decorate.photo_thumb }
-    elsif operator_driver then { kind: "operator", id: operator_driver.id, name: operator_driver.name, phone: operator_driver.phone, photo: operator_driver.decorate.photo_thumb }
+  # Convoy OS view of the run's driver. `preferred_name: true` adds the driver's own Preferred Name (reads driver_account: load it).
+  def driver_info(preferred_name: false)
+    if driver then { kind: "own", id: driver.id, name: driver.name, phone: driver.phone, photo: driver.decorate.photo_thumb }.merge(preferred(driver, preferred_name))
+    elsif operator_driver then { kind: "operator", id: operator_driver.id, name: operator_driver.name, phone: operator_driver.phone, photo: operator_driver.decorate.photo_thumb }.merge(preferred(operator_driver, preferred_name))
     elsif driver_name.present? then { kind: "replacement", id: nil, name: driver_name, phone: driver_phone, photo: nil }
     elsif vehicle&.driver_name.present? then { kind: "external", id: nil, name: vehicle.driver_name, phone: vehicle.driver_phone, photo: nil }
+    end
+  end
+
+  def preferred(person, wanted) = wanted ? { preferred_name: person.preferred_name } : {}
+  private :preferred
+
+  # The driver as the company's customers see them (Client Portal, Convoy App, tracking link): Display Name, else the first name,
+  # and the Display Photo, else the photo the driver shared: { name, phone, photo }, never the id, the full name or another
+  # company's Display Name. Typed names (replacement, external) have no Display Name, so their first name shows.
+  def customer_driver_info
+    if (d = driver || operator_driver) then { name: d.customer_name, phone: d.phone, photo: d.decorate.customer_photo_thumb }
+    elsif driver_name.present? then { name: driver_name.split.first, phone: driver_phone, photo: nil }
+    elsif vehicle&.driver_name.present? then { name: vehicle.driver_name.split.first, phone: vehicle.driver_phone, photo: nil }
     end
   end
 

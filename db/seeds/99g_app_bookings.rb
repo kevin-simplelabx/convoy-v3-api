@@ -3,7 +3,7 @@
 # Admin (Ms Lim Hui Ling) and an organisation approval flow (Otherwise → Admins), so a teacher's booking waits for her.
 # Priya Nair (+65 9166 7720, priya_nair@moe.edu.sg, 99a / 99c) accepts her St. Stephen's booking link and has:
 #   "P4 Learning Journey to Science Centre" — waiting for Ms Lim (Pending, approval preview);
-#   "P5 Zoo Excursion" — approved by Ms Lim and confirmed by SimpleDrive (Current; cancel quote by late_cancel_hours);
+#   "P5 Zoo Excursion" — approved by Ms Lim and confirmed by SimpleDrive (Current; cancellation fee by the booking's policy);
 #   "CCA Sports Day Transport" — confirmed, then SimpleDrive moved the pick-up time (Changed: Accept Changes / Can't Accept).
 # Rachel Tan (+65 9188 2045, 99a) has Personal bookings with SimpleDrive (her Individual client is made by the first one):
 #   "Family day at Sentosa" — paid by PayNow, waiting for SimpleDrive (Pending), receipt in her company's name;

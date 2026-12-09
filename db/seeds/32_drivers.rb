@@ -43,7 +43,8 @@ with_company("SD") do
     )
   end
 
-  # Shown to Your Customers: the company's photo-in-uniform name for Eric Pang.
+  # Shown to Your Customers (V3 G4): the company's name for Eric Pang ("Mr Eric"); the other drivers have none, so customers
+  # see their first name (and the photo they shared).
   eric = Driver.kept.find_by(name: "Eric Pang")
-  eric.update!(display_name: "Eric", display_set_by: admin, display_set_at: 2.weeks.ago) if eric && eric.display_set_at.nil?
+  eric.update!(display_name: "Mr Eric", display_set_by: admin, display_set_at: 2.weeks.ago) if eric && (eric.display_set_at.nil? || eric.display_name == "Eric")
 end

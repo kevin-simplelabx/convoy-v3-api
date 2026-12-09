@@ -36,6 +36,7 @@ module Bookings
         @trip.save!
         @booking.trips.reset
         @booking.update!(estimate_amount: @booking.estimate_total, updated_at: Time.current)
+        Invoicing.auto!(booking: @booking, user: @actor) if @action == "reject" # the last trip decided (V3 F2)
         @trip
       end
     end

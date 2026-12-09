@@ -317,6 +317,54 @@ RSpec.describe "Driver app driving" do
       act(token, occ, :attendance, marks: [ { id: "S-3", state: "boarded", position: 9 } ])
       expect(json.dig(:error, :details, :position)).to eq([ "is not a point of this trip" ])
     end
+
+    it "keeps today's marks per child (what, when, point, how, by whom), led by the parent's Bus Not Required" do
+      occ = within_tenant(company) { route.occurrences.find_by!(date: day) }
+      token = driver_token("91234567")
+      travel_to Time.zone.local(2026, 11, 3, 6, 0)
+      act(token, occ, :start)
+      act(token, occ, :arrive, position: 0)
+      act(token, occ, :attendance, marks: [ { id: "S-1", state: "boarded", method: "qr" } ])
+      act(token, occ, :attendance, marks: [ { id: "S-1", state: "expected", position: 0 } ])
+      act(token, occ, :attendance, marks: [ { id: "S-1", state: "not_boarded" } ])
+      act(token, occ, :attendance, marks: [ { id: "S-1", state: "boarded", how: "correction" } ], marked_by_role: "attendant")
+      marks = json.dig(:data, :passengers, 0, :marks)
+      expect(marks.pluck(:kind, :how, :point)).to eq([ [ "boarded", "scan", "Blk 101 Bedok North" ], [ "cleared", "tick", nil ],
+                                                       [ "not_boarded", "not_boarded", "Blk 101 Bedok North" ], [ "boarded", "correction", "Blk 101 Bedok North" ] ])
+      expect(marks.last).to include(at: be_present, position: 0, by: { name: "Kumar", role: "attendant" })
+      expect(json.dig(:data, :passengers, 1, :marks)).to match([ include(kind: "bus_not_required", how: "bus_not_required", by: { name: "Parent", role: "parent" }) ])
+      expect(json.dig(:data, :passengers, 2, :marks)).to eq([])
+    end
+
+    it "lets the driver skip the trip with children on board: they get off at the point the bus is at, with the mark Trip skipped" do
+      occ = within_tenant(company) { route.occurrences.find_by!(date: day) }
+      token = driver_token("91234567")
+      travel_to Time.zone.local(2026, 11, 3, 6, 0)
+      act(token, occ, :start)
+      act(token, occ, :arrive, position: 0)
+      act(token, occ, :attendance, marks: [ { id: "S-1", state: "boarded" } ])
+      act(token, occ, :leave, position: 0)
+      act(token, occ, :arrive, position: 1)
+      act(token, occ, :skip, reason: "Traffic Congestion")
+      expect(response).to have_http_status(:ok)
+      expect(json[:meta]).to include(alighted_on_skip: 1)
+      expect(json[:data]).to include(status: "skipped")
+      expect(json.dig(:data, :passengers, 0)).to include(state: "alighted", alight_position: 1)
+      expect(json.dig(:data, :passengers, 0, :marks).last).to include(kind: "trip_skipped", how: "trip_skipped", position: 1)
+      expect(json.dig(:data, :points, 1, :record)).to include(alighted: 1, on_board: 0)
+    end
+
+    it "still blocks Skip Trip after Point 1 when nobody is on board (use Force End Trip)" do
+      occ = within_tenant(company) { route.occurrences.find_by!(date: day) }
+      token = driver_token("91234567")
+      travel_to Time.zone.local(2026, 11, 3, 6, 0)
+      act(token, occ, :start)
+      act(token, occ, :arrive, position: 0)
+      act(token, occ, :attendance, marks: [ { id: "S-1", state: "not_boarded" } ])
+      act(token, occ, :leave, position: 0, force: true)
+      act(token, occ, :skip, reason: "Traffic Congestion")
+      expect(error).to eq("started")
+    end
   end
 
   it "skips a point with a reason, once, and not after the driver has left it or on a trip that has not started" do
@@ -377,7 +425,7 @@ RSpec.describe "Driver app driving" do
     expect(error).to eq("not_started")
 
     act(token, sub, :start)
-    expect(json.dig(:data, :contractor)).to eq(name: "Eastern Coaches", requires_app: true, choice: nil, chosen_at: nil)
+    expect(json.dig(:data, :contractor)).to eq(name: "Eastern Coaches", app_name: "Eastern Coaches", requires_app: true, choice: nil, chosen_at: nil)
     act(token, sub, :complete, on_contractor_app: true)
     expect([ error, json.dig(:error, :message) ]).to eq([ "choose_contractor_first", "Choose Continue on Eastern Coaches first" ])
     act(token, sub, :app_choice, choice: "both")

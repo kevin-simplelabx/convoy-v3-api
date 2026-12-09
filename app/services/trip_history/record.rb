@@ -32,7 +32,7 @@ module TripHistory
         speed:, driving_summary:, trip_info:, standby:, point_of_contact:,
         passengers:, driver_report:, issue:,
         replacement: @occ.replacement && ReplacementBlueprint.render_as_hash(@occ.replacement.decorate),
-        gps_off_at: @occ.gps_off_at,
+        gps_off_at: @occ.gps_off_at, early_min: @occ.early_min, late_min: @occ.late_min,
         driver_end: @occ.driver_end && { kind: @occ.driver_end, reason: @occ.driver_end_reason, on_board: @occ.end_on_board },
         contractor_app:,
         disposal: @occ.disposal && DriverDisposalBlueprint.render_as_hash(@occ.disposal.decorate),

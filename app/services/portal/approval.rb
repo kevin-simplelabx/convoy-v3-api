@@ -93,6 +93,7 @@ module Portal
         end
         @booking.update!(estimate_amount: @booking.trips.reload.to_a.sum { it.rejected? || it.cancelled? ? 0 : it.estimate_amount })
         notify("client_declined", "Declined by #{user.name} in #{client_name}'s approval flow: #{note.squish}", user)
+        Bookings::Invoicing.auto!(booking: @booking, user:) # pay before the trip: the rest may be decided now (V3 F2)
       end
     end
 

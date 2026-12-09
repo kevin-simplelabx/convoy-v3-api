@@ -42,7 +42,7 @@ cards, [vehicle.md § 2](vehicle.md#2-the-switch-vehicle-card-on-drive)). A card
   "trip_label": "TID260921", "title": "SSS AM 1", "label": "AM 1",
   "kind": "school", "kind_label": "School Bus", "direction": "To School",
   "client": { "name": "St. Stephen's School", "via": null },
-  "status": "scheduled", "status_label": "Scheduled", "seen": false, "started_at": null, "ended_at": null, "gps_off_at": null, "driver_end": null,
+  "status": "scheduled", "status_label": "Scheduled", "seen": false, "started_at": null, "ended_at": null, "gps_off_at": null, "early_min": null, "late_min": null, "driver_end": null,
   "points_count": 4, "first_point": "Blk 123 Tampines St 11", "last_point": "St. Stephen's School",
   "standby": null, "expected_pax": 13, "requires": "attendance", "contractor": null, "vehicle": { "id": 7, "plate": "PD997M" }, "replaced_by": null }
 ```
@@ -65,7 +65,10 @@ cards, [vehicle.md § 2](vehicle.md#2-the-switch-vehicle-card-on-drive)). A card
   `name` is also the app's name ("Continue on Eastern Coaches"). `requires_app: true` = the main contractor wants the
   driver on its app (trip form: Require Main Contractor App). `choice` = what the driver picked after Start, null until
   then: `stay` (Stay on Convoy Driver App, drive as usual) or `contractor` (Continue on `name`: the card can say "On
-  Eastern Coaches' app"). See [driving § 12](driving.md#12-main-contractor-app-post-driverrunsidapp_choice).
+  Eastern Coaches' app"). `app_name` = the same name, for "Requires ABC Driver App for this trip" and the **Main Contractor** card
+  (Trip Details: `name`, `requires_app`, and once `choice` is set "Run on … · confirmed `chosen_at`" / "Stayed on Convoy Driver ·
+  chose at `chosen_at`"; the card also has the main contractor's contact in `contacts`). `contractor` is sent whenever the trip is
+  sub-contracted, not only when the app is required. See [driving § 12](driving.md#12-main-contractor-app-post-driverrunsidapp_choice).
 - `status: "replaced"` → `replaced_by: { driver_name, vehicle_plate }` ("Replaced by Siti · PD4472H"); the run is read-only.
   **Drive list** (V2 27/11): the app groups the day as a one-line **Finished** group on top (`done / total`, "n completed ·
   n handed over · n skipped or cancelled", a progress bar, collapsible), then the runs still to drive. Finished = `ended`,
@@ -127,7 +130,12 @@ The card fields plus:
   ],
   "passengers": [
     { "id": "S-1", "name": "Aaron Lee", "gender": "M", "level": "P3", "address": "Blk 123 Tampines St 11 #08-21",
-      "parent_name": "Jason Lee", "parent_phone": "+6598224417", "parent_phone2": null,
+      "parent_name": "Jason Lee", "parent_phone": "+6598224417", "parent_phone2": "+6581234567", "parent_phone2_name": "Mr Lim",
+      "contact2": { "name": "Mr Lim", "phone": "+6581234567" },
+      "marks": [ { "kind": "bus_not_required", "at": "2026-11-02T20:14:00+08:00", "position": null, "point": null, "how": "bus_not_required",
+                   "by": { "name": "Jason Lee", "role": "parent" } },
+                 { "kind": "boarded", "at": "2026-11-03T06:52:00+08:00", "position": 0, "point": "Blk 123 Tampines St 11", "how": "scan",
+                   "by": { "name": "Kumar", "role": "driver" } } ],
       "note": "Allergic to peanuts",
       "photo": { "url": "/api/v1/downloads/eyJfcmFpbHMi...", "thumb_url": "/api/v1/downloads/eyJfcmFpbHMi...", "name": "aaron.jpg",
                  "size": 48213, "content_type": "image/jpeg" },
@@ -152,10 +160,30 @@ The card fields plus:
 - `contractor` (the main contractor's app, with the driver's choice) is a card field (§ 1).
 - `contacts` = Point of Contact, `{ role, name, phone, note }`: on trips the requestor, the guest (when not the requestor)
   and the main contractor's contact; on a **disposal** first the `coordinator` who directs the bus: the booking's
-  coordinator (`note` = their organisation, e.g. "DBS Events") when the trip came from a booking, else the requestor
+  coordinator (`name`, `phone`, `note` = their organisation or role, e.g. "Event transport coordinator"; gap 1.7 "Directed by") when the trip came from a booking, else the requestor
   (then not listed again as `requestor`); on **School Bus** the route's attendant (`note` = the office's note, e.g. "Travels on
   the bus. Call first if a child is not at the stop") and the school office (the school's contact in Convoy OS). Only the
   attendant and the coordinator have a `note`. The company's Operations line is on [`GET /driver/company`](profile.md#5-transport-company-get-drivercompany).
+- `passengers[].contact2` (V3 I3, 1.5): the second parent contact `{ name, phone }` ("2nd number", "Call 2nd number"), `null` when there
+  is none. The name comes from the School Run route list (`phone2_name`; the Trip form's student row takes `phone2_name` next to
+  `phone2`); School Bus children have one parent contact, so `contact2` is `null`. `parent_phone2` / `parent_phone2_name` stay.
+- `passengers[].marks` (V3 I3, 1.5): **today's marks** on this run, oldest first, the TODAY list of the passenger card; `[]` =
+  "Nothing marked yet today". Each: `kind` `boarded` | `alighted` | `not_boarded` | `cleared` (mark cleared) | `trip_skipped` | `bus_not_required`;
+  `at`; `position` + `point` (the point's name, `null` for a cleared mark, Bus Not Required); `how` `scan` (Boarding pass scan) |
+  `tick` (Ticked on the list) | `not_boarded` (Marked not boarded) | `all` (All boarded / All got off) | `correction` (Corrected in
+  All passengers) | `trip_skipped` | `bus_not_required` (Bus Not Required in the Convoy App) | `office` (the Scheduler's Passenger
+  List); `by` `{ name, role }`, role `driver` | `attendant` | `parent` | `office` (the app shows "you" when it is the signed-in driver).
+  Bus Not Required comes from the parent's absence (the `at` is when they reported it, possibly the day before) and leads the list.
+  The state before the trip (Edit Route "not boarding") is a plan, not a mark. One query per run, no N+1.
+- `series` = Day n of N: worked out, not stored. `day` = the day's place among the booking's days by date, `of` = all the booking's
+  days (cancelled days included); `null` unless the booking has 2 or more days. Nothing else to ask the server.
+- `disposal.record` (gap 1.2) already carries everything the Disposal Record shows: `block_starts_at`, `started_at`, `early_start`,
+  `late_minutes` (the start line), `start_odometer` + `start_photo` and `end_odometer` + `end_photo` (the dash photos; their time is
+  `started_at` / `ended_at`), `km` (Distance), `clock` (time used, overtime), `released_by` + `release_signature` ("Not signed" when
+  null) and `extensions[]` (`at`, `from_minutes` → `to_minutes`, `signed_by` = agreed with, `operations_told`). See [disposal.md](disposal.md).
+- **Stop picture** (V3 I8, One stop picture; also the Convoy App's stop photo): the stop's picture is `photos[0]` (CarrierWave signed
+  link, `url` / `thumb_url`); "Street View exists" = `street_view_url` is present. Photo only → photo; Street View only → the
+  no-photo placeholder with Street View; neither → hidden. Nothing new on the server, on points and on `standby`.
 - `replacement` (when this run's driver or bus was replaced): `{ kind, reason, driver_name, vehicle_plate, original_vehicle_plate }`.
 - `driver_feedback`: the Driver's Feedback on an ended trip (Complete Trip, Force End Trip — "Force ended: <reason>" when
   the driver wrote nothing —, End Disposal), or null.

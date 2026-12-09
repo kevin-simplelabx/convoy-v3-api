@@ -384,3 +384,4 @@ The child's own **morning** bus on a real map (the HTML's drawn map is a mock-up
 - **Live:** subscribe `{ "channel": "TrackChannel", "screen": "child_live" }` on the child's socket (§ 6): `position` moves
   the bus (`run_id` = `occurrence_id`), `run_changed` → fetch again, `gone` → the child was signed out. No polling.
 
+> **Driver name (V3 G4):** every driver `name` / `photo` here is what the company shows its customers: its Display Name and Display Photo for the driver, else the driver's first name and the photo they shared. The full name is never sent.

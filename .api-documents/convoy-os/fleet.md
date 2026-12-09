@@ -157,14 +157,14 @@ Both pages work the same way; operator drivers also have an operator, notes and 
 
 `meta.counts` = `{ "pending": 1, "active": 8, "declined": 1, "past": 1 }` for the tab labels (search applied, tab not).
 
-Row (both pages):
+Row (both pages). `preferred_name` is the driver's own name from the Driver app (≤ 20 characters, `null` when not set; read only): show it beside the full name.
 
 ```json
-{ "id": 7, "name": "Eric Pang", "phone": "+6592104100", "phone_display": "+65 9210 4100", "status": "active",
+{ "id": 7, "name": "Eric Pang", "preferred_name": "Ric", "phone": "+6592104100", "phone_display": "+65 9210 4100", "status": "active",
   "invited_at": "...", "responded_at": "...", "joined_at": "...", "left_at": null, "status_on": "...",
   "expires_at": null, "expired": false, "expired_at": null, "requested_by": "Kevin Wang",
   "photo": { "url": "/api/v1/downloads/...", "thumb_url": "..." },
-  "display": { "name": "Eric", "photo": null, "set_by": "Ops Admin", "set_at": "..." },
+  "display": { "name": "Mr Eric", "photo": null, "set_by": "Ops Admin", "set_at": "..." },
   "kyc_shared": true, "last_vehicle": null }
 ```
 

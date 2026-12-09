@@ -4,8 +4,8 @@ class PortalBookingBlueprint < Blueprinter::Base
   identifier :id
   fields :number, :service_for, :coordinator_name, :estimate_amount, :created_at
 
-  field(:status) { |b| Portal::BookingStatus.booking(trips(b)) }
-  field(:status_label) { |b| Portal::BookingStatus::LABELS.fetch(Portal::BookingStatus.booking(trips(b))) }
+  field(:status) { |b| Portal::BookingStatus.booking(trips(b), Portal::BookingStatus.requested_ids(b)) }
+  field(:status_label) { |b| Portal::BookingStatus::LABELS.fetch(Portal::BookingStatus.booking(trips(b), Portal::BookingStatus.requested_ids(b))) }
   field(:site) { |b| b.client_site&.slice(:id, :name) }
   field(:booked_by) { |b, o| { name: b.created_by_name || b.created_by&.name, in_portal: b.created_by_kind == "client_user", me: b.created_by_client_user_id == o[:viewer].id } }
   field(:dates) { |b| b.days.map(&:date) }
@@ -20,14 +20,23 @@ class PortalBookingBlueprint < Blueprinter::Base
   view :full do
     fields :coordinator_org, :coordinator_email, :coordinator_phone, :po_number, :cost_centre, :notes
     field(:attachments) { |b| b.attachments.map { |a| { id: a.id }.merge(a.decorate.file_info(:file)) } }
-    field(:trips) { |b, o| trips(b).map { |t| detail(t, o) } }
+    # Cancellation Policy box (V3 F1): the policy, Cancel Booking (who may), the request waiting, the confirmed cancellations.
+    field(:cancellation) { |b, o| cancel_view(b, o).box }
+    # Payment line (V3 F2): status beside the booking status, why, When They Pay.
+    field(:payment) { |b| BookingPayments::View.customer(b, BookingPayments::Loader.one(b)) }
+    field(:trips) do |b, o|
+      view = cancel_view(b, o)
+      trips(b).map { |t| detail(t, o).merge(cancellation: view.trip(t)) }
+    end
   end
+
+  def self.cancel_view(b, o) = (o[:cancel_views] ||= {})[b.id] ||= Portal::BookingCancel.new(b, o[:viewer])
 
   def self.trips(booking) = booking.days.flat_map { |d| d.trips.sort_by(&:position) }
 
   # A trip row: day, times, route, status, estimate, the bus.
   def self.row(t, o)
-    status = Portal::BookingStatus.trip(t)
+    status = Portal::BookingStatus.trip(t, Portal::BookingStatus.requested_ids(t.booking))
     { id: t.id, date: t.date, kind: t.kind, kind_name: t.kind_name, label: t.label, start_time: t.start_time_hm, return_time: t.return_time_hm,
       hours: t.hours&.to_f, pax: t.pax, from: t.out_points.first&.name, to: t.out_points.last&.name, stops: [ t.out_points.size - 2, 0 ].max,
       status:, status_label: Portal::BookingStatus::LABELS.fetch(status), estimate_amount: t.estimate_amount,

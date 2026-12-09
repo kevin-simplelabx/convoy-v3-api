@@ -12,6 +12,14 @@ module InvitedDriverDecorator
     { name: display_name, photo: file_info(:display_photo, versions: [ :thumb ]), set_by: display_set_by&.name, set_at: display_set_at }
   end
 
+  # Photo customers see: the company's Display Photo, else the photo the driver shared.
+  def customer_photo_info
+    display_set_at && display_photo.present? ? file_info(:display_photo, versions: [ :thumb ]) : photo_info
+  end
+
+  # Thumbnail link of customer_photo_info.
+  def customer_photo_thumb = customer_photo_info&.dig(:thumb_url)
+
   # Date shown in the tab's third column: invited (pending), answered (declined) or left (past).
   def status_on
     pending? ? invited_at : responded_at

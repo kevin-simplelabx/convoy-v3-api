@@ -492,6 +492,88 @@ ALTER SEQUENCE public.app_phones_id_seq OWNED BY public.app_phones.id;
 
 
 --
+-- Name: app_release_items; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.app_release_items (
+    id bigint NOT NULL,
+    app_release_id bigint NOT NULL,
+    "position" integer NOT NULL,
+    icon character varying NOT NULL,
+    title_en character varying NOT NULL,
+    title_zh_hans character varying,
+    title_zh_hant character varying,
+    line_en character varying NOT NULL,
+    line_zh_hans character varying,
+    line_zh_hant character varying,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT app_release_items_position CHECK ((("position" >= 1) AND ("position" <= 5)))
+);
+
+
+--
+-- Name: app_release_items_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.app_release_items_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: app_release_items_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.app_release_items_id_seq OWNED BY public.app_release_items.id;
+
+
+--
+-- Name: app_releases; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.app_releases (
+    id bigint NOT NULL,
+    app character varying NOT NULL,
+    version character varying NOT NULL,
+    major integer NOT NULL,
+    minor integer NOT NULL,
+    patch integer NOT NULL,
+    build integer,
+    release_date date NOT NULL,
+    status character varying DEFAULT 'draft'::character varying NOT NULL,
+    created_by_id bigint,
+    updated_by_id bigint,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT app_releases_app CHECK (((app)::text = ANY ((ARRAY['driver'::character varying, 'consumer'::character varying])::text[]))),
+    CONSTRAINT app_releases_status CHECK (((status)::text = ANY ((ARRAY['draft'::character varying, 'live'::character varying])::text[])))
+);
+
+
+--
+-- Name: app_releases_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.app_releases_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: app_releases_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.app_releases_id_seq OWNED BY public.app_releases.id;
+
+
+--
 -- Name: app_saved_points; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -910,24 +992,34 @@ ALTER SEQUENCE public.booking_attachments_id_seq OWNED BY public.booking_attachm
 
 
 --
--- Name: booking_cancel_request_trips; Type: TABLE; Schema: public; Owner: -
+-- Name: booking_cancellation_items; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE TABLE public.booking_cancel_request_trips (
+CREATE TABLE public.booking_cancellation_items (
     id bigint NOT NULL,
     company_id bigint NOT NULL,
-    booking_cancel_request_id bigint NOT NULL,
+    booking_cancellation_id bigint NOT NULL,
     booking_trip_id bigint NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    trip_date date NOT NULL,
+    start_time integer NOT NULL,
+    label character varying,
+    pickup character varying,
+    dropoff character varying,
+    price numeric(12,2) DEFAULT 0.0 NOT NULL,
+    policy_fee numeric(12,2) DEFAULT 0.0 NOT NULL,
+    tier_text character varying,
+    confirmed boolean DEFAULT true NOT NULL,
+    final_fee numeric(12,2)
 );
 
 
 --
--- Name: booking_cancel_request_trips_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+-- Name: booking_cancellation_items_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
 
-CREATE SEQUENCE public.booking_cancel_request_trips_id_seq
+CREATE SEQUENCE public.booking_cancellation_items_id_seq
     START WITH 1
     INCREMENT BY 1
     NO MINVALUE
@@ -936,17 +1028,17 @@ CREATE SEQUENCE public.booking_cancel_request_trips_id_seq
 
 
 --
--- Name: booking_cancel_request_trips_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+-- Name: booking_cancellation_items_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
-ALTER SEQUENCE public.booking_cancel_request_trips_id_seq OWNED BY public.booking_cancel_request_trips.id;
+ALTER SEQUENCE public.booking_cancellation_items_id_seq OWNED BY public.booking_cancellation_items.id;
 
 
 --
--- Name: booking_cancel_requests; Type: TABLE; Schema: public; Owner: -
+-- Name: booking_cancellations; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE TABLE public.booking_cancel_requests (
+CREATE TABLE public.booking_cancellations (
     id bigint NOT NULL,
     company_id bigint NOT NULL,
     booking_id bigint NOT NULL,
@@ -965,19 +1057,52 @@ CREATE TABLE public.booking_cancel_requests (
     scope character varying DEFAULT 'booking'::character varying NOT NULL,
     booking_day_id bigint,
     note text,
-    fee_quoted numeric(12,2) DEFAULT 0.0 NOT NULL,
+    policy_fee numeric(12,2) DEFAULT 0.0 NOT NULL,
     requested_by_app_account_id bigint,
-    CONSTRAINT booking_cancel_requests_requested_by_one CHECK ((num_nonnulls(requested_by_id, requested_by_client_user_id, requested_by_app_account_id) <= 1)),
-    CONSTRAINT booking_cancel_requests_scope CHECK (((scope)::text = ANY (ARRAY[('booking'::character varying)::text, ('day'::character varying)::text, ('trip'::character varying)::text]))),
-    CONSTRAINT booking_cancel_requests_scope_target CHECK (((((scope)::text = 'trip'::text) = (booking_trip_id IS NOT NULL)) AND (((scope)::text = 'day'::text) = (booking_day_id IS NOT NULL))))
+    kind character varying DEFAULT 'request'::character varying NOT NULL,
+    source character varying DEFAULT 'os'::character varying NOT NULL,
+    how character varying,
+    request_id bigint,
+    cancelled_at timestamp(6) without time zone,
+    cancelled_by_id bigint,
+    cancelled_by_client_user_id bigint,
+    cancelled_by_app_account_id bigint,
+    cancelled_by_name character varying,
+    value numeric(12,2) DEFAULT 0.0 NOT NULL,
+    fee numeric(12,2),
+    override_kind character varying,
+    override_reason text,
+    override_by_id bigint,
+    override_at timestamp(6) without time zone,
+    paid_amount numeric(12,2),
+    billing character varying,
+    refund_amount numeric(12,2) DEFAULT 0.0 NOT NULL,
+    due_amount numeric(12,2) DEFAULT 0.0 NOT NULL,
+    bill_to_name character varying,
+    gst_on boolean DEFAULT false NOT NULL,
+    refunded_at timestamp(6) without time zone,
+    refunded_by_id bigint,
+    refund_reference character varying,
+    settled_at timestamp(6) without time zone,
+    settled_by_id bigint,
+    settled_reference character varying,
+    CONSTRAINT booking_cancellations_billing CHECK (((billing IS NULL) OR ((billing)::text = ANY ((ARRAY['none'::character varying, 'next_invoice'::character varying, 'refund'::character varying, 'refund_full'::character varying, 'due'::character varying])::text[])))),
+    CONSTRAINT booking_cancellations_cancelled_by_one CHECK ((num_nonnulls(cancelled_by_id, cancelled_by_client_user_id, cancelled_by_app_account_id) <= 1)),
+    CONSTRAINT booking_cancellations_how CHECK (((how IS NULL) OR ((how)::text = ANY ((ARRAY['phone'::character varying, 'email'::character varying, 'whatsapp'::character varying, 'in_person'::character varying])::text[])))),
+    CONSTRAINT booking_cancellations_kind_status CHECK (((((kind)::text = 'request'::text) AND ((status)::text = ANY ((ARRAY['open'::character varying, 'accepted'::character varying, 'declined'::character varying])::text[]))) OR (((kind)::text = 'cancellation'::text) AND ((status)::text = 'done'::text)))),
+    CONSTRAINT booking_cancellations_override_kind CHECK (((override_kind IS NULL) OR ((override_kind)::text = ANY ((ARRAY['waive'::character varying, 'reduce'::character varying])::text[])))),
+    CONSTRAINT booking_cancellations_requested_by_one CHECK ((num_nonnulls(requested_by_id, requested_by_client_user_id, requested_by_app_account_id) <= 1)),
+    CONSTRAINT booking_cancellations_scope CHECK (((scope)::text = ANY ((ARRAY['booking'::character varying, 'day'::character varying, 'trip'::character varying])::text[]))),
+    CONSTRAINT booking_cancellations_scope_target CHECK (((((scope)::text = 'trip'::text) = (booking_trip_id IS NOT NULL)) AND (((scope)::text = 'day'::text) = (booking_day_id IS NOT NULL)))),
+    CONSTRAINT booking_cancellations_source CHECK (((source)::text = ANY ((ARRAY['os'::character varying, 'portal'::character varying, 'app'::character varying])::text[])))
 );
 
 
 --
--- Name: booking_cancel_requests_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+-- Name: booking_cancellations_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
 
-CREATE SEQUENCE public.booking_cancel_requests_id_seq
+CREATE SEQUENCE public.booking_cancellations_id_seq
     START WITH 1
     INCREMENT BY 1
     NO MINVALUE
@@ -986,10 +1111,10 @@ CREATE SEQUENCE public.booking_cancel_requests_id_seq
 
 
 --
--- Name: booking_cancel_requests_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+-- Name: booking_cancellations_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
-ALTER SEQUENCE public.booking_cancel_requests_id_seq OWNED BY public.booking_cancel_requests.id;
+ALTER SEQUENCE public.booking_cancellations_id_seq OWNED BY public.booking_cancellations.id;
 
 
 --
@@ -1098,6 +1223,44 @@ CREATE SEQUENCE public.booking_events_id_seq
 --
 
 ALTER SEQUENCE public.booking_events_id_seq OWNED BY public.booking_events.id;
+
+
+--
+-- Name: booking_follow_ups; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.booking_follow_ups (
+    id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    booking_id bigint NOT NULL,
+    how character varying NOT NULL,
+    note text NOT NULL,
+    next_on date,
+    by_id bigint,
+    by_name character varying,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT booking_follow_ups_how CHECK (((how)::text = ANY ((ARRAY['call'::character varying, 'email'::character varying, 'wa'::character varying, 'meet'::character varying])::text[])))
+);
+
+
+--
+-- Name: booking_follow_ups_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.booking_follow_ups_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: booking_follow_ups_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.booking_follow_ups_id_seq OWNED BY public.booking_follow_ups.id;
 
 
 --
@@ -1407,8 +1570,12 @@ CREATE TABLE public.bookings (
     receipt_uen character varying,
     receipt_address text,
     submit_token character varying,
+    payment_timing character varying,
+    payment_terms_days integer,
+    follow_up_on date,
     CONSTRAINT bookings_created_by_one CHECK ((num_nonnulls(created_by_id, created_by_client_user_id, created_by_app_account_id) <= 1)),
-    CONSTRAINT bookings_payer CHECK (((payer)::text = ANY (ARRAY[('client'::character varying)::text, ('self'::character varying)::text])))
+    CONSTRAINT bookings_payer CHECK (((payer)::text = ANY (ARRAY[('client'::character varying)::text, ('self'::character varying)::text]))),
+    CONSTRAINT bookings_payment_timing CHECK (((payment_timing IS NULL) OR ((payment_timing)::text = ANY ((ARRAY['month'::character varying, 'booking'::character varying, 'before'::character varying])::text[]))))
 );
 
 
@@ -1847,6 +2014,80 @@ CREATE SEQUENCE public.calendars_id_seq
 --
 
 ALTER SEQUENCE public.calendars_id_seq OWNED BY public.calendars.id;
+
+
+--
+-- Name: cancellation_policies; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.cancellation_policies (
+    id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    client_id bigint,
+    booking_id bigint,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT cancellation_policies_one_owner CHECK ((num_nonnulls(client_id, booking_id) <= 1))
+);
+
+
+--
+-- Name: cancellation_policies_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.cancellation_policies_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: cancellation_policies_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.cancellation_policies_id_seq OWNED BY public.cancellation_policies.id;
+
+
+--
+-- Name: cancellation_policy_tiers; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.cancellation_policy_tiers (
+    id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    cancellation_policy_id bigint NOT NULL,
+    "position" integer DEFAULT 0 NOT NULL,
+    on_the_day boolean DEFAULT false NOT NULL,
+    hours integer,
+    fee_kind character varying DEFAULT 'pct'::character varying NOT NULL,
+    pct integer,
+    amount numeric(12,2),
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT cancellation_policy_tiers_fee CHECK (((((fee_kind)::text = 'pct'::text) AND ((pct >= 0) AND (pct <= 100)) AND (amount IS NULL)) OR (((fee_kind)::text = 'amount'::text) AND (amount >= (0)::numeric) AND (pct IS NULL)))),
+    CONSTRAINT cancellation_policy_tiers_when CHECK (((on_the_day = (hours IS NULL)) AND ((hours IS NULL) OR (hours > 0))))
+);
+
+
+--
+-- Name: cancellation_policy_tiers_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.cancellation_policy_tiers_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: cancellation_policy_tiers_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.cancellation_policy_tiers_id_seq OWNED BY public.cancellation_policy_tiers.id;
 
 
 --
@@ -2626,8 +2867,8 @@ ALTER SEQUENCE public.client_end_customers_id_seq OWNED BY public.client_end_cus
 CREATE TABLE public.client_invoice_line_runs (
     id bigint NOT NULL,
     client_invoice_line_id bigint NOT NULL,
-    occurrence_id bigint NOT NULL,
-    occurrence_date date NOT NULL,
+    occurrence_id bigint,
+    occurrence_date date,
     start_time integer,
     trip_label character varying,
     amount numeric(12,2) NOT NULL,
@@ -2635,7 +2876,14 @@ CREATE TABLE public.client_invoice_line_runs (
     active boolean DEFAULT true NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
-    cancelled_hours_before integer
+    cancelled_hours_before integer,
+    booking_cancellation_item_id bigint,
+    fee_text character varying,
+    waive_reason text,
+    waived_by_id bigint,
+    waived_at timestamp(6) without time zone,
+    booking_trip_id bigint,
+    CONSTRAINT client_invoice_line_runs_one_source CHECK (((num_nonnulls(occurrence_id, booking_cancellation_item_id, booking_trip_id) = 1) AND ((occurrence_id IS NULL) = (occurrence_date IS NULL))))
 );
 
 
@@ -2678,7 +2926,7 @@ CREATE TABLE public.client_invoice_lines (
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
     amount_overridden boolean DEFAULT false NOT NULL,
-    CONSTRAINT client_invoice_lines_source CHECK (((source)::text = ANY (ARRAY[('trip'::character varying)::text, ('late_cancel'::character varying)::text, ('manual'::character varying)::text])))
+    CONSTRAINT client_invoice_lines_source CHECK (((source)::text = ANY ((ARRAY['trip'::character varying, 'late_cancel'::character varying, 'manual'::character varying, 'booking_trip'::character varying])::text[])))
 );
 
 
@@ -2715,6 +2963,7 @@ CREATE TABLE public.client_invoice_payments (
     recorded_by_id bigint,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
+    credit_note_id bigint,
     CONSTRAINT client_invoice_payments_amount CHECK ((amount > (0)::numeric))
 );
 
@@ -2811,8 +3060,11 @@ CREATE TABLE public.client_invoices (
     voided_by_id bigint,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
+    booking_id bigint,
+    booking_cancellation_id bigint,
+    credit_applied numeric(12,2) DEFAULT 0.0 NOT NULL,
     CONSTRAINT client_invoices_kind CHECK (((kind)::text = ANY (ARRAY[('invoice'::character varying)::text, ('credit_note'::character varying)::text]))),
-    CONSTRAINT client_invoices_status CHECK (((status)::text = ANY (ARRAY[('draft'::character varying)::text, ('issued'::character varying)::text, ('void'::character varying)::text])))
+    CONSTRAINT client_invoices_status CHECK (((status)::text = ANY ((ARRAY['draft'::character varying, 'todo'::character varying, 'issued'::character varying, 'void'::character varying])::text[])))
 );
 
 
@@ -3091,12 +3343,13 @@ CREATE TABLE public.clients (
     rate_card_id bigint,
     payment_terms_days integer,
     default_po character varying,
-    late_cancel_hours integer DEFAULT 24 NOT NULL,
     billing_name character varying,
     brand_logo character varying,
     brand_logo_ratio numeric(5,2),
     brand_color character varying,
-    app_account_id bigint
+    app_account_id bigint,
+    payment_timing character varying,
+    CONSTRAINT clients_payment_timing CHECK (((payment_timing IS NULL) OR ((payment_timing)::text = ANY ((ARRAY['month'::character varying, 'booking'::character varying, 'before'::character varying])::text[]))))
 );
 
 
@@ -3719,7 +3972,8 @@ CREATE TABLE public.driver_accounts (
     shift_changed_at timestamp with time zone,
     country character varying,
     email_verified_at timestamp with time zone,
-    deletion_requested_at timestamp with time zone
+    deletion_requested_at timestamp with time zone,
+    preferred_name character varying
 );
 
 
@@ -5450,8 +5704,10 @@ CREATE TABLE public.finance_settings (
     booking_card_on boolean DEFAULT true NOT NULL,
     booking_card_fee_pct numeric(5,2) DEFAULT 3.7 NOT NULL,
     booking_paynow_on boolean DEFAULT true NOT NULL,
+    invoicing_mode character varying DEFAULT 'convoy'::character varying NOT NULL,
     CONSTRAINT finance_settings_approval CHECK (((approval)::text = ANY (ARRAY[('single'::character varying)::text, ('maker'::character varying)::text]))),
-    CONSTRAINT finance_settings_gst_mode CHECK (((gst_mode)::text = ANY (ARRAY[('excl'::character varying)::text, ('incl'::character varying)::text])))
+    CONSTRAINT finance_settings_gst_mode CHECK (((gst_mode)::text = ANY (ARRAY[('excl'::character varying)::text, ('incl'::character varying)::text]))),
+    CONSTRAINT finance_settings_invoicing_mode CHECK (((invoicing_mode)::text = ANY ((ARRAY['convoy'::character varying, 'manual'::character varying])::text[])))
 );
 
 
@@ -5727,6 +5983,55 @@ CREATE SEQUENCE public.households_id_seq
 --
 
 ALTER SEQUENCE public.households_id_seq OWNED BY public.households.id;
+
+
+--
+-- Name: invoice_log_items; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.invoice_log_items (
+    id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    kind character varying NOT NULL,
+    status character varying DEFAULT 'open'::character varying NOT NULL,
+    title character varying NOT NULL,
+    sub character varying,
+    lines text[] DEFAULT '{}'::text[] NOT NULL,
+    amount numeric(12,2),
+    client_id bigint,
+    booking_id bigint,
+    client_invoice_id bigint,
+    booking_cancellation_id bigint,
+    reference character varying,
+    note text,
+    created_by_id bigint,
+    done_by_id bigint,
+    done_at timestamp(6) without time zone,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT invoice_log_items_done CHECK ((((status)::text = 'done'::text) = (done_at IS NOT NULL))),
+    CONSTRAINT invoice_log_items_kind CHECK (((kind)::text = ANY ((ARRAY['invoice'::character varying, 'credit_note'::character varying, 'fee_invoice'::character varying, 'refund'::character varying, 'other'::character varying])::text[]))),
+    CONSTRAINT invoice_log_items_status CHECK (((status)::text = ANY ((ARRAY['open'::character varying, 'done'::character varying])::text[])))
+);
+
+
+--
+-- Name: invoice_log_items_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.invoice_log_items_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: invoice_log_items_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.invoice_log_items_id_seq OWNED BY public.invoice_log_items.id;
 
 
 --
@@ -6414,6 +6719,46 @@ ALTER SEQUENCE public.occurrence_notes_id_seq OWNED BY public.occurrence_notes.i
 
 
 --
+-- Name: occurrence_passenger_events; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.occurrence_passenger_events (
+    id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    occurrence_id bigint NOT NULL,
+    occurrence_date date NOT NULL,
+    passenger_key character varying NOT NULL,
+    kind character varying NOT NULL,
+    at timestamp(6) without time zone NOT NULL,
+    "position" integer,
+    how character varying,
+    by_name character varying,
+    by_role character varying DEFAULT 'driver'::character varying NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
+-- Name: occurrence_passenger_events_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.occurrence_passenger_events_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: occurrence_passenger_events_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.occurrence_passenger_events_id_seq OWNED BY public.occurrence_passenger_events.id;
+
+
+--
 -- Name: occurrence_passengers; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -6490,6 +6835,125 @@ ALTER TABLE public.occurrence_positions ALTER COLUMN id ADD GENERATED BY DEFAULT
     NO MINVALUE
     NO MAXVALUE
     CACHE 1
+);
+
+
+--
+-- Name: occurrence_positions_y2026m02; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.occurrence_positions_y2026m02 (
+    id bigint NOT NULL,
+    occurrence_date date NOT NULL,
+    occurrence_id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    recorded_at timestamp with time zone NOT NULL,
+    lat double precision NOT NULL,
+    lng double precision NOT NULL,
+    speed_kmh real,
+    heading smallint
+);
+
+
+--
+-- Name: occurrence_positions_y2026m03; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.occurrence_positions_y2026m03 (
+    id bigint NOT NULL,
+    occurrence_date date NOT NULL,
+    occurrence_id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    recorded_at timestamp with time zone NOT NULL,
+    lat double precision NOT NULL,
+    lng double precision NOT NULL,
+    speed_kmh real,
+    heading smallint
+);
+
+
+--
+-- Name: occurrence_positions_y2026m04; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.occurrence_positions_y2026m04 (
+    id bigint NOT NULL,
+    occurrence_date date NOT NULL,
+    occurrence_id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    recorded_at timestamp with time zone NOT NULL,
+    lat double precision NOT NULL,
+    lng double precision NOT NULL,
+    speed_kmh real,
+    heading smallint
+);
+
+
+--
+-- Name: occurrence_positions_y2026m05; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.occurrence_positions_y2026m05 (
+    id bigint NOT NULL,
+    occurrence_date date NOT NULL,
+    occurrence_id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    recorded_at timestamp with time zone NOT NULL,
+    lat double precision NOT NULL,
+    lng double precision NOT NULL,
+    speed_kmh real,
+    heading smallint
+);
+
+
+--
+-- Name: occurrence_positions_y2026m06; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.occurrence_positions_y2026m06 (
+    id bigint NOT NULL,
+    occurrence_date date NOT NULL,
+    occurrence_id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    recorded_at timestamp with time zone NOT NULL,
+    lat double precision NOT NULL,
+    lng double precision NOT NULL,
+    speed_kmh real,
+    heading smallint
+);
+
+
+--
+-- Name: occurrence_positions_y2026m07; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.occurrence_positions_y2026m07 (
+    id bigint NOT NULL,
+    occurrence_date date NOT NULL,
+    occurrence_id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    recorded_at timestamp with time zone NOT NULL,
+    lat double precision NOT NULL,
+    lng double precision NOT NULL,
+    speed_kmh real,
+    heading smallint
+);
+
+
+--
+-- Name: occurrence_positions_y2026m08; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.occurrence_positions_y2026m08 (
+    id bigint NOT NULL,
+    occurrence_date date NOT NULL,
+    occurrence_id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    recorded_at timestamp with time zone NOT NULL,
+    lat double precision NOT NULL,
+    lng double precision NOT NULL,
+    speed_kmh real,
+    heading smallint
 );
 
 
@@ -6600,6 +7064,23 @@ CREATE TABLE public.occurrence_positions_y2027m02 (
 --
 
 CREATE TABLE public.occurrence_positions_y2027m03 (
+    id bigint NOT NULL,
+    occurrence_date date NOT NULL,
+    occurrence_id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    recorded_at timestamp with time zone NOT NULL,
+    lat double precision NOT NULL,
+    lng double precision NOT NULL,
+    speed_kmh real,
+    heading smallint
+);
+
+
+--
+-- Name: occurrence_positions_y2027m04; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.occurrence_positions_y2027m04 (
     id bigint NOT NULL,
     occurrence_date date NOT NULL,
     occurrence_id bigint NOT NULL,
@@ -8662,7 +9143,8 @@ CREATE TABLE public.route_list_version_students (
     phone2 character varying,
     note text,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    phone2_name character varying
 );
 
 
@@ -10939,6 +11421,8 @@ CREATE TABLE public.trip_occurrences (
     standby_left_at timestamp with time zone,
     standby_skipped_at timestamp with time zone,
     gps_off_at timestamp with time zone,
+    early_min integer,
+    late_min integer,
     CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
     CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text])))
 )
@@ -10956,6 +11440,503 @@ ALTER TABLE public.trip_occurrences ALTER COLUMN id ADD GENERATED BY DEFAULT AS 
     NO MINVALUE
     NO MAXVALUE
     CACHE 1
+);
+
+
+--
+-- Name: trip_occurrences_y2026m02; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.trip_occurrences_y2026m02 (
+    id bigint NOT NULL,
+    date date NOT NULL,
+    company_id bigint NOT NULL,
+    trip_id bigint,
+    trip_run_id bigint,
+    run_key character varying,
+    slot_no integer DEFAULT 1 NOT NULL,
+    part integer DEFAULT 1 NOT NULL,
+    client_id bigint,
+    kind character varying NOT NULL,
+    trip_label character varying NOT NULL,
+    start_time integer NOT NULL,
+    end_time integer NOT NULL,
+    starts_at timestamp with time zone NOT NULL,
+    ends_at timestamp with time zone NOT NULL,
+    shift_minutes integer DEFAULT 0 NOT NULL,
+    pax integer DEFAULT 0 NOT NULL,
+    vehicle_id bigint,
+    driver_id bigint,
+    operator_driver_id bigint,
+    operator_id bigint,
+    original_vehicle_id bigint,
+    status character varying DEFAULT 'scheduled'::character varying NOT NULL,
+    cancelled_at timestamp with time zone,
+    cancelled_by_id bigint,
+    ended_at timestamp with time zone,
+    issue_reason text,
+    issue_raised_at timestamp with time zone,
+    issue_raised_by_id bigint,
+    price numeric(12,2) DEFAULT 0 NOT NULL,
+    trip_value numeric(10,2) DEFAULT 0 NOT NULL,
+    operator_cost numeric(12,2),
+    overridden_fields character varying[] DEFAULT '{}'::character varying[] NOT NULL,
+    source_digest character varying,
+    lock_version integer DEFAULT 0 NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
+    trip_assignment_id bigint,
+    replacement_id bigint,
+    driver_name character varying,
+    driver_phone character varying,
+    school_route_id bigint,
+    skip_reason character varying,
+    cancelled_by_client boolean DEFAULT false NOT NULL,
+    max_delay_minutes integer,
+    started_at timestamp with time zone,
+    ended_by_id bigint,
+    original_driver_id bigint,
+    original_operator_driver_id bigint,
+    driver_seen_at timestamp(6) without time zone,
+    driver_end character varying,
+    driver_end_reason character varying,
+    end_on_board integer,
+    contractor_app_choice character varying,
+    contractor_app_chosen_at timestamp with time zone,
+    standby_arrived_at timestamp with time zone,
+    standby_left_at timestamp with time zone,
+    standby_skipped_at timestamp with time zone,
+    gps_off_at timestamp with time zone,
+    early_min integer,
+    late_min integer,
+    CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
+    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text])))
+);
+
+
+--
+-- Name: trip_occurrences_y2026m03; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.trip_occurrences_y2026m03 (
+    id bigint NOT NULL,
+    date date NOT NULL,
+    company_id bigint NOT NULL,
+    trip_id bigint,
+    trip_run_id bigint,
+    run_key character varying,
+    slot_no integer DEFAULT 1 NOT NULL,
+    part integer DEFAULT 1 NOT NULL,
+    client_id bigint,
+    kind character varying NOT NULL,
+    trip_label character varying NOT NULL,
+    start_time integer NOT NULL,
+    end_time integer NOT NULL,
+    starts_at timestamp with time zone NOT NULL,
+    ends_at timestamp with time zone NOT NULL,
+    shift_minutes integer DEFAULT 0 NOT NULL,
+    pax integer DEFAULT 0 NOT NULL,
+    vehicle_id bigint,
+    driver_id bigint,
+    operator_driver_id bigint,
+    operator_id bigint,
+    original_vehicle_id bigint,
+    status character varying DEFAULT 'scheduled'::character varying NOT NULL,
+    cancelled_at timestamp with time zone,
+    cancelled_by_id bigint,
+    ended_at timestamp with time zone,
+    issue_reason text,
+    issue_raised_at timestamp with time zone,
+    issue_raised_by_id bigint,
+    price numeric(12,2) DEFAULT 0 NOT NULL,
+    trip_value numeric(10,2) DEFAULT 0 NOT NULL,
+    operator_cost numeric(12,2),
+    overridden_fields character varying[] DEFAULT '{}'::character varying[] NOT NULL,
+    source_digest character varying,
+    lock_version integer DEFAULT 0 NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
+    trip_assignment_id bigint,
+    replacement_id bigint,
+    driver_name character varying,
+    driver_phone character varying,
+    school_route_id bigint,
+    skip_reason character varying,
+    cancelled_by_client boolean DEFAULT false NOT NULL,
+    max_delay_minutes integer,
+    started_at timestamp with time zone,
+    ended_by_id bigint,
+    original_driver_id bigint,
+    original_operator_driver_id bigint,
+    driver_seen_at timestamp(6) without time zone,
+    driver_end character varying,
+    driver_end_reason character varying,
+    end_on_board integer,
+    contractor_app_choice character varying,
+    contractor_app_chosen_at timestamp with time zone,
+    standby_arrived_at timestamp with time zone,
+    standby_left_at timestamp with time zone,
+    standby_skipped_at timestamp with time zone,
+    gps_off_at timestamp with time zone,
+    early_min integer,
+    late_min integer,
+    CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
+    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text])))
+);
+
+
+--
+-- Name: trip_occurrences_y2026m04; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.trip_occurrences_y2026m04 (
+    id bigint NOT NULL,
+    date date NOT NULL,
+    company_id bigint NOT NULL,
+    trip_id bigint,
+    trip_run_id bigint,
+    run_key character varying,
+    slot_no integer DEFAULT 1 NOT NULL,
+    part integer DEFAULT 1 NOT NULL,
+    client_id bigint,
+    kind character varying NOT NULL,
+    trip_label character varying NOT NULL,
+    start_time integer NOT NULL,
+    end_time integer NOT NULL,
+    starts_at timestamp with time zone NOT NULL,
+    ends_at timestamp with time zone NOT NULL,
+    shift_minutes integer DEFAULT 0 NOT NULL,
+    pax integer DEFAULT 0 NOT NULL,
+    vehicle_id bigint,
+    driver_id bigint,
+    operator_driver_id bigint,
+    operator_id bigint,
+    original_vehicle_id bigint,
+    status character varying DEFAULT 'scheduled'::character varying NOT NULL,
+    cancelled_at timestamp with time zone,
+    cancelled_by_id bigint,
+    ended_at timestamp with time zone,
+    issue_reason text,
+    issue_raised_at timestamp with time zone,
+    issue_raised_by_id bigint,
+    price numeric(12,2) DEFAULT 0 NOT NULL,
+    trip_value numeric(10,2) DEFAULT 0 NOT NULL,
+    operator_cost numeric(12,2),
+    overridden_fields character varying[] DEFAULT '{}'::character varying[] NOT NULL,
+    source_digest character varying,
+    lock_version integer DEFAULT 0 NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
+    trip_assignment_id bigint,
+    replacement_id bigint,
+    driver_name character varying,
+    driver_phone character varying,
+    school_route_id bigint,
+    skip_reason character varying,
+    cancelled_by_client boolean DEFAULT false NOT NULL,
+    max_delay_minutes integer,
+    started_at timestamp with time zone,
+    ended_by_id bigint,
+    original_driver_id bigint,
+    original_operator_driver_id bigint,
+    driver_seen_at timestamp(6) without time zone,
+    driver_end character varying,
+    driver_end_reason character varying,
+    end_on_board integer,
+    contractor_app_choice character varying,
+    contractor_app_chosen_at timestamp with time zone,
+    standby_arrived_at timestamp with time zone,
+    standby_left_at timestamp with time zone,
+    standby_skipped_at timestamp with time zone,
+    gps_off_at timestamp with time zone,
+    early_min integer,
+    late_min integer,
+    CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
+    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text])))
+);
+
+
+--
+-- Name: trip_occurrences_y2026m05; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.trip_occurrences_y2026m05 (
+    id bigint NOT NULL,
+    date date NOT NULL,
+    company_id bigint NOT NULL,
+    trip_id bigint,
+    trip_run_id bigint,
+    run_key character varying,
+    slot_no integer DEFAULT 1 NOT NULL,
+    part integer DEFAULT 1 NOT NULL,
+    client_id bigint,
+    kind character varying NOT NULL,
+    trip_label character varying NOT NULL,
+    start_time integer NOT NULL,
+    end_time integer NOT NULL,
+    starts_at timestamp with time zone NOT NULL,
+    ends_at timestamp with time zone NOT NULL,
+    shift_minutes integer DEFAULT 0 NOT NULL,
+    pax integer DEFAULT 0 NOT NULL,
+    vehicle_id bigint,
+    driver_id bigint,
+    operator_driver_id bigint,
+    operator_id bigint,
+    original_vehicle_id bigint,
+    status character varying DEFAULT 'scheduled'::character varying NOT NULL,
+    cancelled_at timestamp with time zone,
+    cancelled_by_id bigint,
+    ended_at timestamp with time zone,
+    issue_reason text,
+    issue_raised_at timestamp with time zone,
+    issue_raised_by_id bigint,
+    price numeric(12,2) DEFAULT 0 NOT NULL,
+    trip_value numeric(10,2) DEFAULT 0 NOT NULL,
+    operator_cost numeric(12,2),
+    overridden_fields character varying[] DEFAULT '{}'::character varying[] NOT NULL,
+    source_digest character varying,
+    lock_version integer DEFAULT 0 NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
+    trip_assignment_id bigint,
+    replacement_id bigint,
+    driver_name character varying,
+    driver_phone character varying,
+    school_route_id bigint,
+    skip_reason character varying,
+    cancelled_by_client boolean DEFAULT false NOT NULL,
+    max_delay_minutes integer,
+    started_at timestamp with time zone,
+    ended_by_id bigint,
+    original_driver_id bigint,
+    original_operator_driver_id bigint,
+    driver_seen_at timestamp(6) without time zone,
+    driver_end character varying,
+    driver_end_reason character varying,
+    end_on_board integer,
+    contractor_app_choice character varying,
+    contractor_app_chosen_at timestamp with time zone,
+    standby_arrived_at timestamp with time zone,
+    standby_left_at timestamp with time zone,
+    standby_skipped_at timestamp with time zone,
+    gps_off_at timestamp with time zone,
+    early_min integer,
+    late_min integer,
+    CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
+    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text])))
+);
+
+
+--
+-- Name: trip_occurrences_y2026m06; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.trip_occurrences_y2026m06 (
+    id bigint NOT NULL,
+    date date NOT NULL,
+    company_id bigint NOT NULL,
+    trip_id bigint,
+    trip_run_id bigint,
+    run_key character varying,
+    slot_no integer DEFAULT 1 NOT NULL,
+    part integer DEFAULT 1 NOT NULL,
+    client_id bigint,
+    kind character varying NOT NULL,
+    trip_label character varying NOT NULL,
+    start_time integer NOT NULL,
+    end_time integer NOT NULL,
+    starts_at timestamp with time zone NOT NULL,
+    ends_at timestamp with time zone NOT NULL,
+    shift_minutes integer DEFAULT 0 NOT NULL,
+    pax integer DEFAULT 0 NOT NULL,
+    vehicle_id bigint,
+    driver_id bigint,
+    operator_driver_id bigint,
+    operator_id bigint,
+    original_vehicle_id bigint,
+    status character varying DEFAULT 'scheduled'::character varying NOT NULL,
+    cancelled_at timestamp with time zone,
+    cancelled_by_id bigint,
+    ended_at timestamp with time zone,
+    issue_reason text,
+    issue_raised_at timestamp with time zone,
+    issue_raised_by_id bigint,
+    price numeric(12,2) DEFAULT 0 NOT NULL,
+    trip_value numeric(10,2) DEFAULT 0 NOT NULL,
+    operator_cost numeric(12,2),
+    overridden_fields character varying[] DEFAULT '{}'::character varying[] NOT NULL,
+    source_digest character varying,
+    lock_version integer DEFAULT 0 NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
+    trip_assignment_id bigint,
+    replacement_id bigint,
+    driver_name character varying,
+    driver_phone character varying,
+    school_route_id bigint,
+    skip_reason character varying,
+    cancelled_by_client boolean DEFAULT false NOT NULL,
+    max_delay_minutes integer,
+    started_at timestamp with time zone,
+    ended_by_id bigint,
+    original_driver_id bigint,
+    original_operator_driver_id bigint,
+    driver_seen_at timestamp(6) without time zone,
+    driver_end character varying,
+    driver_end_reason character varying,
+    end_on_board integer,
+    contractor_app_choice character varying,
+    contractor_app_chosen_at timestamp with time zone,
+    standby_arrived_at timestamp with time zone,
+    standby_left_at timestamp with time zone,
+    standby_skipped_at timestamp with time zone,
+    gps_off_at timestamp with time zone,
+    early_min integer,
+    late_min integer,
+    CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
+    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text])))
+);
+
+
+--
+-- Name: trip_occurrences_y2026m07; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.trip_occurrences_y2026m07 (
+    id bigint NOT NULL,
+    date date NOT NULL,
+    company_id bigint NOT NULL,
+    trip_id bigint,
+    trip_run_id bigint,
+    run_key character varying,
+    slot_no integer DEFAULT 1 NOT NULL,
+    part integer DEFAULT 1 NOT NULL,
+    client_id bigint,
+    kind character varying NOT NULL,
+    trip_label character varying NOT NULL,
+    start_time integer NOT NULL,
+    end_time integer NOT NULL,
+    starts_at timestamp with time zone NOT NULL,
+    ends_at timestamp with time zone NOT NULL,
+    shift_minutes integer DEFAULT 0 NOT NULL,
+    pax integer DEFAULT 0 NOT NULL,
+    vehicle_id bigint,
+    driver_id bigint,
+    operator_driver_id bigint,
+    operator_id bigint,
+    original_vehicle_id bigint,
+    status character varying DEFAULT 'scheduled'::character varying NOT NULL,
+    cancelled_at timestamp with time zone,
+    cancelled_by_id bigint,
+    ended_at timestamp with time zone,
+    issue_reason text,
+    issue_raised_at timestamp with time zone,
+    issue_raised_by_id bigint,
+    price numeric(12,2) DEFAULT 0 NOT NULL,
+    trip_value numeric(10,2) DEFAULT 0 NOT NULL,
+    operator_cost numeric(12,2),
+    overridden_fields character varying[] DEFAULT '{}'::character varying[] NOT NULL,
+    source_digest character varying,
+    lock_version integer DEFAULT 0 NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
+    trip_assignment_id bigint,
+    replacement_id bigint,
+    driver_name character varying,
+    driver_phone character varying,
+    school_route_id bigint,
+    skip_reason character varying,
+    cancelled_by_client boolean DEFAULT false NOT NULL,
+    max_delay_minutes integer,
+    started_at timestamp with time zone,
+    ended_by_id bigint,
+    original_driver_id bigint,
+    original_operator_driver_id bigint,
+    driver_seen_at timestamp(6) without time zone,
+    driver_end character varying,
+    driver_end_reason character varying,
+    end_on_board integer,
+    contractor_app_choice character varying,
+    contractor_app_chosen_at timestamp with time zone,
+    standby_arrived_at timestamp with time zone,
+    standby_left_at timestamp with time zone,
+    standby_skipped_at timestamp with time zone,
+    gps_off_at timestamp with time zone,
+    early_min integer,
+    late_min integer,
+    CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
+    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text])))
+);
+
+
+--
+-- Name: trip_occurrences_y2026m08; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.trip_occurrences_y2026m08 (
+    id bigint NOT NULL,
+    date date NOT NULL,
+    company_id bigint NOT NULL,
+    trip_id bigint,
+    trip_run_id bigint,
+    run_key character varying,
+    slot_no integer DEFAULT 1 NOT NULL,
+    part integer DEFAULT 1 NOT NULL,
+    client_id bigint,
+    kind character varying NOT NULL,
+    trip_label character varying NOT NULL,
+    start_time integer NOT NULL,
+    end_time integer NOT NULL,
+    starts_at timestamp with time zone NOT NULL,
+    ends_at timestamp with time zone NOT NULL,
+    shift_minutes integer DEFAULT 0 NOT NULL,
+    pax integer DEFAULT 0 NOT NULL,
+    vehicle_id bigint,
+    driver_id bigint,
+    operator_driver_id bigint,
+    operator_id bigint,
+    original_vehicle_id bigint,
+    status character varying DEFAULT 'scheduled'::character varying NOT NULL,
+    cancelled_at timestamp with time zone,
+    cancelled_by_id bigint,
+    ended_at timestamp with time zone,
+    issue_reason text,
+    issue_raised_at timestamp with time zone,
+    issue_raised_by_id bigint,
+    price numeric(12,2) DEFAULT 0 NOT NULL,
+    trip_value numeric(10,2) DEFAULT 0 NOT NULL,
+    operator_cost numeric(12,2),
+    overridden_fields character varying[] DEFAULT '{}'::character varying[] NOT NULL,
+    source_digest character varying,
+    lock_version integer DEFAULT 0 NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
+    trip_assignment_id bigint,
+    replacement_id bigint,
+    driver_name character varying,
+    driver_phone character varying,
+    school_route_id bigint,
+    skip_reason character varying,
+    cancelled_by_client boolean DEFAULT false NOT NULL,
+    max_delay_minutes integer,
+    started_at timestamp with time zone,
+    ended_by_id bigint,
+    original_driver_id bigint,
+    original_operator_driver_id bigint,
+    driver_seen_at timestamp(6) without time zone,
+    driver_end character varying,
+    driver_end_reason character varying,
+    end_on_board integer,
+    contractor_app_choice character varying,
+    contractor_app_chosen_at timestamp with time zone,
+    standby_arrived_at timestamp with time zone,
+    standby_left_at timestamp with time zone,
+    standby_skipped_at timestamp with time zone,
+    gps_off_at timestamp with time zone,
+    early_min integer,
+    late_min integer,
+    CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
+    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text])))
 );
 
 
@@ -11023,6 +12004,8 @@ CREATE TABLE public.trip_occurrences_y2026m09 (
     standby_left_at timestamp with time zone,
     standby_skipped_at timestamp with time zone,
     gps_off_at timestamp with time zone,
+    early_min integer,
+    late_min integer,
     CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
     CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text])))
 );
@@ -11092,6 +12075,8 @@ CREATE TABLE public.trip_occurrences_y2026m10 (
     standby_left_at timestamp with time zone,
     standby_skipped_at timestamp with time zone,
     gps_off_at timestamp with time zone,
+    early_min integer,
+    late_min integer,
     CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
     CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text])))
 );
@@ -11161,6 +12146,8 @@ CREATE TABLE public.trip_occurrences_y2026m11 (
     standby_left_at timestamp with time zone,
     standby_skipped_at timestamp with time zone,
     gps_off_at timestamp with time zone,
+    early_min integer,
+    late_min integer,
     CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
     CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text])))
 );
@@ -11230,6 +12217,8 @@ CREATE TABLE public.trip_occurrences_y2026m12 (
     standby_left_at timestamp with time zone,
     standby_skipped_at timestamp with time zone,
     gps_off_at timestamp with time zone,
+    early_min integer,
+    late_min integer,
     CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
     CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text])))
 );
@@ -11299,6 +12288,8 @@ CREATE TABLE public.trip_occurrences_y2027m01 (
     standby_left_at timestamp with time zone,
     standby_skipped_at timestamp with time zone,
     gps_off_at timestamp with time zone,
+    early_min integer,
+    late_min integer,
     CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
     CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text])))
 );
@@ -11368,6 +12359,8 @@ CREATE TABLE public.trip_occurrences_y2027m02 (
     standby_left_at timestamp with time zone,
     standby_skipped_at timestamp with time zone,
     gps_off_at timestamp with time zone,
+    early_min integer,
+    late_min integer,
     CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
     CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text])))
 );
@@ -11437,6 +12430,79 @@ CREATE TABLE public.trip_occurrences_y2027m03 (
     standby_left_at timestamp with time zone,
     standby_skipped_at timestamp with time zone,
     gps_off_at timestamp with time zone,
+    early_min integer,
+    late_min integer,
+    CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
+    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text])))
+);
+
+
+--
+-- Name: trip_occurrences_y2027m04; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.trip_occurrences_y2027m04 (
+    id bigint NOT NULL,
+    date date NOT NULL,
+    company_id bigint NOT NULL,
+    trip_id bigint,
+    trip_run_id bigint,
+    run_key character varying,
+    slot_no integer DEFAULT 1 NOT NULL,
+    part integer DEFAULT 1 NOT NULL,
+    client_id bigint,
+    kind character varying NOT NULL,
+    trip_label character varying NOT NULL,
+    start_time integer NOT NULL,
+    end_time integer NOT NULL,
+    starts_at timestamp with time zone NOT NULL,
+    ends_at timestamp with time zone NOT NULL,
+    shift_minutes integer DEFAULT 0 NOT NULL,
+    pax integer DEFAULT 0 NOT NULL,
+    vehicle_id bigint,
+    driver_id bigint,
+    operator_driver_id bigint,
+    operator_id bigint,
+    original_vehicle_id bigint,
+    status character varying DEFAULT 'scheduled'::character varying NOT NULL,
+    cancelled_at timestamp with time zone,
+    cancelled_by_id bigint,
+    ended_at timestamp with time zone,
+    issue_reason text,
+    issue_raised_at timestamp with time zone,
+    issue_raised_by_id bigint,
+    price numeric(12,2) DEFAULT 0 NOT NULL,
+    trip_value numeric(10,2) DEFAULT 0 NOT NULL,
+    operator_cost numeric(12,2),
+    overridden_fields character varying[] DEFAULT '{}'::character varying[] NOT NULL,
+    source_digest character varying,
+    lock_version integer DEFAULT 0 NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
+    trip_assignment_id bigint,
+    replacement_id bigint,
+    driver_name character varying,
+    driver_phone character varying,
+    school_route_id bigint,
+    skip_reason character varying,
+    cancelled_by_client boolean DEFAULT false NOT NULL,
+    max_delay_minutes integer,
+    started_at timestamp with time zone,
+    ended_by_id bigint,
+    original_driver_id bigint,
+    original_operator_driver_id bigint,
+    driver_seen_at timestamp(6) without time zone,
+    driver_end character varying,
+    driver_end_reason character varying,
+    end_on_board integer,
+    contractor_app_choice character varying,
+    contractor_app_chosen_at timestamp with time zone,
+    standby_arrived_at timestamp with time zone,
+    standby_left_at timestamp with time zone,
+    standby_skipped_at timestamp with time zone,
+    gps_off_at timestamp with time zone,
+    early_min integer,
+    late_min integer,
     CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
     CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text])))
 );
@@ -11781,7 +12847,8 @@ CREATE TABLE public.trip_stop_students (
     phone2 character varying,
     note text,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    phone2_name character varying
 );
 
 
@@ -12050,8 +13117,11 @@ CREATE TABLE public.trips (
     students_purged_at timestamp(6) without time zone,
     booking_trip_id bigint,
     flight_city character varying,
+    route_label character varying(32),
+    route_color character varying(7),
     CONSTRAINT trips_end_mode CHECK (((end_mode)::text = ANY (ARRAY[('none'::character varying)::text, ('never'::character varying)::text, ('date'::character varying)::text, ('count'::character varying)::text]))),
-    CONSTRAINT trips_kind CHECK (((kind)::text = ANY (ARRAY[('ad_hoc'::character varying)::text, ('corporate_shuttle'::character varying)::text, ('airport_transfer'::character varying)::text, ('disposal'::character varying)::text, ('school_run'::character varying)::text])))
+    CONSTRAINT trips_kind CHECK (((kind)::text = ANY (ARRAY[('ad_hoc'::character varying)::text, ('corporate_shuttle'::character varying)::text, ('airport_transfer'::character varying)::text, ('disposal'::character varying)::text, ('school_run'::character varying)::text]))),
+    CONSTRAINT trips_route_color_hex CHECK (((route_color IS NULL) OR ((route_color)::text ~ '^#[0-9A-F]{6}$'::text)))
 );
 
 
@@ -12130,7 +13200,8 @@ CREATE TABLE public.user_notification_preferences (
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
     change_reply boolean DEFAULT true NOT NULL,
-    client_cancelled boolean DEFAULT true NOT NULL
+    client_cancelled boolean DEFAULT true NOT NULL,
+    trips_seen_at timestamp(6) without time zone
 );
 
 
@@ -12807,7 +13878,7 @@ CREATE TABLE public.vehicles (
     road_tax_expires_on date,
     source character varying DEFAULT 'console'::character varying NOT NULL,
     fuel_type character varying,
-    CONSTRAINT vehicles_fuel_type CHECK (((fuel_type)::text = ANY ((ARRAY['diesel'::character varying, 'petrol'::character varying, 'electric'::character varying, 'hybrid'::character varying])::text[])))
+    CONSTRAINT vehicles_fuel_type CHECK (((fuel_type)::text = ANY (ARRAY[('diesel'::character varying)::text, ('petrol'::character varying)::text, ('electric'::character varying)::text, ('hybrid'::character varying)::text])))
 );
 
 
@@ -12865,6 +13936,55 @@ ALTER SEQUENCE public.workshops_id_seq OWNED BY public.workshops.id;
 
 
 --
+-- Name: occurrence_positions_y2026m02; Type: TABLE ATTACH; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.occurrence_positions ATTACH PARTITION public.occurrence_positions_y2026m02 FOR VALUES FROM ('2026-02-01') TO ('2026-03-01');
+
+
+--
+-- Name: occurrence_positions_y2026m03; Type: TABLE ATTACH; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.occurrence_positions ATTACH PARTITION public.occurrence_positions_y2026m03 FOR VALUES FROM ('2026-03-01') TO ('2026-04-01');
+
+
+--
+-- Name: occurrence_positions_y2026m04; Type: TABLE ATTACH; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.occurrence_positions ATTACH PARTITION public.occurrence_positions_y2026m04 FOR VALUES FROM ('2026-04-01') TO ('2026-05-01');
+
+
+--
+-- Name: occurrence_positions_y2026m05; Type: TABLE ATTACH; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.occurrence_positions ATTACH PARTITION public.occurrence_positions_y2026m05 FOR VALUES FROM ('2026-05-01') TO ('2026-06-01');
+
+
+--
+-- Name: occurrence_positions_y2026m06; Type: TABLE ATTACH; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.occurrence_positions ATTACH PARTITION public.occurrence_positions_y2026m06 FOR VALUES FROM ('2026-06-01') TO ('2026-07-01');
+
+
+--
+-- Name: occurrence_positions_y2026m07; Type: TABLE ATTACH; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.occurrence_positions ATTACH PARTITION public.occurrence_positions_y2026m07 FOR VALUES FROM ('2026-07-01') TO ('2026-08-01');
+
+
+--
+-- Name: occurrence_positions_y2026m08; Type: TABLE ATTACH; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.occurrence_positions ATTACH PARTITION public.occurrence_positions_y2026m08 FOR VALUES FROM ('2026-08-01') TO ('2026-09-01');
+
+
+--
 -- Name: occurrence_positions_y2026m09; Type: TABLE ATTACH; Schema: public; Owner: -
 --
 
@@ -12914,6 +14034,62 @@ ALTER TABLE ONLY public.occurrence_positions ATTACH PARTITION public.occurrence_
 
 
 --
+-- Name: occurrence_positions_y2027m04; Type: TABLE ATTACH; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.occurrence_positions ATTACH PARTITION public.occurrence_positions_y2027m04 FOR VALUES FROM ('2027-04-01') TO ('2027-05-01');
+
+
+--
+-- Name: trip_occurrences_y2026m02; Type: TABLE ATTACH; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.trip_occurrences ATTACH PARTITION public.trip_occurrences_y2026m02 FOR VALUES FROM ('2026-02-01') TO ('2026-03-01');
+
+
+--
+-- Name: trip_occurrences_y2026m03; Type: TABLE ATTACH; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.trip_occurrences ATTACH PARTITION public.trip_occurrences_y2026m03 FOR VALUES FROM ('2026-03-01') TO ('2026-04-01');
+
+
+--
+-- Name: trip_occurrences_y2026m04; Type: TABLE ATTACH; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.trip_occurrences ATTACH PARTITION public.trip_occurrences_y2026m04 FOR VALUES FROM ('2026-04-01') TO ('2026-05-01');
+
+
+--
+-- Name: trip_occurrences_y2026m05; Type: TABLE ATTACH; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.trip_occurrences ATTACH PARTITION public.trip_occurrences_y2026m05 FOR VALUES FROM ('2026-05-01') TO ('2026-06-01');
+
+
+--
+-- Name: trip_occurrences_y2026m06; Type: TABLE ATTACH; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.trip_occurrences ATTACH PARTITION public.trip_occurrences_y2026m06 FOR VALUES FROM ('2026-06-01') TO ('2026-07-01');
+
+
+--
+-- Name: trip_occurrences_y2026m07; Type: TABLE ATTACH; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.trip_occurrences ATTACH PARTITION public.trip_occurrences_y2026m07 FOR VALUES FROM ('2026-07-01') TO ('2026-08-01');
+
+
+--
+-- Name: trip_occurrences_y2026m08; Type: TABLE ATTACH; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.trip_occurrences ATTACH PARTITION public.trip_occurrences_y2026m08 FOR VALUES FROM ('2026-08-01') TO ('2026-09-01');
+
+
+--
 -- Name: trip_occurrences_y2026m09; Type: TABLE ATTACH; Schema: public; Owner: -
 --
 
@@ -12960,6 +14136,13 @@ ALTER TABLE ONLY public.trip_occurrences ATTACH PARTITION public.trip_occurrence
 --
 
 ALTER TABLE ONLY public.trip_occurrences ATTACH PARTITION public.trip_occurrences_y2027m03 FOR VALUES FROM ('2027-03-01') TO ('2027-04-01');
+
+
+--
+-- Name: trip_occurrences_y2027m04; Type: TABLE ATTACH; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.trip_occurrences ATTACH PARTITION public.trip_occurrences_y2027m04 FOR VALUES FROM ('2027-04-01') TO ('2027-05-01');
 
 
 --
@@ -13047,6 +14230,20 @@ ALTER TABLE ONLY public.app_phones ALTER COLUMN id SET DEFAULT nextval('public.a
 
 
 --
+-- Name: app_release_items id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_release_items ALTER COLUMN id SET DEFAULT nextval('public.app_release_items_id_seq'::regclass);
+
+
+--
+-- Name: app_releases id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_releases ALTER COLUMN id SET DEFAULT nextval('public.app_releases_id_seq'::regclass);
+
+
+--
 -- Name: app_saved_points id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -13124,17 +14321,17 @@ ALTER TABLE ONLY public.booking_attachments ALTER COLUMN id SET DEFAULT nextval(
 
 
 --
--- Name: booking_cancel_request_trips id; Type: DEFAULT; Schema: public; Owner: -
+-- Name: booking_cancellation_items id; Type: DEFAULT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.booking_cancel_request_trips ALTER COLUMN id SET DEFAULT nextval('public.booking_cancel_request_trips_id_seq'::regclass);
+ALTER TABLE ONLY public.booking_cancellation_items ALTER COLUMN id SET DEFAULT nextval('public.booking_cancellation_items_id_seq'::regclass);
 
 
 --
--- Name: booking_cancel_requests id; Type: DEFAULT; Schema: public; Owner: -
+-- Name: booking_cancellations id; Type: DEFAULT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.booking_cancel_requests ALTER COLUMN id SET DEFAULT nextval('public.booking_cancel_requests_id_seq'::regclass);
+ALTER TABLE ONLY public.booking_cancellations ALTER COLUMN id SET DEFAULT nextval('public.booking_cancellations_id_seq'::regclass);
 
 
 --
@@ -13156,6 +14353,13 @@ ALTER TABLE ONLY public.booking_days ALTER COLUMN id SET DEFAULT nextval('public
 --
 
 ALTER TABLE ONLY public.booking_events ALTER COLUMN id SET DEFAULT nextval('public.booking_events_id_seq'::regclass);
+
+
+--
+-- Name: booking_follow_ups id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.booking_follow_ups ALTER COLUMN id SET DEFAULT nextval('public.booking_follow_ups_id_seq'::regclass);
 
 
 --
@@ -13268,6 +14472,20 @@ ALTER TABLE ONLY public.calendar_days ALTER COLUMN id SET DEFAULT nextval('publi
 --
 
 ALTER TABLE ONLY public.calendars ALTER COLUMN id SET DEFAULT nextval('public.calendars_id_seq'::regclass);
+
+
+--
+-- Name: cancellation_policies id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cancellation_policies ALTER COLUMN id SET DEFAULT nextval('public.cancellation_policies_id_seq'::regclass);
+
+
+--
+-- Name: cancellation_policy_tiers id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cancellation_policy_tiers ALTER COLUMN id SET DEFAULT nextval('public.cancellation_policy_tiers_id_seq'::regclass);
 
 
 --
@@ -13957,6 +15175,13 @@ ALTER TABLE ONLY public.households ALTER COLUMN id SET DEFAULT nextval('public.h
 
 
 --
+-- Name: invoice_log_items id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.invoice_log_items ALTER COLUMN id SET DEFAULT nextval('public.invoice_log_items_id_seq'::regclass);
+
+
+--
 -- Name: maintenance_invoices id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -14080,6 +15305,13 @@ ALTER TABLE ONLY public.occurrence_driver_reports ALTER COLUMN id SET DEFAULT ne
 --
 
 ALTER TABLE ONLY public.occurrence_notes ALTER COLUMN id SET DEFAULT nextval('public.occurrence_notes_id_seq'::regclass);
+
+
+--
+-- Name: occurrence_passenger_events id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.occurrence_passenger_events ALTER COLUMN id SET DEFAULT nextval('public.occurrence_passenger_events_id_seq'::regclass);
 
 
 --
@@ -15180,6 +16412,22 @@ ALTER TABLE ONLY public.app_phones
 
 
 --
+-- Name: app_release_items app_release_items_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_release_items
+    ADD CONSTRAINT app_release_items_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: app_releases app_releases_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_releases
+    ADD CONSTRAINT app_releases_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: app_saved_points app_saved_points_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -15276,19 +16524,19 @@ ALTER TABLE ONLY public.booking_attachments
 
 
 --
--- Name: booking_cancel_request_trips booking_cancel_request_trips_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: booking_cancellation_items booking_cancellation_items_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.booking_cancel_request_trips
-    ADD CONSTRAINT booking_cancel_request_trips_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.booking_cancellation_items
+    ADD CONSTRAINT booking_cancellation_items_pkey PRIMARY KEY (id);
 
 
 --
--- Name: booking_cancel_requests booking_cancel_requests_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: booking_cancellations booking_cancellations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.booking_cancel_requests
-    ADD CONSTRAINT booking_cancel_requests_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.booking_cancellations
+    ADD CONSTRAINT booking_cancellations_pkey PRIMARY KEY (id);
 
 
 --
@@ -15313,6 +16561,14 @@ ALTER TABLE ONLY public.booking_days
 
 ALTER TABLE ONLY public.booking_events
     ADD CONSTRAINT booking_events_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: booking_follow_ups booking_follow_ups_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.booking_follow_ups
+    ADD CONSTRAINT booking_follow_ups_pkey PRIMARY KEY (id);
 
 
 --
@@ -15441,6 +16697,22 @@ ALTER TABLE ONLY public.calendar_days
 
 ALTER TABLE ONLY public.calendars
     ADD CONSTRAINT calendars_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: cancellation_policies cancellation_policies_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cancellation_policies
+    ADD CONSTRAINT cancellation_policies_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: cancellation_policy_tiers cancellation_policy_tiers_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cancellation_policy_tiers
+    ADD CONSTRAINT cancellation_policy_tiers_pkey PRIMARY KEY (id);
 
 
 --
@@ -16228,6 +17500,14 @@ ALTER TABLE ONLY public.households
 
 
 --
+-- Name: invoice_log_items invoice_log_items_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.invoice_log_items
+    ADD CONSTRAINT invoice_log_items_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: maintenance_invoices maintenance_invoices_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -16372,6 +17652,14 @@ ALTER TABLE ONLY public.occurrence_notes
 
 
 --
+-- Name: occurrence_passenger_events occurrence_passenger_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.occurrence_passenger_events
+    ADD CONSTRAINT occurrence_passenger_events_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: occurrence_passengers occurrence_passengers_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -16385,6 +17673,62 @@ ALTER TABLE ONLY public.occurrence_passengers
 
 ALTER TABLE ONLY public.occurrence_positions
     ADD CONSTRAINT occurrence_positions_pkey PRIMARY KEY (id, occurrence_date);
+
+
+--
+-- Name: occurrence_positions_y2026m02 occurrence_positions_y2026m02_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.occurrence_positions_y2026m02
+    ADD CONSTRAINT occurrence_positions_y2026m02_pkey PRIMARY KEY (id, occurrence_date);
+
+
+--
+-- Name: occurrence_positions_y2026m03 occurrence_positions_y2026m03_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.occurrence_positions_y2026m03
+    ADD CONSTRAINT occurrence_positions_y2026m03_pkey PRIMARY KEY (id, occurrence_date);
+
+
+--
+-- Name: occurrence_positions_y2026m04 occurrence_positions_y2026m04_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.occurrence_positions_y2026m04
+    ADD CONSTRAINT occurrence_positions_y2026m04_pkey PRIMARY KEY (id, occurrence_date);
+
+
+--
+-- Name: occurrence_positions_y2026m05 occurrence_positions_y2026m05_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.occurrence_positions_y2026m05
+    ADD CONSTRAINT occurrence_positions_y2026m05_pkey PRIMARY KEY (id, occurrence_date);
+
+
+--
+-- Name: occurrence_positions_y2026m06 occurrence_positions_y2026m06_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.occurrence_positions_y2026m06
+    ADD CONSTRAINT occurrence_positions_y2026m06_pkey PRIMARY KEY (id, occurrence_date);
+
+
+--
+-- Name: occurrence_positions_y2026m07 occurrence_positions_y2026m07_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.occurrence_positions_y2026m07
+    ADD CONSTRAINT occurrence_positions_y2026m07_pkey PRIMARY KEY (id, occurrence_date);
+
+
+--
+-- Name: occurrence_positions_y2026m08 occurrence_positions_y2026m08_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.occurrence_positions_y2026m08
+    ADD CONSTRAINT occurrence_positions_y2026m08_pkey PRIMARY KEY (id, occurrence_date);
 
 
 --
@@ -16441,6 +17785,14 @@ ALTER TABLE ONLY public.occurrence_positions_y2027m02
 
 ALTER TABLE ONLY public.occurrence_positions_y2027m03
     ADD CONSTRAINT occurrence_positions_y2027m03_pkey PRIMARY KEY (id, occurrence_date);
+
+
+--
+-- Name: occurrence_positions_y2027m04 occurrence_positions_y2027m04_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.occurrence_positions_y2027m04
+    ADD CONSTRAINT occurrence_positions_y2027m04_pkey PRIMARY KEY (id, occurrence_date);
 
 
 --
@@ -17316,6 +18668,62 @@ ALTER TABLE ONLY public.trip_occurrences
 
 
 --
+-- Name: trip_occurrences_y2026m02 trip_occurrences_y2026m02_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.trip_occurrences_y2026m02
+    ADD CONSTRAINT trip_occurrences_y2026m02_pkey PRIMARY KEY (id, date);
+
+
+--
+-- Name: trip_occurrences_y2026m03 trip_occurrences_y2026m03_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.trip_occurrences_y2026m03
+    ADD CONSTRAINT trip_occurrences_y2026m03_pkey PRIMARY KEY (id, date);
+
+
+--
+-- Name: trip_occurrences_y2026m04 trip_occurrences_y2026m04_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.trip_occurrences_y2026m04
+    ADD CONSTRAINT trip_occurrences_y2026m04_pkey PRIMARY KEY (id, date);
+
+
+--
+-- Name: trip_occurrences_y2026m05 trip_occurrences_y2026m05_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.trip_occurrences_y2026m05
+    ADD CONSTRAINT trip_occurrences_y2026m05_pkey PRIMARY KEY (id, date);
+
+
+--
+-- Name: trip_occurrences_y2026m06 trip_occurrences_y2026m06_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.trip_occurrences_y2026m06
+    ADD CONSTRAINT trip_occurrences_y2026m06_pkey PRIMARY KEY (id, date);
+
+
+--
+-- Name: trip_occurrences_y2026m07 trip_occurrences_y2026m07_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.trip_occurrences_y2026m07
+    ADD CONSTRAINT trip_occurrences_y2026m07_pkey PRIMARY KEY (id, date);
+
+
+--
+-- Name: trip_occurrences_y2026m08 trip_occurrences_y2026m08_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.trip_occurrences_y2026m08
+    ADD CONSTRAINT trip_occurrences_y2026m08_pkey PRIMARY KEY (id, date);
+
+
+--
 -- Name: trip_occurrences_y2026m09 trip_occurrences_y2026m09_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -17369,6 +18777,14 @@ ALTER TABLE ONLY public.trip_occurrences_y2027m02
 
 ALTER TABLE ONLY public.trip_occurrences_y2027m03
     ADD CONSTRAINT trip_occurrences_y2027m03_pkey PRIMARY KEY (id, date);
+
+
+--
+-- Name: trip_occurrences_y2027m04 trip_occurrences_y2027m04_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.trip_occurrences_y2027m04
+    ADD CONSTRAINT trip_occurrences_y2027m04_pkey PRIMARY KEY (id, date);
 
 
 --
@@ -18223,6 +19639,41 @@ CREATE UNIQUE INDEX index_app_phones_on_app_account_id_and_device_digest ON publ
 
 
 --
+-- Name: index_app_release_items_on_app_release_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_app_release_items_on_app_release_id ON public.app_release_items USING btree (app_release_id);
+
+
+--
+-- Name: index_app_release_items_on_app_release_id_and_position; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_app_release_items_on_app_release_id_and_position ON public.app_release_items USING btree (app_release_id, "position");
+
+
+--
+-- Name: index_app_releases_on_app_and_version; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_app_releases_on_app_and_version ON public.app_releases USING btree (app, version);
+
+
+--
+-- Name: index_app_releases_on_created_by_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_app_releases_on_created_by_id ON public.app_releases USING btree (created_by_id);
+
+
+--
+-- Name: index_app_releases_on_updated_by_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_app_releases_on_updated_by_id ON public.app_releases USING btree (updated_by_id);
+
+
+--
 -- Name: index_app_saved_points_on_account_and_name; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -18377,87 +19828,143 @@ CREATE INDEX index_booking_attachments_on_uploaded_by_id ON public.booking_attac
 
 
 --
--- Name: index_booking_cancel_request_trips_on_booking_trip_id; Type: INDEX; Schema: public; Owner: -
+-- Name: index_booking_cancellation_items_fees; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX index_booking_cancel_request_trips_on_booking_trip_id ON public.booking_cancel_request_trips USING btree (booking_trip_id);
-
-
---
--- Name: index_booking_cancel_request_trips_on_company_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_booking_cancel_request_trips_on_company_id ON public.booking_cancel_request_trips USING btree (company_id);
+CREATE INDEX index_booking_cancellation_items_fees ON public.booking_cancellation_items USING btree (trip_date) WHERE (final_fee > (0)::numeric);
 
 
 --
--- Name: index_booking_cancel_request_trips_unique; Type: INDEX; Schema: public; Owner: -
+-- Name: index_booking_cancellation_items_on_booking_trip_id; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE UNIQUE INDEX index_booking_cancel_request_trips_unique ON public.booking_cancel_request_trips USING btree (booking_cancel_request_id, booking_trip_id);
-
-
---
--- Name: index_booking_cancel_requests_on_booking_day_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_booking_cancel_requests_on_booking_day_id ON public.booking_cancel_requests USING btree (booking_day_id);
+CREATE INDEX index_booking_cancellation_items_on_booking_trip_id ON public.booking_cancellation_items USING btree (booking_trip_id);
 
 
 --
--- Name: index_booking_cancel_requests_on_booking_id; Type: INDEX; Schema: public; Owner: -
+-- Name: index_booking_cancellation_items_on_company_id; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX index_booking_cancel_requests_on_booking_id ON public.booking_cancel_requests USING btree (booking_id);
-
-
---
--- Name: index_booking_cancel_requests_on_booking_trip_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_booking_cancel_requests_on_booking_trip_id ON public.booking_cancel_requests USING btree (booking_trip_id);
+CREATE INDEX index_booking_cancellation_items_on_company_id ON public.booking_cancellation_items USING btree (company_id);
 
 
 --
--- Name: index_booking_cancel_requests_on_company_id; Type: INDEX; Schema: public; Owner: -
+-- Name: index_booking_cancellation_items_unique; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX index_booking_cancel_requests_on_company_id ON public.booking_cancel_requests USING btree (company_id);
-
-
---
--- Name: index_booking_cancel_requests_on_company_id_and_status; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_booking_cancel_requests_on_company_id_and_status ON public.booking_cancel_requests USING btree (company_id, status);
+CREATE UNIQUE INDEX index_booking_cancellation_items_unique ON public.booking_cancellation_items USING btree (booking_cancellation_id, booking_trip_id);
 
 
 --
--- Name: index_booking_cancel_requests_on_requested_by_app_account_id; Type: INDEX; Schema: public; Owner: -
+-- Name: index_booking_cancellations_on_booking_day_id; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX index_booking_cancel_requests_on_requested_by_app_account_id ON public.booking_cancel_requests USING btree (requested_by_app_account_id);
-
-
---
--- Name: index_booking_cancel_requests_on_requested_by_client_user_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_booking_cancel_requests_on_requested_by_client_user_id ON public.booking_cancel_requests USING btree (requested_by_client_user_id);
+CREATE INDEX index_booking_cancellations_on_booking_day_id ON public.booking_cancellations USING btree (booking_day_id);
 
 
 --
--- Name: index_booking_cancel_requests_on_requested_by_id; Type: INDEX; Schema: public; Owner: -
+-- Name: index_booking_cancellations_on_booking_id; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX index_booking_cancel_requests_on_requested_by_id ON public.booking_cancel_requests USING btree (requested_by_id);
+CREATE INDEX index_booking_cancellations_on_booking_id ON public.booking_cancellations USING btree (booking_id);
 
 
 --
--- Name: index_booking_cancel_requests_on_resolved_by_id; Type: INDEX; Schema: public; Owner: -
+-- Name: index_booking_cancellations_on_booking_trip_id; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX index_booking_cancel_requests_on_resolved_by_id ON public.booking_cancel_requests USING btree (resolved_by_id);
+CREATE INDEX index_booking_cancellations_on_booking_trip_id ON public.booking_cancellations USING btree (booking_trip_id);
+
+
+--
+-- Name: index_booking_cancellations_on_cancelled_by_app_account_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_booking_cancellations_on_cancelled_by_app_account_id ON public.booking_cancellations USING btree (cancelled_by_app_account_id);
+
+
+--
+-- Name: index_booking_cancellations_on_cancelled_by_client_user_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_booking_cancellations_on_cancelled_by_client_user_id ON public.booking_cancellations USING btree (cancelled_by_client_user_id);
+
+
+--
+-- Name: index_booking_cancellations_on_cancelled_by_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_booking_cancellations_on_cancelled_by_id ON public.booking_cancellations USING btree (cancelled_by_id);
+
+
+--
+-- Name: index_booking_cancellations_on_company_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_booking_cancellations_on_company_id ON public.booking_cancellations USING btree (company_id);
+
+
+--
+-- Name: index_booking_cancellations_on_company_id_and_status; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_booking_cancellations_on_company_id_and_status ON public.booking_cancellations USING btree (company_id, status);
+
+
+--
+-- Name: index_booking_cancellations_on_override_by_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_booking_cancellations_on_override_by_id ON public.booking_cancellations USING btree (override_by_id);
+
+
+--
+-- Name: index_booking_cancellations_on_refunded_by_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_booking_cancellations_on_refunded_by_id ON public.booking_cancellations USING btree (refunded_by_id);
+
+
+--
+-- Name: index_booking_cancellations_on_request_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_booking_cancellations_on_request_id ON public.booking_cancellations USING btree (request_id);
+
+
+--
+-- Name: index_booking_cancellations_on_requested_by_app_account_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_booking_cancellations_on_requested_by_app_account_id ON public.booking_cancellations USING btree (requested_by_app_account_id);
+
+
+--
+-- Name: index_booking_cancellations_on_requested_by_client_user_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_booking_cancellations_on_requested_by_client_user_id ON public.booking_cancellations USING btree (requested_by_client_user_id);
+
+
+--
+-- Name: index_booking_cancellations_on_requested_by_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_booking_cancellations_on_requested_by_id ON public.booking_cancellations USING btree (requested_by_id);
+
+
+--
+-- Name: index_booking_cancellations_on_resolved_by_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_booking_cancellations_on_resolved_by_id ON public.booking_cancellations USING btree (resolved_by_id);
+
+
+--
+-- Name: index_booking_cancellations_on_settled_by_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_booking_cancellations_on_settled_by_id ON public.booking_cancellations USING btree (settled_by_id);
 
 
 --
@@ -18542,6 +20049,27 @@ CREATE INDEX index_booking_events_on_company_id ON public.booking_events USING b
 --
 
 CREATE INDEX index_booking_events_on_company_id_and_occurred_at ON public.booking_events USING btree (company_id, occurred_at);
+
+
+--
+-- Name: index_booking_follow_ups_on_booking_order; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_booking_follow_ups_on_booking_order ON public.booking_follow_ups USING btree (booking_id, created_at, id);
+
+
+--
+-- Name: index_booking_follow_ups_on_by_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_booking_follow_ups_on_by_id ON public.booking_follow_ups USING btree (by_id);
+
+
+--
+-- Name: index_booking_follow_ups_on_company_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_booking_follow_ups_on_company_id ON public.booking_follow_ups USING btree (company_id);
 
 
 --
@@ -18717,6 +20245,13 @@ CREATE INDEX index_bookings_on_company_id ON public.bookings USING btree (compan
 --
 
 CREATE INDEX index_bookings_on_company_id_and_created_at ON public.bookings USING btree (company_id, created_at);
+
+
+--
+-- Name: index_bookings_on_company_id_and_follow_up_on; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_bookings_on_company_id_and_follow_up_on ON public.bookings USING btree (company_id, follow_up_on) WHERE (follow_up_on IS NOT NULL);
 
 
 --
@@ -18948,6 +20483,55 @@ CREATE UNIQUE INDEX index_calendars_on_company_id_and_name ON public.calendars U
 --
 
 CREATE INDEX index_calendars_on_discarded_at ON public.calendars USING btree (discarded_at);
+
+
+--
+-- Name: index_cancellation_policies_company; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_cancellation_policies_company ON public.cancellation_policies USING btree (company_id) WHERE ((client_id IS NULL) AND (booking_id IS NULL));
+
+
+--
+-- Name: index_cancellation_policies_on_booking_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_cancellation_policies_on_booking_id ON public.cancellation_policies USING btree (booking_id) WHERE (booking_id IS NOT NULL);
+
+
+--
+-- Name: index_cancellation_policies_on_client_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_cancellation_policies_on_client_id ON public.cancellation_policies USING btree (client_id) WHERE (client_id IS NOT NULL);
+
+
+--
+-- Name: index_cancellation_policy_tiers_hours; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_cancellation_policy_tiers_hours ON public.cancellation_policy_tiers USING btree (cancellation_policy_id, hours) WHERE (hours IS NOT NULL);
+
+
+--
+-- Name: index_cancellation_policy_tiers_on_company_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_cancellation_policy_tiers_on_company_id ON public.cancellation_policy_tiers USING btree (company_id);
+
+
+--
+-- Name: index_cancellation_policy_tiers_on_policy; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_cancellation_policy_tiers_on_policy ON public.cancellation_policy_tiers USING btree (cancellation_policy_id, "position");
+
+
+--
+-- Name: index_cancellation_policy_tiers_one_day; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_cancellation_policy_tiers_one_day ON public.cancellation_policy_tiers USING btree (cancellation_policy_id) WHERE on_the_day;
 
 
 --
@@ -19364,10 +20948,31 @@ CREATE UNIQUE INDEX index_client_invoice_line_runs_billed_once ON public.client_
 
 
 --
+-- Name: index_client_invoice_line_runs_fee_billed_once; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_client_invoice_line_runs_fee_billed_once ON public.client_invoice_line_runs USING btree (booking_cancellation_item_id) WHERE active;
+
+
+--
 -- Name: index_client_invoice_line_runs_on_client_invoice_line_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX index_client_invoice_line_runs_on_client_invoice_line_id ON public.client_invoice_line_runs USING btree (client_invoice_line_id);
+
+
+--
+-- Name: index_client_invoice_line_runs_on_waived_by_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_client_invoice_line_runs_on_waived_by_id ON public.client_invoice_line_runs USING btree (waived_by_id);
+
+
+--
+-- Name: index_client_invoice_line_runs_trip_billed_once; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_client_invoice_line_runs_trip_billed_once ON public.client_invoice_line_runs USING btree (booking_trip_id) WHERE active;
 
 
 --
@@ -19392,6 +20997,13 @@ CREATE INDEX index_client_invoice_payments_on_client_invoice_id ON public.client
 
 
 --
+-- Name: index_client_invoice_payments_on_credit_note_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_client_invoice_payments_on_credit_note_id ON public.client_invoice_payments USING btree (credit_note_id);
+
+
+--
 -- Name: index_client_invoice_payments_on_recorded_by_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -19410,6 +21022,20 @@ CREATE INDEX index_client_invoice_sends_on_client_invoice_id ON public.client_in
 --
 
 CREATE INDEX index_client_invoice_sends_on_sent_by_id ON public.client_invoice_sends USING btree (sent_by_id);
+
+
+--
+-- Name: index_client_invoices_on_booking_cancellation_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_client_invoices_on_booking_cancellation_id ON public.client_invoices USING btree (booking_cancellation_id);
+
+
+--
+-- Name: index_client_invoices_on_booking_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_client_invoices_on_booking_id ON public.client_invoices USING btree (booking_id);
 
 
 --
@@ -20855,6 +22481,55 @@ CREATE INDEX index_households_on_discarded_at ON public.households USING btree (
 
 
 --
+-- Name: index_invoice_log_items_on_booking_cancellation_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_invoice_log_items_on_booking_cancellation_id ON public.invoice_log_items USING btree (booking_cancellation_id);
+
+
+--
+-- Name: index_invoice_log_items_on_booking_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_invoice_log_items_on_booking_id ON public.invoice_log_items USING btree (booking_id);
+
+
+--
+-- Name: index_invoice_log_items_on_client_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_invoice_log_items_on_client_id ON public.invoice_log_items USING btree (client_id);
+
+
+--
+-- Name: index_invoice_log_items_on_client_invoice_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_invoice_log_items_on_client_invoice_id ON public.invoice_log_items USING btree (client_invoice_id) WHERE (client_invoice_id IS NOT NULL);
+
+
+--
+-- Name: index_invoice_log_items_on_company_status; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_invoice_log_items_on_company_status ON public.invoice_log_items USING btree (company_id, status, created_at);
+
+
+--
+-- Name: index_invoice_log_items_on_created_by_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_invoice_log_items_on_created_by_id ON public.invoice_log_items USING btree (created_by_id);
+
+
+--
+-- Name: index_invoice_log_items_on_done_by_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_invoice_log_items_on_done_by_id ON public.invoice_log_items USING btree (done_by_id);
+
+
+--
 -- Name: index_maintenance_invoices_on_company_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -21181,6 +22856,20 @@ CREATE INDEX index_occurrence_notes_on_company_id ON public.occurrence_notes USI
 --
 
 CREATE INDEX index_occurrence_notes_on_occurrence_id_and_occurrence_date ON public.occurrence_notes USING btree (occurrence_id, occurrence_date);
+
+
+--
+-- Name: index_occurrence_passenger_events_on_company_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_occurrence_passenger_events_on_company_id ON public.occurrence_passenger_events USING btree (company_id);
+
+
+--
+-- Name: index_occurrence_passenger_events_on_run; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_occurrence_passenger_events_on_run ON public.occurrence_passenger_events USING btree (occurrence_id, occurrence_date, at);
 
 
 --
@@ -24019,6 +25708,104 @@ CREATE UNIQUE INDEX index_workshops_on_company_id_and_name ON public.workshops U
 
 
 --
+-- Name: occurrence_positions_y2026m02_occurrence_id_occurrence_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX occurrence_positions_y2026m02_occurrence_id_occurrence_date_idx ON public.occurrence_positions_y2026m02 USING btree (occurrence_id, occurrence_date, recorded_at);
+
+
+--
+-- Name: occurrence_positions_y2026m02_recorded_at_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX occurrence_positions_y2026m02_recorded_at_idx ON public.occurrence_positions_y2026m02 USING brin (recorded_at);
+
+
+--
+-- Name: occurrence_positions_y2026m03_occurrence_id_occurrence_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX occurrence_positions_y2026m03_occurrence_id_occurrence_date_idx ON public.occurrence_positions_y2026m03 USING btree (occurrence_id, occurrence_date, recorded_at);
+
+
+--
+-- Name: occurrence_positions_y2026m03_recorded_at_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX occurrence_positions_y2026m03_recorded_at_idx ON public.occurrence_positions_y2026m03 USING brin (recorded_at);
+
+
+--
+-- Name: occurrence_positions_y2026m04_occurrence_id_occurrence_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX occurrence_positions_y2026m04_occurrence_id_occurrence_date_idx ON public.occurrence_positions_y2026m04 USING btree (occurrence_id, occurrence_date, recorded_at);
+
+
+--
+-- Name: occurrence_positions_y2026m04_recorded_at_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX occurrence_positions_y2026m04_recorded_at_idx ON public.occurrence_positions_y2026m04 USING brin (recorded_at);
+
+
+--
+-- Name: occurrence_positions_y2026m05_occurrence_id_occurrence_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX occurrence_positions_y2026m05_occurrence_id_occurrence_date_idx ON public.occurrence_positions_y2026m05 USING btree (occurrence_id, occurrence_date, recorded_at);
+
+
+--
+-- Name: occurrence_positions_y2026m05_recorded_at_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX occurrence_positions_y2026m05_recorded_at_idx ON public.occurrence_positions_y2026m05 USING brin (recorded_at);
+
+
+--
+-- Name: occurrence_positions_y2026m06_occurrence_id_occurrence_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX occurrence_positions_y2026m06_occurrence_id_occurrence_date_idx ON public.occurrence_positions_y2026m06 USING btree (occurrence_id, occurrence_date, recorded_at);
+
+
+--
+-- Name: occurrence_positions_y2026m06_recorded_at_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX occurrence_positions_y2026m06_recorded_at_idx ON public.occurrence_positions_y2026m06 USING brin (recorded_at);
+
+
+--
+-- Name: occurrence_positions_y2026m07_occurrence_id_occurrence_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX occurrence_positions_y2026m07_occurrence_id_occurrence_date_idx ON public.occurrence_positions_y2026m07 USING btree (occurrence_id, occurrence_date, recorded_at);
+
+
+--
+-- Name: occurrence_positions_y2026m07_recorded_at_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX occurrence_positions_y2026m07_recorded_at_idx ON public.occurrence_positions_y2026m07 USING brin (recorded_at);
+
+
+--
+-- Name: occurrence_positions_y2026m08_occurrence_id_occurrence_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX occurrence_positions_y2026m08_occurrence_id_occurrence_date_idx ON public.occurrence_positions_y2026m08 USING btree (occurrence_id, occurrence_date, recorded_at);
+
+
+--
+-- Name: occurrence_positions_y2026m08_recorded_at_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX occurrence_positions_y2026m08_recorded_at_idx ON public.occurrence_positions_y2026m08 USING brin (recorded_at);
+
+
+--
 -- Name: occurrence_positions_y2026m09_occurrence_id_occurrence_date_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -24114,6 +25901,608 @@ CREATE INDEX occurrence_positions_y2027m03_occurrence_id_occurrence_date_idx ON 
 --
 
 CREATE INDEX occurrence_positions_y2027m03_recorded_at_idx ON public.occurrence_positions_y2027m03 USING brin (recorded_at);
+
+
+--
+-- Name: occurrence_positions_y2027m04_occurrence_id_occurrence_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX occurrence_positions_y2027m04_occurrence_id_occurrence_date_idx ON public.occurrence_positions_y2027m04 USING btree (occurrence_id, occurrence_date, recorded_at);
+
+
+--
+-- Name: occurrence_positions_y2027m04_recorded_at_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX occurrence_positions_y2027m04_recorded_at_idx ON public.occurrence_positions_y2027m04 USING brin (recorded_at);
+
+
+--
+-- Name: trip_occurrences_y2026m02_coalesce_coalesce1_date_coalesce2_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX trip_occurrences_y2026m02_coalesce_coalesce1_date_coalesce2_idx ON public.trip_occurrences_y2026m02 USING btree (COALESCE(trip_id, (0)::bigint), COALESCE(school_route_id, (0)::bigint), date, COALESCE(trip_run_id, (0)::bigint), slot_no, part);
+
+
+--
+-- Name: trip_occurrences_y2026m02_company_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m02_company_id_date_idx ON public.trip_occurrences_y2026m02 USING btree (company_id, date);
+
+
+--
+-- Name: trip_occurrences_y2026m02_company_id_date_idx1; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m02_company_id_date_idx1 ON public.trip_occurrences_y2026m02 USING btree (company_id, date) WHERE ((vehicle_id IS NULL) AND ((status)::text = 'scheduled'::text));
+
+
+--
+-- Name: trip_occurrences_y2026m02_company_id_starts_at_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m02_company_id_starts_at_idx ON public.trip_occurrences_y2026m02 USING btree (company_id, starts_at);
+
+
+--
+-- Name: trip_occurrences_y2026m02_driver_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m02_driver_id_date_idx ON public.trip_occurrences_y2026m02 USING btree (driver_id, date) WHERE (driver_id IS NOT NULL);
+
+
+--
+-- Name: trip_occurrences_y2026m02_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m02_id_idx ON public.trip_occurrences_y2026m02 USING btree (id);
+
+
+--
+-- Name: trip_occurrences_y2026m02_operator_driver_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m02_operator_driver_id_date_idx ON public.trip_occurrences_y2026m02 USING btree (operator_driver_id, date) WHERE (operator_driver_id IS NOT NULL);
+
+
+--
+-- Name: trip_occurrences_y2026m02_original_driver_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m02_original_driver_id_date_idx ON public.trip_occurrences_y2026m02 USING btree (original_driver_id, date) WHERE (original_driver_id IS NOT NULL);
+
+
+--
+-- Name: trip_occurrences_y2026m02_original_operator_driver_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m02_original_operator_driver_id_date_idx ON public.trip_occurrences_y2026m02 USING btree (original_operator_driver_id, date) WHERE (original_operator_driver_id IS NOT NULL);
+
+
+--
+-- Name: trip_occurrences_y2026m02_school_route_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m02_school_route_id_date_idx ON public.trip_occurrences_y2026m02 USING btree (school_route_id, date) WHERE (school_route_id IS NOT NULL);
+
+
+--
+-- Name: trip_occurrences_y2026m02_trip_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m02_trip_id_date_idx ON public.trip_occurrences_y2026m02 USING btree (trip_id, date);
+
+
+--
+-- Name: trip_occurrences_y2026m02_vehicle_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m02_vehicle_id_date_idx ON public.trip_occurrences_y2026m02 USING btree (vehicle_id, date);
+
+
+--
+-- Name: trip_occurrences_y2026m03_coalesce_coalesce1_date_coalesce2_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX trip_occurrences_y2026m03_coalesce_coalesce1_date_coalesce2_idx ON public.trip_occurrences_y2026m03 USING btree (COALESCE(trip_id, (0)::bigint), COALESCE(school_route_id, (0)::bigint), date, COALESCE(trip_run_id, (0)::bigint), slot_no, part);
+
+
+--
+-- Name: trip_occurrences_y2026m03_company_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m03_company_id_date_idx ON public.trip_occurrences_y2026m03 USING btree (company_id, date);
+
+
+--
+-- Name: trip_occurrences_y2026m03_company_id_date_idx1; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m03_company_id_date_idx1 ON public.trip_occurrences_y2026m03 USING btree (company_id, date) WHERE ((vehicle_id IS NULL) AND ((status)::text = 'scheduled'::text));
+
+
+--
+-- Name: trip_occurrences_y2026m03_company_id_starts_at_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m03_company_id_starts_at_idx ON public.trip_occurrences_y2026m03 USING btree (company_id, starts_at);
+
+
+--
+-- Name: trip_occurrences_y2026m03_driver_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m03_driver_id_date_idx ON public.trip_occurrences_y2026m03 USING btree (driver_id, date) WHERE (driver_id IS NOT NULL);
+
+
+--
+-- Name: trip_occurrences_y2026m03_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m03_id_idx ON public.trip_occurrences_y2026m03 USING btree (id);
+
+
+--
+-- Name: trip_occurrences_y2026m03_operator_driver_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m03_operator_driver_id_date_idx ON public.trip_occurrences_y2026m03 USING btree (operator_driver_id, date) WHERE (operator_driver_id IS NOT NULL);
+
+
+--
+-- Name: trip_occurrences_y2026m03_original_driver_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m03_original_driver_id_date_idx ON public.trip_occurrences_y2026m03 USING btree (original_driver_id, date) WHERE (original_driver_id IS NOT NULL);
+
+
+--
+-- Name: trip_occurrences_y2026m03_original_operator_driver_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m03_original_operator_driver_id_date_idx ON public.trip_occurrences_y2026m03 USING btree (original_operator_driver_id, date) WHERE (original_operator_driver_id IS NOT NULL);
+
+
+--
+-- Name: trip_occurrences_y2026m03_school_route_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m03_school_route_id_date_idx ON public.trip_occurrences_y2026m03 USING btree (school_route_id, date) WHERE (school_route_id IS NOT NULL);
+
+
+--
+-- Name: trip_occurrences_y2026m03_trip_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m03_trip_id_date_idx ON public.trip_occurrences_y2026m03 USING btree (trip_id, date);
+
+
+--
+-- Name: trip_occurrences_y2026m03_vehicle_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m03_vehicle_id_date_idx ON public.trip_occurrences_y2026m03 USING btree (vehicle_id, date);
+
+
+--
+-- Name: trip_occurrences_y2026m04_coalesce_coalesce1_date_coalesce2_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX trip_occurrences_y2026m04_coalesce_coalesce1_date_coalesce2_idx ON public.trip_occurrences_y2026m04 USING btree (COALESCE(trip_id, (0)::bigint), COALESCE(school_route_id, (0)::bigint), date, COALESCE(trip_run_id, (0)::bigint), slot_no, part);
+
+
+--
+-- Name: trip_occurrences_y2026m04_company_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m04_company_id_date_idx ON public.trip_occurrences_y2026m04 USING btree (company_id, date);
+
+
+--
+-- Name: trip_occurrences_y2026m04_company_id_date_idx1; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m04_company_id_date_idx1 ON public.trip_occurrences_y2026m04 USING btree (company_id, date) WHERE ((vehicle_id IS NULL) AND ((status)::text = 'scheduled'::text));
+
+
+--
+-- Name: trip_occurrences_y2026m04_company_id_starts_at_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m04_company_id_starts_at_idx ON public.trip_occurrences_y2026m04 USING btree (company_id, starts_at);
+
+
+--
+-- Name: trip_occurrences_y2026m04_driver_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m04_driver_id_date_idx ON public.trip_occurrences_y2026m04 USING btree (driver_id, date) WHERE (driver_id IS NOT NULL);
+
+
+--
+-- Name: trip_occurrences_y2026m04_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m04_id_idx ON public.trip_occurrences_y2026m04 USING btree (id);
+
+
+--
+-- Name: trip_occurrences_y2026m04_operator_driver_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m04_operator_driver_id_date_idx ON public.trip_occurrences_y2026m04 USING btree (operator_driver_id, date) WHERE (operator_driver_id IS NOT NULL);
+
+
+--
+-- Name: trip_occurrences_y2026m04_original_driver_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m04_original_driver_id_date_idx ON public.trip_occurrences_y2026m04 USING btree (original_driver_id, date) WHERE (original_driver_id IS NOT NULL);
+
+
+--
+-- Name: trip_occurrences_y2026m04_original_operator_driver_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m04_original_operator_driver_id_date_idx ON public.trip_occurrences_y2026m04 USING btree (original_operator_driver_id, date) WHERE (original_operator_driver_id IS NOT NULL);
+
+
+--
+-- Name: trip_occurrences_y2026m04_school_route_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m04_school_route_id_date_idx ON public.trip_occurrences_y2026m04 USING btree (school_route_id, date) WHERE (school_route_id IS NOT NULL);
+
+
+--
+-- Name: trip_occurrences_y2026m04_trip_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m04_trip_id_date_idx ON public.trip_occurrences_y2026m04 USING btree (trip_id, date);
+
+
+--
+-- Name: trip_occurrences_y2026m04_vehicle_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m04_vehicle_id_date_idx ON public.trip_occurrences_y2026m04 USING btree (vehicle_id, date);
+
+
+--
+-- Name: trip_occurrences_y2026m05_coalesce_coalesce1_date_coalesce2_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX trip_occurrences_y2026m05_coalesce_coalesce1_date_coalesce2_idx ON public.trip_occurrences_y2026m05 USING btree (COALESCE(trip_id, (0)::bigint), COALESCE(school_route_id, (0)::bigint), date, COALESCE(trip_run_id, (0)::bigint), slot_no, part);
+
+
+--
+-- Name: trip_occurrences_y2026m05_company_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m05_company_id_date_idx ON public.trip_occurrences_y2026m05 USING btree (company_id, date);
+
+
+--
+-- Name: trip_occurrences_y2026m05_company_id_date_idx1; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m05_company_id_date_idx1 ON public.trip_occurrences_y2026m05 USING btree (company_id, date) WHERE ((vehicle_id IS NULL) AND ((status)::text = 'scheduled'::text));
+
+
+--
+-- Name: trip_occurrences_y2026m05_company_id_starts_at_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m05_company_id_starts_at_idx ON public.trip_occurrences_y2026m05 USING btree (company_id, starts_at);
+
+
+--
+-- Name: trip_occurrences_y2026m05_driver_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m05_driver_id_date_idx ON public.trip_occurrences_y2026m05 USING btree (driver_id, date) WHERE (driver_id IS NOT NULL);
+
+
+--
+-- Name: trip_occurrences_y2026m05_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m05_id_idx ON public.trip_occurrences_y2026m05 USING btree (id);
+
+
+--
+-- Name: trip_occurrences_y2026m05_operator_driver_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m05_operator_driver_id_date_idx ON public.trip_occurrences_y2026m05 USING btree (operator_driver_id, date) WHERE (operator_driver_id IS NOT NULL);
+
+
+--
+-- Name: trip_occurrences_y2026m05_original_driver_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m05_original_driver_id_date_idx ON public.trip_occurrences_y2026m05 USING btree (original_driver_id, date) WHERE (original_driver_id IS NOT NULL);
+
+
+--
+-- Name: trip_occurrences_y2026m05_original_operator_driver_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m05_original_operator_driver_id_date_idx ON public.trip_occurrences_y2026m05 USING btree (original_operator_driver_id, date) WHERE (original_operator_driver_id IS NOT NULL);
+
+
+--
+-- Name: trip_occurrences_y2026m05_school_route_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m05_school_route_id_date_idx ON public.trip_occurrences_y2026m05 USING btree (school_route_id, date) WHERE (school_route_id IS NOT NULL);
+
+
+--
+-- Name: trip_occurrences_y2026m05_trip_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m05_trip_id_date_idx ON public.trip_occurrences_y2026m05 USING btree (trip_id, date);
+
+
+--
+-- Name: trip_occurrences_y2026m05_vehicle_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m05_vehicle_id_date_idx ON public.trip_occurrences_y2026m05 USING btree (vehicle_id, date);
+
+
+--
+-- Name: trip_occurrences_y2026m06_coalesce_coalesce1_date_coalesce2_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX trip_occurrences_y2026m06_coalesce_coalesce1_date_coalesce2_idx ON public.trip_occurrences_y2026m06 USING btree (COALESCE(trip_id, (0)::bigint), COALESCE(school_route_id, (0)::bigint), date, COALESCE(trip_run_id, (0)::bigint), slot_no, part);
+
+
+--
+-- Name: trip_occurrences_y2026m06_company_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m06_company_id_date_idx ON public.trip_occurrences_y2026m06 USING btree (company_id, date);
+
+
+--
+-- Name: trip_occurrences_y2026m06_company_id_date_idx1; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m06_company_id_date_idx1 ON public.trip_occurrences_y2026m06 USING btree (company_id, date) WHERE ((vehicle_id IS NULL) AND ((status)::text = 'scheduled'::text));
+
+
+--
+-- Name: trip_occurrences_y2026m06_company_id_starts_at_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m06_company_id_starts_at_idx ON public.trip_occurrences_y2026m06 USING btree (company_id, starts_at);
+
+
+--
+-- Name: trip_occurrences_y2026m06_driver_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m06_driver_id_date_idx ON public.trip_occurrences_y2026m06 USING btree (driver_id, date) WHERE (driver_id IS NOT NULL);
+
+
+--
+-- Name: trip_occurrences_y2026m06_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m06_id_idx ON public.trip_occurrences_y2026m06 USING btree (id);
+
+
+--
+-- Name: trip_occurrences_y2026m06_operator_driver_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m06_operator_driver_id_date_idx ON public.trip_occurrences_y2026m06 USING btree (operator_driver_id, date) WHERE (operator_driver_id IS NOT NULL);
+
+
+--
+-- Name: trip_occurrences_y2026m06_original_driver_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m06_original_driver_id_date_idx ON public.trip_occurrences_y2026m06 USING btree (original_driver_id, date) WHERE (original_driver_id IS NOT NULL);
+
+
+--
+-- Name: trip_occurrences_y2026m06_original_operator_driver_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m06_original_operator_driver_id_date_idx ON public.trip_occurrences_y2026m06 USING btree (original_operator_driver_id, date) WHERE (original_operator_driver_id IS NOT NULL);
+
+
+--
+-- Name: trip_occurrences_y2026m06_school_route_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m06_school_route_id_date_idx ON public.trip_occurrences_y2026m06 USING btree (school_route_id, date) WHERE (school_route_id IS NOT NULL);
+
+
+--
+-- Name: trip_occurrences_y2026m06_trip_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m06_trip_id_date_idx ON public.trip_occurrences_y2026m06 USING btree (trip_id, date);
+
+
+--
+-- Name: trip_occurrences_y2026m06_vehicle_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m06_vehicle_id_date_idx ON public.trip_occurrences_y2026m06 USING btree (vehicle_id, date);
+
+
+--
+-- Name: trip_occurrences_y2026m07_coalesce_coalesce1_date_coalesce2_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX trip_occurrences_y2026m07_coalesce_coalesce1_date_coalesce2_idx ON public.trip_occurrences_y2026m07 USING btree (COALESCE(trip_id, (0)::bigint), COALESCE(school_route_id, (0)::bigint), date, COALESCE(trip_run_id, (0)::bigint), slot_no, part);
+
+
+--
+-- Name: trip_occurrences_y2026m07_company_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m07_company_id_date_idx ON public.trip_occurrences_y2026m07 USING btree (company_id, date);
+
+
+--
+-- Name: trip_occurrences_y2026m07_company_id_date_idx1; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m07_company_id_date_idx1 ON public.trip_occurrences_y2026m07 USING btree (company_id, date) WHERE ((vehicle_id IS NULL) AND ((status)::text = 'scheduled'::text));
+
+
+--
+-- Name: trip_occurrences_y2026m07_company_id_starts_at_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m07_company_id_starts_at_idx ON public.trip_occurrences_y2026m07 USING btree (company_id, starts_at);
+
+
+--
+-- Name: trip_occurrences_y2026m07_driver_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m07_driver_id_date_idx ON public.trip_occurrences_y2026m07 USING btree (driver_id, date) WHERE (driver_id IS NOT NULL);
+
+
+--
+-- Name: trip_occurrences_y2026m07_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m07_id_idx ON public.trip_occurrences_y2026m07 USING btree (id);
+
+
+--
+-- Name: trip_occurrences_y2026m07_operator_driver_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m07_operator_driver_id_date_idx ON public.trip_occurrences_y2026m07 USING btree (operator_driver_id, date) WHERE (operator_driver_id IS NOT NULL);
+
+
+--
+-- Name: trip_occurrences_y2026m07_original_driver_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m07_original_driver_id_date_idx ON public.trip_occurrences_y2026m07 USING btree (original_driver_id, date) WHERE (original_driver_id IS NOT NULL);
+
+
+--
+-- Name: trip_occurrences_y2026m07_original_operator_driver_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m07_original_operator_driver_id_date_idx ON public.trip_occurrences_y2026m07 USING btree (original_operator_driver_id, date) WHERE (original_operator_driver_id IS NOT NULL);
+
+
+--
+-- Name: trip_occurrences_y2026m07_school_route_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m07_school_route_id_date_idx ON public.trip_occurrences_y2026m07 USING btree (school_route_id, date) WHERE (school_route_id IS NOT NULL);
+
+
+--
+-- Name: trip_occurrences_y2026m07_trip_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m07_trip_id_date_idx ON public.trip_occurrences_y2026m07 USING btree (trip_id, date);
+
+
+--
+-- Name: trip_occurrences_y2026m07_vehicle_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m07_vehicle_id_date_idx ON public.trip_occurrences_y2026m07 USING btree (vehicle_id, date);
+
+
+--
+-- Name: trip_occurrences_y2026m08_coalesce_coalesce1_date_coalesce2_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX trip_occurrences_y2026m08_coalesce_coalesce1_date_coalesce2_idx ON public.trip_occurrences_y2026m08 USING btree (COALESCE(trip_id, (0)::bigint), COALESCE(school_route_id, (0)::bigint), date, COALESCE(trip_run_id, (0)::bigint), slot_no, part);
+
+
+--
+-- Name: trip_occurrences_y2026m08_company_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m08_company_id_date_idx ON public.trip_occurrences_y2026m08 USING btree (company_id, date);
+
+
+--
+-- Name: trip_occurrences_y2026m08_company_id_date_idx1; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m08_company_id_date_idx1 ON public.trip_occurrences_y2026m08 USING btree (company_id, date) WHERE ((vehicle_id IS NULL) AND ((status)::text = 'scheduled'::text));
+
+
+--
+-- Name: trip_occurrences_y2026m08_company_id_starts_at_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m08_company_id_starts_at_idx ON public.trip_occurrences_y2026m08 USING btree (company_id, starts_at);
+
+
+--
+-- Name: trip_occurrences_y2026m08_driver_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m08_driver_id_date_idx ON public.trip_occurrences_y2026m08 USING btree (driver_id, date) WHERE (driver_id IS NOT NULL);
+
+
+--
+-- Name: trip_occurrences_y2026m08_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m08_id_idx ON public.trip_occurrences_y2026m08 USING btree (id);
+
+
+--
+-- Name: trip_occurrences_y2026m08_operator_driver_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m08_operator_driver_id_date_idx ON public.trip_occurrences_y2026m08 USING btree (operator_driver_id, date) WHERE (operator_driver_id IS NOT NULL);
+
+
+--
+-- Name: trip_occurrences_y2026m08_original_driver_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m08_original_driver_id_date_idx ON public.trip_occurrences_y2026m08 USING btree (original_driver_id, date) WHERE (original_driver_id IS NOT NULL);
+
+
+--
+-- Name: trip_occurrences_y2026m08_original_operator_driver_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m08_original_operator_driver_id_date_idx ON public.trip_occurrences_y2026m08 USING btree (original_operator_driver_id, date) WHERE (original_operator_driver_id IS NOT NULL);
+
+
+--
+-- Name: trip_occurrences_y2026m08_school_route_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m08_school_route_id_date_idx ON public.trip_occurrences_y2026m08 USING btree (school_route_id, date) WHERE (school_route_id IS NOT NULL);
+
+
+--
+-- Name: trip_occurrences_y2026m08_trip_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m08_trip_id_date_idx ON public.trip_occurrences_y2026m08 USING btree (trip_id, date);
+
+
+--
+-- Name: trip_occurrences_y2026m08_vehicle_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2026m08_vehicle_id_date_idx ON public.trip_occurrences_y2026m08 USING btree (vehicle_id, date);
 
 
 --
@@ -24705,10 +27094,241 @@ CREATE INDEX trip_occurrences_y2027m03_vehicle_id_date_idx ON public.trip_occurr
 
 
 --
+-- Name: trip_occurrences_y2027m04_coalesce_coalesce1_date_coalesce2_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX trip_occurrences_y2027m04_coalesce_coalesce1_date_coalesce2_idx ON public.trip_occurrences_y2027m04 USING btree (COALESCE(trip_id, (0)::bigint), COALESCE(school_route_id, (0)::bigint), date, COALESCE(trip_run_id, (0)::bigint), slot_no, part);
+
+
+--
+-- Name: trip_occurrences_y2027m04_company_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2027m04_company_id_date_idx ON public.trip_occurrences_y2027m04 USING btree (company_id, date);
+
+
+--
+-- Name: trip_occurrences_y2027m04_company_id_date_idx1; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2027m04_company_id_date_idx1 ON public.trip_occurrences_y2027m04 USING btree (company_id, date) WHERE ((vehicle_id IS NULL) AND ((status)::text = 'scheduled'::text));
+
+
+--
+-- Name: trip_occurrences_y2027m04_company_id_starts_at_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2027m04_company_id_starts_at_idx ON public.trip_occurrences_y2027m04 USING btree (company_id, starts_at);
+
+
+--
+-- Name: trip_occurrences_y2027m04_driver_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2027m04_driver_id_date_idx ON public.trip_occurrences_y2027m04 USING btree (driver_id, date) WHERE (driver_id IS NOT NULL);
+
+
+--
+-- Name: trip_occurrences_y2027m04_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2027m04_id_idx ON public.trip_occurrences_y2027m04 USING btree (id);
+
+
+--
+-- Name: trip_occurrences_y2027m04_operator_driver_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2027m04_operator_driver_id_date_idx ON public.trip_occurrences_y2027m04 USING btree (operator_driver_id, date) WHERE (operator_driver_id IS NOT NULL);
+
+
+--
+-- Name: trip_occurrences_y2027m04_original_driver_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2027m04_original_driver_id_date_idx ON public.trip_occurrences_y2027m04 USING btree (original_driver_id, date) WHERE (original_driver_id IS NOT NULL);
+
+
+--
+-- Name: trip_occurrences_y2027m04_original_operator_driver_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2027m04_original_operator_driver_id_date_idx ON public.trip_occurrences_y2027m04 USING btree (original_operator_driver_id, date) WHERE (original_operator_driver_id IS NOT NULL);
+
+
+--
+-- Name: trip_occurrences_y2027m04_school_route_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2027m04_school_route_id_date_idx ON public.trip_occurrences_y2027m04 USING btree (school_route_id, date) WHERE (school_route_id IS NOT NULL);
+
+
+--
+-- Name: trip_occurrences_y2027m04_trip_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2027m04_trip_id_date_idx ON public.trip_occurrences_y2027m04 USING btree (trip_id, date);
+
+
+--
+-- Name: trip_occurrences_y2027m04_vehicle_id_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_occurrences_y2027m04_vehicle_id_date_idx ON public.trip_occurrences_y2027m04 USING btree (vehicle_id, date);
+
+
+--
 -- Name: user_index; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX user_index ON public.audits USING btree (user_id, user_type);
+
+
+--
+-- Name: occurrence_positions_y2026m02_occurrence_id_occurrence_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_occurrence_positions_on_run ATTACH PARTITION public.occurrence_positions_y2026m02_occurrence_id_occurrence_date_idx;
+
+
+--
+-- Name: occurrence_positions_y2026m02_pkey; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.occurrence_positions_pkey ATTACH PARTITION public.occurrence_positions_y2026m02_pkey;
+
+
+--
+-- Name: occurrence_positions_y2026m02_recorded_at_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_occurrence_positions_on_recorded_at ATTACH PARTITION public.occurrence_positions_y2026m02_recorded_at_idx;
+
+
+--
+-- Name: occurrence_positions_y2026m03_occurrence_id_occurrence_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_occurrence_positions_on_run ATTACH PARTITION public.occurrence_positions_y2026m03_occurrence_id_occurrence_date_idx;
+
+
+--
+-- Name: occurrence_positions_y2026m03_pkey; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.occurrence_positions_pkey ATTACH PARTITION public.occurrence_positions_y2026m03_pkey;
+
+
+--
+-- Name: occurrence_positions_y2026m03_recorded_at_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_occurrence_positions_on_recorded_at ATTACH PARTITION public.occurrence_positions_y2026m03_recorded_at_idx;
+
+
+--
+-- Name: occurrence_positions_y2026m04_occurrence_id_occurrence_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_occurrence_positions_on_run ATTACH PARTITION public.occurrence_positions_y2026m04_occurrence_id_occurrence_date_idx;
+
+
+--
+-- Name: occurrence_positions_y2026m04_pkey; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.occurrence_positions_pkey ATTACH PARTITION public.occurrence_positions_y2026m04_pkey;
+
+
+--
+-- Name: occurrence_positions_y2026m04_recorded_at_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_occurrence_positions_on_recorded_at ATTACH PARTITION public.occurrence_positions_y2026m04_recorded_at_idx;
+
+
+--
+-- Name: occurrence_positions_y2026m05_occurrence_id_occurrence_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_occurrence_positions_on_run ATTACH PARTITION public.occurrence_positions_y2026m05_occurrence_id_occurrence_date_idx;
+
+
+--
+-- Name: occurrence_positions_y2026m05_pkey; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.occurrence_positions_pkey ATTACH PARTITION public.occurrence_positions_y2026m05_pkey;
+
+
+--
+-- Name: occurrence_positions_y2026m05_recorded_at_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_occurrence_positions_on_recorded_at ATTACH PARTITION public.occurrence_positions_y2026m05_recorded_at_idx;
+
+
+--
+-- Name: occurrence_positions_y2026m06_occurrence_id_occurrence_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_occurrence_positions_on_run ATTACH PARTITION public.occurrence_positions_y2026m06_occurrence_id_occurrence_date_idx;
+
+
+--
+-- Name: occurrence_positions_y2026m06_pkey; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.occurrence_positions_pkey ATTACH PARTITION public.occurrence_positions_y2026m06_pkey;
+
+
+--
+-- Name: occurrence_positions_y2026m06_recorded_at_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_occurrence_positions_on_recorded_at ATTACH PARTITION public.occurrence_positions_y2026m06_recorded_at_idx;
+
+
+--
+-- Name: occurrence_positions_y2026m07_occurrence_id_occurrence_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_occurrence_positions_on_run ATTACH PARTITION public.occurrence_positions_y2026m07_occurrence_id_occurrence_date_idx;
+
+
+--
+-- Name: occurrence_positions_y2026m07_pkey; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.occurrence_positions_pkey ATTACH PARTITION public.occurrence_positions_y2026m07_pkey;
+
+
+--
+-- Name: occurrence_positions_y2026m07_recorded_at_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_occurrence_positions_on_recorded_at ATTACH PARTITION public.occurrence_positions_y2026m07_recorded_at_idx;
+
+
+--
+-- Name: occurrence_positions_y2026m08_occurrence_id_occurrence_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_occurrence_positions_on_run ATTACH PARTITION public.occurrence_positions_y2026m08_occurrence_id_occurrence_date_idx;
+
+
+--
+-- Name: occurrence_positions_y2026m08_pkey; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.occurrence_positions_pkey ATTACH PARTITION public.occurrence_positions_y2026m08_pkey;
+
+
+--
+-- Name: occurrence_positions_y2026m08_recorded_at_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_occurrence_positions_on_recorded_at ATTACH PARTITION public.occurrence_positions_y2026m08_recorded_at_idx;
 
 
 --
@@ -24856,6 +27476,664 @@ ALTER INDEX public.occurrence_positions_pkey ATTACH PARTITION public.occurrence_
 --
 
 ALTER INDEX public.index_occurrence_positions_on_recorded_at ATTACH PARTITION public.occurrence_positions_y2027m03_recorded_at_idx;
+
+
+--
+-- Name: occurrence_positions_y2027m04_occurrence_id_occurrence_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_occurrence_positions_on_run ATTACH PARTITION public.occurrence_positions_y2027m04_occurrence_id_occurrence_date_idx;
+
+
+--
+-- Name: occurrence_positions_y2027m04_pkey; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.occurrence_positions_pkey ATTACH PARTITION public.occurrence_positions_y2027m04_pkey;
+
+
+--
+-- Name: occurrence_positions_y2027m04_recorded_at_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_occurrence_positions_on_recorded_at ATTACH PARTITION public.occurrence_positions_y2027m04_recorded_at_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m02_coalesce_coalesce1_date_coalesce2_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_identity ATTACH PARTITION public.trip_occurrences_y2026m02_coalesce_coalesce1_date_coalesce2_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m02_company_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_company_date ATTACH PARTITION public.trip_occurrences_y2026m02_company_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m02_company_id_date_idx1; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_unassigned ATTACH PARTITION public.trip_occurrences_y2026m02_company_id_date_idx1;
+
+
+--
+-- Name: trip_occurrences_y2026m02_company_id_starts_at_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_starts_at ATTACH PARTITION public.trip_occurrences_y2026m02_company_id_starts_at_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m02_driver_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_driver_date ATTACH PARTITION public.trip_occurrences_y2026m02_driver_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m02_id_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_id ATTACH PARTITION public.trip_occurrences_y2026m02_id_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m02_operator_driver_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_operator_driver_date ATTACH PARTITION public.trip_occurrences_y2026m02_operator_driver_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m02_original_driver_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_original_driver_date ATTACH PARTITION public.trip_occurrences_y2026m02_original_driver_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m02_original_operator_driver_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_original_operator_driver_date ATTACH PARTITION public.trip_occurrences_y2026m02_original_operator_driver_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m02_pkey; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.trip_occurrences_pkey ATTACH PARTITION public.trip_occurrences_y2026m02_pkey;
+
+
+--
+-- Name: trip_occurrences_y2026m02_school_route_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_route_date ATTACH PARTITION public.trip_occurrences_y2026m02_school_route_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m02_trip_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_trip_date ATTACH PARTITION public.trip_occurrences_y2026m02_trip_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m02_vehicle_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_vehicle_date ATTACH PARTITION public.trip_occurrences_y2026m02_vehicle_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m03_coalesce_coalesce1_date_coalesce2_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_identity ATTACH PARTITION public.trip_occurrences_y2026m03_coalesce_coalesce1_date_coalesce2_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m03_company_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_company_date ATTACH PARTITION public.trip_occurrences_y2026m03_company_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m03_company_id_date_idx1; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_unassigned ATTACH PARTITION public.trip_occurrences_y2026m03_company_id_date_idx1;
+
+
+--
+-- Name: trip_occurrences_y2026m03_company_id_starts_at_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_starts_at ATTACH PARTITION public.trip_occurrences_y2026m03_company_id_starts_at_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m03_driver_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_driver_date ATTACH PARTITION public.trip_occurrences_y2026m03_driver_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m03_id_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_id ATTACH PARTITION public.trip_occurrences_y2026m03_id_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m03_operator_driver_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_operator_driver_date ATTACH PARTITION public.trip_occurrences_y2026m03_operator_driver_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m03_original_driver_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_original_driver_date ATTACH PARTITION public.trip_occurrences_y2026m03_original_driver_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m03_original_operator_driver_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_original_operator_driver_date ATTACH PARTITION public.trip_occurrences_y2026m03_original_operator_driver_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m03_pkey; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.trip_occurrences_pkey ATTACH PARTITION public.trip_occurrences_y2026m03_pkey;
+
+
+--
+-- Name: trip_occurrences_y2026m03_school_route_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_route_date ATTACH PARTITION public.trip_occurrences_y2026m03_school_route_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m03_trip_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_trip_date ATTACH PARTITION public.trip_occurrences_y2026m03_trip_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m03_vehicle_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_vehicle_date ATTACH PARTITION public.trip_occurrences_y2026m03_vehicle_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m04_coalesce_coalesce1_date_coalesce2_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_identity ATTACH PARTITION public.trip_occurrences_y2026m04_coalesce_coalesce1_date_coalesce2_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m04_company_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_company_date ATTACH PARTITION public.trip_occurrences_y2026m04_company_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m04_company_id_date_idx1; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_unassigned ATTACH PARTITION public.trip_occurrences_y2026m04_company_id_date_idx1;
+
+
+--
+-- Name: trip_occurrences_y2026m04_company_id_starts_at_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_starts_at ATTACH PARTITION public.trip_occurrences_y2026m04_company_id_starts_at_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m04_driver_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_driver_date ATTACH PARTITION public.trip_occurrences_y2026m04_driver_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m04_id_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_id ATTACH PARTITION public.trip_occurrences_y2026m04_id_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m04_operator_driver_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_operator_driver_date ATTACH PARTITION public.trip_occurrences_y2026m04_operator_driver_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m04_original_driver_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_original_driver_date ATTACH PARTITION public.trip_occurrences_y2026m04_original_driver_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m04_original_operator_driver_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_original_operator_driver_date ATTACH PARTITION public.trip_occurrences_y2026m04_original_operator_driver_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m04_pkey; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.trip_occurrences_pkey ATTACH PARTITION public.trip_occurrences_y2026m04_pkey;
+
+
+--
+-- Name: trip_occurrences_y2026m04_school_route_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_route_date ATTACH PARTITION public.trip_occurrences_y2026m04_school_route_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m04_trip_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_trip_date ATTACH PARTITION public.trip_occurrences_y2026m04_trip_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m04_vehicle_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_vehicle_date ATTACH PARTITION public.trip_occurrences_y2026m04_vehicle_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m05_coalesce_coalesce1_date_coalesce2_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_identity ATTACH PARTITION public.trip_occurrences_y2026m05_coalesce_coalesce1_date_coalesce2_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m05_company_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_company_date ATTACH PARTITION public.trip_occurrences_y2026m05_company_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m05_company_id_date_idx1; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_unassigned ATTACH PARTITION public.trip_occurrences_y2026m05_company_id_date_idx1;
+
+
+--
+-- Name: trip_occurrences_y2026m05_company_id_starts_at_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_starts_at ATTACH PARTITION public.trip_occurrences_y2026m05_company_id_starts_at_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m05_driver_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_driver_date ATTACH PARTITION public.trip_occurrences_y2026m05_driver_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m05_id_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_id ATTACH PARTITION public.trip_occurrences_y2026m05_id_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m05_operator_driver_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_operator_driver_date ATTACH PARTITION public.trip_occurrences_y2026m05_operator_driver_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m05_original_driver_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_original_driver_date ATTACH PARTITION public.trip_occurrences_y2026m05_original_driver_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m05_original_operator_driver_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_original_operator_driver_date ATTACH PARTITION public.trip_occurrences_y2026m05_original_operator_driver_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m05_pkey; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.trip_occurrences_pkey ATTACH PARTITION public.trip_occurrences_y2026m05_pkey;
+
+
+--
+-- Name: trip_occurrences_y2026m05_school_route_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_route_date ATTACH PARTITION public.trip_occurrences_y2026m05_school_route_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m05_trip_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_trip_date ATTACH PARTITION public.trip_occurrences_y2026m05_trip_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m05_vehicle_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_vehicle_date ATTACH PARTITION public.trip_occurrences_y2026m05_vehicle_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m06_coalesce_coalesce1_date_coalesce2_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_identity ATTACH PARTITION public.trip_occurrences_y2026m06_coalesce_coalesce1_date_coalesce2_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m06_company_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_company_date ATTACH PARTITION public.trip_occurrences_y2026m06_company_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m06_company_id_date_idx1; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_unassigned ATTACH PARTITION public.trip_occurrences_y2026m06_company_id_date_idx1;
+
+
+--
+-- Name: trip_occurrences_y2026m06_company_id_starts_at_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_starts_at ATTACH PARTITION public.trip_occurrences_y2026m06_company_id_starts_at_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m06_driver_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_driver_date ATTACH PARTITION public.trip_occurrences_y2026m06_driver_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m06_id_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_id ATTACH PARTITION public.trip_occurrences_y2026m06_id_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m06_operator_driver_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_operator_driver_date ATTACH PARTITION public.trip_occurrences_y2026m06_operator_driver_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m06_original_driver_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_original_driver_date ATTACH PARTITION public.trip_occurrences_y2026m06_original_driver_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m06_original_operator_driver_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_original_operator_driver_date ATTACH PARTITION public.trip_occurrences_y2026m06_original_operator_driver_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m06_pkey; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.trip_occurrences_pkey ATTACH PARTITION public.trip_occurrences_y2026m06_pkey;
+
+
+--
+-- Name: trip_occurrences_y2026m06_school_route_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_route_date ATTACH PARTITION public.trip_occurrences_y2026m06_school_route_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m06_trip_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_trip_date ATTACH PARTITION public.trip_occurrences_y2026m06_trip_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m06_vehicle_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_vehicle_date ATTACH PARTITION public.trip_occurrences_y2026m06_vehicle_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m07_coalesce_coalesce1_date_coalesce2_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_identity ATTACH PARTITION public.trip_occurrences_y2026m07_coalesce_coalesce1_date_coalesce2_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m07_company_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_company_date ATTACH PARTITION public.trip_occurrences_y2026m07_company_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m07_company_id_date_idx1; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_unassigned ATTACH PARTITION public.trip_occurrences_y2026m07_company_id_date_idx1;
+
+
+--
+-- Name: trip_occurrences_y2026m07_company_id_starts_at_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_starts_at ATTACH PARTITION public.trip_occurrences_y2026m07_company_id_starts_at_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m07_driver_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_driver_date ATTACH PARTITION public.trip_occurrences_y2026m07_driver_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m07_id_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_id ATTACH PARTITION public.trip_occurrences_y2026m07_id_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m07_operator_driver_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_operator_driver_date ATTACH PARTITION public.trip_occurrences_y2026m07_operator_driver_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m07_original_driver_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_original_driver_date ATTACH PARTITION public.trip_occurrences_y2026m07_original_driver_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m07_original_operator_driver_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_original_operator_driver_date ATTACH PARTITION public.trip_occurrences_y2026m07_original_operator_driver_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m07_pkey; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.trip_occurrences_pkey ATTACH PARTITION public.trip_occurrences_y2026m07_pkey;
+
+
+--
+-- Name: trip_occurrences_y2026m07_school_route_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_route_date ATTACH PARTITION public.trip_occurrences_y2026m07_school_route_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m07_trip_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_trip_date ATTACH PARTITION public.trip_occurrences_y2026m07_trip_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m07_vehicle_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_vehicle_date ATTACH PARTITION public.trip_occurrences_y2026m07_vehicle_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m08_coalesce_coalesce1_date_coalesce2_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_identity ATTACH PARTITION public.trip_occurrences_y2026m08_coalesce_coalesce1_date_coalesce2_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m08_company_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_company_date ATTACH PARTITION public.trip_occurrences_y2026m08_company_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m08_company_id_date_idx1; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_unassigned ATTACH PARTITION public.trip_occurrences_y2026m08_company_id_date_idx1;
+
+
+--
+-- Name: trip_occurrences_y2026m08_company_id_starts_at_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_starts_at ATTACH PARTITION public.trip_occurrences_y2026m08_company_id_starts_at_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m08_driver_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_driver_date ATTACH PARTITION public.trip_occurrences_y2026m08_driver_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m08_id_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_id ATTACH PARTITION public.trip_occurrences_y2026m08_id_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m08_operator_driver_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_operator_driver_date ATTACH PARTITION public.trip_occurrences_y2026m08_operator_driver_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m08_original_driver_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_original_driver_date ATTACH PARTITION public.trip_occurrences_y2026m08_original_driver_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m08_original_operator_driver_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_original_operator_driver_date ATTACH PARTITION public.trip_occurrences_y2026m08_original_operator_driver_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m08_pkey; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.trip_occurrences_pkey ATTACH PARTITION public.trip_occurrences_y2026m08_pkey;
+
+
+--
+-- Name: trip_occurrences_y2026m08_school_route_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_route_date ATTACH PARTITION public.trip_occurrences_y2026m08_school_route_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m08_trip_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_trip_date ATTACH PARTITION public.trip_occurrences_y2026m08_trip_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2026m08_vehicle_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_vehicle_date ATTACH PARTITION public.trip_occurrences_y2026m08_vehicle_id_date_idx;
 
 
 --
@@ -25496,6 +28774,97 @@ ALTER INDEX public.index_trip_occurrences_on_vehicle_date ATTACH PARTITION publi
 
 
 --
+-- Name: trip_occurrences_y2027m04_coalesce_coalesce1_date_coalesce2_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_identity ATTACH PARTITION public.trip_occurrences_y2027m04_coalesce_coalesce1_date_coalesce2_idx;
+
+
+--
+-- Name: trip_occurrences_y2027m04_company_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_company_date ATTACH PARTITION public.trip_occurrences_y2027m04_company_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2027m04_company_id_date_idx1; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_unassigned ATTACH PARTITION public.trip_occurrences_y2027m04_company_id_date_idx1;
+
+
+--
+-- Name: trip_occurrences_y2027m04_company_id_starts_at_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_starts_at ATTACH PARTITION public.trip_occurrences_y2027m04_company_id_starts_at_idx;
+
+
+--
+-- Name: trip_occurrences_y2027m04_driver_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_driver_date ATTACH PARTITION public.trip_occurrences_y2027m04_driver_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2027m04_id_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_id ATTACH PARTITION public.trip_occurrences_y2027m04_id_idx;
+
+
+--
+-- Name: trip_occurrences_y2027m04_operator_driver_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_operator_driver_date ATTACH PARTITION public.trip_occurrences_y2027m04_operator_driver_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2027m04_original_driver_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_original_driver_date ATTACH PARTITION public.trip_occurrences_y2027m04_original_driver_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2027m04_original_operator_driver_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_original_operator_driver_date ATTACH PARTITION public.trip_occurrences_y2027m04_original_operator_driver_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2027m04_pkey; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.trip_occurrences_pkey ATTACH PARTITION public.trip_occurrences_y2027m04_pkey;
+
+
+--
+-- Name: trip_occurrences_y2027m04_school_route_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_route_date ATTACH PARTITION public.trip_occurrences_y2027m04_school_route_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2027m04_trip_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_trip_date ATTACH PARTITION public.trip_occurrences_y2027m04_trip_id_date_idx;
+
+
+--
+-- Name: trip_occurrences_y2027m04_vehicle_id_date_idx; Type: INDEX ATTACH; Schema: public; Owner: -
+--
+
+ALTER INDEX public.index_trip_occurrences_on_vehicle_date ATTACH PARTITION public.trip_occurrences_y2027m04_vehicle_id_date_idx;
+
+
+--
 -- Name: cca_standing_days fk_rails_00377f1356; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -25592,11 +28961,27 @@ ALTER TABLE ONLY public.fare_tiers
 
 
 --
+-- Name: cancellation_policies fk_rails_05801a4699; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cancellation_policies
+    ADD CONSTRAINT fk_rails_05801a4699 FOREIGN KEY (booking_id) REFERENCES public.bookings(id) ON DELETE CASCADE;
+
+
+--
 -- Name: school_documents fk_rails_058b692d46; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.school_documents
     ADD CONSTRAINT fk_rails_058b692d46 FOREIGN KEY (school_bill_id) REFERENCES public.school_bills(id) ON DELETE CASCADE;
+
+
+--
+-- Name: booking_follow_ups fk_rails_06022c1bf6; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.booking_follow_ups
+    ADD CONSTRAINT fk_rails_06022c1bf6 FOREIGN KEY (company_id) REFERENCES public.companies(id);
 
 
 --
@@ -25805,6 +29190,14 @@ ALTER TABLE ONLY public.school_route_riders
 
 ALTER TABLE ONLY public.feasibility_studies
     ADD CONSTRAINT fk_rails_0f3db8379b FOREIGN KEY (company_id) REFERENCES public.companies(id);
+
+
+--
+-- Name: cancellation_policies fk_rails_0f42c83728; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cancellation_policies
+    ADD CONSTRAINT fk_rails_0f42c83728 FOREIGN KEY (client_id) REFERENCES public.clients(id);
 
 
 --
@@ -26072,10 +29465,18 @@ ALTER TABLE ONLY public.cca_credits
 
 
 --
--- Name: booking_cancel_request_trips fk_rails_19027a1695; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: app_releases fk_rails_186d11a5fe; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.booking_cancel_request_trips
+ALTER TABLE ONLY public.app_releases
+    ADD CONSTRAINT fk_rails_186d11a5fe FOREIGN KEY (updated_by_id) REFERENCES public.users(id);
+
+
+--
+-- Name: booking_cancellation_items fk_rails_19027a1695; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.booking_cancellation_items
     ADD CONSTRAINT fk_rails_19027a1695 FOREIGN KEY (company_id) REFERENCES public.companies(id);
 
 
@@ -26109,6 +29510,14 @@ ALTER TABLE ONLY public.trip_price_cells
 
 ALTER TABLE ONLY public.drivers
     ADD CONSTRAINT fk_rails_1ae84e42c0 FOREIGN KEY (company_id) REFERENCES public.companies(id);
+
+
+--
+-- Name: booking_cancellations fk_rails_1ae95c515f; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.booking_cancellations
+    ADD CONSTRAINT fk_rails_1ae95c515f FOREIGN KEY (refunded_by_id) REFERENCES public.users(id);
 
 
 --
@@ -26672,6 +30081,14 @@ ALTER TABLE ONLY public.client_bookable_vehicle_types
 
 
 --
+-- Name: client_invoice_line_runs fk_rails_31c264fcac; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.client_invoice_line_runs
+    ADD CONSTRAINT fk_rails_31c264fcac FOREIGN KEY (booking_cancellation_item_id) REFERENCES public.booking_cancellation_items(id);
+
+
+--
 -- Name: finance_settings fk_rails_32019f445e; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -26736,10 +30153,10 @@ ALTER TABLE ONLY public.bus_requests
 
 
 --
--- Name: booking_cancel_request_trips fk_rails_3462a24034; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: booking_cancellation_items fk_rails_3462a24034; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.booking_cancel_request_trips
+ALTER TABLE ONLY public.booking_cancellation_items
     ADD CONSTRAINT fk_rails_3462a24034 FOREIGN KEY (booking_trip_id) REFERENCES public.booking_trips(id) ON DELETE CASCADE;
 
 
@@ -26968,6 +30385,14 @@ ALTER TABLE ONLY public.school_plan_changes
 
 
 --
+-- Name: invoice_log_items fk_rails_3c22b34382; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.invoice_log_items
+    ADD CONSTRAINT fk_rails_3c22b34382 FOREIGN KEY (client_id) REFERENCES public.clients(id);
+
+
+--
 -- Name: trip_stops fk_rails_3c5be21545; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -27096,10 +30521,10 @@ ALTER TABLE ONLY public.client_approval_rules
 
 
 --
--- Name: booking_cancel_requests fk_rails_401d9e08bc; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: booking_cancellations fk_rails_401d9e08bc; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.booking_cancel_requests
+ALTER TABLE ONLY public.booking_cancellations
     ADD CONSTRAINT fk_rails_401d9e08bc FOREIGN KEY (booking_day_id) REFERENCES public.booking_days(id);
 
 
@@ -27181,6 +30606,14 @@ ALTER TABLE ONLY public.workshops
 
 ALTER TABLE ONLY public.operator_pay_items
     ADD CONSTRAINT fk_rails_432069dad3 FOREIGN KEY (created_by_id) REFERENCES public.users(id);
+
+
+--
+-- Name: invoice_log_items fk_rails_43bc83f92c; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.invoice_log_items
+    ADD CONSTRAINT fk_rails_43bc83f92c FOREIGN KEY (done_by_id) REFERENCES public.users(id);
 
 
 --
@@ -27496,10 +30929,10 @@ ALTER TABLE ONLY public.app_notifications
 
 
 --
--- Name: booking_cancel_requests fk_rails_4e891e5887; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: booking_cancellations fk_rails_4e891e5887; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.booking_cancel_requests
+ALTER TABLE ONLY public.booking_cancellations
     ADD CONSTRAINT fk_rails_4e891e5887 FOREIGN KEY (requested_by_client_user_id) REFERENCES public.client_users(id);
 
 
@@ -27720,11 +31153,11 @@ ALTER TABLE ONLY public.trip_standby_photos
 
 
 --
--- Name: booking_cancel_request_trips fk_rails_58f9ca0df3; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: booking_cancellation_items fk_rails_58f9ca0df3; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.booking_cancel_request_trips
-    ADD CONSTRAINT fk_rails_58f9ca0df3 FOREIGN KEY (booking_cancel_request_id) REFERENCES public.booking_cancel_requests(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.booking_cancellation_items
+    ADD CONSTRAINT fk_rails_58f9ca0df3 FOREIGN KEY (booking_cancellation_id) REFERENCES public.booking_cancellations(id) ON DELETE CASCADE;
 
 
 --
@@ -27773,6 +31206,14 @@ ALTER TABLE ONLY public.app_sign_in_codes
 
 ALTER TABLE ONLY public.client_approval_rule_bookers
     ADD CONSTRAINT fk_rails_5a2af92c59 FOREIGN KEY (client_approval_rule_id) REFERENCES public.client_approval_rules(id) ON DELETE CASCADE;
+
+
+--
+-- Name: booking_cancellations fk_rails_5a45ac6b4c; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.booking_cancellations
+    ADD CONSTRAINT fk_rails_5a45ac6b4c FOREIGN KEY (cancelled_by_id) REFERENCES public.users(id);
 
 
 --
@@ -28320,10 +31761,10 @@ ALTER TABLE ONLY public.cca_ride_settings
 
 
 --
--- Name: booking_cancel_requests fk_rails_7045621129; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: booking_cancellations fk_rails_7045621129; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.booking_cancel_requests
+ALTER TABLE ONLY public.booking_cancellations
     ADD CONSTRAINT fk_rails_7045621129 FOREIGN KEY (booking_id) REFERENCES public.bookings(id);
 
 
@@ -28333,6 +31774,14 @@ ALTER TABLE ONLY public.booking_cancel_requests
 
 ALTER TABLE ONLY public.vehicle_financials
     ADD CONSTRAINT fk_rails_704e5a7d24 FOREIGN KEY (vehicle_id) REFERENCES public.vehicles(id);
+
+
+--
+-- Name: client_invoice_payments fk_rails_707d907728; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.client_invoice_payments
+    ADD CONSTRAINT fk_rails_707d907728 FOREIGN KEY (credit_note_id) REFERENCES public.client_invoices(id);
 
 
 --
@@ -28512,6 +31961,14 @@ ALTER TABLE ONLY public.school_routes
 
 
 --
+-- Name: client_invoices fk_rails_7709564d8e; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.client_invoices
+    ADD CONSTRAINT fk_rails_7709564d8e FOREIGN KEY (booking_id) REFERENCES public.bookings(id);
+
+
+--
 -- Name: cca_off_days fk_rails_77624a6b1f; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -28597,6 +32054,22 @@ ALTER TABLE ONLY public.school_bill_runs
 
 ALTER TABLE ONLY public.pay_bonus_payments
     ADD CONSTRAINT fk_rails_7b8fed7102 FOREIGN KEY (pay_bonus_id) REFERENCES public.pay_bonuses(id);
+
+
+--
+-- Name: booking_cancellations fk_rails_7b9b8c688a; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.booking_cancellations
+    ADD CONSTRAINT fk_rails_7b9b8c688a FOREIGN KEY (cancelled_by_app_account_id) REFERENCES public.app_accounts(id) ON DELETE SET NULL;
+
+
+--
+-- Name: booking_cancellations fk_rails_7c8270f20d; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.booking_cancellations
+    ADD CONSTRAINT fk_rails_7c8270f20d FOREIGN KEY (override_by_id) REFERENCES public.users(id);
 
 
 --
@@ -28773,6 +32246,14 @@ ALTER TABLE ONLY public.cca_bookings
 
 ALTER TABLE ONLY public.clients
     ADD CONSTRAINT fk_rails_817e50a5ab FOREIGN KEY (rate_card_id) REFERENCES public.rate_cards(id);
+
+
+--
+-- Name: booking_follow_ups fk_rails_81a05119c5; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.booking_follow_ups
+    ADD CONSTRAINT fk_rails_81a05119c5 FOREIGN KEY (booking_id) REFERENCES public.bookings(id);
 
 
 --
@@ -28981,6 +32462,14 @@ ALTER TABLE ONLY public.client_invoices
 
 ALTER TABLE ONLY public.client_billing_contacts
     ADD CONSTRAINT fk_rails_89d66f4405 FOREIGN KEY (company_id) REFERENCES public.companies(id);
+
+
+--
+-- Name: invoice_log_items fk_rails_8a6944dc12; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.invoice_log_items
+    ADD CONSTRAINT fk_rails_8a6944dc12 FOREIGN KEY (booking_cancellation_id) REFERENCES public.booking_cancellations(id);
 
 
 --
@@ -29240,6 +32729,14 @@ ALTER TABLE ONLY public.discover_placements
 
 
 --
+-- Name: cancellation_policy_tiers fk_rails_963d21f784; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cancellation_policy_tiers
+    ADD CONSTRAINT fk_rails_963d21f784 FOREIGN KEY (cancellation_policy_id) REFERENCES public.cancellation_policies(id) ON DELETE CASCADE;
+
+
+--
 -- Name: pay_simulator_templates fk_rails_967b54c2cc; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -29336,10 +32833,10 @@ ALTER TABLE ONLY public.registration_messages
 
 
 --
--- Name: booking_cancel_requests fk_rails_9a3da2831f; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: booking_cancellations fk_rails_9a3da2831f; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.booking_cancel_requests
+ALTER TABLE ONLY public.booking_cancellations
     ADD CONSTRAINT fk_rails_9a3da2831f FOREIGN KEY (booking_trip_id) REFERENCES public.booking_trips(id);
 
 
@@ -29357,6 +32854,14 @@ ALTER TABLE ONLY public.portal_jwts
 
 ALTER TABLE ONLY public.school_payment_methods
     ADD CONSTRAINT fk_rails_9a94ffc4fa FOREIGN KEY (school_id) REFERENCES public.schools(id);
+
+
+--
+-- Name: app_releases fk_rails_9ac2211939; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_releases
+    ADD CONSTRAINT fk_rails_9ac2211939 FOREIGN KEY (created_by_id) REFERENCES public.users(id);
 
 
 --
@@ -29456,10 +32961,10 @@ ALTER TABLE ONLY public.cca_bookings
 
 
 --
--- Name: booking_cancel_requests fk_rails_9eb75b8062; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: booking_cancellations fk_rails_9eb75b8062; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.booking_cancel_requests
+ALTER TABLE ONLY public.booking_cancellations
     ADD CONSTRAINT fk_rails_9eb75b8062 FOREIGN KEY (requested_by_id) REFERENCES public.users(id);
 
 
@@ -29496,6 +33001,14 @@ ALTER TABLE ONLY public.trips
 
 
 --
+-- Name: invoice_log_items fk_rails_9fd314107d; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.invoice_log_items
+    ADD CONSTRAINT fk_rails_9fd314107d FOREIGN KEY (created_by_id) REFERENCES public.users(id);
+
+
+--
 -- Name: driver_app_sessions fk_rails_a0768c3988; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -29509,6 +33022,22 @@ ALTER TABLE ONLY public.driver_app_sessions
 
 ALTER TABLE ONLY public.routing_runs
     ADD CONSTRAINT fk_rails_a097bc0081 FOREIGN KEY (school_id) REFERENCES public.schools(id);
+
+
+--
+-- Name: cancellation_policies fk_rails_a0e071d4cc; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cancellation_policies
+    ADD CONSTRAINT fk_rails_a0e071d4cc FOREIGN KEY (company_id) REFERENCES public.companies(id);
+
+
+--
+-- Name: invoice_log_items fk_rails_a19d5590e7; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.invoice_log_items
+    ADD CONSTRAINT fk_rails_a19d5590e7 FOREIGN KEY (client_invoice_id) REFERENCES public.client_invoices(id);
 
 
 --
@@ -29576,6 +33105,14 @@ ALTER TABLE ONLY public.vehicle_insurance_policies
 
 
 --
+-- Name: client_invoice_line_runs fk_rails_a52533ebea; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.client_invoice_line_runs
+    ADD CONSTRAINT fk_rails_a52533ebea FOREIGN KEY (booking_trip_id) REFERENCES public.booking_trips(id);
+
+
+--
 -- Name: rate_card_periods fk_rails_a52e0fe064; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -29621,6 +33158,14 @@ ALTER TABLE ONLY public.fuel_alerts
 
 ALTER TABLE ONLY public.school_bill_payments
     ADD CONSTRAINT fk_rails_a83babdf9d FOREIGN KEY (school_bill_id) REFERENCES public.school_bills(id) ON DELETE CASCADE;
+
+
+--
+-- Name: invoice_log_items fk_rails_a83e2ddbee; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.invoice_log_items
+    ADD CONSTRAINT fk_rails_a83e2ddbee FOREIGN KEY (booking_id) REFERENCES public.bookings(id);
 
 
 --
@@ -29768,6 +33313,14 @@ ALTER TABLE ONLY public.school_bills
 
 
 --
+-- Name: app_release_items fk_rails_ad9d4fe85a; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_release_items
+    ADD CONSTRAINT fk_rails_ad9d4fe85a FOREIGN KEY (app_release_id) REFERENCES public.app_releases(id);
+
+
+--
 -- Name: notification_emails fk_rails_adfef0df41; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -29904,6 +33457,14 @@ ALTER TABLE ONLY public.dependant_guardians
 
 
 --
+-- Name: occurrence_passenger_events fk_rails_b378565094; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.occurrence_passenger_events
+    ADD CONSTRAINT fk_rails_b378565094 FOREIGN KEY (company_id) REFERENCES public.companies(id);
+
+
+--
 -- Name: client_sites fk_rails_b37d01fbb6; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -29989,6 +33550,14 @@ ALTER TABLE ONLY public.school_levels
 
 ALTER TABLE ONLY public.trip_vehicle_requirements
     ADD CONSTRAINT fk_rails_b681905d2b FOREIGN KEY (trip_id) REFERENCES public.trips(id);
+
+
+--
+-- Name: booking_follow_ups fk_rails_b690b2542b; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.booking_follow_ups
+    ADD CONSTRAINT fk_rails_b690b2542b FOREIGN KEY (by_id) REFERENCES public.users(id);
 
 
 --
@@ -30192,6 +33761,14 @@ ALTER TABLE ONLY public.child_skip_requests
 
 
 --
+-- Name: booking_cancellations fk_rails_bf37431d08; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.booking_cancellations
+    ADD CONSTRAINT fk_rails_bf37431d08 FOREIGN KEY (settled_by_id) REFERENCES public.users(id);
+
+
+--
 -- Name: occurrence_passengers fk_rails_bfe622b408; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -30357,6 +33934,14 @@ ALTER TABLE ONLY public.shuttle_stop_bells
 
 ALTER TABLE ONLY public.trip_assignments
     ADD CONSTRAINT fk_rails_c76d392bae FOREIGN KEY (vehicle_id) REFERENCES public.vehicles(id);
+
+
+--
+-- Name: cancellation_policy_tiers fk_rails_c7ef9974c3; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cancellation_policy_tiers
+    ADD CONSTRAINT fk_rails_c7ef9974c3 FOREIGN KEY (company_id) REFERENCES public.companies(id);
 
 
 --
@@ -30760,10 +34345,10 @@ ALTER TABLE ONLY public.fare_tier_sizes
 
 
 --
--- Name: booking_cancel_requests fk_rails_d56f463791; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: booking_cancellations fk_rails_d56f463791; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.booking_cancel_requests
+ALTER TABLE ONLY public.booking_cancellations
     ADD CONSTRAINT fk_rails_d56f463791 FOREIGN KEY (requested_by_app_account_id) REFERENCES public.app_accounts(id) ON DELETE SET NULL;
 
 
@@ -30992,11 +34577,27 @@ ALTER TABLE ONLY public.client_bookable_vehicle_types
 
 
 --
+-- Name: client_invoice_line_runs fk_rails_dd61457902; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.client_invoice_line_runs
+    ADD CONSTRAINT fk_rails_dd61457902 FOREIGN KEY (waived_by_id) REFERENCES public.users(id);
+
+
+--
 -- Name: school_routes fk_rails_dd7b14bd9e; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.school_routes
     ADD CONSTRAINT fk_rails_dd7b14bd9e FOREIGN KEY (school_plan_id) REFERENCES public.school_plans(id);
+
+
+--
+-- Name: client_invoices fk_rails_dde953fa72; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.client_invoices
+    ADD CONSTRAINT fk_rails_dde953fa72 FOREIGN KEY (booking_cancellation_id) REFERENCES public.booking_cancellations(id);
 
 
 --
@@ -31064,6 +34665,14 @@ ALTER TABLE ONLY public.stop_photo_submissions
 
 
 --
+-- Name: booking_cancellations fk_rails_e08c223f2b; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.booking_cancellations
+    ADD CONSTRAINT fk_rails_e08c223f2b FOREIGN KEY (request_id) REFERENCES public.booking_cancellations(id);
+
+
+--
 -- Name: trip_route_vias fk_rails_e10b4b7e66; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -31128,6 +34737,14 @@ ALTER TABLE ONLY public.trip_assignments
 
 
 --
+-- Name: invoice_log_items fk_rails_e332fa3815; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.invoice_log_items
+    ADD CONSTRAINT fk_rails_e332fa3815 FOREIGN KEY (company_id) REFERENCES public.companies(id);
+
+
+--
 -- Name: operator_pay_batches fk_rails_e42544b8c9; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -31176,10 +34793,10 @@ ALTER TABLE ONLY public.client_pickup_points
 
 
 --
--- Name: booking_cancel_requests fk_rails_e7a07b46b8; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: booking_cancellations fk_rails_e7a07b46b8; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.booking_cancel_requests
+ALTER TABLE ONLY public.booking_cancellations
     ADD CONSTRAINT fk_rails_e7a07b46b8 FOREIGN KEY (resolved_by_id) REFERENCES public.users(id);
 
 
@@ -31357,6 +34974,14 @@ ALTER TABLE ONLY public.cca_credits
 
 ALTER TABLE ONLY public.trip_attachments
     ADD CONSTRAINT fk_rails_ebc0d3e350 FOREIGN KEY (trip_id) REFERENCES public.trips(id);
+
+
+--
+-- Name: booking_cancellations fk_rails_ec0f11574b; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.booking_cancellations
+    ADD CONSTRAINT fk_rails_ec0f11574b FOREIGN KEY (cancelled_by_client_user_id) REFERENCES public.client_users(id);
 
 
 --
@@ -31768,10 +35393,10 @@ ALTER TABLE ONLY public.trips
 
 
 --
--- Name: booking_cancel_requests fk_rails_faf9514368; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: booking_cancellations fk_rails_faf9514368; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.booking_cancel_requests
+ALTER TABLE ONLY public.booking_cancellations
     ADD CONSTRAINT fk_rails_faf9514368 FOREIGN KEY (company_id) REFERENCES public.companies(id);
 
 
@@ -32022,6 +35647,26 @@ ALTER TABLE public.trip_occurrences
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261208180000'),
+('20261208170000'),
+('20261208160100'),
+('20261208160000'),
+('20261208150000'),
+('20261208140100'),
+('20261208140000'),
+('20261208130000'),
+('20261208120200'),
+('20261208120100'),
+('20261208120000'),
+('20261208110400'),
+('20261208110300'),
+('20261208110200'),
+('20261208110100'),
+('20261208110000'),
+('20261208100300'),
+('20261208100200'),
+('20261208100100'),
+('20261208100000'),
 ('20261202100100'),
 ('20261202100000'),
 ('20261201110200'),

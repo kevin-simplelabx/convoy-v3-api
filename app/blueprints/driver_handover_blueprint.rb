@@ -7,7 +7,7 @@ class DriverHandoverBlueprint < Blueprinter::Base
   field(:vehicle) { |h| { id: h.vehicle.id, plate: h.vehicle.plate } }
   field(:photos) do |h|
     h.photos.reject(&:highlight?).map(&:decorate).map do |p|
-      { side: p.side, label: VehicleHandover::SIDE_LABELS[p.side], photo: p.photo_info, marked_photo: p.marked_photo_info, marks: p.marks }
+      { id: p.id, side: p.side, label: VehicleHandover::SIDE_LABELS[p.side], photo: p.photo_info, marked_photo: p.marked_photo_info, marks: p.marks }
     end
   end
   field(:highlights) do |h|

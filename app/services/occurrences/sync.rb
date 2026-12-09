@@ -154,7 +154,7 @@ module Occurrences
 
     # Tables that point at a run and can be filled before it starts: the Driver app's Edit Route and actions (marks, stop
     # events), office notes and attendance, a driver report.
-    RECORDS = [ OccurrencePassenger, OccurrenceStopEvent, DriverAppAction, OccurrenceNote, OccurrenceDriverReport, OccurrenceDisposal ].freeze
+    RECORDS = [ OccurrencePassenger, OccurrencePassengerEvent, OccurrenceStopEvent, DriverAppAction, OccurrenceNote, OccurrenceDriverReport, OccurrenceDisposal ].freeze
 
     # Ids of the runs that have records pointing at them.
     def with_records(runs)

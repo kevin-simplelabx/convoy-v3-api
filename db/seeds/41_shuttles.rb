@@ -11,7 +11,7 @@ with_company("SD") do
 
   unless Trip.kept.exists?(label: "seed-mbc-shuttle")
     Trips::Save.call(trip: Trip.new(label: "seed-mbc-shuttle"), user: admin, attributes: {
-      kind: "corporate_shuttle", client_id: google.id, title: "MBC Campus Shuttle", starts_on: monday - 56,
+      kind: "corporate_shuttle", client_id: google.id, title: "MBC Campus Shuttle", route_label: "F", route_color: "#3267D6", starts_on: monday - 56,
       days: [ 1, 2, 3, 4, 5 ], end_mode: "never", vehicles_count: 2, shuttle_return: true, price_by: "direction",
       price_per: "route", price_basis: "month", route_tags: "Campus, Staff", color: "#3267D6", head_count: true,
       trip_value: 1, trip_value_return: 1, calendar_id: Calendar.kept.find_by!(name: "Google Office Calendar").id,
@@ -40,7 +40,7 @@ with_company("SD") do
 
   unless Trip.kept.exists?(label: "seed-cross-site")
     Trips::Save.call(trip: Trip.new(label: "seed-cross-site"), user: admin, attributes: {
-      kind: "corporate_shuttle", client_id: google.id, title: "Cross-site Shuttle", starts_on: monday - 56,
+      kind: "corporate_shuttle", client_id: google.id, title: "Cross-site Shuttle", route_label: "Pasir Ris / Tampines / Bedok", route_color: "#7B4BC0", starts_on: monday - 56,
       days: [ 1, 2, 3, 4, 5 ], end_mode: "never", vehicles_count: 1, shuttle_return: true, shuttle_separate_return: true,
       price_by: "all", price_basis: "trip", route_tags: "Cross-site",
       stops_attributes: [
@@ -58,5 +58,10 @@ with_company("SD") do
       ],
       price_table: [ { row: "all", col: "all", amount: 45 } ]
     })
+  end
+
+  # Route labels (V3 G1) for databases seeded before the field existed.
+  { "seed-mbc-shuttle" => [ "F", "#3267D6" ], "seed-cross-site" => [ "Pasir Ris / Tampines / Bedok", "#7B4BC0" ] }.each do |seed, (text, hex)|
+    Trip.kept.where(label: seed, route_label: nil).update_all(route_label: text, route_color: hex)
   end
 end

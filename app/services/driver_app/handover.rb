@@ -10,6 +10,15 @@ module DriverApp
       @params = params.to_h.deep_symbolize_keys
     end
 
+    # The markup of a photo (circles and drawn lines on a 400 x 300 grid, as for Anything to Highlight): a list of shapes, sent as JSON or an array.
+    def self.shapes(value)
+      value = JSON.parse(value) if value.is_a?(String)
+      value = value.values if value.is_a?(Hash) && value.keys.all? { it.to_s.match?(/\A\d+\z/) }
+      Array(value).select { it.respond_to?(:to_h) && !it.is_a?(Array) }.map { it.to_h.deep_stringify_keys }
+    rescue JSON::ParserError
+      []
+    end
+
     def call
       client_id = @params[:client_id].to_s.downcase
       raise Error.new("Send a client_id (UUID)", details: { client_id: [ "must be a UUID" ] }) unless client_id.match?(Drive::UUID)
@@ -58,12 +67,7 @@ module DriverApp
 
     def marks(side) = shapes(@params.dig(:marks, side.to_sym))
 
-    def shapes(value)
-      value = JSON.parse(value) if value.is_a?(String)
-      Array(value)
-    rescue JSON::ParserError
-      []
-    end
+    def shapes(value) = self.class.shapes(value)
 
     # highlights[0][photo], highlights[0][marked], highlights[0][marks] (multipart sends a hash keyed by index).
     def highlights

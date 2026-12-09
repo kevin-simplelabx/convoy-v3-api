@@ -610,3 +610,5 @@ annotation; the request closes when its max is reached. `422`: "Add at least one
 and y from 0 to 1", "Street View link must start with http:// or https://", "Your photos are waiting for SimpleDrive's
 check", "SimpleDrive has all the photos it needs. Thank you", "SimpleDrive has closed this request. Thank you". `404` when
 the request is not an ask of this Family.
+
+> **Driver name (V3 G4):** every driver `name` / `photo` here is what the company shows its customers: its Display Name and Display Photo for the driver, else the driver's first name and the photo they shared. The full name is never sent.

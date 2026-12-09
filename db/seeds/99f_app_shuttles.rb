@@ -8,7 +8,7 @@ work = AppIdentity.find_by!(kind: "email", value: "rachel.tan@google.com")
 account = work.app_account
 ConvoyApp::Links::Match.call(account:)
 
-rider = ActsAsTenant.without_tenant { ClientRider.find_by!(app_account_id: account.id) }
+rider = ActsAsTenant.without_tenant { ClientRider.find_by!(app_account_id: account.id, company: Company.find_by!(code: "SD")) }
 ConvoyApp::Links::Answer.call(account:, kind: "shuttle", id: rider.id, accept: true) if rider.invited?
 
 employer = ConvoyApp::Shuttles.employer!(account, rider.id)

@@ -3,8 +3,9 @@
 #   confirmed       the company confirmed a trip (Bookings::Approve)
 #   changed         the company changed trips (Bookings::Save): Accept Changes or Can't Accept in the app
 #   declined        the company declined a trip (Bookings::TripAction reject)
-#   cancelled       the company accepted a cancellation request (Bookings::CancelRequest)
-#   cancel_declined the company declined it
+#   cancelled       the company cancelled trips for the customer or confirmed their request (Bookings::Cancel; request: the
+#                   cancellation done)
+#   cancel_declined the company declined a request (request: the request)
 # Tap opens the booking. Inside the booking's company.
 module ConvoyApp
   module Alerts
@@ -50,7 +51,7 @@ module ConvoyApp
         when "confirmed" then [ "#{@booking.number} confirmed by #{tc}", "The trip on #{day(@trip)} is confirmed. Bus and driver details show in the booking from the day before.", @trip.id ]
         when "changed" then [ "Changes to #{name}", "#{tc} changed the booking. Accept the changes or tell them why you can't.", "#{@booking.id}:#{@at.to_i}" ]
         when "declined" then [ "#{@booking.number} declined", "#{tc} declined the trip on #{day(@trip)}#{": #{@trip.rejection_reason}" if @trip.rejection_reason.present?}.", @trip.id ]
-        when "cancelled" then [ "Cancellation accepted · #{@booking.number}", "#{tc} cancelled #{what}#{" (charge #{Parents::Present.money(@request.fee_quoted)})" if @request.fee_quoted.positive?}.", @request.id ]
+        when "cancelled" then [ "Cancellation confirmed · #{@booking.number}", "#{tc} cancelled #{what}#{" (cancellation fee #{Parents::Present.money(@request.fee)})" if @request.fee.to_d.positive?}.", @request.id ]
         else [ "Cancellation not accepted · #{@booking.number}", "#{tc} kept #{what}#{": #{@request.resolution_note}" if @request.resolution_note}.", @request.id ]
         end
       end

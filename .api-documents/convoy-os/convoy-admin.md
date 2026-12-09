@@ -1,7 +1,7 @@
 # Convoy Admin — API Guide
 
 The Convoy Admin menus (only for Convoy staff, role `convoy_admin`): **Transport Companies**, **Message Terms**,
-**Discover**, **Company Leads**. Company users get `403`. Conventions are in [README.md](../README.md); paths start with `/api/v1`.
+**Discover**, **Company Leads**, **App Releases**. Company users get `403`. Conventions are in [README.md](../README.md); paths start with `/api/v1`.
 These are Convoy's own records, so no company needs to be picked first.
 
 ## Contents
@@ -12,6 +12,7 @@ These are Convoy's own records, so no company needs to be picked first.
 4. [Company Leads](#4-company-leads)
 5. [Changes to existing endpoints (02/11/2026)](#5-changes-to-existing-endpoints-02112026)
 6. [Schools to Check](#6-schools-to-check)
+7. [App Releases](#7-app-releases)
 
 ---
 
@@ -271,3 +272,53 @@ menu shows "Schools to Check ({counts.to_check})".
   itself: `added`, note "Already on the school list", `updated_by` "Convoy".
 
 `GET /directory_schools` row: `{ id, name, other_names [], source }` (`source`: `seed`, `company`, `school_check`, `admin`).
+
+## 7. App Releases
+
+Page **App Releases** (rail icon `new_releases`, side menu after Message Terms): the "What's new" notes of each version of the
+Driver App and the Convoy App, written once by Convoy. Convoy Admin only (`403` for company users). The apps read the live ones
+through a public call: [driver/whats-new.md](../driver/whats-new.md), [convoy-app/whats-new.md](../convoy-app/whats-new.md).
+Not tied to a company.
+
+| Action | Call |
+| --- | --- |
+| List one app, newest version first | `GET /app_releases?app=driver\|consumer` (default `driver`) |
+| Add | `POST /app_releases { app_release: { app, version, build, release_date, status, items: [...] } }` → **201** |
+| Edit | `PATCH /app_releases/:id` (same body; `app` is ignored, it cannot change) → **200** |
+| Delete (the page asks first) | `DELETE /app_releases/:id` → **204** |
+
+The app switch **Driver App | Convoy App** sends `app=driver` / `app=consumer`.
+
+**List** `{ data: [<release>], meta }`. `meta`: `{ app, count, in_app_now, apps, statuses, icons, languages, max_items }`.
+`in_app_now` = the newest **live** release `{ version, release_date }` or `null` → "In the app now: 1.0.1 · released
+07/12/2026" / "Nothing live yet". `statuses` `{ draft: "Draft (not in the app)", live: "Live (in the stores)" }` fills the Status
+select; `icons` `{ auto_awesome: "New", volume_up: "Sound", photo_camera: "Photo", schedule: "Time", help: "Help", face: "Profile",
+map: "Map", notifications: "Alerts", qr_code_scanner: "Scan", lock: "Security", speed: "Faster", build: "Fix" }` fills the Icon
+picker (the key is the Material Symbols name); `languages` `{ en: "English", zh-Hans: "简体", zh-Hant: "繁體" }`; `max_items` 5.
+
+**Release**
+
+```json
+{ "id": 3, "app": "driver", "app_label": "Driver App", "version": "1.0.1", "build": 2, "release_date": "2026-12-07",
+  "status": "live", "live": true, "created_by": "Convoy Admin", "updated_by": "Convoy Admin",
+  "highlights_count": 2, "summary": "Sounds for each step · Start a trip early",
+  "languages": ["en", "zh-Hans", "zh-Hant"], "languages_label": "English, 简体, 繁體",
+  "items": [ { "position": 1, "icon": "volume_up", "icon_label": "Sound",
+               "title_en": "Sounds for each step", "title_zh_hans": "每一步都有提示音", "title_zh_hant": "每一步都有提示音",
+               "line_en": "A sound and a buzz when you start, arrive, leave and finish.", "line_zh_hans": "…", "line_zh_hant": "…" } ],
+  "created_at": "2026-12-07T09:00:00+08:00", "updated_at": "2026-12-07T09:00:00+08:00" }
+```
+
+- List columns: Version (`version` + " (build)" when `build`), Released (`release_date`), Status (`live` → Live / Draft), Highlights
+  (`summary`, `highlights_count`, "By {updated_by}"), Languages (`languages_label`: all three written for every highlight →
+  "English, 简体, 繁體", otherwise "English only in places"; `languages` lists the complete ones).
+- A language counts as written for a highlight when both its title and its line are filled.
+- **Save body.** `version` three numbers (`1.0.2`; `422` "Version must be three numbers, e.g. 1.0.2" / "Version is already on the
+  list" for that app; the same version may exist in the other app), `build` optional whole number, `release_date`, `status` `draft` |
+  `live`. `items` is the **whole list of highlights in the order shown** (1 to 5; the server numbers them, send no `position`). Each:
+  `icon` (a key of `meta.icons`), `title_en` + `line_en` **required**, and `title_zh_hans`, `line_zh_hans`, `title_zh_hant`,
+  `line_zh_hant` optional (empty = the apps show the English; the page says so after saving). A save replaces all highlights.
+- Errors `422`: "Add at least one highlight", "A release has up to 5 highlights", "Add an English title" / "Add an English line"
+  (`details` keyed `items.title_en` …), unknown `icon`. Nothing is saved when a save fails.
+- **Preview in the App** is built by the page from the form (title and line of the language tab, English where empty).
+- Saving or deleting a live release shows in the apps within seconds (the public list is cached and cleared on every save).

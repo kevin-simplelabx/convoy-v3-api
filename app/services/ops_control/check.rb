@@ -15,6 +15,7 @@ module OpsControl
       @hits = done? ? [] : find_hits.sort_by { -it.severity }
     end
 
+    # 0 = nothing needs doing (an Info hit such as "early" doesn't count).
     def severity = hits.first&.severity.to_i
     def first_pickup_at = @occ.starts_at
     def done? = @occ.ended_at.present? || @occ.completed? || @occ.ends_at <= @now
@@ -98,6 +99,14 @@ module OpsControl
       arrived? ? "on_route" : "to_first_pickup"
     end
 
+    # Start Trip Early (over 60 min before the first pick-up): Info only (severity 0), no alarm, until 10 min after the first pick-up.
+    def early_hits
+      minutes = @occ.early_min.to_i
+      return [] unless minutes > DriverApp::Drive::START_EARLY.in_minutes && @now < first_pickup_at + EARLY_SHOWN.minutes
+
+      [ Hit.new("early", 0, "Started early: #{minutes} min before first pick-up (Start Trip Early). No action needed") ]
+    end
+
     def live = @occ.vehicle&.live_position
     def planned = @planned ||= Occurrences::Stops.planned(@occ)
     def first_stop = planned.first
@@ -108,11 +117,11 @@ module OpsControl
 
     # On the main contractor's app (chosen after Start) nothing about the road comes to us: no alert.
     def find_hits
-      return [] if on_contractor_app?
+      list = early_hits
+      return list if on_contractor_app?
 
       s = first_pickup_at
       to_go = (s - @now) / 60.0
-      list = []
       if arrived?
         late = arrived_at - s
         if late > LATE_AFTER * 60 && @now < arrived_at + LATE_SHOWN.minutes

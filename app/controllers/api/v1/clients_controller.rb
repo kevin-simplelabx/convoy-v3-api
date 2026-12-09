@@ -51,7 +51,7 @@ module Api
 
       private
 
-      DETAIL = [ :end_customers, :bookable_vehicle_types, { sites: %i[school billing_contacts], pickup_points: :created_by, school: :calendar } ].freeze
+      DETAIL = [ :end_customers, :bookable_vehicle_types, { cancellation_policy: :tiers }, { sites: %i[school billing_contacts], pickup_points: :created_by, school: :calendar } ].freeze
 
       def find_client = policy_scope(Client).kept.find(params[:id])
 

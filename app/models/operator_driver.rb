@@ -36,7 +36,7 @@
 #  index_operator_drivers_on_display_set_by_id      (display_set_by_id)
 #  index_operator_drivers_on_driver_account_id      (driver_account_id)
 #  index_operator_drivers_on_last_vehicle_id        (last_vehicle_id)
-#  index_operator_drivers_on_live_phone             (company_id,phone) UNIQUE WHERE (((status)::text = ANY ((ARRAY['pending'::character varying, 'active'::character varying])::text[])) AND (discarded_at IS NULL))
+#  index_operator_drivers_on_live_phone             (company_id,phone) UNIQUE WHERE (((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('active'::character varying)::text])) AND (discarded_at IS NULL))
 #  index_operator_drivers_on_operator_id            (operator_id)
 #  index_operator_drivers_on_requested_by_id        (requested_by_id)
 #  index_operator_drivers_on_vehicle_id             (vehicle_id)

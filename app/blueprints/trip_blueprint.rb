@@ -16,11 +16,12 @@ class TripBlueprint < ApplicationBlueprint
            :trip_value, :trip_value_mode, :trip_value_rounding, :operator_cost, :operator_cancel_rule, :subcontracted,
            :client_end_customer_id, :service_for, :contractor_contact_name, :contractor_contact_phone,
            :require_contractor_app, :return_billing, :vehicles_required_text, :created_at, :updated_at,
-           :shuttle_return, :shuttle_separate_return, :price_by, :trip_value_per, :trip_value_return, :route_tags, :color,
+           :shuttle_return, :shuttle_separate_return, :price_by, :trip_value_per, :trip_value_return, :route_tags, :color, :route_label, :route_color,
            :approved_riders_only, :seat_reservation, :head_count, :no_fixed_bus, :operator_cancel_rule, :session,
            :paid_months_mode, :unpaid_months, :unpaid_month_share, :charge_no_school_days, :school_time_estimated,
            :route_list_name, :route_list_imported_at, :students_purged_at
     field(:flight_time) { |t| Clock.hm(t.flight_time) }
+    field(:route_text_color) { |t| t.route_text_color }
     association :stops, blueprint: TripStopBlueprint
     field(:route_vias) { |t| t.route_vias.map { |v| v.slice(:id, :direction, :from_position, :position, :lat, :lng) } }
     field(:vehicle_requirements) do |t|

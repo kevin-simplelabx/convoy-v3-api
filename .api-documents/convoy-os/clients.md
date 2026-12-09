@@ -64,6 +64,23 @@ The row fields plus `school { id, name }`, `school_calendar { id, name }`, `site
 
 **On-Time Allowance** (−1 / +1, 0–15 minutes): `PATCH /clients/:id { client: { on_time_allowance: 4 } }`. Text: "Within 4 min".
 
+<a id="cancellation-policy"></a>**Cancellation Policy card** (V3 F1): `cancellation_policy: { own, text }` on the record → badge
+Company Policy (`own: false`) / Own Policy, the sentence, **Edit**. The dialog has Company Policy / Own Policy at the top and
+the same tiers as the company policy ([trips § Cancellations](trips.md#cancellations-v3-f1)):
+
+| Action | Call |
+| --- | --- |
+| Open | `GET /clients/:id/cancellation_policy` → `{ own, source, text, tiers, company_text, gst_on, gst_note }` (`own: false`: `tiers` are the company's, read only; `company_text` = the company sentence) |
+| Own Policy | `PATCH /clients/:id/cancellation_policy` `{ "own": true, "tiers": [{ "when": "hours", "hours": 24, "fee": "pct", "value": 25 }, { "when": "day", "fee": "pct", "value": 50 }] }` |
+| Company Policy | `PATCH /clients/:id/cancellation_policy` `{ "own": false }` (its own tiers are removed) |
+
+Same 422 messages as the company policy. Existing bookings keep the policy they were made under.
+
+<a id="payment-card"></a>**Payment card** (V3 F2): `payment: { timing, timing_label, set, terms_days, text }` on the record →
+"When They Pay: `timing_label`", the sentence `text` and a **Billing Details** button (Finance › Client Invoices › Billing
+Details, `GET /finance/billing/:client_id`, [finance § 2.3](finance.md#23-billing-details)). `set: false` = the default for
+the client's kind (individuals before the trip, others monthly).
+
 ### 1.4 Delete Client: `DELETE /clients/:id`
 
 `204`, the client is removed from the list and pickers; past trips keep its name. Refused (`422`) while the client

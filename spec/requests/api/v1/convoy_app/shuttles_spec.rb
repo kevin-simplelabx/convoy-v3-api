@@ -44,7 +44,7 @@ RSpec.describe "Convoy App shuttles" do
   def rider(mobile: "9188 2045", email: "rachel@google.com", accept: true, mark: :accepted)
     account, token = app_user(mobile:)
     app_add_identity(token, kind: "email", value: email, tag: "work")
-    link = ActsAsTenant.without_tenant { ClientRider.find_by!(app_account_id: account.id) }
+    link = ActsAsTenant.without_tenant { ClientRider.find_by!(app_account_id: account.id, company_id: company.id) }
     post "/api/v1/app/organisations/shuttle/#{link.id}/accept", headers: app_as(token), as: :json if accept
     expect(response).to have_http_status(:ok), json.inspect if accept
     { account:, token:, link: link.reload, h: app_as(token), mark: }
@@ -98,19 +98,22 @@ RSpec.describe "Convoy App shuttles" do
   end
 
   describe "the route list" do
-    it "gives the chips (All, Pinned, site names and route tags), filters by tag, and says Next from today's runs" do
+    it "gives each route's card: label (else the name), shape, ends, the next 3 times at the stop, and Next from today's runs" do
       r = rider
       data = shuttles(r)
-      expect(data[:tags]).to eq([ "All", "Pinned", "Campus", "Mapletree Business City", "Staff" ])
+      expect(data).not_to have_key(:tags) # V3 H1: the tag chips are gone
+      expect(data[:region]).to include(code: "SG", name: "Singapore", by: "SimpleDrive", sites: [ "Mapletree Business City" ], routes: 1)
+      expect(data).to include(away: nil, travel: [], location: { given: false, counts: false }, mine: [], sites: [ "Mapletree Business City" ], found: nil)
       card = data[:routes].first
-      expect(card).to include(name: "MBC Campus Shuttle", by: "SimpleDrive", pinned: false, tags: a_collection_containing_exactly("Mapletree Business City", "Campus", "Staff"))
-      expect(card[:directions]).to eq([ { direction: 1, name: "Morning", timings: 2, first: "07:30", last: "08:30" }, { direction: 2, name: "Evening", timings: 1, first: "18:00", last: "18:00" } ])
+      expect(card).to include(name: "MBC Campus Shuttle", route_label: "MBC Campus Shuttle", route_color: "#007A80", by: "SimpleDrive", pinned: false, shape: "both",
+                              from: "Labrador Park MRT", to: "Mapletree Business City", site: "Mapletree Business City", direction: 1,
+                              dest: "To Mapletree Business City", every_minutes: nil, back: { direction: 2, first: "18:00", last: "18:00" },
+                              late_minutes: nil, next_change: nil)
+      expect(card[:next]).to include(stop: { id: f[:labrador].id, name: "Labrador Park MRT" }, date: "2026-11-16", day: "today", times: %w[07:30 08:30], more: 0, last: "08:30")
+      expect(card[:directions]).to eq([ { direction: 1, name: "Morning", dest: "To Mapletree Business City", timings: 2, first: "07:30", last: "08:30", every_minutes: nil },
+                                        { direction: 2, name: "Evening", dest: "To Labrador Park MRT", timings: 1, first: "18:00", last: "18:00", every_minutes: nil } ])
       expect(card[:now]).to eq(state: "next", time: "07:30")
-
-      expect(shuttles(r, tag: "staff")[:routes].size).to eq(1)
-      expect(shuttles(r, tag: "Mapletree Business City")[:routes].size).to eq(1)
-      expect(shuttles(r, tag: "Cross-site")[:routes]).to eq([])
-      expect(shuttles(r, tag: "Pinned")[:routes]).to eq([])
+      expect(data[:groups]).to eq([ { site: "Mapletree Business City", route_ids: [ f[:trip].id ] } ])
     end
 
     it "pins and unpins by value, so a repeated tap never flips it back" do
@@ -119,9 +122,9 @@ RSpec.describe "Convoy App shuttles" do
         put "#{base(r)}/routes/#{f[:trip].id}/pin", params: { pinned: true }, headers: r[:h], as: :json
         expect(json[:data]).to eq(pinned: true)
       end
-      expect(shuttles(r, tag: "Pinned")[:routes].pluck(:pinned)).to eq([ true ])
+      expect(shuttles(r)[:mine]).to eq([ { id: f[:trip].id, why: "pinned", distance_m: nil } ])
       put "#{base(r)}/routes/#{f[:trip].id}/pin", params: { pinned: false }, headers: r[:h], as: :json
-      expect(shuttles(r, tag: "Pinned")[:routes]).to eq([])
+      expect(shuttles(r)[:mine]).to eq([])
       expect(ActsAsTenant.without_tenant { ShuttlePin.count }).to eq(0)
     end
 
@@ -129,10 +132,177 @@ RSpec.describe "Convoy App shuttles" do
       r = rider
       travel_to Time.zone.local(2026, 11, 16, 20, 0)
       r[:h] = app_as(app_token(mobile: "9188 2045"))
-      expect(shuttles(r)[:routes].first[:now]).to eq(state: "done")
+      card = shuttles(r)[:routes].first
+      expect(card[:now]).to eq(state: "done")
+      expect(card[:next]).to include(date: "2026-11-17", day: "tomorrow", times: %w[07:30 08:30], more: 0) # "Tomorrow · Labrador Park MRT"
       travel_to Time.zone.local(2026, 11, 21, 8, 0) # a Saturday
       r[:h] = app_as(app_token(mobile: "9188 2045"))
-      expect(shuttles(r)[:routes].first[:now]).to eq(state: "none")
+      card = shuttles(r)[:routes].first
+      expect(card[:now]).to eq(state: "none")
+      expect(card[:next]).to include(date: "2026-11-23", day: "later")
+    end
+  end
+
+  # V3 H1: Your Shuttles, Find a Route, changes in the next 7 days, running late and regions.
+  describe "the rebuilt Shuttles list" do
+    # Another route of the employer: stops [{ name:, lat:, lng:, site: }], one run per row of `times` (a time per stop), Direction 1 only.
+    def add_route(title, stops, times, label: nil, color: nil)
+      within_tenant(company) do
+        sites = stops.filter_map { it[:site] }.uniq.to_h { [ it, f[:client].sites.find_or_create_by!(company_id: company.id, name: it) ] }
+        Trips::Save.call(trip: Trip.new, user: f[:admin], attributes: {
+          kind: "corporate_shuttle", client_id: f[:client].id, title:, route_label: label, route_color: color, starts_on: "2026-11-02", days: [ 1, 2, 3, 4, 5 ],
+          end_mode: "never", vehicles_count: 1, price_by: "all", price_basis: "trip", trip_value: 1,
+          stops_attributes: stops.each_with_index.map do |s, i|
+            { position: i, name: s[:name], lat: s[:lat], lng: s[:lng], client_site_id: s[:site] && sites[s[:site]].id,
+              use: s[:use] || (i.zero? ? "pu" : i == stops.size - 1 ? "do" : "both") }
+          end,
+          vehicle_requirements_attributes: [ { vehicle_type_id: VehicleType.first.id, count: 1 } ],
+          runs_attributes: times.each_with_index.map { |t, i| { direction: 1, position: i, times: t, slots_attributes: [ { slot_no: 1, vehicle_id: f[:spare].id } ] } },
+          price_table: [ { row: "all", col: "all", amount: 50 } ]
+        }).trip
+      end
+    end
+
+    let(:office) { { name: "East Coast Office", lat: 1.31879, lng: 103.917258, site: "East Coast Office" } }
+    let!(:one_way) do
+      add_route("Evening Express to Punggol", [ office, { name: "Sengkang MRT", lat: 1.3917, lng: 103.8954 }, { name: "Punggol MRT", lat: 1.4052, lng: 103.9024 } ],
+                %w[18:00 18:30 19:00 19:30 20:00].map { [ it, Clock.hm(Clock.minutes(it) + 25), Clock.hm(Clock.minutes(it) + 35) ] },
+                label: "Punggol / Sengkang / Office", color: "#1E8E3E")
+    end
+    let!(:loop_route) do
+      cbp = { name: "CBP Tower 1", lat: 1.3343, lng: 103.9637, site: "CBP Tower 1" }
+      add_route("CBP Lunch Loop", [ cbp, { name: "Changi City Point", lat: 1.3343, lng: 103.9626 }, { name: "Expo MRT", lat: 1.3352, lng: 103.9612 }, cbp ],
+                %w[11:30 11:45 12:00].map { [ it, Clock.hm(Clock.minutes(it) + 4), Clock.hm(Clock.minutes(it) + 8), Clock.hm(Clock.minutes(it) + 12) ] },
+                label: "CBP LOOP", color: "#5F6B70")
+    end
+
+    it "lists Your Shuttles (usual, pinned, a home-end stop within 1.5 km; never the work site or a loop) with each route's shape and times" do
+      r = rider
+      put "#{base(r)}/usual", params: { trip_id: f[:trip].id, run_id: f[:am2].id, stop_id: f[:alexandra].id }, headers: r[:h], as: :json
+      put "#{base(r)}/routes/#{loop_route.id}/pin", params: { pinned: true }, headers: r[:h], as: :json
+
+      data = shuttles(r, lat: 1.3920, lng: 103.8950) # beside Sengkang MRT
+      expect(data[:location]).to eq(given: true, counts: true)
+      expect(data[:mine].pluck(:id, :why)).to eq([ [ f[:trip].id, "usual" ], [ loop_route.id, "pinned" ], [ one_way.id, "near" ] ])
+      expect(data[:mine].last[:distance_m]).to be < 100
+      expect(data[:sites]).to eq([ "CBP Tower 1", "East Coast Office", "Mapletree Business City" ])
+
+      cards = data[:routes].index_by { it[:id] }
+      expect(cards[f[:trip].id][:next]).to include(stop: { id: f[:alexandra].id, name: "Alexandra Road" }, times: %w[07:40 08:40]) # the usual stop and direction
+      expect(cards[one_way.id]).to include(route_label: "Punggol / Sengkang / Office", route_color: "#1E8E3E", route_text_color: "#FFFFFF", shape: "one_way",
+                                           from: "East Coast Office", to: "Punggol MRT", site: "East Coast Office", dest: "To Punggol MRT", every_minutes: 30, back: nil)
+      expect(cards[one_way.id][:next]).to include(stop: a_hash_including(name: "Sengkang MRT"), times: %w[18:25 18:55 19:25], more: 2, last: "20:25")
+      expect(cards[loop_route.id]).to include(shape: "loop", dest: "Loop", every_minutes: 15, site: "CBP Tower 1", distance_m: nil,
+                                              stops: [ "CBP Tower 1", "Changi City Point", "Expo MRT" ])
+
+      at_work = shuttles(r, lat: office[:lat], lng: office[:lng]) # the work end never counts as "near"
+      expect(at_work[:mine].pluck(:why)).to eq(%w[usual pinned])
+      at_loop = shuttles(r, lat: 1.3343, lng: 103.9637)
+      expect(at_loop[:mine].pluck(:why)).to eq(%w[usual pinned]) # pinned, not "near": loops never count
+    end
+
+    it "finds routes by label, name, either end or a stop, and by Going to site; groups every route by its site" do
+      r = rider
+      expect(shuttles(r, q: "sengkang")[:found]).to eq([ one_way.id ])
+      expect(shuttles(r, q: "cbp loop")[:found]).to eq([ loop_route.id ])
+      expect(shuttles(r, q: "alexandra")[:found]).to eq([ f[:trip].id ])
+      expect(shuttles(r, q: "nowhere")[:found]).to eq([])
+      data = shuttles(r, site: "cbp tower 1")
+      expect(data).to include(site: "CBP Tower 1", found: [ loop_route.id ])
+      expect(data[:groups]).to eq([ { site: "CBP Tower 1", route_ids: [ loop_route.id ] }, { site: "East Coast Office", route_ids: [ one_way.id ] },
+                                    { site: "Mapletree Business City", route_ids: [ f[:trip].id ] } ])
+      expect(data[:routes].pluck(:route_label)).to eq([ "CBP LOOP", "MBC Campus Shuttle", "Punggol / Sengkang / Office" ])
+    end
+
+    it "gives the next change in 7 days (public holiday, a changed run), leaving weekends out, on the card and the route page" do
+      within_tenant(company) do
+        PublicHoliday.create!(company:, date: today + 3, name: "Deepavali")
+        Occurrences::Sync.call(trips: [ f[:trip] ])
+      end
+      r = rider
+      expect(shuttles(r)[:routes].find { it[:id] == f[:trip].id }[:next_change]).to include(date: "2026-11-19", state: "no_service", changes: [])
+      within_tenant(company) { Replacements::Save.call(replacement: Replacement.new, attributes: { kind: "drv", driver_id: f[:driver].id }, user: f[:admin], occurrence: occurrence(f[:am1], tomorrow, 2)) }
+      expect(shuttles(r)[:routes].find { it[:id] == f[:trip].id }[:next_change]).to include(date: "2026-11-17", state: "service", changes: [ "driver" ])
+      expect(route(r)[:data][:next_change]).to include(date: "2026-11-17", changes: [ "driver" ])
+
+      travel_to Time.zone.local(2026, 11, 20, 5, 0) # Friday: the weekend is no change, the holiday has passed
+      r[:h] = app_as(app_token(mobile: "9188 2045"))
+      expect(shuttles(r)[:routes].find { it[:id] == f[:trip].id }[:next_change]).to be_nil
+      page = route(r)[:data]
+      expect(page[:next_change]).to be_nil
+      expect(page[:strip].find { it[:date] == "2026-11-21" }).to include(state: "no_service", reason: "Weekend", run_day: false)
+      expect(page[:strip].first).to include(run_day: true)
+    end
+
+    it "says a route on the road is running late from the bus's live position, as the route page does" do
+      travel_to Time.zone.local(2026, 11, 16, 7, 35)
+      r = rider
+      within_tenant(company) do
+        occurrence(f[:am1], today).update!(started_at: Time.zone.local(2026, 11, 16, 7, 30))
+        VehicleLivePosition.create!(vehicle: f[:bus1], lat: 1.35, lng: 103.85, speed_kmh: 30, heading: 90, recorded_at: Time.current)
+      end
+      card = shuttles(r)[:routes].find { it[:id] == f[:trip].id }
+      expect(card[:late_minutes]).to be > 0
+      expect(card[:now]).to eq(state: "now", time: "07:30")
+      expect(route(r)[:data][:timing][:late_minutes]).to eq(card[:late_minutes])
+      expect(shuttles(r)[:routes].find { it[:id] == one_way.id }[:late_minutes]).to be_nil
+    end
+  end
+
+  # V3 H1 regions: the same employer (work email domain) with shuttles of another transport company in another country.
+  describe "regions" do
+    let(:taipei) { create(:company, name: "Taipei Star Coaches").tap { it.update_columns(country: "TW", timezone: "Asia/Taipei") } } # rubocop:disable Rails/SkipsModelValidations
+    let!(:tw) do
+      within_tenant(taipei) do
+        client = create(:client, name: "Google Taiwan", live_domains: %w[google.com])
+        site = client.sites.create!(company_id: taipei.id, name: "TPKD")
+        type = create(:vehicle_type, seats: 23)
+        bus = create(:vehicle, plate: "KAA-5821")
+        admin = create(:user, :admin, company: taipei)
+        trip = Trips::Save.call(trip: Trip.new, user: admin, attributes: {
+          kind: "corporate_shuttle", client_id: client.id, title: "Taipei City to Banqiao", route_label: "B", route_color: "#3267D6", starts_on: "2026-11-02",
+          days: [ 1, 2, 3, 4, 5 ], end_mode: "never", vehicles_count: 1, price_by: "all", price_basis: "trip", trip_value: 1,
+          stops_attributes: [ { position: 0, name: "TPE101, Xinyi Rd.", use: "pu", lat: 25.0339, lng: 121.5645 },
+                              { position: 1, name: "TPKD, L2 Entrance", use: "do", lat: 25.013, lng: 121.468, client_site_id: site.id } ],
+          vehicle_requirements_attributes: [ { vehicle_type_id: type.id, count: 1 } ],
+          runs_attributes: [ { direction: 1, position: 0, times: %w[08:30 09:25], slots_attributes: [ { slot_no: 1, vehicle_id: bus.id } ] } ],
+          price_table: [ { row: "all", col: "all", amount: 50 } ]
+        }).trip
+        { client:, trip: }
+      end
+    end
+
+    def tw_link(r) = ActsAsTenant.without_tenant { ClientRider.find_by!(app_account_id: r[:account].id, company_id: taipei.id) }
+
+    it "shows another region only once the person accepted that company's link; home = the usual's region" do
+      r = rider
+      expect(tw_link(r)).to be_invited
+      data = shuttles(r)
+      expect(data[:travel]).to eq([]) # an invited link shows nothing
+      expect(data[:employers].size).to eq(1)
+
+      post "/api/v1/app/organisations/shuttle/#{tw_link(r).id}/accept", headers: r[:h], as: :json
+      put "#{base(r)}/usual", params: { trip_id: f[:trip].id, run_id: f[:am1].id }, headers: r[:h], as: :json
+      data = shuttles(r)
+      expect(data[:employers].pluck(:id)).to eq([ r[:link].id ]) # one employer (google.com), shown by its home link
+      expect(data).to include(away: nil, region: a_hash_including(code: "SG", name: "Singapore"), home_region: a_hash_including(employer_id: r[:link].id))
+      expect(data[:travel]).to eq([ { employer_id: tw_link(r).id, code: "TW", name: "Taiwan", by: "Taipei Star Coaches", client: "Google Taiwan", sites: [ "TPKD" ], routes: 1 } ])
+
+      looked = shuttles(r, region_id: tw_link(r).id) # "Travelling?" row: look ahead
+      expect(looked).to include(away: { from_location: false }, travel: [], employer: a_hash_including(id: tw_link(r).id, region: { code: "TW", name: "Taiwan" }))
+      expect(looked[:routes].pluck(:route_label)).to eq([ "B" ])
+      expect(looked[:mine]).to eq([])
+
+      arrived = shuttles(r, lat: 25.0336, lng: 121.5650) # the phone is in Taipei
+      expect(arrived).to include(away: { from_location: true }, location: { given: true, counts: true }, region: a_hash_including(code: "TW"))
+      expect(arrived[:mine]).to match([ { id: tw[:trip].id, why: "near", distance_m: a_value < 100 } ])
+      expect(shuttles(r, lat: 25.0336, lng: 121.5650, region_id: r[:link].id)).to include(away: nil, location: { given: true, counts: false }) # Back to Singapore
+
+      get "/api/v1/app/shuttles/#{tw_link(r).id}/routes/#{tw[:trip].id}", headers: r[:h]
+      expect(response).to have_http_status(:ok)
+      expect(json.dig(:data, :route)).to include(route_label: "B", shape: "one_way", to: "TPKD")
+      get "/api/v1/app/shuttles", params: { region_id: tw_link(r).id + 1000 }, headers: r[:h]
+      expect(response).to have_http_status(:not_found)
     end
   end
 
@@ -227,6 +397,21 @@ RSpec.describe "Convoy App shuttles" do
       expect(saturday[:stops].pluck(:name, :time)).to eq([ [ "Labrador Park MRT", nil ], [ "Alexandra Road", nil ], [ "Mapletree Business City", nil ] ])
     end
 
+    it "sends each stop's photos, Street View link and the description drivers and riders see (V3 H2), also on a day with no service" do
+      within_tenant(company) do
+        f[:labrador].update!(driver_note: "Bus bay outside Exit A", street_view_url: "https://maps.google.com/?cbll=1.2722,103.8026")
+        f[:labrador].photos.create!(company_id: company.id, photo: fixture_file_upload("photo.png", "image/png"))
+      end
+      r = rider
+      labrador, alexandra = route(r)[:data][:timing][:stops]
+      expect(labrador).to include(note: "Bus bay outside Exit A", street_view_url: "https://maps.google.com/?cbll=1.2722,103.8026")
+      expect(labrador[:photos].first).to include(url: start_with("/api/v1/downloads/"), thumb_url: start_with("/api/v1/downloads/"), content_type: "image/png")
+      expect(alexandra).to include(note: nil, photos: [], street_view_url: nil)
+      closed = route(r, date: "2026-11-21")[:data][:stops].first
+      expect(closed).to include(note: "Bus bay outside Exit A", photos: [ a_hash_including(content_type: "image/png") ])
+      expect(route(r)[:data][:route]).to include(route_label: "MBC Campus Shuttle", shape: "both", directions: [ a_hash_including(dest: "To Mapletree Business City"), a_hash_including(dest: "To Labrador Park MRT") ])
+    end
+
     it "shows the calendar's changed times on the strip and the timing" do
       within_tenant(company) do
         TripTimeChange.create!(trip: f[:trip], effective_from: today + 1, minutes: -60, company_id: company.id)
@@ -272,7 +457,7 @@ RSpec.describe "Convoy App shuttles" do
       expect(buses[0]).to include(plate: "PD5126A", change: a_hash_including(kind: "bus", usual_bus: a_hash_including(plate: "PC8841T", description: "Mitsubishi Rosa")))
       expect(buses[0][:change][:alert]).to include(stop: "Alexandra Road", alerted_at: nil)
       expect(Time.zone.parse(buses[0][:change][:alert][:alert_at])).to eq(Time.zone.local(2026, 11, 17, 6, 40)) # 07:40 at Alexandra Road − 1 hour
-      expect(buses[1]).to include(plate: "PD4472H", driver: a_hash_including(name: "Daniel Wong", relief: true), change: a_hash_including(kind: "driver"))
+      expect(buses[1]).to include(plate: "PD4472H", driver: a_hash_including(name: "Daniel", relief: true), change: a_hash_including(kind: "driver"))
 
       cancelled = route(r, date: day.iso8601, run_id: f[:am2].id)[:data][:timing]
       expect(cancelled).to include(state: "cancelled")

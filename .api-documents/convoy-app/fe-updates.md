@@ -2,6 +2,64 @@
 
 Changes to calls the app already uses. Newest first.
 
+## 09/12/2026 — Shuttles list rebuilt + stop picture (V3 H1, H2)
+
+**Breaking for the Shuttles list** (the tag chips are gone, as the design says). Route page: additions only. Doc:
+[shuttles.md § 2, § 5](shuttles.md#2-route-list-get-appshuttles).
+
+| # | What to change | Doc |
+| --- | --- | --- |
+| 1 | `GET /app/shuttles`: `tag` param and the `tags` / `tag` keys are **removed**. New params `region_id`, `lat`, `lng` (send the phone's location when Location is on), `q` (search), `site` (Going to chip). New keys: `region`, `home_region`, `away`, `travel`, `location`, `mine`, `sites`, `q`, `site`, `found`, `groups`. Build Your Shuttles from `mine` (ids into `routes`), Find a Route from `found` / `sites`, Show All from `groups` | [§ 2](shuttles.md#2-route-list-get-appshuttles) |
+| 2 | Route cards (`routes[]`) get `route_label`, `route_color`, `route_text_color` (label band), `shape` (both / one_way / loop), `from`, `to`, `stops`, `site`, `sites`, `distance_m`, `direction`, `dest`, `every_minutes`, `back`, `next` (stop, day, 3 times, `more`, `last`), `late_minutes` ("Running N min late") and `next_change` (the notice line). `directions[]` gets `dest` + `every_minutes`. Kept: `id`, `name`, `label`, `by`, `pinned`, `no_fixed_bus`, `directions`, `now`, `usual`. Routes are sorted by `route_label` (no longer pinned first: `mine` does that) | [§ 2](shuttles.md#2-route-list-get-appshuttles) |
+| 3 | **Regions**: an employer with shuttles from two transport companies (the person accepted both staff links) is now **one** entry in `employers`; the other company is a region (`travel`, `away`). Use `employer.id` (the region on show) for every route call. Show "Travelling?", "You are in Taiwan…" and **Back to Singapore** from `travel` / `away` / `home_region`. Always "Region", never "Country" | [§ 2](shuttles.md#2-route-list-get-appshuttles) |
+| 4 | Route page: `route` gets `route_label`, `route_color`, `route_text_color`, `shape`, `from`, `to`, `site`, `sites`; `directions[].dest` and top-level `direction_dest` name the direction ("To East Coast Office", "Loop") for the header and the swap; `employer.region` | [§ 5](shuttles.md#5-route-page) |
+| 5 | Route page: `next_change` now **skips weekends and other days the route never runs** and also returns a day whose only change is a changed run (`changes`: cancelled / bus / driver); `strip[].run_day` (false = never a dot). Date strip folded behind the date dropdown (FE) | [§ 5](shuttles.md#5-route-page) |
+| 6 | Stop picture (H2): every stop (`timing.stops[]` and the no-service `stops[]`) gets `note` (the stop description riders see) and `photos` (show `photos[0]`); `street_view_url` as before (Street View exists = not null). Closed-day `stops[]` also gets `address`. Replace the Street View button with the picture + viewer | [§ 5](shuttles.md#5-route-page) |
+| 7 | My Usual Shuttle sheet (`GET …/usual`): routes get `route_label`, `route_color`, directions get `dest` | [§ 3](shuttles.md#3-my-usual-shuttle) |
+
+## 08/12/2026 — Driver name = Display Name (V3 G4)
+
+Not breaking (same fields, different values). Docs: [bookings](bookings.md), [shuttles](shuttles.md), [school](school.md), [child](child.md).
+
+| # | What to change | Doc |
+| --- | --- | --- |
+| 1 | Every driver name and photo customers see is the company's Display Name / Display Photo, else the driver's **first name** and the photo they shared: booking Buses and Track Buses `driver`, Shuttle route page `driver` + `regular_name`, Live Tracking and Home crew, child Home / My Stops crew, "relief driver" texts and the alerts / pushes written from them. Full driver names are no longer sent | [bookings](bookings.md) |
+
+## 08/12/2026 — What's new call (V3 G2)
+
+Not breaking (a new public call). Doc: [whats-new.md](whats-new.md).
+
+| # | What to change | Doc |
+| --- | --- | --- |
+| 1 | `GET /apps/consumer/releases?up_to=&lang=` (no sign-in, live releases only). The Convoy App HTML has no What's new screen yet, so nothing to change now; the Convoy App 1.0.1 notes are a draft until Convoy sets them Live | [whats-new.md](whats-new.md) |
+
+## 08/12/2026 — Invoice being prepared (V3 F3)
+
+Not breaking (a new `sub` text). Doc: [bookings § 3](bookings.md#3-a-booking-get-appbookingsid).
+
+| # | What to change | Doc |
+| --- | --- | --- |
+| 1 | School / company bookings: `payment_status.sub` can read **"Invoice being prepared"** (the transport company makes its invoices in its own software and has not made this one yet). Nothing to change: show `sub` as before | [bookings § 3](bookings.md#3-a-booking-get-appbookingsid) |
+
+## 08/12/2026 — Payment status row (V3 F2)
+
+Not breaking (a new field). Doc: [bookings § 3](bookings.md#3-a-booking-get-appbookingsid).
+
+| # | What to change | Doc |
+| --- | --- | --- |
+| 1 | `GET /app/bookings/:id` → new `payment_status { key, label, tone, sub, timing, timing_label, timing_text, copied }`: a Payment status row (chip `label` / `tone`, `sub` under it). Personal / Pay Myself: Paid, then Released once everything is cancelled and refunded (Card Held is never sent while payments are simulated); school / company: the organisation's status (Billed After Trip, Invoiced, …) | [bookings § 3](bookings.md#3-a-booking-get-appbookingsid) |
+
+## 08/12/2026 — Cancellation fee by the booking's policy (V3 F1)
+
+Breaking for the Cancel sheet. Doc: [bookings § 7](bookings.md#7-cancel).
+
+| # | What to change | Doc |
+| --- | --- | --- |
+| 1 | `GET /app/bookings/:id/cancel` → each scope: `late_cancel_hours` removed; `fee_text` is now the total ("S$340.00 incl. GST"); new `rows [{ trip_id, label, tier, fee }]`, `policy_text`, `policy_copied`. Show each trip with its tier and fee, the total, the policy sentence under it. "Charge" → "cancellation fee" everywhere | [bookings § 7](bookings.md#7-cancel) |
+| 2 | Booking detail `cancel_parts[]`: `status` `accepted` → **`open` / `done`**; new `policy_fee`, `fee_type`, `fee_text`, `billing`, `refund`, `due`, `trips`; rows read "… · S$40.88 incl. GST cancellation fee, S$34.12 refunded" / "…, on <school>'s next invoice". Banner "Cancellation fee …" | [bookings § 7](bookings.md#7-cancel) |
+| 3 | `GET /app/bookings/form` → each payer has `cancellation_policy_text`: show it with the terms line on New Booking | [bookings § 6](bookings.md) |
+| 4 | Alerts: "Cancellation accepted · …" → "Cancellation confirmed · …" ("… (cancellation fee S$x)") | [home.md](home.md) |
+
 ## 30/11/2026 — Work-tab sign-in email cannot be removed (R8, verification pass)
 
 | # | What to change | Doc |

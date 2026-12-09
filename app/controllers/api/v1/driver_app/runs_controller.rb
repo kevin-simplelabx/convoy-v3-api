@@ -39,10 +39,10 @@ module Api
         ::DriverApp::Drive::ACTIONS.each do |action|
           define_method(action) do
             occ = run(::DriverApp::Runs::DETAIL_INCLUDES)
-            _occ, replayed = ::DriverApp::Drive.call(account: current_account, member: current_membership, occ:, action:,
+            done, replayed = ::DriverApp::Drive.call(account: current_account, member: current_membership, occ:, action:,
                                                      params: params.except(:controller, :action, :id, :format).permit!)
             render json: { data: ::DriverApp::RunDetail.call(member: current_membership, occ: run(::DriverApp::Runs::DETAIL_INCLUDES)),
-                           meta: { replayed: } }
+                           meta: { replayed:, **(action.to_s == "skip" ? { alighted_on_skip: done.end_on_board.to_i } : {}) } }
           end
         end
 

@@ -21,6 +21,7 @@
 #  gst_on                 :boolean          default(FALSE), not null
 #  gst_rate               :decimal(5, 2)    default(9.0), not null
 #  gst_reg_no             :string
+#  invoicing_mode         :string           default("convoy"), not null
 #  locked_at              :datetime
 #  payment_note           :string           default("Please pay by the due date and quote the invoice number.")
 #  paynow                 :string
@@ -63,6 +64,9 @@ class FinanceSetting < ApplicationRecord
 
   enum :gst_mode, { excl: "excl", incl: "incl" }, prefix: :gst, validate: true
   enum :approval, { single: "single", maker: "maker" }, prefix: :approval, validate: true
+  # How You Invoice (V3 F3): Convoy numbers and issues invoices, or Manual (own software + the Invoice Log).
+  enum :invoicing_mode, { convoy: "convoy", manual: "manual" }, prefix: :invoicing, validate: true
+  INVOICING_MODES = { "convoy" => "Convoy Invoices", "manual" => "Manual (Your Own Software)" }.freeze
 
   # Convoy App Personal bookings (Pay Myself): card with a fee in %, PayNow (no fee); at least one stays on.
   validates :booking_card_fee_pct, numericality: { in: 0..20 }
@@ -71,6 +75,7 @@ class FinanceSetting < ApplicationRecord
   DOC_TYPES.each_key { |t| normalizes :"prefix_#{t}", with: ->(v) { v.to_s.upcase.gsub(/[^A-Z0-9]/, "")[0, 6] } }
 
   def self.current = find_or_create_by!(company_id: ActsAsTenant.current_tenant.id)
+  def self.manual? = current.invoicing_manual?
 
   def locked? = locked_at.present?
   def prefix(type) = public_send(:"prefix_#{type}")

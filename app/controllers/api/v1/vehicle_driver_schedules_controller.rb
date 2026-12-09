@@ -7,7 +7,7 @@ module Api
 
       def index
         authorize VehicleDriverSchedule
-        entries = @vehicle.driver_schedules.includes(:driver).sort_by(&:sort_key)
+        entries = @vehicle.driver_schedules.includes(driver: :driver_account).sort_by(&:sort_key)
         # the next entry ends this one: the day before, or the same day at its start time
         ends = entries.each_cons(2).to_h do |a, b|
           [ a.id, b.start_time.positive? ? { on: b.starts_on, at: b.start_time_hm } : { on: b.starts_on - 1, at: nil } ]
