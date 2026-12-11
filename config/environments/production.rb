@@ -3,6 +3,14 @@ require "active_support/core_ext/integer/time"
 Rails.application.configure do
   # Settings specified here will take precedence over those in config/application.rb.
 
+  # Production has its own credentials (secret_key_base, Active Record encryption keys, anthropic.api_key):
+  # config/credentials/pro.yml.enc, edit with `bin/rails credentials:edit -e pro`, key in config/credentials/pro.key
+  # (RAILS_MASTER_KEY in .kamal/secrets.production). Staging (APP_ENV=staging) keeps config/credentials.yml.enc.
+  unless ENV["APP_ENV"] == "staging"
+    config.credentials.content_path = Rails.root.join("config/credentials/pro.yml.enc")
+    config.credentials.key_path = Rails.root.join("config/credentials/pro.key")
+  end
+
   # Code is not reloaded between requests.
   config.enable_reloading = false
 
@@ -68,12 +76,10 @@ Rails.application.configure do
   # Only use :id for inspections in production.
   config.active_record.attributes_for_inspect = [ :id ]
 
-  # Enable DNS rebinding protection and other `Host` header attacks.
-  # config.hosts = [
-  #   "example.com",     # Allow requests from example.com
-  #   /.*\.example\.com/ # Allow requests from subdomains like `www.example.com`
-  # ]
-  #
-  # Skip DNS rebinding protection for the default health check endpoint.
-  # config.host_authorization = { exclude: ->(request) { request.path == "/up" } }
+  # Enable DNS rebinding protection and other `Host` header attacks: only the API domain (APP_HOST, config/deploy.yml).
+  # A host without APP_HOST refuses every request (403) rather than accepting any Host.
+  config.hosts << ENV.fetch("APP_HOST", "example.com")
+
+  # Skip DNS rebinding protection for the default health check endpoint (kamal-proxy calls the container directly).
+  config.host_authorization = { exclude: ->(request) { request.path == "/up" } }
 end

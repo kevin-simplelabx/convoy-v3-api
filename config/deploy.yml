@@ -1,15 +1,10 @@
-# Staging deploy with Kamal 2 (https://kamal-deploy.org). Guide: .notes/deploy.md
+# Kamal 2 (https://kamal-deploy.org), settings shared by both destinations. Always deploy with a destination:
+#   bin/kamal deploy -d staging      config/deploy.staging.yml    + .kamal/secrets.staging
+#   bin/kamal deploy -d production   config/deploy.production.yml + .kamal/secrets.production
+# Kamal deep-merges the destination file into this one, so nothing environment-specific (hosts, domains, staging
+# shortcuts) lives here: a staging setting here would reach production. Guide: .notes/deploy.md
 service: convoy_v3
 image: kevin-simplelabx/convoy-v3-api
-
-servers:
-  web:
-    - 13.229.92.162
-  # Split Solid Queue out of Puma when jobs grow:
-  # job:
-  #   hosts:
-  #     - 13.229.92.162
-  #   cmd: bin/jobs
 
 ssh:
   user: deployer
@@ -18,15 +13,14 @@ ssh:
 sshkit:
   max_concurrent_starts: 5
 
-# kamal-proxy terminates SSL (Let's Encrypt) in front of the app.
+# kamal-proxy terminates SSL (Let's Encrypt) in front of the app; the destination sets proxy.host.
 proxy:
   ssl: true
-  host: convoy-api-staging.convoy.sg
   app_port: 80
   healthcheck:
     path: /up
 
-# GitHub Container Registry (private package ghcr.io/kevin-simplelabx/convoy-v3-api): the Mac pushes, the server pulls
+# GitHub Container Registry (private package ghcr.io/kevin-simplelabx/convoy-v3-api): the Mac pushes, the servers pull
 # straight from GitHub. Token: classic PAT with write:packages in .kamal/registry_token.
 registry:
   server: ghcr.io
@@ -46,35 +40,12 @@ env:
     - SENDGRID_API_KEY
   clear:
     DB_HOST: convoy_v3-db
-    APP_HOST: convoy-api-staging.convoy.sg
-    # This host is staging: allows the staging-only settings below (StagingOnlyEnv refuses them anywhere else).
-    APP_ENV: staging
+    # Container clock in SGT (logs, Time.now, Date#to_time). Recurring jobs already follow config.time_zone (Solid Queue).
+    TZ: Asia/Singapore
     SOLID_QUEUE_IN_PUMA: true
     WEB_CONCURRENCY: 2
-    # FE runs from localhost (any port) and mobile apps while the team tests.
-    CORS_ALLOW_LOCALHOST: true
-    # Firebase Hosting front ends (Transport Company web app and the other staging web apps)
-    CORS_ORIGINS: https://convoy-v3-transport-company.web.app
-    # Staging only: the Client Portal sign-in code is returned as dev_code until SMTP is set up. Never in production.
-    PORTAL_SHOW_CODE: 1
-    # Staging only: Driver app email codes are also returned as dev_code. Never in production.
-    DRIVER_SHOW_CODE: 1
-    # Staging only: Staff Access Send Confirmation / Resend also return the confirmation link as dev_confirm_url. Never in production.
-    STAFF_ACCESS_SHOW_LINK: 1
-    # Email sender (SendGrid-verified) and, on staging, only these domains get real mail (MailGuard; seeds hold real-looking
-    # addresses). Leave MAIL_ONLY_TO out in production.
+    # Email sender (SendGrid-verified, convoy.sg domain-authenticated).
     MAIL_FROM: "Convoy <hello@convoy.sg>"
-    # Front ends the email links open (WebLinks; .api-documents/emails.md). PORTAL_WEB_URL / APP_WEB_URL default to
-    # portal.convoy.sg / app.convoy.sg until those front ends have a staging address.
-    OS_WEB_URL: https://convoy-v3-transport-company.web.app
-    MAIL_ONLY_TO: simplelabx.io,convoy.sg
-    # Staging only: no limits on one-time codes (Driver app, Client Portal, Convoy App; see OtpLimits). Never in production.
-    OTP_LIMITS_OFF: 1
-    # Staging only: Convoy App codes sent to an email are this fixed code instead of random (seeded addresses get no mail,
-    # see MAIL_ONLY_TO); they are still emailed. Never in production (random codes).
-    APP_OTP_CODE: 123456
-    # Staging only: seeds / live_map:simulate may write sample GPS data (Live Map, Ops Control). Never in production.
-    SAMPLE_DATA: 1
     # School Bus routing engine (accessory "routing" below)
     ROUTING_URL: http://convoy_v3-routing:4000
     # Action Cable pub/sub (WebSocket /cable of the Driver app and the Convoy App; accessory "redis" below)
@@ -91,10 +62,10 @@ aliases:
 volumes:
   - "convoy_v3_storage:/rails/storage"
 
+# Each destination sets the accessories' host.
 accessories:
   db:
     image: postgres:17
-    host: 13.229.92.162
     # Only reachable from the server itself (use an SSH tunnel to connect from your Mac).
     port: "127.0.0.1:5432:5432"
     env:
@@ -106,18 +77,17 @@ accessories:
     directories:
       - data:/var/lib/postgresql/data
   # Action Cable pub/sub only (no data to keep): internal, no port on the host. Boot once before the first deploy that
-  # needs it: bin/kamal accessory boot redis
+  # needs it: bin/kamal accessory boot redis -d <destination>
   redis:
     image: redis:7.4
-    host: 13.229.92.162
     cmd: redis-server --save "" --appendonly no --maxmemory 128mb --maxmemory-policy noeviction
   # School Bus routing engine (routing-service/, Node). Image built and pushed by bin/routing-image; internal only.
   routing:
     image: ghcr.io/kevin-simplelabx/convoy-routing:latest
-    host: 13.229.92.162
     env:
       clear:
         PORT: 4000
+        # Public OSRM demo server (no SLA): self-host it before real load (.notes/WIP.md, Self-hosted OSRM).
         OSRM_URL: https://router.project-osrm.org
         SOLVE_CONCURRENCY: 1
         MAX_EFFORT: high

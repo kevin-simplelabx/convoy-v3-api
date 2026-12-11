@@ -43,3 +43,7 @@
 
 # Node tooling for bin/rails mail:build (dev only)
 /node_modules
+
+# Production: credentials key (config/credentials/pro.key) and Kamal secret files (.kamal/production/)
+/config/credentials/*.key
+/.kamal/production/

@@ -1,0 +1,26 @@
+# Production: bin/kamal <command> -d production (secrets: .kamal/secrets.production). Merged into config/deploy.yml.
+# No staging shortcuts here (APP_ENV, *_SHOW_CODE, OTP_LIMITS_OFF, SAMPLE_DATA, MAIL_ONLY_TO, APP_OTP_CODE,
+# CORS_ALLOW_LOCALHOST): StagingOnlyEnv refuses to boot with any of them.
+# Server: EC2 54.251.29.249 (ssh convoy-v3-pro), t3.medium until human testing; resize before real load.
+servers:
+  web:
+    - 54.251.29.249
+
+proxy:
+  host: convoy-api-production.convoy.sg
+
+env:
+  clear:
+    APP_HOST: convoy-api-production.convoy.sg
+    # Only the real front-end origins, comma-separated (config/initializers/cors.rb). TODO: set before the FE goes live.
+    # CORS_ORIGINS: https://os.convoy.sg,https://portal.convoy.sg
+    # Email links open https://os.convoy.sg, portal.convoy.sg, app.convoy.sg (WebLinks defaults); set
+    # OS_WEB_URL / PORTAL_WEB_URL / APP_WEB_URL here if the front ends live elsewhere.
+
+accessories:
+  db:
+    host: 54.251.29.249
+  redis:
+    host: 54.251.29.249
+  routing:
+    host: 54.251.29.249
