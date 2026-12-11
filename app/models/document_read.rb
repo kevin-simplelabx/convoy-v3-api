@@ -74,7 +74,7 @@ class DocumentRead < ApplicationRecord
   def file_copy
     raise ApplicationService::Error, "This read has no file" if file.blank?
 
-    File.open(file.path)
+    file.local_file
   end
 
   private

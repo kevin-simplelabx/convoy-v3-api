@@ -6,7 +6,7 @@ class BrandLogoUploader < ApplicationUploader
   def size_range = 1.byte..1.megabyte
 
   def self.ratio(uploader)
-    image = MiniMagick::Image.open(uploader.file.path)
+    image = MiniMagick::Image.open(uploader.local_file.path)
     (image.width.to_d / image.height).round(2).clamp(0.2, 20)
   end
 end

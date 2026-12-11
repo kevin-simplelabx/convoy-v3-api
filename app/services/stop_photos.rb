@@ -18,8 +18,8 @@ module StopPhotos
     StopPhotoSubmission.transaction do
       sub.stop_photo_request.submissions.where(status: "accepted").where.not(id: sub.id).update_all(status: "pending") # rubocop:disable Rails/SkipsModelValidations
       sub.update!(status: "accepted", annotations: annotations || sub.annotations)
-      point.photo = edited || File.open(sub.photo.path)
-      point.photo_original = File.open(sub.photo.path)
+      point.photo = edited || sub.photo.local_file
+      point.photo_original = sub.photo.local_file
       point.photo_annotations = annotations || sub.annotations
       point.photo_credit = "#{sub.submitted_by_name} (#{sub.role})"
       point.street_view_url = sub.street_view_url if point.street_view_url.blank?

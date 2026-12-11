@@ -10,7 +10,9 @@ module Ai
 
     def initialize(uploader)
       @uploader = uploader
-      @path = uploader.path
+      # Kept so a downloaded S3 copy (temp file) lives while this attachment is read.
+      @local = uploader.local_file
+      @path = @local.path
       @name = uploader.file&.filename.to_s
       @ext = File.extname(@name).delete(".").downcase
       @type = uploader.content_type.to_s

@@ -21,6 +21,8 @@ gem "blueprinter"
 
 # File uploads (every upload goes through CarrierWave)
 gem "carrierwave", "~> 3.1"
+# CarrierWave + database backups on S3 in production (approved 07/12)
+gem "fog-aws", "~> 3.30", require: false
 
 # Pagination and filtering
 gem "pagy", "~> 9.3"
