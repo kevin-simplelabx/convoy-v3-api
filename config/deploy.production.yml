@@ -12,8 +12,9 @@ proxy:
 env:
   clear:
     APP_HOST: convoy-api-production.convoy.sg
-    # Only the real front-end origins, comma-separated (config/initializers/cors.rb). TODO: set before the FE goes live.
-    # CORS_ORIGINS: https://os.convoy.sg,https://portal.convoy.sg
+    # Only the real front-end origins, comma-separated (config/initializers/cors.rb). Add Portal / App origins when they go live.
+    CORS_ORIGINS: https://convoy-v3-pro-transportcompany.web.app,https://convoy-v3-pro-transportcompany.firebaseapp.com
+    OS_WEB_URL: https://convoy-v3-pro-transportcompany.web.app
     # Email links open https://os.convoy.sg, portal.convoy.sg, app.convoy.sg (WebLinks defaults); set
     # OS_WEB_URL / PORTAL_WEB_URL / APP_WEB_URL here if the front ends live elsewhere.
 
