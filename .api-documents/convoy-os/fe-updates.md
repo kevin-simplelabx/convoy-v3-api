@@ -6,7 +6,7 @@ documents. Newest first. Each item: what changed, before → after, and what the
 
 ## 16/12/2026 — API-ISSUES #47: v6 prototype (handoff 14/12)
 
-Everything in #47 is built in `0c29675` (V4 tasks below). **Not on staging yet**: it goes with the next deploy, which wipes the data and re-seeds (this page will say when). One part is left out: live drag and cursors.
+Everything in #47 is built (V4 tasks below). **On staging (`e82664b`, data wiped and re-seeded 16/12/2026)**: sample accounts as before. One part is left out: live drag and cursors.
 
 | # | #47 line | Answer | Front-end |
 | --- | --- | --- | --- |
@@ -28,7 +28,7 @@ Everything in #47 is built in `0c29675` (V4 tasks below). **Not on staging yet**
 
 ## 16/12/2026 — Disposal per-hour budget × hours; stop times past midnight
 
-**Not breaking.** Not deployed yet. Details: [scheduler.md § Operator Budget](scheduler.md), section 8 (Assign page).
+**Not breaking.** On staging (`e82664b`, data wiped and re-seeded 16/12/2026). Details: [scheduler.md § Operator Budget](scheduler.md), section 8 (Assign page).
 
 | # | Where | Change | Front-end |
 | --- | --- | --- | --- |
@@ -38,7 +38,7 @@ Everything in #47 is built in `0c29675` (V4 tasks below). **Not on staging yet**
 
 ## 15/12/2026 — WebSocket for Convoy OS: presence, held trips, instant refresh (V4-C3)
 
-**Not breaking** (new endpoint and channel; two `409` answers gain `details`). Not deployed yet. Details: [websocket.md § 7](../websocket.md#7-convoy-os-presence-held-trips-instant-refresh), [scheduler.md § 18](scheduler.md#18-live-presence-held-trips-instant-refresh-v4-c3), [plan.md § 14](plan.md#14-live-presence-and-held-cards-v4-c3).
+**Not breaking** (new endpoint and channel; two `409` answers gain `details`). On staging (`e82664b`, data wiped and re-seeded 16/12/2026). Details: [websocket.md § 7](../websocket.md#7-convoy-os-presence-held-trips-instant-refresh), [scheduler.md § 18](scheduler.md#18-live-presence-held-trips-instant-refresh-v4-c3), [plan.md § 14](plan.md#14-live-presence-and-held-cards-v4-c3).
 
 | # | Where | Change | Front-end |
 | --- | --- | --- | --- |
@@ -52,7 +52,7 @@ Everything in #47 is built in `0c29675` (V4 tasks below). **Not on staging yet**
 
 ## 16/12/2026 — Plan: Version History, bus order, Notices (V4-F4)
 
-**Not breaking** (new endpoints). Not deployed yet. Details: [plan.md § 11–13](plan.md#11-version-history).
+**Not breaking** (new endpoints). On staging (`e82664b`, data wiped and re-seeded 16/12/2026). Details: [plan.md § 11–13](plan.md#11-version-history).
 
 | # | Where | Change | Front-end |
 | --- | --- | --- | --- |
@@ -63,7 +63,7 @@ Everything in #47 is built in `0c29675` (V4 tasks below). **Not on staging yet**
 
 ## 16/12/2026 — Plan: drafts, Live changed since this draft, Compare, Apply Draft, Approvals (V4-F3)
 
-**Not breaking** (new endpoints; the board and fit calls take `draft_id`; new optional fields). Not deployed yet. Details: [plan.md § 8–10](plan.md#8-drafts).
+**Not breaking** (new endpoints; the board and fit calls take `draft_id`; new optional fields). On staging (`e82664b`, data wiped and re-seeded 16/12/2026). Details: [plan.md § 8–10](plan.md#8-drafts).
 
 | # | Where | Change | Front-end |
 | --- | --- | --- | --- |
@@ -81,7 +81,7 @@ Everything in #47 is built in `0c29675` (V4 tasks below). **Not on staging yet**
 
 ## 16/12/2026 — Plan: Live board for a day, Best Bus for This Trip (V4-F2)
 
-**Not breaking** (new endpoints). Not deployed yet. Details: [plan.md § 6–7](plan.md#6-the-live-board). Drafts, approvals and versions are V4-F3 / F4.
+**Not breaking** (new endpoints). On staging (`e82664b`, data wiped and re-seeded 16/12/2026). Details: [plan.md § 6–7](plan.md#6-the-live-board). Drafts, approvals and versions are V4-F3 / F4.
 
 | # | Where | Change | Front-end |
 | --- | --- | --- | --- |
@@ -96,7 +96,7 @@ Everything in #47 is built in `0c29675` (V4 tasks below). **Not on staging yet**
 
 ## 16/12/2026 — Plan: Goals and Costs, goals per bus, parking places, depots (V4-F1)
 
-**Not breaking** (new endpoints; one new optional company field). Not deployed yet. Details: [plan.md](plan.md), [fleet.md § 1.7 and § 2.4](fleet.md#17-depot-own-buses-get--post-vehiclesvehicle_iddepots). The board (cards, columns, money) is V4-F2.
+**Not breaking** (new endpoints; one new optional company field). On staging (`e82664b`, data wiped and re-seeded 16/12/2026). Details: [plan.md](plan.md), [fleet.md § 1.7 and § 2.4](fleet.md#17-depot-own-buses-get--post-vehiclesvehicle_iddepots). The board (cards, columns, money) is V4-F2.
 
 | # | Where | Change | Front-end |
 | --- | --- | --- | --- |
@@ -109,7 +109,7 @@ Everything in #47 is built in `0c29675` (V4 tasks below). **Not on staging yet**
 
 ## 16/12/2026 — Bus Change Notices (V4-E1)
 
-**Not breaking** (new optional params and fields; the move answer gains `meta`). Not deployed yet. Details: [bus-change-notices.md](bus-change-notices.md), [scheduler.md § 3](scheduler.md#3-drag-and-drop).
+**Not breaking** (new optional params and fields; the move answer gains `meta`). On staging (`e82664b`, data wiped and re-seeded 16/12/2026). Details: [bus-change-notices.md](bus-change-notices.md), [scheduler.md § 3](scheduler.md#3-drag-and-drop).
 
 | # | Where | Change | Front-end |
 | --- | --- | --- | --- |
@@ -123,7 +123,7 @@ Everything in #47 is built in `0c29675` (V4 tasks below). **Not on staging yet**
 
 ## 16/12/2026 — Dry Runs page (V4-D3)
 
-**Not breaking** (one list gets a new item kind). Not deployed yet. Details: [dry-runs.md](dry-runs.md).
+**Not breaking** (one list gets a new item kind). On staging (`e82664b`, data wiped and re-seeded 16/12/2026). Details: [dry-runs.md](dry-runs.md).
 
 | # | Where | Change | Front-end |
 | --- | --- | --- | --- |
@@ -135,7 +135,7 @@ Everything in #47 is built in `0c29675` (V4 tasks below). **Not on staging yet**
 
 ## 15/12/2026 — Dry Run trips (V4-D1)
 
-**Breaking (small):** `client_id` / `client_name` can now be `null` on trips and runs (dry runs only). Not deployed yet. Details: [scheduler.md § 5.8](scheduler.md#58-create-dry-run-v4-d1), [trips.md § Dry runs](trips.md#dry-runs-v4-d1).
+**Breaking (small):** `client_id` / `client_name` can now be `null` on trips and runs (dry runs only). On staging (`e82664b`, data wiped and re-seeded 16/12/2026). Details: [scheduler.md § 5.8](scheduler.md#58-create-dry-run-v4-d1), [trips.md § Dry runs](trips.md#dry-runs-v4-d1).
 
 | # | Where | Change | Front-end |
 | --- | --- | --- | --- |
@@ -150,7 +150,7 @@ Everything in #47 is built in `0c29675` (V4 tasks below). **Not on staging yet**
 
 ## 15/12/2026 — Time change for one date on shuttle runs and School Bus routes; Undo / Redo (V4-C4)
 
-**Breaking (small):** Every Run From is refused on shuttle runs. Not deployed yet. Details: [scheduler.md § 5.2](scheduler.md#52-drawer-actions) (drawer actions, refused time changes) and [§ 5.7](scheduler.md#57-undo--redo-v4-c4) (Undo / Redo).
+**Breaking (small):** Every Run From is refused on shuttle runs. On staging (`e82664b`, data wiped and re-seeded 16/12/2026). Details: [scheduler.md § 5.2](scheduler.md#52-drawer-actions) (drawer actions, refused time changes) and [§ 5.7](scheduler.md#57-undo--redo-v4-c4) (Undo / Redo).
 
 | # | Where | Change | Front-end |
 | --- | --- | --- | --- |
@@ -186,7 +186,7 @@ New optional fields only, nothing breaks. Details: [school-bus-parents.md § 4](
 
 ## 15/12/2026 — Trip form fixes: shuttle label, ad hoc stop times, Operator Budget, one route colour (V4-B4)
 
-**Breaking:** a Corporate Shuttle now needs `route_label`, and the trip `color` field is gone. Not deployed yet.
+**Breaking:** a Corporate Shuttle now needs `route_label`, and the trip `color` field is gone. On staging (`e82664b`, data wiped and re-seeded 16/12/2026).
 Details: [scheduler.md § 7.3](scheduler.md#73-trip-fields-trip) (Route Label and Colour, Operator Budget, Set times at each stop), § 3.1, § 8.
 
 | # | Where | Change | Front-end |

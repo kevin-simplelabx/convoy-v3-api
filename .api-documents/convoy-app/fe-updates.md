@@ -4,7 +4,7 @@ Changes to calls the app already uses. Newest first.
 
 ## 16/12/2026 — Bus Change Notices from the office (V4-E1)
 
-Not breaking (one new alert kind). Not deployed yet. Doc: [shuttles.md § 8](shuttles.md#8-alerts-the-app-receives-inbox).
+Not breaking (one new alert kind). On staging (`e82664b`, data wiped and re-seeded 16/12/2026). Doc: [shuttles.md § 8](shuttles.md#8-alerts-the-app-receives-inbox).
 
 | # | What to change | Doc |
 | --- | --- | --- |
@@ -180,7 +180,7 @@ invitation (Accept / Not Me as usual). [organisations § 1, § 6](organisations.
 
 ## 30/11/2026 — Log In, Create Account, passwords, new phone, Face ID, Confirm it is you (V2 28/11: tasks A1–A4)
 
-Not deployed yet. **Breaking**: the old one-step "sign in = sign up" is gone. Follow V2 `Convoy App.dc.html`.
+On staging (`e82664b`, data wiped and re-seeded 16/12/2026). **Breaking**: the old one-step "sign in = sign up" is gone. Follow V2 `Convoy App.dc.html`.
 
 | # | What to change | Doc |
 | --- | --- | --- |
@@ -201,7 +201,7 @@ Not deployed yet. **Breaking**: the old one-step "sign in = sign up" is gone. Fo
 
 ## 30/11/2026 — Shuttles "Run by" and Get Started (V2 29/11: task E1)
 
-Not deployed yet. Two new fields, no breaking change.
+On staging (`e82664b`, data wiped and re-seeded 16/12/2026). Two new fields, no breaking change.
 
 | # | What to change | Doc |
 | --- | --- | --- |

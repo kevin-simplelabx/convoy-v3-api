@@ -4,7 +4,7 @@ Things the app does by itself (no server field or call) and changes the app has 
 
 ## 16/12/2026 — API-ISSUES #47, #48 (v6 notes of 14/12)
 
-Both are built in `0c29675`. **Not on staging yet**: they go with the next deploy, which wipes the data and re-seeds (this page will say when).
+Both are built. **On staging (`e82664b`, data wiped and re-seeded 16/12/2026)**: sample accounts as before.
 
 | # | Issue | Answer | Doc |
 | --- | --- | --- | --- |
@@ -13,7 +13,7 @@ Both are built in `0c29675`. **Not on staging yet**: they go with the next deplo
 
 ## 16/12/2026 — Bus Change Notices (V4-E1)
 
-Not breaking (no new kind). Not deployed yet. Doc: [notifications.md](notifications.md).
+Not breaking (no new kind). On staging (`e82664b`, data wiped and re-seeded 16/12/2026). Doc: [notifications.md](notifications.md).
 
 | # | What to change | Doc |
 | --- | --- | --- |
@@ -22,7 +22,7 @@ Not breaking (no new kind). Not deployed yet. Doc: [notifications.md](notificati
 
 ## 15/12/2026 — Dry runs (V4-D2)
 
-Not breaking for existing screens: the run card and Trip Details get a new `kind: "dry_run"` and a `dry_run` block (`null` on every other run); Trip Details gets `dry_run_stops`. Not deployed yet. Full contract: [driving § 15](driving.md#15-dry-runs-post-driverrunsiddrybriefed--dryphotos--dryphotos--drydone-put-drystopsstop_id).
+Not breaking for existing screens: the run card and Trip Details get a new `kind: "dry_run"` and a `dry_run` block (`null` on every other run); Trip Details gets `dry_run_stops`. On staging (`e82664b`, data wiped and re-seeded 16/12/2026). Full contract: [driving § 15](driving.md#15-dry-runs-post-driverrunsiddrybriefed--dryphotos--dryphotos--drydone-put-drystopsstop_id).
 
 | # | What to change | Doc |
 | --- | --- | --- |
