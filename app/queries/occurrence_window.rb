@@ -2,7 +2,7 @@
 # later dates have none yet: the daily job adds one date each night, from the trips and their rules.
 class OccurrenceWindow
   INCLUDES = [ :vehicle, :original_vehicle, { driver: :driver_account }, { operator_driver: :driver_account }, :client,
-               { trip_run: %i[slots times], trip: %i[stops client], school_route: [ :stops, { plan: :school } ] } ].freeze
+               { trip_run: %i[slots times], trip: [ :stops, :client, { dry_run: :source_trip } ], school_route: [ :stops, { plan: :school } ] } ].freeze
 
   def initialize(from:, to:, scope: TripOccurrence.all)
     @from = from

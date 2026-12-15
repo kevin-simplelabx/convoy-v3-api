@@ -17,6 +17,7 @@ module VehicleFinance
 
     def call
       raise Error, "Vehicle Financials are for own vehicles" unless @vehicle.own?
+      raise Error, "A rental bus has no purchase or loan. Its rent is the Rental line" if @vehicle.rented?
 
       fin = @vehicle.financial || @vehicle.build_financial(company_id: @vehicle.company_id)
       VehicleFinancial.transaction do

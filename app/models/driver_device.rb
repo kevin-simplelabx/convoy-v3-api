@@ -4,6 +4,7 @@
 # Database name: primary
 #
 #  id                :bigint           not null, primary key
+#  model             :string
 #  platform          :string           not null
 #  push_token        :string           not null
 #  created_at        :datetime         not null
@@ -31,6 +32,9 @@ class DriverDevice < ApplicationRecord
   enum :platform, { ios: "ios", android: "android" }, validate: true
 
   validates :push_token, presence: true, length: { maximum: 4096 }
+  validates :model, length: { maximum: 100 }
+
+  normalizes :model, with: ->(v) { v.to_s.squish.presence }
 
   # Saves the phone's token for this sign-in: one per sign-in, and a token another sign-in has moves here. The sign-in row
   # is locked first, so registrations sent at the same moment (start-up and onTokenRefresh) wait for each other instead

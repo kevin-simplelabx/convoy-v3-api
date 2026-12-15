@@ -25,6 +25,7 @@ All paths below start with `/api/v1`.
 15. [Lists the forms pick from](#15-lists-the-forms-pick-from)
 16. [Public Trip Tracking page](#16-public-trip-tracking-page)
 17. [Values reference](#17-values-reference)
+18. [Live presence, held trips, instant refresh (V4-C3)](#18-live-presence-held-trips-instant-refresh-v4-c3)
 
 ---
 
@@ -46,6 +47,8 @@ the unassigned runs (bottom or right tray) and the workshop visits (purple block
 | `team_id` | no | Vehicle team id, or `none` for vehicles without a team |
 | `q` | no | Search plate, make, model, driver, operator |
 | `sort` | no | `type` (Own, Managed, External, then smallest; default), `smallest`, `largest` |
+
+**Operating Hours (window).** The company's `operating_from` / `operating_to` (read with `GET /companies/:id`, [settings.md § 3.1](settings.md#31-open-and-save)) are only the default window for the grid; the Scheduler has no param for them. When `operating_to` < `operating_from` the window runs past midnight (06:00 → 02:00): ask for `to = date + 1` and show the next day's runs that start before `operating_to` at the end of the day (hour labels "00:00 +1"). Full Day and Custom hours are front end only.
 
 ```json
 {
@@ -163,7 +166,8 @@ Trip run:
 { "data": { "scopes": ["one", "later"], "members": 2,
             "warnings": ["PD3318K already has Google at 08:30–09:30 on 23/11/2026", "SX1 has 4 seats. This trip has 12 passengers",
                          "Hup Seng is set as valid until 20/11/2026", "PD3318K is at Ah Huat Motor 08:30–10:30"],
-            "cost": { "amount": "95.0", "basis": "run", "source": "agreed" } } }
+            "cost": { "amount": "95.0", "basis": "run", "source": "agreed" },
+            "notice": { "rule": "ask", "hours": 74.5, "audience_text": "Driver, riders and client", "…": "…" } } }
 ```
 
 - `scopes`: the choices to offer. `one` = Just this date; `later` = From this date on (every recurring trip, on any date,
@@ -171,7 +175,12 @@ Trip run:
 - `members`: runs that move together (the run plus its Runs That Move Together group on that date).
 - `warnings`: show them in the dialog; the drop is still allowed.
 - `cost`: for a bus that is not ours, the cost to prefill: the pay agreed with that operator on this trip (`source: agreed`),
-  else the trip's operator cost (`source: trip`; `basis: hour` for Disposal). `null` for own buses.
+  else the trip's Operator Budget (`source: trip`, `basis` = the trip's `operator_cost_basis`: `run`, `day`, `month`, `hour`
+  or `trip`). `null` for own buses or when neither is set. Send it back as `cost` + `cost_basis` (`trip` counts as one run). (V4-B4)
+- `notice` (V4-E1): the Bus Change Notice rule for this drop: `auto` (under 1 hour: "Convoy tells … now"), `ask` (1 hour – 7
+  days: show Send Now / Keep Pending / Don't Send under the summary), `opt` (over 7 days: show the tick "Notify <audience> now",
+  off), `none` (one-off trip, same bus, Unassigned; School Bus routes always `none`). Also `hours`, `first_run_at`, `audience`,
+  `audience_text`, `no_fixed_bus`, `auto_send_at`, `messages { one, later }`. Full shape: [bus-change-notices.md § 1](bus-change-notices.md#1-the-rule).
 
 - **Same operator** (shuttle runs): when the run's `operator_id` equals the target bus's `operator.id`, that operator already runs
   the slot: hide the cost field, send no `cost`, show "<operator> already runs this. <plate> is named for this date. Their pay stays as agreed".
@@ -182,7 +191,7 @@ School Bus route run:
 
 ```json
 { "data": { "scopes": ["one", "range", "perm"], "members": 1, "warnings": [], "regular": "PD6604E",
-            "operator": { "id": 5, "name": "Hup Seng" }, "same_operator": false, "ask_who_arranges": true } }
+            "operator": { "id": 5, "name": "Hup Seng" }, "same_operator": false, "ask_who_arranges": true, "notice": { "rule": "none" } } }
 ```
 
 - `scopes`: `one` (Just this trip), `range` (Replacement for a date range), `perm` (Permanent change from this date / Make it the regular bus).
@@ -200,6 +209,8 @@ Trip run:
 | `cost` | Optional, for a bus that is not ours: operator cost |
 | `cost_basis` | `run` (default), `day` (shared over the runs moved), `month` (also over the month's run days), `hour` (Disposal: × hours) |
 | `lock_version` | Of the run |
+| `notice` | `ask` rule only (V4-E1): `send` (default, Send Now), `pending` (Keep Pending), `skip` (Don't Send: kept as `not_sent`). Anything else `422` |
+| `notify_now` | `opt` rule only: `true` sends the notice now; otherwise no notice is made |
 
 School route run:
 
@@ -212,15 +223,21 @@ School route run:
 | `daily_rate` | Required when `arranged_by=us`: cost per school day |
 | `deduct` | `true` (default) = charge that cost to the route's operator |
 | `reason` | Optional |
+| `lock_version` | Of the run (`409` when it changed meanwhile) |
 
-Response: the runs that moved (`{ "data": [ run, ... ] }`). Reload the grid range afterwards (other dates may change too).
+Response: the runs that moved (`{ "data": [ run, ... ], "meta": { "notice": … } }`). Reload the grid range afterwards (other dates may change too).
+`meta.notice` (trip runs): the Bus Change Notice written with the move (a row as in [bus-change-notices.md § 3](bus-change-notices.md#3-the-list):
+`status` `sent` / `auto` / `pending` / `not_sent`), or `null` when the move made none. Undo of a move does not take a sent notice back.
 
 What happens:
 
 - `one`: only that date (the bus is set on the run; later edits of the trip keep it).
 - `later`: becomes an assignment from that date (it shows on the Assign page, section 8).
 - One-off trip, or `later` on the first date of a series: the trip's own bus is changed.
+- `one` now rings the drivers' bells for runs today / tomorrow (New trip assigned / Trip given to another driver / Trip changed)
+  and shows the run as New again in the Driver app, as `later` and time edits already did (V4-E1).
 - Route `range` cuts any earlier replacement around the new one; dropping back on the regular bus removes the replacement for that day.
+- `409 { code: "held", details: { by } }`: a colleague is dragging this run (or a run that moves with it) right now (§ 18). The same on `PATCH /occurrences/:id/time`.
 
 ---
 
@@ -273,7 +290,7 @@ Drawer response = the run row plus:
   "Make `top_plate` the Regular Bus" (= move with `scope: later` to `top_vehicle_id`) and "Set No Fixed Bus" (5.9).
 - `standby` (Standby Area row, for this run): `null` = the trip has no standby (or a School Run / School Bus run);
   `{ "needed": false, "same" }` = a shuttle run not ticked → "Not needed for this run". Else `report_time` = this run's
-  first planned pick-up (`pickup_time`; a shuttle: this run's first stop, Today Only shift included) − `minutes`.
+  first planned pick-up (`pickup_time`; a shuttle: this run's first stop, This Date Only shift included) − `minutes`.
   `at_first_point` → "At the first pick-up point. Report by 13:45 (15 min before the pick-up)" (true also when the S pin is
   within 20 m of `first_point`); else "<location>, <address>. <note> | Report by 07:35 (10 min before)".
   `arrived_at` / `left_at` / `skipped_at`: what the driver recorded at a separate standby (Driver app). Never shown to clients.
@@ -290,23 +307,29 @@ Drawer response = the run row plus:
 | More › Force End Trip | `PATCH /occurrences/:id/end` `{ lock_version }` | Show it on a run on the road (`grid_status: "live"`). The run ends now: `status: "completed"`, `grid_status: "done"`, `ended_at`, `ended_by`; the planned `ends_at` / `end_time` stay. No undo. `422`: "This run has not started", "This run has already ended", "This run has no bus", "This run is cancelled" |
 | Raise an Issue | `POST /occurrences/:id/issue` `{ reason }` | Only on a run that is done ("An issue can be raised on a completed run only"); holds the driver's pay. `422` "Driver pay for <Month YYYY> is confirmed. Reopen it in HR, Earnings first" once that month is confirmed; `422` "Say what the issue is" with no reason |
 | Clear Issue | `DELETE /occurrences/:id/issue` | |
-| Change the pick-up time: Today Only | `PATCH /occurrences/:id/time` `{ scope: "today", start_time: "08:20", lock_version }` | Recurring trips, shuttle runs included (a one-off trip shows Save, below); not School Bus route runs. This run moves (`shift_minutes`, "Moved +20 min"); every stop moves by the same amount |
-| Change the pick-up time: Save (one-off trip) / Every Run From Today | `PATCH /occurrences/:id/time` `{ scope: "from_here", start_time: "07:45", lock_version }` | See "Save Time" below; shuttles: this timing only |
-| Undo time change | `PATCH /occurrences/:id/time` `{ scope: "reset", lock_version }` | Back to the planned time |
+| Change the pick-up time: This Date Only | `PATCH /occurrences/:id/time` `{ scope: "today", start_time: "08:20", lock_version }` | Recurring trips, **shuttle runs and School Bus route runs** (a one-off trip shows Save, below). This run moves (`shift_minutes`, "Moved +20 min"); every stop moves by the same amount (`route_stops`, `route.stops`, the Driver app). The shuttle timetable / route plan times stay. The value `"today"` is kept: it means This Date Only |
+| Change the pick-up time: Save (one-off trip) / Every Run From [date] | `PATCH /occurrences/:id/time` `{ scope: "from_here", start_time: "07:45", lock_version }` | **Scheduler trips only.** See "Save Time" below. Shuttle runs: `422` "A shuttle's timetable is changed in the trip form"; School Bus route runs: `422` "School route times are set in School Bus" |
+| Back to the usual time | `PATCH /occurrences/:id/time` `{ scope: "reset", lock_version }` | Back to the planned time (also the Undo of This Date Only). `422` "This run is at its usual time" when `shift_minutes` is 0 |
 | Change Vehicle | Same as a drop: `move_preview` then `move` (section 3) | |
 | Back to Regular Bus | `PATCH /occurrences/:id/regular_bus` | Drops a bus set by hand on this run |
 | Assign External Vehicle | `POST /vehicles/external` (section 13), then `move` to it | |
-| Replace | Section 9 (`occurrence_id`) | Driver Unavailable, Vehicle Down, Crew Swap, Handover |
+| Replace | Section 9 (`occurrence_id`, `lock_version`) | Driver Unavailable, Vehicle Down, Crew Swap, Handover. The answer's `meta.occurrence.lock_version` is the run's new version |
 | Send Notice | Section 12, prefilled with `trip_id` (or `school_id`) and the run's timing | |
 | Share Tracking Link | `POST /occurrences/:id/tracking_link` → `201` | Section 16 |
 | Replace Driver (this run only) | `POST /replacements` `{ occurrence_id, replacement: { kind: "drv", driver_name, driver_phone } }` | Trip-only driver: name and phone for one run. The run must have a bus (`422` "This run has no bus to replace"). A later replacement on the run replaces it |
-| Use Regular Driver | `DELETE /replacements/:id` (the id in `replacement` of the drawer) | The run goes back to the regular bus and driver |
+| Use Regular Driver | `DELETE /replacements/:id` `{ occurrence_id, lock_version }` (the id in `replacement` of the drawer) | The run goes back to the regular bus and driver. With `occurrence_id` it answers `200` `{ data: null, meta: { occurrence: { id, date, lock_version } } }` |
 | Edit Trip | `GET /trips/:trip_id` → trip form (section 7) | |
 | Delete trip | `DELETE /trips/:trip_id` | Future runs go; past runs stay |
+| Create Dry Run | `POST /trips/:trip_id/dry_run` | Section 5.8. Not on School Bus route runs or dry runs |
 | Copy Info, Street View, call buttons | Front end only | |
 
-All of them answer with the drawer data of 5.1 (except tracking link and delete). Time changes are refused on school route
-runs ("School route times are set in School Bus").
+All of them answer with the drawer data of 5.1 (except tracking link, delete and the replacement calls). Every Run From is
+refused on School Bus route runs ("School route times are set in School Bus") and shuttle runs ("A shuttle's timetable is
+changed in the trip form").
+
+**When a time change is refused** (`422`, all three scopes): "This run is cancelled" (Restore it first), "This run has
+started" (its start time has passed, or the driver pressed Start), "This run is part of a handover. Remove the handover
+first" (either part of a Handover During the Trip). Also "Pick a different time" and "This run does not run that day (…)".
 
 **`lock_version` and `409`.** A run's `lock_version` goes up every time the run really changes: a drawer action, a drop,
 and also a change made through its trip (Save Time `from_here`, Edit Trip, an assignment, a replacement, a calendar
@@ -317,12 +340,12 @@ change, and the driver ending (also Force End) or skipping the run in the Driver
 completed by the clock (its end time passed) keeps its version. Leaving `lock_version` out skips the check.
 
 **Save Time (`scope: "from_here"`).** A one-off trip (`recurring: false`) shows one **Save** button; a recurring trip shows
-**Today Only** and **Every Run From Today**. What `from_here` does depends on the run:
+**This Date Only** and **Every Run From [date]**. What `from_here` does depends on the run:
 
 | Run | Result |
 | --- | --- |
-| A one-off trip, or the first run of a recurring trip (with no earlier time change) | The trip itself moves: its start and end and every stop time (on a shuttle: this timing's times) move by the same amount. The flight time stays. Any Today Only shift on its runs is dropped, so the run shows the new time with `shift_minutes: 0` (no "Moved" label), and the trip form (`GET /trips/:id`) shows it too |
-| A later run of a recurring trip | The trip is split from this date: this run and the later ones move, earlier runs keep the old time (`GET /trips/:id` keeps the first time) |
+| A one-off trip, or the first run of a recurring trip (with no earlier time change) | The trip itself moves: its start and end and every stop time move by the same amount. The flight time stays. Any This Date Only shift on its runs is dropped, so the run shows the new time with `shift_minutes: 0` (no "Moved" label), and the trip form (`GET /trips/:id`) shows it too |
+| A later run of a recurring trip | The trip is split from this date: this run and the later ones move, earlier runs keep the old time (`GET /trips/:id` keeps the first time). There is one change per date: a second change on the same date replaces it, and a change back to the time before it removes it (so an Undo leaves nothing behind) |
 
 `422`: "Pick a different time", "This run has started", "Pick a time on the same day".
 
@@ -366,6 +389,102 @@ A slot key is `<run_key>|<slot_no>`, for example `d1r0|1` = Direction 1, first t
 ### 5.6 No Fixed Bus
 
 `PATCH /trips/:trip_id` `{ "trip": { "no_fixed_bus": true } }` — riders are not alerted about bus changes on this trip.
+
+### 5.7 Undo / Redo (V4-C4)
+
+There is no undo endpoint. The front end keeps the stack (last first, up to 20, this tab only) and undoes a change by
+sending the **opposite call** with the `lock_version` the change answered. Redo sends the original call again with the
+`lock_version` the undo answered. A `409` (`code: "conflict"`) means the run changed meanwhile (a colleague, another tab,
+the driver): switch Undo / Redo off with "The Scheduler changed in the meantime" and reload; never retry without a version.
+Any new change clears the Redo list.
+
+Keep, for every run a change answers, `{ id, lock_version }` from that answer (drawer data, the `data` list of a move,
+or `meta.occurrence` of a replacement call). Use the newest one you got from **your own** calls; a grid reload must not
+refresh the versions held by the stack, or Undo would overwrite a colleague's change.
+
+| Change | Answer carries | Undo (opposite call) |
+| --- | --- | --- |
+| Drop, `scope: "one"` (trip run) | `data: [runs]` | The run was on its regular bus before (no `vehicle_id` in `overridden_fields`): `PATCH /occurrences/:id/regular_bus` `{ lock_version }`. Otherwise `POST /occurrences/:id/move` `{ vehicle_id: <old bus or empty>, scope: "one", lock_version }` |
+| Drop, `scope: "later"` (trip run) | `data: [runs]` | `POST /occurrences/:id/move` `{ vehicle_id: <old bus>, scope: "later", lock_version }` (same date: the assignment of that date is replaced). On a one-off trip or the first date of a series the trip's own bus changed: the same call puts it back |
+| Drop, School Bus route `one` / `range` / `perm` | `data: [run]` | The same call with the old bus and the same dates (`one` / `range` back on the regular bus removes the replacement; `perm` on the same `starts_on` replaces that change) |
+| Back to Regular Bus | drawer | `POST /occurrences/:id/move` `{ vehicle_id: <bus it had>, scope: "one", lock_version }` |
+| Time: This Date Only | drawer | `PATCH /occurrences/:id/time` `{ scope: "reset", lock_version }` when the run had no shift before, else `{ scope: "today", start_time: <old time>, lock_version }` |
+| Time: Every Run From / Save | drawer | `PATCH /occurrences/:id/time` `{ scope: "from_here", start_time: <old time>, lock_version }` |
+| Back to the usual time | drawer | `PATCH /occurrences/:id/time` `{ scope: "today", start_time: <old time>, lock_version }` |
+| Cancel | drawer | `PATCH /occurrences/:id/restore` `{ lock_version }` |
+| Restore | drawer | `PATCH /occurrences/:id/cancel` `{ lock_version, by_client: <as before> }` |
+| Replace (drawer) | `meta.occurrence` | `DELETE /replacements/:id` `{ occurrence_id, lock_version }` |
+| Use Regular Driver | `meta.occurrence` | `POST /replacements` `{ occurrence_id, lock_version, replacement: <the old replacement's fields> }` |
+| Create Dry Run (§ 5.8) | `data` (the trip) + `meta.occurrences [{ id, date, key, lock_version }]` | `DELETE /trips/:id` of the dry run (`data.id`). Redo = `POST /trips/:source_id/dry_run` again with the same body (a new Trip ID) |
+
+Not undone from the Scheduler (no undo in the HTML or not a Scheduler change): Force End Trip ("No undo"), Raise / Clear
+an Issue, trip form saves, Delete trip, Assign page saves, Driver Away / Vehicle Down from the vehicle panel.
+
+### 5.8 Create Dry Run (V4-D1)
+
+A **Dry Run** is a one-off trip of kind `dry_run` where a driver learns a route (photos, where to wait, notes) or records
+its times. It is a real bus on the road (Scheduler, Trips page, Live Map, Ops Control board, Trip History, Driver app),
+but never money, clients or riders: no client price (`price` 0), no driver pay (`trip_value` 0), no operator cost
+(`operator_cost` null), no passengers, and it is left out of client invoices, the Invoice Log, Operator Payments, driver
+pay and bonuses, Vehicle P&L, Dashboard revenue / on-time widgets, the Client Portal, the Convoy App and Reports. Ops
+Control raises no late / not-logged-in / not-started / no-show / early alerts on it (the driver picks the time before
+the deadline); GPS alerts on a started dry run stay.
+
+**Drawer button "Create Dry Run"**: show it on runs of one-off and recurring Scheduler trips (any trip kind except
+`dry_run`); never on School Bus route runs (`school_route_id`) or dry runs.
+
+`POST /trips/:id/dry_run` (`:id` = the run's `trip_id`)
+
+```json
+{ "date": "2026-11-05", "start_time": "10:30", "vehicle_id": 12, "goal": "learn", "photo_mode": "missing",
+  "due_at": "2026-11-06T18:00:00+08:00", "note": "Take a photo of where to wait" }
+```
+
+| Field | Default | Notes |
+| --- | --- | --- |
+| `date` | tomorrow | Today or later (`422` "Pick today or a later date"). Beyond the horizon there is no run yet (made when the day comes) |
+| `start_time` | the trip's | "HH:MM". It lasts as long as the trip (a shuttle: its first Direction 1 run) |
+| `vehicle_id` | none | Own or managed bus; empty = Unassigned Trips. An external operator's bus is `422` "A dry run goes on our own bus or a managed bus". The driver is that bus's driver on the date, as for every run (show it under the picker from the grid) |
+| `goal` | `learn` | Main Purpose: `learn` Learn the Route, `time` Record the Times |
+| `photo_mode` | `missing` | Stop Photos: `missing` = stops whose stop on the trip has no photo; `all` = every stop; `none`. Waypoints (`use: via`) are never asked |
+| `due_at` | null | Must Be Done By (optional, ISO time, later than now). The card still sits at the start time |
+| `note` | null | Note to the Driver, up to 1000 characters |
+
+It copies the trip's Direction 1 stops (name, use, address, pin, driver note, Street View; times moved to the new start;
+a shuttle takes its first run's times) and route pins. Not copied: client, site, prices, pay, operator budget, standby,
+passengers, students, photos, attachments, notes. The new trip gets its own Trip ID and the title "Dry Run: <trip title>".
+
+`201` → `{ data: <the dry run, as GET /trips/:id>, meta: { occurrences: [{ id, date, key, lock_version }] } }`.
+`422` "A dry run can't be made from another dry run"; `404` for a deleted trip. Undo: § 5.7.
+
+**The `dry_run` block** (on every Scheduler run, `GET /occurrences/:id`, and the full trip as `trip.dry_run`; `null` on
+other kinds):
+
+```json
+"dry_run": {
+  "goal": "learn", "goal_name": "Learn the Route", "photo_mode": "missing",
+  "due_at": "2026-11-06T18:00:00.000+08:00", "note": "Take a photo of where to wait",
+  "photo_stops": [ { "id": 177, "position": 1, "name": "Alexandra Road" } ],
+  "source": { "trip_id": 75, "trip_no": "TID133122", "title": "MBC Charter", "discarded": false },
+  "briefed_at": null, "done_at": null, "results_updated_at": null
+}
+```
+
+- Card: grey, hatched, grey edge, the explore icon (`kind == "dry_run"`); `client_id` / `client_name` are `null` unless
+  the dry run was made in New Trip with a client for reference. Drawer info strip: "Copies <source.title> (<source.trip_no>)",
+  the purpose, the stops where photos are asked (`photo_stops`), the deadline and the note. `source` is `null` for New
+  Trip > Dry Run; `discarded: true` when that trip was deleted since.
+- `briefed_at`, `done_at`, `results_updated_at`: filled by the Driver app (V4-D2; null until then).
+- Each stop of a dry run also has `photo_asked` (bool) and `source_stop_id` (the trip stop it was copied from).
+
+**New Trip > Dry Run** (a route that does not exist yet): the normal `POST /trips` with `kind: "dry_run"` and
+`dry_run_attributes: { goal, photo_mode, due_at, note }` (all optional: `learn`, `missing`). The client is optional (for
+reference); hide the Revenue, Main Contractor and Cost cards (`price`, `trip_value`, `operator_cost`, `pax`, luggage,
+meet and greet are saved as 0 / off whatever is sent). Title defaults to "Dry Run". One stop is enough. Photos are asked
+at the stops that have no photo of their own (with `missing`), worked out again on each save until the driver has been
+briefed. Refused: repeat days ("A dry run is a one-off trip: it has no repeat days"), students on a stop ("A dry run has
+no passengers"), changing the kind of an existing trip to or from `dry_run`. Edit with `PATCH /trips/:id` (send
+`dry_run_attributes` to change the purpose, photos, deadline or note).
 
 ---
 
@@ -441,7 +560,7 @@ Validation messages follow the trip form: "Pick the client", "Enter the pick-up 
 "Wait minutes must be entered for an arrival", "The return starts before the outbound trip ends"...
 
 `driver.photo` (grid vehicle rows, run rows and the drawer) is the driver's thumbnail link (`/api/v1/downloads/:token`), `null`
-when the driver has no photo or is a replacement / external driver typed by name. `client_name` is on every run row. `route_stops` is the run's stops in travel order, `[{ name, address, use, time }]` (`use` = `pu` / `do` / `both` / `via`; `time` = "HH:MM" or `null`: the run's time at the stop, moved with a Today Only change; `null` on a handover's second part): build "A > +N > B" from them with the prototype's `street(name, address)` / `routeSum` (`format.js`) and the hover card list. On a corporate shuttle's way-back run (direction 2) without separate return stops, the way-there stops come in reverse with `use` swapped (`pu` ⇄ `do`; `both` / `via` unchanged) and `name` = the stop's `return_name` when set, else its `name`; with separate return stops they are listed as entered. School Bus route runs list their stops as `{ name, address: null, use, time, riders }` with the school last (AM, `use: "do"`) or first (PM, `use: "pu"`, `riders: null`, with the school's `address`). `route_text` stays as it was.
+when the driver has no photo or is a replacement / external driver typed by name. `client_name` is on every run row. `route_stops` is the run's stops in travel order, `[{ name, address, use, time }]` (`use` = `pu` / `do` / `both` / `via`; `time` = "HH:MM" or `null`: the run's time at the stop, moved with a This Date Only change (School Bus route runs too); `null` on a handover's second part): build "A > +N > B" from them with the prototype's `street(name, address)` / `routeSum` (`format.js`) and the hover card list. On a corporate shuttle's way-back run (direction 2) without separate return stops, the way-there stops come in reverse with `use` swapped (`pu` ⇄ `do`; `both` / `via` unchanged) and `name` = the stop's `return_name` when set, else its `name`; with separate return stops they are listed as entered. School Bus route runs list their stops as `{ name, address: null, use, time, riders }` with the school last (AM, `use: "do"`) or first (PM, `use: "pu"`, `riders: null`, with the school's `address`). `route_text` stays as it was.
 
 **Next Trip ID preview:** `GET /trips/next_number` → `{ "data": { "trip_id": "TID100731" } }` for the New Trip header. It
 reserves nothing (the number is taken when the trip is saved) so another save can take it first; show it as informational
@@ -453,18 +572,18 @@ and read the real `trip_id` from the create answer. Same permission as creating 
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `kind` | string | `ad_hoc` (Ad Hoc / Charter), `corporate_shuttle`, `airport_transfer`, `disposal`, `school_run` |
+| `kind` | string | `ad_hoc` (Ad Hoc / Charter), `corporate_shuttle`, `airport_transfer`, `disposal`, `school_run`, `dry_run` (Dry Run, [§ 5.8](#58-create-dry-run-v4-d1)) |
 | `client_id` | id | Managed Client (required) |
 | `client_site_id` | id | Site of the client (when it has sites) |
-| `title` | string | Trip Name (optional: empty = the Service For customer when sub-contracted, else the client) |
-| `label` | string | Trip Label (sign on the bus) |
+| `title` | string | Trip Name (optional: empty = a shuttle's `route_label`, else the Service For customer when sub-contracted, else the client) |
+| `label` | string | Trip Label (sign on the bus). Not shown for a Corporate Shuttle: its `route_label` is the sign (V4-B4) |
 | `starts_on` | date | Trip date (first date of a series) |
 | `start_time`, `end_time` | HH:MM | Shuttles and School Runs: worked out by the server from their timetable / stops |
 | `days` | int[] | Recurring: weekdays, `0` = Sunday … `6` = Saturday. Empty = one-off |
 | `end_mode` | string | Recurring: `never`, `date` (`ends_on`), `count` (`occurrence_count`; the server works out `ends_on`) |
 | `skip_public_holidays` | bool | `false` = Run on Public Holidays |
 | `calendar_id` | id | Calendar the series follows (section 10) |
-| `pax` | int | Passengers |
+| `pax` | int | Passengers. Corporate Shuttle: no Passengers field, the server saves `0` (V4-B4) |
 | `luggage_on`, `luggage_cabin`, `luggage_medium`, `luggage_large`, `luggage_extra_large`, `luggage_oversized` | bool / int | Luggage by size |
 | `vehicles_count` | int | Vehicles (1–20) |
 | `requestor_name`, `requestor_email`, `requestor_phone` | string | Requestor |
@@ -475,12 +594,13 @@ and read the real `trip_id` from the create answer. Same permission as creating 
 | `price_set` | string | Each Vehicle: `same` or `each` (then `vehicle_slots_attributes[].price`) |
 | `price_basis` | string | `trip` (per trip / run), `day`, `month` |
 | `hourly_rate` | bool | Disposal: price is per hour |
-| `trip_value`, `trip_value_mode`, `trip_value_rounding` | | Driver trip value; mode `trips` / `hours`, rounding `up` / `down` |
-| `operator_cost` | decimal | Contractor bus cost per run |
+| `trip_value`, `trip_value_mode`, `trip_value_rounding` | | Cost card "If Your Own Bus Runs It: Driver Pay": driver trip value; mode `trips` / `hours`, rounding `up` / `down` |
+| `operator_cost` | decimal | Cost card "If You Subcontract It: **Operator Budget**" (≥ 0, empty = none). See *Operator Budget* below (V4-B4) |
+| `operator_cost_basis` | string | What the budget is per. Corporate Shuttle: `run` (default), `day`, `month` (anything else → `422`). Other kinds: the server sets it (`hour` for a Disposal with `hourly_rate`, else `trip`); no need to send it |
 | `operator_cancel_rule` | string | If the client cancels a run: `done` (pay runs done) / `full` |
 | `subcontracted` | bool | We Are the Sub-Contractor (default true for a Transport Company client) |
 | `client_end_customer_id`, `service_for` | id / string | Service For |
-| `contractor_contact_name`, `contractor_contact_phone`, `require_contractor_app` | | Main contractor contact |
+| `contractor_contact_name`, `contractor_contact_phone`, `require_contractor_app`, `partner_app_id` | | Main contractor contact; Which App (V4-B3: [trips.md](trips.md#contacts-and-partner-app-on-the-trip-v4-b3)) |
 | `lock_version` | int | Send back on update |
 
 **Airport Transfer**: `airport_direction` (`arrival` / `departure`), `flight_number`, `flight_time` (HH:MM),
@@ -491,21 +611,42 @@ Sydney" / "Flight to London"), `terminal`, `wait_minutes` (arrival, > 0), `meet_
 
 **Corporate Shuttle**: `shuttle_return` (Direction 2), `shuttle_separate_return` (Different Stops on Return), `price_by`
 (`all`, `direction`, `run`), `trip_value_per` (`run` / `day`), `trip_value_return`, `route_tags` (list or "Campus, Staff"),
-`color`, `approved_riders_only`, `seat_reservation`, `head_count`, `no_fixed_bus`, `runs_attributes`, `price_table`.
+`approved_riders_only`, `seat_reservation`, `head_count`, `no_fixed_bus`, `runs_attributes`, `price_table`.
 `head_count` is kept on a **Corporate Shuttle** only; the server saves `false` for every other kind (Ad Hoc / Charter, Airport
 Transfer, Disposal: the form has no count option; School Run: counted by the Driver app when it has no name list).
 
-**Route Label and Colour** (V3 G1, Corporate Shuttle only; the box above Route Tags): `route_label` (optional, up to 32
-characters, spaces at the ends trimmed on save; empty → riders see the trip `title`) and `route_color` (hex, one of the 10
-swatches below; omitted → Teal). Other kinds ignore both: the server saves `null` (no error). A label over 32 characters or a
-colour outside the list → `422`. Both come back on the trip with `route_text_color` (the chip's text: `#212121` on Yellow,
-`#FFFFFF` on the rest; `null` when the trip has no colour). `color` (calendar colour) is a different field.
+**Route Label and Colour** (V3 G1, Corporate Shuttle only; the box above Route Tags): `route_label` (**required** since V4-B4:
+empty → `422` "Enter the Route Label"; up to 32 characters, spaces at the ends trimmed on save; it is the shuttle's one label and
+its name when Trip Name is empty) and `route_color` (hex, one of the 10 swatches below; omitted → Teal). Other kinds ignore both:
+the server saves `null` (no error). A label over 32 characters or a colour outside the list → `422`. Both come back on the trip
+with `route_text_color` (the chip's text: `#212121` on Yellow, `#FFFFFF` on the rest; `null` when the trip has no colour).
+**One route colour (V4-B4):** the old trip `color` field is gone (not accepted, not returned). The Scheduler run's `color` is the
+shuttle's `route_color` (the stripe along the top of its cards), `null` for every other run.
 
 | Swatch | Teal | Blue | Purple | Orange | Green | Red | Pink | Yellow | Slate | Black |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `route_color` | `#007A80` | `#3267D6` | `#7B4BC0` | `#C25E00` | `#1E8E3E` | `#D93025` | `#AD1457` | `#F9AB00` | `#5F6B70` | `#212121` |
 
-Preview chip: text = `route_label` or, when empty, the trip title; background `route_color`; text colour `route_text_color`.
+Preview chip: text = `route_label` (older shuttles saved before it was required may have none: show the trip title);
+background `route_color`; text colour `route_text_color`.
+
+**Operator Budget (V4-B4).** `operator_cost` + `operator_cost_basis` is a budget, never paid by itself. Labels: shuttle
+"Operator Budget Per Run / Per Day / Per Month" (Budget Is select); Disposal with `hourly_rate` "Operator Budget Per Hour"; the
+rest "Operator Budget Per Trip".
+- Per run / per hour / per trip: a run on an operator's bus with no agreed pay still gets the budget as its `operator_cost`
+  (as before, so Operator Payments is unchanged for these trips); per hour is times the run's hours (S$40/h × 4 h = S$160).
+- Per day / per month (shuttles): runs get **no** cost from it. It pre-fills Agreed Pay on the Assign page (`data.budget`,
+  section 8) and the drop dialog's cost (`move_preview.cost`, `source: trip`). Operator Payments shows such a run as
+  "Set the cost" until pay is agreed (or the operator's own cost per trip, when set).
+
+**Ad Hoc / Charter: Set times at each stop (V4-B4).** Send `scheduled_time` ("HH:MM") on the outbound stops
+(`direction: 1`). With stop times, the pick-up's time **is** `start_time` and the drop-off's time **is** `end_time` (what you
+send for those is replaced). Stops in between may be left empty. No stop times = nothing changes. `422` (plain words):
+"Enter the time at the pick-up point, or clear the stop times", "Enter the time at the drop-off point, or clear the stop times",
+"The time at MBC (08:10) is before the time at Alexandra (08:30). Stop times must not go back", "Stop times must be within
+24 hours of the pick-up". Past midnight: a time 12 hours or more before the one above is the next day (23:40 → 00:20 ends
+00:20, `ends_next_day: true`). The return of a two-way trip has no stop times (the form shows none). Runs list each stop's own
+time (`route_stops[].time`).
 
 **School Run**: `session` (`am` / `pm`), `paid_months_mode` (`all`, `some`, `part`), `unpaid_months` (int[] 1–12),
 `unpaid_month_share` (% for `part`), `charge_no_school_days`. Read only: `school_time_estimated`, `route_list_name`, `route_list_imported_at`.
@@ -654,7 +795,7 @@ Opened from Assign Trips (section 2), Save and Assign in the trip form, or Assig
 
 ```json
 { "data": {
-  "as_of": "2026-10-30", "operator_cancel_rule": "done",
+  "as_of": "2026-10-30", "operator_cancel_rule": "done", "budget": { "amount": "3800.0", "basis": "month" },
   "slots": [ { "key": "d1r0|2", "trip_run_id": 1, "run_key": "d1r0", "run_label": "07:45", "end_time": "08:15", "slot_no": 2,
                "assignee": "operator", "vehicle_id": 17, "plate": "PC7475L", "operator_id": 5, "operator_name": "Hup Seng Coaches",
                "pay_amount": "4500.0", "pay_basis": "month", "assignment_id": 1, "from": "2026-09-07" } ],
@@ -666,12 +807,15 @@ Opened from Assign Trips (section 2), Save and Assign in the trip form, or Assig
 
 - `slots`: every run × vehicle slot with who runs it on `as_of` (`run_label`: "07:45" or "Return 17:30"; `end_time`: "HH:MM" end of the run, `null` for a non-shuttle `trip|n` slot, so the page can show "07:45–08:15"). Non-shuttle trips have one key per vehicle: `trip|1`.
 - `assignee`: `own`, `operator` (bus may be empty: operator named, bus not known yet), `none`.
+- `budget` (V4-B4): the trip's Operator Budget (`{ amount, basis }`, `null` when none). When an operator is picked who has no
+  agreed pay on this trip yet (no `history` entry with that `operator_id` and a `pay_amount`), Agreed Pay starts at `amount` and
+  its Per Run / Day / Month at `basis` (shuttle budgets are always `run`, `day` or `month`). The user may change it.
 - **Trip ID per date:** `trip_id` on a trip is the Trip ID on its first date. A recurring trip gets a new number per day, so each run's
   `trip_label` is the ID for that run's date. Lists and the Assign page rows must show `trip_label` for the date, not the trip's `trip_id`.
 
 | Action | Call |
 | --- | --- |
-| Give ticked runs | `POST /trips/:trip_id/assignments` `{ effective_from, slots: ["d1r0|1", ...], assignee: "own" | "operator" | "none", operator_id, vehicle_id, pay_amount, pay_basis: "run" | "day" | "month" }` → `201` `{ data: entry }` (the history entry shape above) |
+| Give ticked runs | `POST /trips/:trip_id/assignments` `{ effective_from, slots: ["d1r0|1", ...], assignee: "own" | "operator" | "none", operator_id, vehicle_id, pay_amount, pay_basis: "run" | "day" | "month" | "hour" }` (`hour`: a Disposal's pay per hour, × each run's length) → `201` `{ data: entry }` (the history entry shape above) |
 | Remove a history entry | `DELETE /trips/:trip_id/assignments/:id` → `204` (those runs go back to what was before) |
 | If the Client Cancels a Run | `PATCH /trips/:trip_id` `{ "trip": { "operator_cancel_rule": "done" | "full" } }` |
 
@@ -714,7 +858,7 @@ Pay per day is shared over the slots of the entry; per month also over the month
 `POST /replacements` (new) or `PATCH /replacements/:id`
 
 ```json
-{ "occurrence_id": 490,
+{ "occurrence_id": 490, "lock_version": 3,
   "replacement": { "kind": "hand", "vehicle_id": 15, "handover_stop": "Clementi", "handover_time": "08:20",
                    "pay_split": "split", "original_share": 60, "eta": "08:30", "reason": "Breakdown" },
   "notify": { "audiences": ["guests"], "channels": ["email"] } }
@@ -723,6 +867,7 @@ Pay per day is shared over the slots of the entry; per month also over the month
 | Field | Description |
 | --- | --- |
 | `occurrence_id` | Replace from the drawer (one run; the server sets `scope: "run"`). Leave out for Driver Away / Vehicle Down |
+| `lock_version` | With `occurrence_id`: the run's version; `409` when the run changed meanwhile. Optional |
 | `kind` | `drv` Driver Unavailable, `veh` Vehicle Down, `crew` Crew Swap, `hand` Handover During the Trip. A run with `drv` and no `vehicle_id` is the trip-only driver ("Replace Driver", section 5.2) |
 | `scope` | `range` for Driver Away / Vehicle Down (`drv`, `veh` only) with `original_vehicle_id`, `starts_on`, `ends_on` |
 | `vehicle_id` | New bus (`veh`, `crew`, `hand`) |
@@ -735,10 +880,11 @@ Pay per day is shared over the slots of the entry; per month also over the month
 | `notify.audiences` | `guests`, `parents` (optional; recorded, sending comes later) |
 | `notify.channels` | `email`, `push` (push = Convoy App, parents only). WhatsApp / Client Portal not available |
 
-Response: the replacement:
+Response: the replacement, and with `occurrence_id` the run's new version (`meta.occurrence`; `meta` is `{}` without it):
 
 ```json
-{ "data": { "id": 4, "kind": "drv", "kind_name": "Driver Unavailable", "scope": "run", "trip_id": 8, "school_route_id": null,
+{ "meta": { "occurrence": { "id": 490, "date": "2026-11-04", "lock_version": 4 } },
+  "data": { "id": 4, "kind": "drv", "kind_name": "Driver Unavailable", "scope": "run", "trip_id": 8, "school_route_id": null,
             "run_date": "2026-11-04", "trip_run_id": 1, "slot_no": 1, "original_vehicle_id": 14, "original_plate": "PD3318K",
             "starts_on": "2026-11-04", "ends_on": "2026-11-04", "vehicle_id": null, "plate": null, "new_driver": "Ah Kow",
             "driver_name": "Ah Kow", "driver_phone": "+6591112222", "handover_stop": null, "handover_time": null,
@@ -758,7 +904,9 @@ A new replacement on a run replaces the run's earlier one. Messages: "Pick the r
 - `GET /replacements?from=&vehicle_id=&scope=run|range` — from 30 days ago by default; `status_label` Active / Coming Up / Ended;
   `meta.active` = count still running or coming. Clicking one opens its date (`starts_on`) and run.
 - `GET /replacements/:id` — one replacement, the same row as the list (`404` when it is gone).
-- `DELETE /replacements/:id` — its runs go back to the regular bus and driver.
+- `DELETE /replacements/:id` — its runs go back to the regular bus and driver. `204`. From the drawer (Use Regular Driver,
+  or the Undo of Replace) send `{ occurrence_id, lock_version }`: `409` when that run changed meanwhile, else `200`
+  `{ data: null, meta: { occurrence: { id, date, lock_version } } }`.
 
 In the grid, runs under a replacement have `replacement_id`; Vehicle Down / Crew Swap / Handover set `original_vehicle_id` (ghost).
 A handover adds a second run (`part: 2`) on the new bus from the handover time.
@@ -879,7 +1027,7 @@ Edit Vehicle (vehicle panel) opens the vehicle form.
 | Action | Call |
 | --- | --- |
 | Open | `GET /vehicles/:id` |
-| Save | `PATCH /vehicles/:id` `{ "vehicle": { plate, seats, make, model, year_made, registered_on, chassis_number, engine_number, coe_expires_on, road_tax_expires_on, fuel_type, tags (list or "Coach, VIP"), notes, photo (file), remove_photo, operator_id, vehicle_team_id, driver_name, driver_phone } }` |
+| Save | `PATCH /vehicles/:id` `{ "vehicle": { plate, seats, make, model, year_made, registered_on, chassis_number, engine_number, coe_expires_on, road_tax_expires_on, fuel_type, ownership_type, tags (list or "Coach, VIP"), notes, photo (file), remove_photo, operator_id, vehicle_team_id, driver_name, driver_phone } }` |
 | Add | `POST /vehicles` (same body) |
 | Remove | `DELETE /vehicles/:id` → `204`; `422` "<plate> still has 2 runs and 1 workshop visit from now on. Move or cancel them first, then delete the vehicle" (refused while it has runs or scheduled visits from now on) |
 | Vehicles page list | `GET /vehicles` with the filters of section 1 and `meta.facets` |
@@ -893,7 +1041,8 @@ Log card details on the form (all optional, send `""` or `null` to clear):
 | `engine_number` | Engine Number | text, saved trimmed and upper case |
 | `coe_expires_on` | COE Expiry | `YYYY-MM-DD` |
 | `road_tax_expires_on` | Road Tax Expiry | `YYYY-MM-DD` |
-| `fuel_type` | Fuel Type | `diesel` Diesel, `petrol` Petrol, `electric` Electric, `hybrid` Hybrid, or null / "" (not entered); shown in the Driver app's My Vehicle Today |
+| `ownership_type` | Ownership | `owned` or `rental` (own buses only; rental details and agreement: [fleet.md § 1.6](fleet.md#16-ownership-owned-or-rental-add-vehicle-and-add-operator-vehicle)) |
+| `fuel_type` | Fuel Type / Energy Type | `diesel` Diesel, `petrol` Petrol, `electric` Electric, `hybrid` Hybrid, or null / "" (not entered); shown in the Driver app's My Vehicle Today |
 
 The same fields come back on `GET /vehicles/:id`. A date that can't be read → 422 `{ details: { coe_expires_on: ["is not a valid date"] } }`.
 
@@ -989,7 +1138,9 @@ Renew moves the policy to Past Policies and starts a new one with insurer, agent
 
 | Value | Meaning |
 | --- | --- |
-| Trip `kind` | `ad_hoc` Ad Hoc / Charter, `corporate_shuttle`, `airport_transfer`, `disposal`, `school_run`; runs also `school_route` |
+| Trip `kind` | `ad_hoc` Ad Hoc / Charter, `corporate_shuttle`, `airport_transfer`, `disposal`, `school_run`, `dry_run` Dry Run; runs also `school_route` |
+| Dry run `goal` | `learn` Learn the Route, `time` Record the Times |
+| Dry run `photo_mode` | `missing` Stops with no photo, `all` Every stop, `none` No photos |
 | Stop `use` | `pu` pick-up, `do` drop-off, `both`, `via` Waypoint Only |
 | Run `status` | `scheduled`, `cancelled`, `completed` (ended, not cancelled), `removed` (no longer made by its trip but kept because of an issue or edits; not listed), `skipped` (the calendar skips the date; only in Trip History, never on the grid) |
 | Run `grid_status` | `ok`, `live`, `done`, `unassigned`, `cancel`, `cancel_unassigned`, `replacement` |
@@ -1008,3 +1159,15 @@ Renew moves the policy to Past Policies and starts a new one with insurer, agent
 ### Driver names (V3 G4, G5)
 
 Convoy OS shows the driver's full `name` and, beside it, `preferred_name` (the driver's own name from the Driver app, `null` when empty) on the run `driver`, the vehicle `driver` and `upcoming_drivers[].driver`. **Share Tracking Link** `snapshot.driver` is not the full name: it is the company's Display Name for the driver (Drivers › Shown to Your Customers), else the first name, taken when the link is shared (share again to refresh).
+
+---
+
+## 18. Live presence, held trips, instant refresh (V4-C3)
+
+Convoy OS opens one WebSocket for the Scheduler (page `scheduler`) — full guide: [websocket.md § 7](../websocket.md#7-convoy-os-presence-held-trips-instant-refresh).
+
+- **Avatars and the people list**: `presence` messages from colleagues in the same company on the same page (name, colour, Viewing / Editing, the date they look at; **Go to view** from `date`, `view`, `layout`, `scroll`). Convoy Admin shows too (`role: "convoy_admin"`) but cannot hold.
+- **Held trips**: when a drag starts send `hold { key }` (the run's `key`), again every ~3 s, and `release { key }` on drop / cancel. Others see the card held (`hold` message). `hold_denied` tells you someone already holds it. The REST calls refuse as well: `POST /occurrences/:id/move` and `PATCH /occurrences/:id/time` answer `409 { error: { code: "held", details: { by: "Sam Ong" } } }`.
+- **Instant refresh**: after any Scheduler write by a colleague (move, time, cancel, restore, end, issue, replacement, assignment, trip save / delete, Plan Apply) you get `saved { keys, by }` → refetch `GET /scheduler`. If `keys` has the run you are dragging: "Name just moved this trip. Look again before moving it".
+- **Stale `lock_version`** (`409 code: "conflict"`) now carries `details { by, at }` (who changed the run last, from the audit) when a person did: "Sam Ong just moved this trip".
+- **Not built**: a colleague's card gliding across the grid while they drag, and live mouse pointers (the `hold` carries no position).

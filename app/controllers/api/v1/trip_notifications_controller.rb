@@ -1,11 +1,14 @@
-# The bell's Trips section: runs a driver started early with Start Trip Early (more than 60 min before Point 1) in the last
-# 14 days, newest first, and how many are unseen by this user (since they last opened the bell). Information only: no action
-# needed. Same permission as Ops Control. The office polls it with the bell (Convoy OS has no WebSocket yet).
+# The bell's Trips section, newest first, in the last 14 days, and how many are unseen by this user (since they last opened the
+# bell). Kinds: trip_started_early (a driver started with Start Trip Early, more than 60 min before Point 1), dry_run_results
+# (a driver sent a dry run to the office, or added a note / photo after sending it), bus_change_pending ("Bus Changes to Tell":
+# every pending Bus Change Notice, with Send and the time left; V4-E1) and bus_change_auto ("Sent automatically": notices Convoy
+# sent by itself). meta.plan_requests_waiting = Plan changes waiting for this user's approval (V4-F3, Plan (n)). Same permission as Ops Control. The office polls it with the bell (Convoy OS has no WebSocket yet).
 module Api
   module V1
     class TripNotificationsController < BaseController
       WINDOW = 14.days
       LIMIT = 20
+      RESULT_AT = "GREATEST(trip_dry_runs.done_at, COALESCE(trip_dry_runs.results_updated_at, trip_dry_runs.done_at))".freeze
 
       before_action :set_preference
 
@@ -13,9 +16,17 @@ module Api
       def show
         authorize :ops_control, :index?
         runs = early_runs
-        unseen = @pref.trips_seen_at ? runs.where("started_at > ?", @pref.trips_seen_at) : runs
-        list = runs.includes(:client, :vehicle, :driver, :operator_driver, :trip, :school_route).limit(LIMIT).to_a
-        render json: { data: list.map { item(it) }, meta: { unseen_count: unseen.count, seen_at: @pref.trips_seen_at } }
+        dry = dry_run_results
+        pending = BusChangeNotice.pending.order(:first_run_at)
+        auto = BusChangeNotice.where(status: "auto").where(sent_at: WINDOW.ago..).order(sent_at: :desc)
+        seen = @pref.trips_seen_at
+        unseen = (seen ? runs.where("started_at > ?", seen) : runs).count + (seen ? dry.where("#{RESULT_AT} > ?", seen) : dry).count +
+                 (seen ? pending.where("created_at > ?", seen) : pending).count + (seen ? auto.where("sent_at > ?", seen) : auto).count
+        list = runs.includes(:client, :vehicle, :driver, :operator_driver, :trip, :school_route).limit(LIMIT).map { item(it) }
+        list += dry_run_items(dry.limit(LIMIT))
+        list += (pending.limit(LIMIT).to_a + auto.limit(LIMIT).to_a).map { bus_change_item(it.decorate) }
+        render json: { data: list.sort_by { it[:occurred_at] }.reverse.first(LIMIT), meta: { unseen_count: unseen, seen_at: seen, bus_changes_pending: pending.count,
+                                                                                          plan_requests_waiting: FleetPlanRequest.pending.where(kind: FleetPlan.approver_kinds(current_user)).count } }
       end
 
       # PATCH /trip_notifications/seen — the bell was opened.
@@ -35,6 +46,47 @@ module Api
       def early_runs
         policy_scope(TripOccurrence).where(date: (Date.current - WINDOW.in_days.to_i)..Date.current)
                                     .where("early_min > ?", ::DriverApp::Drive::START_EARLY.in_minutes.to_i).order(started_at: :desc)
+      end
+
+      # Dry runs the driver has sent in the window (a later note or photo moves it up again).
+      def dry_run_results
+        TripDryRun.joins(:trip).merge(Trip.kept).where.not(done_at: nil).where("#{RESULT_AT} >= ?", WINDOW.ago).order(Arel.sql("#{RESULT_AT} DESC"))
+      end
+
+      def dry_run_items(scope)
+        rows = scope.includes(:driver, :source_trip, trip: [ :stops ]).to_a
+        ids = rows.map(&:id)
+        photos = DryRunPhoto.where(trip_dry_run_id: ids).group(:trip_dry_run_id).count
+        notes = DryRunStop.where(trip_dry_run_id: ids).where.not(note: nil).group(:trip_dry_run_id).count
+        rows.map { dry_run_item(it, photos.fetch(it.id, 0), notes.fetch(it.id, 0)) }
+      end
+
+      def dry_run_item(dry, photos, notes)
+        at = [ dry.done_at, dry.results_updated_at ].compact.max
+        asked = dry.trip.stops.count(&:photo_asked)
+        updated = dry.results_updated_at.present?
+        text = [ dry.driver&.name, "Dry run done: #{photos} of #{asked} photos, #{notes} #{'note'.pluralize(notes)}",
+                 ("Updated after it was sent" if updated), "Open Dry Runs to use the results" ].compact.join(". ")
+        { id: "dry_run-#{dry.id}", kind: "dry_run_results", message: "Dry run | #{dry.source_trip&.title || dry.trip.title}", detail: text,
+          driver_name: dry.driver&.name, photos_taken: photos, photos_asked: asked, notes_count: notes, updated_after_sent: updated,
+          occurred_at: at, unseen: @pref.trips_seen_at.nil? || at > @pref.trips_seen_at, dry_run_id: dry.id, trip_id: dry.trip_id }
+      end
+
+      # Bus Changes to Tell (pending: Send / Don't Send, time left, Convoy sends it 1 hour before) or Sent automatically.
+      def bus_change_item(notice)
+        pending = notice.pending?
+        at = pending ? notice.created_at : notice.sent_at
+        detail = if pending
+          left = notice.minutes_left
+          [ notice.message, "Tell: #{notice.audience_text.downcase_first}", left && "Trip in #{duration([ left, 1 ].max)}",
+            "Convoy sends it by itself at #{notice.auto_send_at.in_time_zone.strftime('%H:%M')}" ].compact.join(". ")
+        else
+          "#{notice.message}. Told: #{notice.audience_text.downcase_first}"
+        end
+        { id: "bus_change-#{notice.id}", kind: pending ? "bus_change_pending" : "bus_change_auto",
+          message: pending ? "Bus Changes to Tell | #{notice.title}" : "Sent automatically: #{notice.title}", detail:,
+          occurred_at: at, unseen: @pref.trips_seen_at.nil? || at > @pref.trips_seen_at, bus_change_notice_id: notice.id, trip_id: notice.trip_id,
+          source: notice.source, first_run_at: notice.first_run_at, minutes_left: notice.minutes_left, auto_send_at: notice.auto_send_at, urgent: notice.urgent }
       end
 
       def item(occ)

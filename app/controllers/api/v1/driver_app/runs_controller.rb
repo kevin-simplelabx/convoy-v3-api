@@ -46,6 +46,17 @@ module Api
           end
         end
 
+        # Dry runs (V4-D2): POST …/dry/briefed | dry/photos (multipart stop_id, taken_at, photo) | dry/done, PUT …/dry/stops/:stop_id
+        # { note } | { miss }. dry/done also takes client_id (the complete action's), photos_expected and notes_expected.
+        { dry_briefed: "briefed", dry_photo: "photo", dry_stop: "stop", dry_done: "done" }.each do |name, action|
+          define_method(name) do
+            occ = run(::DriverApp::Runs::DETAIL_INCLUDES)
+            data = ::DriverApp::DryRun.call(account: current_account, member: current_membership, occ:, action:,
+                                            params: params.except(:controller, :action, :id, :format).permit!)
+            render json: { data: }
+          end
+        end
+
         # POST /driver/runs/:id/geofence { position, event: enter | exit, at } — the phone's geofence alert
         def geofence
           occ = run(::DriverApp::Runs::DETAIL_INCLUDES)

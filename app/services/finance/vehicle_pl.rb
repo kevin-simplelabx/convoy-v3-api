@@ -5,7 +5,9 @@
 #            visits with GST); manual cost entries; "Driver Salary (auto)" + "Employer CPF (auto)": each default driver's
 #            scheme pay for the month with no jobs (fixed pay and top-up) × the share of the month they were on the bus;
 #            basis profit: "Depreciation" (price over the months to COE expiry, else 120) + "Loan Interest";
-#            basis cash: "Purchase" / "Down Payment" in the buying month + "Loan Instalments".
+#            basis cash: "Purchase" / "Down Payment" in the buying month + "Loan Instalments";
+#            rental bus: "Rental (auto)" = the monthly price from the start date to the end date (open-ended: to the end of this
+#            month), a partial first or last month prorated by days; no Purchase / Down Payment / Loan / Depreciation lines.
 # Result: { vehicle_id => { Date(month) => [{ kind, category, amount, path }] } }; path = the dive (level 1, level 2) as the
 # prototype: trips client → trip, School Bus school → route, fuel kind → company, maintenance line type → item | workshop,
 # driver pay the driver, CPF "<driver> at x%", entries their note.
@@ -13,25 +15,31 @@ module Finance
   class VehiclePl < ApplicationService
     KIND_LABEL = Trip::KIND_NAMES.merge("corporate_shuttle" => "Shuttle")
 
-    def initialize(vehicles:, from:, to:, basis: "profit", today: Date.current)
+    STEPS = %i[trip_revenue school_bus_revenue entries insurance fuel maintenance drivers rental purchase].freeze
+
+    # A driver's month on a bus (also Plan's driver cost, V4-F2): the scheme pay of a month with no jobs (fixed pay and
+    # guarantee top-up), as the prototype estimates it, and the employer CPF on it. { pay:, cpf: { amount:, rate: } }
+    def self.driver_month(driver, month)
+      scheme = Pay::DriverTerms.new(driver, from: month, to: month).scheme_on(month)
+      pay = scheme ? Pay::Engine.new(scheme:, from: month, to: month.end_of_month, month_days: month.end_of_month.day, holidays: Set.new, jobs: []).call.total : 0.to_d
+      kyc = driver.kyc_profile
+      { pay:, cpf: Finance::Cpf.employer(pay, kyc&.date_of_birth, month, kyc&.residential_status) }
+    end
+
+    # only: some of STEPS, when the caller needs a few lines (Plan's fixed costs from records skip revenue, drivers and School Bus pay).
+    def initialize(vehicles:, from:, to:, basis: "profit", today: Date.current, only: STEPS)
       @vehicles = vehicles
       @ids = vehicles.map(&:id)
       @from = from.beginning_of_month
       @to = [ to.end_of_month, today.end_of_month ].min
       @basis = basis
       @today = today
+      @only = only
       @out = Hash.new { |h, v| h[v] = Hash.new { |m, k| m[k] = [] } }
     end
 
     def call
-      trip_revenue
-      school_bus_revenue
-      entries
-      insurance
-      fuel
-      maintenance
-      drivers
-      purchase
+      STEPS.each { send(it) if @only.include?(it) }
       @out
     end
 
@@ -45,7 +53,7 @@ module Finance
     end
 
     def trip_revenue
-      sums = TripOccurrence.where(vehicle_id: @ids).between(@from, [ @to, @today ].min).where.not(status: %w[cancelled removed skipped])
+      sums = TripOccurrence.without_dry_runs.where(vehicle_id: @ids).between(@from, [ @to, @today ].min).where.not(status: %w[cancelled removed skipped])
                            .where("price > 0").group(:vehicle_id, Arel.sql("date_trunc('month', date)::date"), :kind, :client_id, :trip_id).sum(:price)
       clients = Client.where(id: sums.keys.map { it[3] }.compact.uniq).pluck(:id, :name).to_h
       trips = Trip.where(id: sums.keys.map { it[4] }.compact.uniq).pluck(:id, :title).to_h
@@ -130,10 +138,9 @@ module Finance
           (month..month.end_of_month).each { |d| (did = list.reverse.find { |s| s.starts_on <= d }&.driver_id) && counts[did] += 1 }
           counts.each do |did, n|
             driver = Driver.find_by(id: did) or next
-            pay = salary[[ did, month ]] ||= month_pay(driver, month)
+            cost = salary[[ did, month ]] ||= self.class.driver_month(driver, month)
+            pay, cpf = cost[:pay], cost[:cpf]
             share = n.to_d / days
-            kyc = driver.kyc_profile
-            cpf = Finance::Cpf.employer(pay, kyc&.date_of_birth, month, kyc&.residential_status)
             add(vid, month, "cost", "Driver Salary (auto)", pay * share, driver.name)
             add(vid, month, "cost", "Employer CPF (auto)", cpf[:amount] * share, "#{driver.name}#{" at #{cpf[:rate]}%" if cpf[:rate].to_d.positive?}")
           end
@@ -142,16 +149,22 @@ module Finance
       end
     end
 
-    # The scheme pay of a month with no jobs (fixed pay and guarantee top-up), as the prototype estimates it.
-    def month_pay(driver, month)
-      scheme = Pay::DriverTerms.new(driver, from: month, to: month).scheme_on(month)
-      return 0.to_d unless scheme
-
-      Pay::Engine.new(scheme:, from: month, to: month.end_of_month, month_days: month.end_of_month.day, holidays: Set.new, jobs: []).call.total
+    # Monthly price x days rented in the month / days in the month (a whole month = the price).
+    def rental
+      VehicleRental.where(vehicle_id: @ids).find_each do |r|
+        last = r.ends_on || @today.end_of_month
+        month = [ r.starts_on.beginning_of_month, @from ].max
+        while month <= [ last, @to ].min
+          days = ([ last, month.end_of_month ].min - [ r.starts_on, month ].max).to_i + 1
+          add(r.vehicle_id, month, "cost", "Rental (auto)", r.monthly_price * days / month.end_of_month.day, r.rental_company)
+          month = month.next_month
+        end
+      end
     end
 
     def purchase
-      VehicleFinancial.where(vehicle_id: @ids).includes(:payments, :vehicle).find_each do |f|
+      rented = Vehicle.where(id: @ids, ownership_type: "rental").pluck(:id)
+      VehicleFinancial.where(vehicle_id: @ids - rented).includes(:payments, :vehicle).find_each do |f|
         s = f.schedule(@today)
         next unless f.bought_on
 

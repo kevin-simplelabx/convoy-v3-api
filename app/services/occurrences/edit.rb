@@ -1,5 +1,5 @@
 # What a person does to one run from the Scheduler drawer: cancel and restore, force end a run on the road, raise and
-# clear an issue, change the pick-up time for this run only or for every run from this date. Each change is audited with the trip, records the
+# clear an issue, change the pick-up time for this date only or for every run from this date. Each change is audited with the trip, records the
 # field as overridden (Sync keeps it), and checks lock_version (409 when someone else just changed the run).
 module Occurrences
   class Edit
@@ -56,10 +56,10 @@ module Occurrences
       save!(issue_reason: nil, issue_raised_at: nil, issue_raised_by: nil)
     end
 
-    # Today Only: this run moves; every stop moves by the same amount.
+    # This Date Only: this run moves; every stop moves by the same amount. Any run type, School Bus routes and shuttle
+    # runs included (their timetable / route plan times stay).
     def shift_today!(start_time)
-      raise ApplicationService::Error, "School route times are set in School Bus" if @occ.school_route_id
-
+      time_editable!
       delta = Clock.minutes(start_time) - @occ.start_time
       raise ApplicationService::Error, "Pick a different time" if delta.zero?
 
@@ -78,17 +78,23 @@ module Occurrences
       @occ.reload
     end
 
-    # Back to the planned time.
+    # Back to the usual time (also the Undo of This Date Only).
     def reset_time!
+      raise ApplicationService::Error, "This run is at its usual time" if @occ.shift_minutes.zero?
+
+      time_editable!
       move!(0)
     end
 
-    # Every Run From This Date: the trip (or this shuttle run) moves from the run's date on. When that is the whole trip
-    # (a one-off trip, or the first run of a recurring trip not yet changed), the trip's own times move (Trips::MoveTime);
-    # otherwise a time change splits the trip from this date.
+    # Every Run From This Date: Scheduler trips only (a shuttle's timetable is changed in the trip form, a School Bus
+    # route's times in School Bus). When that is the whole trip (a one-off trip, or the first run of a recurring trip not
+    # yet changed), the trip's own times move (Trips::MoveTime); otherwise a time change splits the trip from this date.
     def change_from_here!(start_time)
       trip = @occ.trip
       raise ApplicationService::Error, "School route times are set in School Bus" if trip.nil?
+      raise ApplicationService::Error, "A shuttle's timetable is changed in the trip form" if trip.corporate_shuttle?
+
+      time_editable!
       # This path moves the trip, not this row, so save! never checks the version the drawer sent.
       raise ActiveRecord::StaleObjectError.new(@occ, "update") if @occ.lock_version_changed?
 
@@ -97,10 +103,7 @@ module Occurrences
       return move_trip!(trip, delta) if whole_trip?(trip)
 
       TripOccurrence.transaction do
-        current = trip.time_changes.select { |c| c.effective_from <= @occ.date && (c.trip_run_id.nil? || c.trip_run_id == @occ.trip_run_id) }
-                      .max_by { |c| [ c.effective_from, c.trip_run_id ? 1 : 0, c.id ] }&.minutes.to_i
-        trip.time_changes.create!(effective_from: @occ.date, minutes: current + delta - @occ.shift_minutes,
-                                  trip_run: @occ.trip_run, created_by: @user)
+        split_time!(trip, delta)
         move!(0) if @occ.shift_minutes.nonzero?
         Sync.call(trips: [ trip ], from: @occ.date)
       end
@@ -108,6 +111,31 @@ module Occurrences
     end
 
     private
+
+    # Refused: a cancelled run (restore it first), a run that has started, and either part of a handover (its handover
+    # time is fixed in the replacement).
+    def time_editable!
+      raise ApplicationService::Error, "This run is cancelled" if @occ.cancelled?
+      raise ApplicationService::Error, "This run has started" if @occ.started_at || @occ.starts_at <= Time.current
+      raise ApplicationService::Error, "This run is part of a handover. Remove the handover first" if handover?
+    end
+
+    def handover? = @occ.part > 1 || @occ.replacement&.kind == "hand"
+
+    # The trip's time from this date on: one change per date, so a change made again on the same date (an Undo, a second
+    # try) replaces it, and a change back to the time before it is dropped.
+    def split_time!(trip, delta)
+      changes = trip.time_changes.select { |c| c.effective_from <= @occ.date && c.trip_run_id.nil? } # ordered by date, id
+      same_day = changes.select { it.effective_from == @occ.date }
+      before = (changes - same_day).last&.minutes.to_i
+      same_day = same_day.last
+      minutes = (same_day&.minutes || before) + delta - @occ.shift_minutes
+      if same_day && minutes == before then same_day.destroy!
+      elsif same_day then same_day.update!(minutes:, created_by: @user)
+      else trip.time_changes.create!(effective_from: @occ.date, minutes:, created_by: @user)
+      end
+      trip.time_changes.reset
+    end
 
     def whole_trip?(trip) = !trip.recurring? || (@occ.date <= trip.starts_on && trip.time_changes.none?)
 
@@ -128,11 +156,16 @@ module Occurrences
 
     def done? = @occ.completed? || @occ.ended_at.present? || @occ.ends_at <= Time.current
 
+    # Sync for the date only brings source_digest up to date (same values: the version stays), so occurrences:verify agrees.
     def move!(shift)
       delta = shift - @occ.shift_minutes
-      save!(shift_minutes: shift, start_time: @occ.start_time + delta, end_time: @occ.end_time + delta,
-            starts_at: @occ.starts_at + delta.minutes, ends_at: @occ.ends_at + delta.minutes,
-            overridden_fields: shift.zero? ? drop(:shift_minutes) : add(:shift_minutes))
+      TripOccurrence.transaction do
+        save!(shift_minutes: shift, start_time: @occ.start_time + delta, end_time: @occ.end_time + delta,
+              starts_at: @occ.starts_at + delta.minutes, ends_at: @occ.ends_at + delta.minutes,
+              overridden_fields: shift.zero? ? drop(:shift_minutes) : add(:shift_minutes))
+        Sync.call(trips: [ @occ.trip_id ].compact, routes: [ @occ.school_route_id ].compact, from: @occ.date, to: @occ.date)
+      end
+      @occ
     end
 
     def add(field) = (@occ.overridden_fields | [ field.to_s ])

@@ -13,7 +13,8 @@ module Occurrences
       last = [ to, plan.effective_to ].compact.min
       return [] if !plan.in_use || first > last
 
-      replacement_index(first, last)
+      existing = {} if @pattern
+      replacement_index(first, last) unless @pattern
       (first..last).select { |d| school_day?(plan, school, d) }.flat_map do |date|
         replace(base_route_row(route, plan, school, date, existing[[ nil, route.id, date, nil, 1, 1 ]]), nil)
       end
@@ -45,7 +46,7 @@ module Occurrences
       shift = occ&.shift_minutes.to_i
       regular = route.regular_vehicle_id(date)
       moved = occ&.overridden?(:vehicle_id)
-      route_rep = moved ? nil : route.replacement_on(date)
+      route_rep = moved || @pattern ? nil : route.replacement_on(date)
       vehicle_id = if moved then occ.vehicle_id
       elsif route_rep then route_rep.vehicle_id
       else regular

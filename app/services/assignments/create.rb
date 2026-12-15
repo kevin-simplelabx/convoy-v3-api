@@ -4,12 +4,13 @@
 module Assignments
   class Create < ApplicationService
     # slots: [[trip_run_id or nil, slot_no], ...]
-    def initialize(trip:, effective_from:, slots:, assignee:, user:, operator: nil, vehicle: nil, pay_amount: nil, pay_basis: "run")
+    def initialize(trip:, effective_from:, slots:, assignee:, user:, operator: nil, vehicle: nil, pay_amount: nil, pay_basis: "run",
+                   fleet_plan_draft: nil)
       @trip = trip
       @from = effective_from
       @slots = slots.uniq
       @attrs = { assignee:, operator: assignee.to_s == "operator" ? (operator || vehicle&.operator) : nil, vehicle:,
-                 pay_amount: assignee.to_s == "operator" ? pay_amount : nil, pay_basis:, created_by: user }
+                 pay_amount: assignee.to_s == "operator" ? pay_amount : nil, pay_basis:, created_by: user, fleet_plan_draft: }
     end
 
     def call

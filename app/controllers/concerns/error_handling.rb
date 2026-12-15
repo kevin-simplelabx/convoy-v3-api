@@ -11,8 +11,8 @@ module ErrorHandling
     rescue_from ActiveRecord::RecordInvalid, with: ->(e) { render_invalid(e.record) }
     rescue_from ActiveRecord::RecordNotDestroyed, with: ->(e) { render_invalid(e.record) }
     rescue_from ActiveRecord::NotNullViolation, with: :render_not_null
-    rescue_from ActiveRecord::StaleObjectError,
-                with: -> { render_error(:conflict, "Someone else changed this just now. Reload and try again") }
+    rescue_from ActiveRecord::StaleObjectError, with: :render_stale
+    rescue_from Workspace::Held, with: ->(e) { render_error(:conflict, "#{e.by} is moving this trip right now", code: "held", details: { by: e.by }) }
     rescue_from ActionController::ParameterMissing, with: ->(e) { render_error(:bad_request, e.message) }
     rescue_from Pundit::NotAuthorizedError, with: :render_forbidden
     rescue_from ApplicationService::Error, with: ->(e) { render_error(:unprocessable_content, e.message, code: e.code || "invalid", details: e.details) }
@@ -26,6 +26,13 @@ module ErrorHandling
     body = { code: code || Rack::Utils::SYMBOL_TO_STATUS_CODE.key(Rack::Utils.status_code(status)).to_s, message: }
     body[:details] = details if details
     render json: { error: body }, status:
+  end
+
+  # An old lock_version: when the last change was made by a person, details { by, at } name them ("Name just moved this trip").
+  def render_stale(exception)
+    change = Workspace.last_change(exception.record)
+    message = change ? "#{change[:by]} just changed this. Reload and try again" : "Someone else changed this just now. Reload and try again"
+    render_error(:conflict, message, details: change)
   end
 
   def render_invalid(record)

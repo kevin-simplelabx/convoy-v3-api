@@ -3,6 +3,9 @@
 module Api
   module V1
     class OccurrencesController < BaseController
+      include WorkspaceWrites
+      announces_saves :scheduler
+
       before_action :set_occurrence, except: %i[index list]
 
       # GET /occurrences?date= | from=&to= &driver_id= &operator_driver_id= &vehicle_id= &trip_id= &status= &unassigned=1
@@ -41,15 +44,21 @@ module Api
         render json: { data: Occurrences::MovePreview.call(occurrence: @occ, vehicle: target_vehicle) }
       end
 
-      # POST /occurrences/:id/move { vehicle_id (empty = Unassigned), scope: one | later, cost, cost_basis, lock_version }
-      # School route runs: { vehicle_id, scope: one | range | perm, starts_on, ends_on, arranged_by, daily_rate, deduct, reason }
+      # POST /occurrences/:id/move { vehicle_id (empty = Unassigned), scope: one | later, cost, cost_basis, lock_version,
+      #   notice: send | pending | skip (Bus Change Notice, ask rule; default send), notify_now (opt rule) } — meta.notice = the notice written.
+      # School route runs: { vehicle_id, scope: one | range | perm, starts_on, ends_on, arranged_by, daily_rate, deduct, reason, lock_version }
       def move
         authorize @occ, :move?
+        ensure_not_held!(group_keys(@occ), page: :scheduler)
         return move_route if @occ.school_route_id
 
-        moved = Occurrences::Move.call(occurrence: @occ, vehicle: target_vehicle, scope: params.require(:scope), user: current_user,
-                                       cost: params[:cost], cost_basis: params[:cost_basis], lock_version: params[:lock_version])
-        render json: { data: TripOccurrenceBlueprint.render_as_hash(moved.map(&:decorate)) }
+        move = Occurrences::Move.new(occurrence: @occ, vehicle: target_vehicle, scope: params.require(:scope), user: current_user,
+                                     cost: params[:cost], cost_basis: params[:cost_basis], lock_version: params[:lock_version],
+                                     notice: params[:notice], notify_now: params[:notify_now])
+        moved = move.call
+        @saved_keys = moved.map { it.decorate.key }
+        notice = move.notice && BusChangeNoticeBlueprint.render_as_hash(move.notice.decorate)
+        render json: { data: TripOccurrenceBlueprint.render_as_hash(moved.map(&:decorate)), meta: { notice: } }
       end
 
       # POST /occurrences/:id/tracking_link — a public link to this run (Trip Tracking page ?trk=token).
@@ -76,9 +85,10 @@ module Api
       # PATCH /occurrences/:id/regular_bus — Back to Regular Bus.
       def regular_bus = act(:move?) { |e| e.reset_vehicle! }
 
-      # PATCH /occurrences/:id/time { start_time, scope: today | from_here | reset }
+      # PATCH /occurrences/:id/time { start_time, scope: today (This Date Only) | from_here (Every Run From, trips only) | reset, lock_version }
       def time
         act(:time?) do |e|
+          ensure_not_held!([ @occ.decorate.key ])
           case params.require(:scope)
           when "today" then e.shift_today!(params.require(:start_time))
           when "from_here" then e.change_from_here!(params.require(:start_time))
@@ -90,12 +100,17 @@ module Api
 
       private
 
+      # The run and the runs that move with it (what a drag holds).
+      def group_keys(occ) = Occurrences::Members.on_date(occ).map { it.decorate.key }.push(occ.decorate.key).uniq
+
       def target_vehicle = params[:vehicle_id].presence && Vehicle.kept.find(params[:vehicle_id])
 
       def move_route
         occ = SchoolRoutes::Move.call(occurrence: @occ, vehicle: target_vehicle, scope: params.require(:scope), user: current_user,
                                       starts_on: params[:starts_on], ends_on: params[:ends_on], arranged_by: params[:arranged_by].presence || "operator",
-                                      daily_rate: params[:daily_rate], deduct: params.fetch(:deduct, true), reason: params[:reason])
+                                      daily_rate: params[:daily_rate], deduct: params.fetch(:deduct, true), reason: params[:reason],
+                                      lock_version: params[:lock_version])
+        @saved_keys = [ occ.decorate.key ]
         render json: { data: TripOccurrenceBlueprint.render_as_hash([ occ.decorate ]) }
       end
 
@@ -106,6 +121,7 @@ module Api
       def act(query)
         authorize @occ, query
         yield Occurrences::Edit.new(@occ, current_user, lock_version: params[:lock_version])
+        @saved_keys = [ @occ.decorate.key ]
         render_drawer @occ.reload
       end
 

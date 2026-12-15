@@ -13,6 +13,7 @@ These are Convoy's own records, so no company needs to be picked first.
 5. [Changes to existing endpoints (02/11/2026)](#5-changes-to-existing-endpoints-02112026)
 6. [Schools to Check](#6-schools-to-check)
 7. [App Releases](#7-app-releases)
+8. [Partner Apps](#8-partner-apps)
 
 ---
 
@@ -322,3 +323,21 @@ picker (the key is the Material Symbols name); `languages` `{ en: "English", zh-
   (`details` keyed `items.title_en` …), unknown `icon`. Nothing is saved when a save fails.
 - **Preview in the App** is built by the page from the form (title and line of the language tab, English where empty).
 - Saving or deleting a live release shows in the apps within seconds (the public list is cached and cleared on every save).
+
+## 8. Partner Apps
+
+Page **Partner Apps** (Convoy Admin > Content): the apps main contractors ask our drivers to use. Not tied to a company. Every signed-in
+OS user can read the list (the trip form's **Which App**); only Convoy Admin adds, edits and deletes (`403` otherwise).
+
+| Action | Call |
+| --- | --- |
+| List (by name) | `GET /partner_apps` (`?active=true` for the trip form's pick list) |
+| Add | `POST /partner_apps { partner_app: { name, android_package, ios_app_id, ios_url_scheme, active } }` → **201** |
+| Edit | `PATCH /partner_apps/:id` → **200** |
+| Delete | `DELETE /partner_apps/:id` → **204**; `422` while a trip uses it (switch it off with `active: false` instead) |
+
+Partner app: `{ id, name, android_package ("sg.eastern.driver"), ios_app_id ("1590012345", a leading "id" is dropped), ios_url_scheme ("easterndriver://" or null), active }`.
+Prototype `{id, name, android, ios}` = `{ id, name, android_package, ios_app_id }`.
+`422`: "Name is already on the list" (any case); "Enter the Android package id or the Apple App Store id" (one of the two is needed);
+package id "looks wrong, e.g. com.grab.driver"; App Store id is the number in the store link. An app with `active: false` stays on trips
+that already use it but cannot be picked for a trip (`422` "Partner app is switched off").

@@ -40,13 +40,15 @@ module Dashboard
     end
 
     def runs(from = @from, to = @to) = TripOccurrence.visible.between(from, to)
+    # Runs that earn and are timed: no Dry Runs (V4-D1; the driver picks a dry run's time and it has no price).
+    def paid_runs(from = @from, to = @to) = runs(from, to).without_dry_runs
     def allowance = @company.on_time_minutes
     def change(now, before) = now.nil? || before.nil? ? nil : (now - before).round(1)
     def pct(part, whole) = whole.positive? ? (part * 100.0 / whole).round(1) : nil
 
     # Runs that ran with a known lateness: on time when no stop was later than the company's allowance.
     def punctuality(from, to)
-      known = runs(from, to).where(status: "completed").where.not(max_delay_minutes: nil)
+      known = paid_runs(from, to).where(status: "completed").where.not(max_delay_minutes: nil)
       total = known.count
       on_time = known.where(max_delay_minutes: ..allowance).count
       { total:, on_time:, pct: pct(on_time, total) }
@@ -62,11 +64,11 @@ module Dashboard
     end
 
     def late
-      list = runs.where(status: "completed").where("max_delay_minutes > ?", allowance).includes(:client, :vehicle).order(max_delay_minutes: :desc).limit(7)
+      list = paid_runs.where(status: "completed").where("max_delay_minutes > ?", allowance).includes(:client, :vehicle).order(max_delay_minutes: :desc).limit(7)
       skipped = OccurrenceStopEvent.where(occurrence_date: @from..@to, skipped: true).count
-      late_by_day = runs.where(status: "completed").where("max_delay_minutes > ?", allowance).group(:date).count
+      late_by_day = paid_runs.where(status: "completed").where("max_delay_minutes > ?", allowance).group(:date).count
       missed_by_day = OccurrenceStopEvent.where(occurrence_date: @from..@to, skipped: true).group(:occurrence_date).count
-      { count: runs.where(status: "completed").where("max_delay_minutes > ?", allowance).count, missed_pickups: skipped,
+      { count: paid_runs.where(status: "completed").where("max_delay_minutes > ?", allowance).count, missed_pickups: skipped,
         series: (@from..@to).map { |d| { date: d, count: late_by_day[d].to_i + missed_by_day[d].to_i } },
         list: list.map { |o| { occurrence_id: o.id, date: o.date, trip_label: o.trip_label, client: o.client&.name, plate: o.vehicle&.plate, driver: o.driver_name, late_minutes: o.max_delay_minutes } } }
     end
@@ -176,10 +178,10 @@ module Dashboard
     # ---- Money ------------------------------------------------------------------------------------------------------
 
     def rev
-      now = runs.where.not(status: "cancelled").sum(:price)
-      before = runs(@prev_from, @prev_to).where.not(status: "cancelled").sum(:price)
+      now = paid_runs.where.not(status: "cancelled").sum(:price)
+      before = paid_runs(@prev_from, @prev_to).where.not(status: "cancelled").sum(:price)
       { value: now, change: (now - before).round(2), change_pct: before.positive? ? ((now - before) * 100 / before).round(1) : nil,
-        series: runs.where.not(status: "cancelled").group(:date).sum(:price).sort.map { |d, v| { date: d, amount: v } },
+        series: paid_runs.where.not(status: "cancelled").group(:date).sum(:price).sort.map { |d, v| { date: d, amount: v } },
         month: (fleet_month.then { { revenue: it[:revenue], cost: it[:cost], profit: it[:profit] } } if Catalogue.allowed?(@user, "profit")) }
     end
 
@@ -241,7 +243,7 @@ module Dashboard
     end
 
     def client_punctuality(from, to)
-      known = runs(from, to).where(status: "completed").where.not(max_delay_minutes: nil).where.not(client_id: nil)
+      known = paid_runs(from, to).where(status: "completed").where.not(max_delay_minutes: nil).where.not(client_id: nil)
       on_time = known.where(max_delay_minutes: ..allowance).group(:client_id).count
       known.group(:client_id).count.to_h { |id, n| [ id, [ n, pct(on_time[id].to_i, n) ] ] }
     end

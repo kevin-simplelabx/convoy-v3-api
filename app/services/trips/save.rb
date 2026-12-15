@@ -2,37 +2,44 @@
 # each other (outbound and "(Return)"): the return copies the outbound and takes its own start, stops, standby and buses.
 module Trips
   class Save < ApplicationService
-    Result = Data.define(:trip, :return_trip)
+    Result = Data.define(:trip, :return_trip, :contact)
 
     # Copied from the outbound trip onto its return.
     RETURN_COPY = %w[client_id client_site_id kind label starts_on days end_mode ends_on occurrence_count skip_public_holidays
                      calendar_id pax luggage_on luggage_cabin luggage_medium luggage_large luggage_extra_large luggage_oversized
                      vehicles_count requestor_name requestor_email requestor_phone guest_is_requestor guest_name guest_phone notes
                      business_unit project booking_ref price price_per price_set price_basis trip_value trip_value_mode
-                     trip_value_rounding operator_cost operator_cancel_rule subcontracted client_end_customer_id service_for
-                     contractor_contact_name contractor_contact_phone require_contractor_app].freeze
+                     trip_value_rounding operator_cost operator_cost_basis operator_cancel_rule subcontracted client_end_customer_id service_for
+                     contractor_contact_name contractor_contact_phone require_contractor_app partner_app_id].freeze
     # Way back stops within this distance of a stop on the way there keep it one two-way trip for billing.
     TWO_WAY_METRES = 200
 
-    def initialize(trip:, attributes:, user:, return_attributes: nil)
+    def initialize(trip:, attributes:, user:, return_attributes: nil, save_contact: nil)
       @trip = trip
       @attributes = attributes
       @return_attributes = return_attributes.presence
       @user = user
+      @save_contact = save_contact.presence
     end
 
     def call
       Trip.transaction do
         @trip.assign_attributes(@attributes)
         check_standby_place!(@trip, "Enter the standby location, or turn off Standby Area")
+        # A shuttle's Route Label is its one label (the sign on the bus, and its name when Trip Name is blank).
+        raise Error, "Enter the Route Label" if @trip.corporate_shuttle? && @trip.route_label.blank?
         @trip.created_by ||= @user
         creating = @trip.new_record?
+        @trip.dry_run.created_by ||= @user if @trip.dry_run? && @trip.dry_run
         @trip.save!
         Timetable.call(@trip) if @trip.corporate_shuttle?
+        # The stops asked for a photo follow Stop Photos until the driver has been briefed (V4-D1).
+        @trip.dry_run.ask_photos! if @trip.dry_run? && @trip.dry_run.briefed_at.nil?
         check_standby_runs!
         return_trip = create_return! if creating && @return_attributes
         Occurrences::Sync.call(trips: [ @trip, return_trip ].compact)
-        Result.new(@trip, return_trip)
+        contact = SaveContact.call(trip: @trip, kind: @save_contact[:kind]) if @save_contact
+        Result.new(@trip, return_trip, contact)
       end
     end
 

@@ -101,7 +101,7 @@ has trips still running (not deleted, last date not passed) or open bookings (wa
 The address and pin come from OneMap on the front end (search the typed address or postal code, send `address`, `lat`, `lng`;
 no pin found → send the typed text only: "No pin found; stops are matched by name").
 
-Site: `{ id, client_id, name, address, lat, lng, school { id, name }, own_billing, billing_name, billing_uen, billing_address,
+Site: `{ id, client_id, client_end_customer_id, name, address, lat, lng, school { id, name }, own_billing, billing_name, billing_uen, billing_address,
 billing_contacts [{ id, name, email, send_as, attention }], shuttle_trips_count, created_at }`.
 Row text: "Billed to <billing_name> | UEN <billing_uen>" when `own_billing`, else "Billed to <client name>";
 sub line "On 2 shuttle trips" (`shuttle_trips_count`), else "Pin set" / "No pin".
@@ -124,6 +124,12 @@ Edit Site body:
   "HQ is on 2 shuttle trips. Unmark it in Stop Details first".
 - `422` "Name is already a site of this client" (any case).
 
+**Customer sites (V4-B3).** A site can belong to a main contractor's customer: send `client_end_customer_id` (one of this client's
+customers, else `422`) on Add / Edit Site; the trip form's "Add as a Site of [customer]" sends it. `GET /clients/:client_id/sites`
+filters with `end_customer_id=<customer id>` (that customer's sites) or `end_customer_id=none` (the client's own sites); without it
+every site comes back. Trip form: when we are the sub-contractor and the Service For customer is picked, list
+`?end_customer_id=<customer>` (label **Customer Site**), else `?end_customer_id=none`.
+
 ### 2.2 Their Customers (Main Contractor)
 
 `GET /clients/:client_id/end_customers` → `{ data: [{ client_id, name, created_at }] }` by name, `POST /clients/:client_id/end_customers { client_end_customer: { name } }` (**201**), `PATCH /clients/:client_id/end_customers/:id { client_end_customer: { name } }` (**200**, renames; the same name check), `DELETE /clients/:client_id/end_customers/:id`.
@@ -142,6 +148,26 @@ Text: none picked → "The client sees every vehicle type you offer…", some �
 "Added by Rachel Tan on 2 Nov 2026"; `note` → "Note for the driver: …".
 `created_by` is `null` for a point a booking admin saved in the Convoy App (the client user is not shown yet): show
 "Added on <date>".
+
+### 2.5 Contacts (V4-B3)
+
+The **Contacts** card of a Managed Client (before Saved Pick-up Points): the client's people and, for a main contractor, the
+contacts of each of their customers. The trip form's Main Contractor Contact / Requestor / Point of Contact pickers read the same list.
+
+| Action | Call |
+| --- | --- |
+| List | `GET /clients/:client_id/contacts` (all), `?end_customer_id=<customer id>` (that customer's), `?end_customer_id=none` (the client's own) |
+| Add | `POST /clients/:client_id/contacts { client_contact: { name, role, phone, email, client_end_customer_id } }` → **201** |
+| Edit | `PATCH /clients/:client_id/contacts/:id` → **200** |
+| Delete | `DELETE /clients/:client_id/contacts/:id` → **204** (kept for history, gone from the list) |
+
+Contact: `{ id, client_id, client_end_customer_id (null = a person of the client), name, role, phone (E.164, "+6563456789"), phone_display ("+65 6345 6789"), email, created_at }`
+by name. `phone` is read as a Singapore number unless it starts with `+` and another country code; show the flag and dialling code from it.
+`422`: name needed, "Phone +12 is not a valid mobile number", email "looks wrong", "Client end customer is not a customer of this client".
+Same company only (`404` for another company's client). Convoy Admin can read, not change (`403`). Any company user may add and edit.
+
+The trip form copies the picked contact into the trip's own text fields (changing a contact later does not rewrite old trips). To save a
+typed contact, see [trips.md § Contacts and partner app on the trip](trips.md#contacts-and-partner-app-on-the-trip-v4-b3).
 
 ## 3. Client Users
 

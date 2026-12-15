@@ -51,7 +51,8 @@ class TripOccurrenceDecorator < ApplicationDecorator
   end
 
   def recurring = school_route ? true : trip.recurring?
-  def color = trip&.color
+  # The route colour stripe on a shuttle's cards (nil for other runs).
+  def color = trip&.corporate_shuttle? ? trip.route_color : nil
   def school = school_route&.plan&.school
 
   # The drawer's Standby Area row for this run ("At the first pick-up point. Report by 13:45 (15 min before the pick-up)",
@@ -79,7 +80,7 @@ class TripOccurrenceDecorator < ApplicationDecorator
       label: r.label, riders: r.riders_count, regular_vehicle_id: regular, regular_plate: regular && Vehicle.find_by(id: regular)&.plate,
       attendant: r.attendant&.slice(:id, :name, :phone),
       replacement: route_replacement,
-      stops: r.stops.map { |s| { name: s.name, time: s.scheduled_time_hm, riders: s.riders_count, lat: s.lat, lng: s.lng } }
+      stops: r.stops.map { |s| { name: s.name, time: Clock.hm(route_stop_minute(s)), riders: s.riders_count, lat: s.lat, lng: s.lng } }
     }
   end
 
@@ -95,7 +96,10 @@ class TripOccurrenceDecorator < ApplicationDecorator
        .merge(plate: rep.vehicle.plate, operator: rep.vehicle.operator&.slice(:id, :name))
   end
 
-  # Minutes at each stop on this date, moved with the run (Today Only shift, calendar change).
+  # A School Bus route stop's time on this date: the route plan's time moved by the run's This Date Only shift.
+  def route_stop_minute(stop) = stop.scheduled_time && stop.scheduled_time + shift_minutes
+
+  # Minutes at each stop on this date, moved with the run (This Date Only shift, calendar change).
   def stop_times(stops)
     return [] if part > 1
 
@@ -110,7 +114,7 @@ class TripOccurrenceDecorator < ApplicationDecorator
 
   def school_route_stops
     am = school_route.plan.session_am?
-    list = school_route.stops.map { |s| { name: s.name, address: nil, use: am ? "pu" : "do", time: Clock.hm(s.scheduled_time), riders: s.riders_count } }
+    list = school_route.stops.map { |s| { name: s.name, address: nil, use: am ? "pu" : "do", time: Clock.hm(route_stop_minute(s)), riders: s.riders_count } }
     school = { name: self.school.name, address: self.school.address, use: am ? "do" : "pu", time: Clock.hm(am ? end_time : start_time), riders: nil }
     am ? list + [ school ] : [ school ] + list
   end

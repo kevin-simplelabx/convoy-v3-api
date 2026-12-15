@@ -2,7 +2,8 @@
 # 5 minutes). Only change alerts exist, as in the HTML; Reminder, Running Late and Notices are saved settings only.
 #   Bus change     1 hour before the bus reaches the rider's stop, with the bus as it stands then; once more at once if it
 #                  changes again (the vehicle is in the key). A change made less than an hour before alerts at once. Never on a
-#                  No Fixed Bus route, never for a relief driver alone.
+#                  No Fixed Bus route, never for a relief driver alone, never for a run already covered by a sent Bus Change
+#                  Notice on that bus (V4-E1: the office told riders already; BusChangeNotices::Deliver).
 #   Cancelled      at once (runs of the next 14 days), with the next bus.
 #   No / changed   the day before at 12:00 (public holiday, the client's day off, calendar shift), once per change.
 # For the timings and weekdays ticked in the route's Alert Settings (the default for the usual route), links that are accepted
@@ -48,6 +49,7 @@ module ConvoyApp
         usuals = ShuttleUsual.includes(:trip_run).where(app_account_id: ids).index_by { [ it.app_account_id, it.client_id ] }
         @bells = ShuttleStopBell.where(app_account_id: ids, on: true).pluck(:app_account_id, :trip_id, :direction, :trip_stop_id).group_by { it.first(3) }
         trips = Shuttles.trips_of(riders.map(&:client_id).uniq, today).to_a.group_by(&:client_id)
+        @told = told(trips.values.flatten.map(&:id), today)
         @days = {}
         rows = riders.flat_map do |rider|
           usual = UsualOf.new(usuals[[ rider.app_account_id, rider.client_id ]])
@@ -100,6 +102,7 @@ module ConvoyApp
             occs.filter_map do |occ|
               change = days.change(occ)
               next unless change&.dig(:kind) == "bus" && occ.ends_at > @now
+              next if told?(occ)
 
               # Only worked out for a run whose bus changed (rare), once per rider and run.
               stop = rider_stop(rider, trip, run, usual, occs.first) or next
@@ -136,6 +139,18 @@ module ConvoyApp
                        until_at: tomorrow.end_of_day) ]
         else
           []
+        end
+      end
+
+      # Sent Bus Change Notices of these routes in force today / tomorrow: { trip_id => [[scope, effective_from, to_vehicle_id, occurrence_ids]] }.
+      def told(trip_ids, today)
+        BusChangeNotice.sent.where(trip_id: trip_ids, effective_from: ..(today + 1))
+                       .pluck(:trip_id, :scope, :effective_from, :to_vehicle_id, :occurrence_ids).group_by(&:first).transform_values { it.map { |r| r.drop(1) } }
+      end
+
+      def told?(occ)
+        (@told[occ.trip_id] || []).any? do |scope, from, vehicle_id, ids|
+          vehicle_id == occ.vehicle_id && (scope == "later" ? from <= occ.date : ids.include?(occ.id))
         end
       end
 

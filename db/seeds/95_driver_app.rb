@@ -49,9 +49,9 @@ with_company("SD") do
     # the bell line, for a switch entry changed rather than created (only a new entry rings it)
     [ [ frankie_bus, eric ], [ eric_bus, frankie ] ].each do |bus, driver|
       entry = bus.driver_schedules.find_by(starts_on: tomorrow, start_time: 720)
-      next if DriverNotification.exists?(driver:, kind: "vehicle_switch", vehicle: bus, created_at: today.beginning_of_day..)
+      next if DriverNotification.exists?(driver:, kind: "vehicle_assigned", vehicle: bus, created_at: today.beginning_of_day..)
 
-      DriverApp::RunNotifications.vehicle_switch(entry)
+      DriverApp::RunNotifications.vehicle_assigned(entry)
     end
 
     account = DriverAccount.find_by(phone: eric.phone)
@@ -325,4 +325,25 @@ end
 
   changes.each { |at, state| account.shift_events.create!(on_shift: state, at:, source: "manual") }
   account.update_columns(on_shift: on, shift_changed_at: changes.last.first) # rubocop:disable Rails/SkipsModelValidations
+end
+
+# Live Map, On Shift No Vehicle (V4-A4): Haziq Rahman (own driver, no default vehicle) is on shift since this morning with a
+# place and a phone model. The place is moved to "a minute ago" on every seed so the sample stays live.
+with_company("SD") do
+  company = ActsAsTenant.current_tenant
+  haziq = Driver.find_or_initialize_by(phone: "+6590077811")
+  haziq.update!(name: "Haziq Rahman", status: :active) if haziq.new_record?
+  account = DriverAccount.for_phone!(haziq.phone).tap(&:link_memberships!)
+  account.update!(name: account.name || haziq.name, phone_verified_at: account.phone_verified_at || Time.current)
+  since = Time.current.change(hour: 7, min: 15)
+  since -= 1.day if since > Time.current
+  unless account.shift_events.exists?
+    account.shift_events.create!(on_shift: true, at: since, source: "manual")
+    account.update_columns(on_shift: true, shift_changed_at: since) # rubocop:disable Rails/SkipsModelValidations
+  end
+  place = account.location || account.build_location
+  place.update!(lat: 1.2816, lng: 103.8636, gps_signal: "good", recorded_at: 1.minute.ago, still_here_at: nil, company_id: company.id)
+  jwt = account.jwts.find_by("jti LIKE 'seed-haziq-%'") ||
+        account.jwts.create!(jti: "seed-haziq-#{SecureRandom.hex(4)}", exp: 27.days.from_now, name: "iPhone 15", last_used_at: Time.current)
+  DriverDevice.find_or_initialize_by(driver_jwt: jwt).update!(driver_account: account, platform: "ios", push_token: "seed-haziq-push-token", model: "iPhone 15")
 end

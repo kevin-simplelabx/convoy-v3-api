@@ -43,6 +43,9 @@ production:
   app_alerts:
     class: AppAlertsJob
     schedule: every minute
+  bus_change_notices:
+    class: BusChangeNoticesJob
+    schedule: every minute
   app_accounts_purge:
     class: AppAccountsPurgeJob
     schedule: every day at 3:30am
@@ -52,6 +55,9 @@ production:
   driver_accounts_purge:
     class: DriverAccountsPurgeJob
     schedule: every day at 3:45am
+  road_legs_purge:
+    class: RoadLegsPurgeJob
+    schedule: every day at 4:00am
   # Database to S3 (production only; does nothing without S3, e.g. staging). Backups::Database
   database_backup:
     class: DatabaseBackupJob

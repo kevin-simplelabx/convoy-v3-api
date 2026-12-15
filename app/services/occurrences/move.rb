@@ -3,17 +3,24 @@
 # - scope "later": From This Date On, written as an assignment (shown on the Assign page).
 # - a trip that does not repeat, or a drop on the first date of a series, changes the trip's own vehicle.
 # A non-own bus may carry the cost agreed with its operator: per run, day, month, or per hour (Disposal).
+# A recurring trip's runs put on another bus carry a Bus Change Notice (V4-E1, BusChangeNotices): `notice` send | pending | skip
+# (the ask rule, 1 hour – 7 days ahead) and `notify_now` (over 7 days); `notice` (reader) is the row written, if any. It is sent
+# after the commit (Send Now, Notify Now, or by Convoy under 1 hour).
 module Occurrences
   class Move < ApplicationService
     SCOPES = %w[one later].freeze
 
-    def initialize(occurrence:, vehicle:, scope:, user:, cost: nil, cost_basis: nil, lock_version: nil)
+    attr_reader :notice
+
+    def initialize(occurrence:, vehicle:, scope:, user:, cost: nil, cost_basis: nil, lock_version: nil, notice: nil, notify_now: false)
       @occ = occurrence
       @vehicle = vehicle
       @scope = scope.to_s
       @user = user
       @cost = cost.presence&.to_d
       @basis = cost_basis.presence || "run"
+      @notice_choice = notice
+      @notify_now = notify_now
       @occ.lock_version = lock_version.to_i if lock_version.present?
     end
 
@@ -23,31 +30,46 @@ module Occurrences
       raise Error, "This run does not run that day (#{@occ.skip_reason})" if @occ.skipped?
 
       trip = @occ.trip
-      TripOccurrence.transaction do
+      from_vehicle = @occ.vehicle
+      creator = nil
+      moved = TripOccurrence.transaction do
         @occ.touch # checks lock_version
         members = Members.on_date(@occ)
         if !trip.recurring? || (@scope == "later" && @occ.date <= trip.starts_on) then change_trip(trip, members)
-        elsif @scope == "one" then members.each { |m| override(m, members.size) }.then { resync(trip) }
+        elsif @scope == "one" then members.each { |m| override(m, members.size) }.then { resync(trip) }.then { bell.flush }
         else assign_from_here(trip, members)
         end
-        members.map(&:reload)
+        members.map(&:reload).tap do |runs|
+          creator = BusChangeNotices::Create.new(trip:, members: runs, from_vehicle:, to_vehicle: @vehicle, scope: @scope, user: @user,
+                                                 choice: @notice_choice, notify_now: @notify_now)
+          @notice = creator.call
+        end
       end
+      @notice = BusChangeNotices::Deliver.call(notice: @notice, as: creator.deliver_as, user: @user) || @notice.reload if creator&.deliver_as
+      moved
     end
 
     private
 
     def fleet = @fleet ||= Fleet.new
 
-    # This date only: the bus, its driver and operator; the cost when one was given.
+    # This date only: the bus, its driver and operator; the cost when one was given. Like Edit#save!, the run shows as New
+    # again in the Driver app and the drivers' bells ring (today / tomorrow), as Sync does for the other scopes.
     def override(occ, member_count)
-      attrs = Occurrences.vehicle_attrs(fleet, occ.trip, @vehicle&.id, occ.date)
+      attrs = Occurrences.vehicle_attrs(fleet, occ.trip, @vehicle&.id, occ.date, minutes: occ.end_time - occ.start_time)
       fields = occ.overridden_fields | [ "vehicle_id" ]
       if @cost && @vehicle && !@vehicle.own?
         attrs[:operator_cost] = cost_per_run(occ, member_count)
         fields |= [ "operator_cost" ]
       end
-      occ.update!(attrs.merge(overridden_fields: fields))
+      before = occ.attributes.symbolize_keys
+      occ.assign_attributes(attrs.merge(overridden_fields: fields))
+      occ.driver_seen_at = nil if Sync::DRIVER_SEES.any? { occ.will_save_change_to_attribute?(it) }
+      occ.save!
+      bell.changed(occ, before, occ.attributes.symbolize_keys)
     end
+
+    def bell = @bell ||= DriverApp::RunNotifications.new
 
     # Replacements on the new bus (Driver Away, Vehicle Down) apply to the moved runs too.
     def resync(trip)
@@ -74,7 +96,7 @@ module Occurrences
         assignee: @vehicle.nil? ? "none" : (@vehicle.own? ? "own" : "operator"),
         operator: @vehicle&.operator, vehicle: @vehicle,
         pay_amount: @vehicle && !@vehicle.own? ? (@cost || Assignments.agreed_pay(trip, @vehicle.operator_id)&.first) : nil,
-        pay_basis: %w[run day month].include?(@basis) ? @basis : "run"
+        pay_basis: %w[run day month hour].include?(@basis) ? @basis : "run"
       )
     end
 

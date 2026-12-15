@@ -15,6 +15,8 @@ class TripOccurrenceBlueprint < ApplicationBlueprint
   field(:original_plate) { |o| o.original_vehicle&.plate }
   field(:recurring) { |o| o.recurring }
   field(:color) { |o| o.color }
+  # Dry Run card (grey, hatched): { goal, due_at, photo_stops, source, ... }; null on other runs.
+  field(:dry_run) { |o| o.trip&.decorate&.dry_run_info }
   field(:school_route_id) { |o| o.school_route_id }
   # Two-way trips: the other trip of the pair (purple link line from the outbound run to its return).
   field(:pair_trip_id) { |o| o.trip&.pair_id }

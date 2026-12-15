@@ -1,0 +1,2 @@
+class ClientContactPolicy < ClientPolicy
+end

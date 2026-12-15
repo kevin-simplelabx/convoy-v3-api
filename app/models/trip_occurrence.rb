@@ -166,6 +166,9 @@ class TripOccurrence < ApplicationRecord
   # Runs that are on the Scheduler, lists, pay and invoices (not removed, not skipped by the calendar).
   scope :visible, -> { where.not(status: %w[removed skipped]) }
   scope :unassigned, -> { scheduled.where(vehicle_id: nil) }
+  # Paid work only: a Dry Run (V4-D1) is a real bus on the road but never money (client invoices, operator pay, driver pay
+  # and bonuses, Vehicle P&L, Dashboard revenue) and not timed against the clock (punctuality, Ops Control late alerts).
+  scope :without_dry_runs, -> { where.not(kind: "dry_run") }
   scope :for_vehicle, ->(vehicle) { where(vehicle:) }
   # A driver's runs: own drivers by driver_id, operator drivers by operator_driver_id.
   scope :for_driver, ->(driver) { driver.is_a?(OperatorDriver) ? where(operator_driver: driver) : where(driver:) }

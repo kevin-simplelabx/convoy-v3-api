@@ -395,6 +395,8 @@ Vehicle adds `financial` (the form fields + `schedule_file { url, name }`), `sch
 - Reading a schedule fills only empty fields and marks the instalments it shows as paid. A schedule for another plate:
   `422` "This schedule is for PD1234A, not PC7475L. Use Anyway or Remove File first" → resend with `use_anyway: true`.
 
+A rental bus (`ownership_type: "rental"`, [fleet.md § 1.6](fleet.md#16-ownership-owned-or-rental-add-vehicle-and-add-operator-vehicle)) cannot be given a purchase or loan: `PATCH /finance/vehicles/:vehicle_id` returns `422` "A rental bus has no purchase or loan. Its rent is the Rental line". Its row in `GET /finance/vehicles` stays with `status: "no_details"`.
+
 Vehicle record `financials`: `{ status, funding, purchase_price, bought_on, lender, loan_amount, monthly, owed, ends_on }`, `{ status: "no_details" }`,
 or `null` for users without `vehfin` and operator buses.
 
@@ -442,6 +444,7 @@ biggest first; `%` = amount ÷ the parent's amount. Empty `children` = "No furth
 | "Driver Salary (auto)" | driver | — |
 | "Employer CPF (auto)" | "<driver> at x%" | — |
 | Manual entries | the note ("No note"; revenue "Entered without a note") | — |
+| "Rental (auto)" | the rental company | — |
 | Insurance, Depreciation, Loan Interest / Instalments, Down Payment, Purchase | — | — |
 
 What is counted (each month):
@@ -455,6 +458,7 @@ What is counted (each month):
 | "Fuel and Energy (auto)" | cost | Fuel & Energy entries |
 | "Maintenance (auto)" | cost | Completed maintenance visits (with GST) |
 | "Driver Salary (auto)", "Employer CPF (auto)" | cost | Each default driver's pay scheme for the month with no trips (fixed pay and top-up), × the share of the month they were the bus's default driver; CPF for Citizens / PR by age band (KYC) |
+| "Rental (auto)" | cost | A rental bus's monthly price from `starts_on` to `ends_on` (no end date: up to the end of this month). A partial first or last month is prorated by days: price × days rented ÷ days in the month, e.g. S$3,100 from the 10th of a 30-day month = 21 days = S$2,170. Dive: the rental company. A rental bus has no Purchase / Down Payment / Loan Instalments / Loan Interest / Depreciation lines |
 | "Depreciation" (profit) | cost | Purchase price over the months to COE expiry (else 120 months) from the buying month |
 | "Loan Interest" (profit) | cost | Interest of each instalment in its due month |
 | "Purchase" / "Down Payment", "Loan Instalments" (cash) | cost | In the buying month / each instalment's due month |

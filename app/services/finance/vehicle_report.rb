@@ -137,7 +137,7 @@ module Finance
     def running_total(series) = @period == "month" ? series.last[:running_total] : nil
 
     # Runs done in the period (up to today) with a client price.
-    def billed_runs = TripOccurrence.between(@from, [ @to, @today ].min).where.not(status: %w[cancelled removed skipped]).where("price > 0")
+    def billed_runs = TripOccurrence.without_dry_runs.between(@from, [ @to, @today ].min).where.not(status: %w[cancelled removed skipped]).where("price > 0")
 
     # Runs needed at this period's average trip price to cover the cost not covered by other revenue (none below 0).
     def break_even(pl, runs)

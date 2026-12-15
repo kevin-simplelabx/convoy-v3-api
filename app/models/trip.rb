@@ -43,6 +43,7 @@
 #  occurrence_count         :integer
 #  operator_cancel_rule     :string           default("done"), not null
 #  operator_cost            :decimal(12, 2)
+#  operator_cost_basis      :string           default("run"), not null
 #  paid_months_mode         :string           default("all"), not null
 #  pax                      :integer          default(0), not null
 #  price                    :decimal(12, 2)   default(0.0), not null
@@ -92,11 +93,12 @@
 #  booking_trip_id          :bigint
 #  calendar_id              :bigint
 #  client_end_customer_id   :bigint
-#  client_id                :bigint           not null
+#  client_id                :bigint
 #  client_site_id           :bigint
 #  company_id               :bigint           not null
 #  created_by_id            :bigint
 #  pair_id                  :bigint
+#  partner_app_id           :bigint
 #
 # Indexes
 #
@@ -112,6 +114,7 @@
 #  index_trips_on_created_by_id                         (created_by_id)
 #  index_trips_on_discarded_at                          (discarded_at)
 #  index_trips_on_pair_id                               (pair_id)
+#  index_trips_on_partner_app_id                        (partner_app_id)
 #  index_trips_on_route_tags                            (route_tags) USING gin
 #
 # Foreign Keys
@@ -124,6 +127,7 @@
 #  fk_rails_...  (company_id => companies.id)
 #  fk_rails_...  (created_by_id => users.id)
 #  fk_rails_...  (pair_id => trips.id)
+#  fk_rails_...  (partner_app_id => partner_apps.id)
 #
 # A trip template, one-off or recurring. Its runs on each date and vehicle are occurrences (Phase 4).
 # Times are minutes after midnight ("HH:MM" accepted); end_time passes 1440 when the trip ends after midnight.
@@ -137,14 +141,14 @@ class Trip < ApplicationRecord
 
   KIND_NAMES = {
     "ad_hoc" => "Ad Hoc / Charter", "corporate_shuttle" => "Corporate Shuttle", "airport_transfer" => "Airport Transfer",
-    "disposal" => "Disposal", "school_run" => "School Run"
+    "disposal" => "Disposal", "school_run" => "School Run", "dry_run" => "Dry Run"
   }.freeze
   # Trip numbers kept for a series that never ends (one per day, about 10 years).
   NEVER_BLOCK_DAYS = 3653
   MAX_VEHICLES = 20
   MAX_ATTACHMENTS = 10
   # Everything the trip form and drawer show, loaded at once.
-  FULL_INCLUDES = [ :client, :pair, :standby, :attachments, :route_vias, :run_groups,
+  FULL_INCLUDES = [ :client, :partner_app, :pair, :standby, :attachments, :route_vias, :run_groups, { dry_run: :source_trip },
                     { stops: %i[photos students], vehicle_slots: :vehicle, vehicle_requirements: :vehicle_type, standby: :photos,
                       runs: [ :times, { slots: :vehicle }, { trip: :stops } ], price_cells: :trip_run } ].freeze
   WEEKDAYS = (0..6).freeze
@@ -156,10 +160,13 @@ class Trip < ApplicationRecord
     Realtime.runs_changed(TripOccurrence.where(trip_id: id, date: today..today + 1).where(started_at: nil).visible)
   end
 
-  belongs_to :client
+  # Every trip has a client except a Dry Run, where it is optional (Q5; CHECK trips_client_unless_dry_run).
+  belongs_to :client, optional: true
   belongs_to :client_site, optional: true
   belongs_to :calendar, optional: true
   belongs_to :client_end_customer, optional: true
+  # The main contractor's app the driver must use (Require Main Contractor App > Which App); cleared when the switch is off.
+  belongs_to :partner_app, optional: true
   belongs_to :booking_trip, optional: true, inverse_of: :scheduler_trips
   belongs_to :pair, class_name: "Trip", optional: true
   belongs_to :created_by, class_name: "User", optional: true
@@ -170,6 +177,8 @@ class Trip < ApplicationRecord
   has_many :vehicle_requirements, class_name: "TripVehicleRequirement", dependent: :destroy, inverse_of: :trip
   has_many :vehicle_slots, -> { order(:slot_no) }, class_name: "TripVehicleSlot", dependent: :destroy, inverse_of: :trip
   has_one :standby, class_name: "TripStandby", dependent: :destroy, inverse_of: :trip
+  # A Dry Run's own details (purpose, photos asked, deadline, note); nil on every other kind.
+  has_one :dry_run, class_name: "TripDryRun", dependent: :destroy, inverse_of: :trip
   has_many :attachments, class_name: "TripAttachment", dependent: :destroy, inverse_of: :trip
   # validate: false: run errors are added to the trip as plain sentences (timetable_complete)
   has_many :runs, -> { order(:direction, :position) }, class_name: "TripRun", dependent: :destroy, inverse_of: :trip,
@@ -189,6 +198,12 @@ class Trip < ApplicationRecord
   enum :trip_value_mode, { trips: "trips", hours: "hours" }, prefix: :trip_value_by, validate: true
   enum :trip_value_rounding, { up: "up", down: "down" }, prefix: :round, validate: true
   enum :operator_cancel_rule, { done: "done", full: "full" }, prefix: :operator_paid, validate: true
+  # What the Operator Budget (operator_cost) is per: a shuttle picks run / day / month; a Disposal priced per hour is per
+  # hour; every other trip is per trip (one run). Never paid by itself (Q4), but run / hour / trip budgets are copied onto
+  # runs on an operator's bus as their cost, as before; day and month only pre-fill agreed pay.
+  enum :operator_cost_basis, { run: "run", day: "day", month: "month", hour: "hour", trip: "trip" }, prefix: :operator_budget_per, validate: true
+  SHUTTLE_BUDGET_BASES = %w[run day month].freeze
+  RUN_COST_BASES = %w[run hour trip].freeze
   enum :airport_direction, { arrival: "arrival", departure: "departure" }, validate: { allow_nil: true }
   enum :price_by, { all: "all", direction: "direction", run: "run" }, prefix: :price_by, validate: true
   enum :trip_value_per, { run: "run", day: "day" }, prefix: :trip_value_per, validate: true
@@ -200,6 +215,7 @@ class Trip < ApplicationRecord
 
   accepts_nested_attributes_for :stops, :route_vias, :vehicle_requirements, :vehicle_slots, :attachments, :runs, allow_destroy: true
   accepts_nested_attributes_for :standby, allow_destroy: true, update_only: true
+  accepts_nested_attributes_for :dry_run, update_only: true
 
   normalizes :days, with: ->(v) { Array(v).compact_blank.map(&:to_i).uniq.sort }
   tag_list :route_tags
@@ -222,10 +238,12 @@ class Trip < ApplicationRecord
   before_validation :fill_defaults
   before_validation :shuttle_times_from_first_run, if: :corporate_shuttle?
   before_validation :school_run_times, if: :school_run?
+  before_validation :ad_hoc_stop_times, if: :ad_hoc?
   before_validation :work_out_end_time
   before_validation :work_out_last_date
 
   validates :title, :starts_on, presence: true
+  validates :client, presence: { message: :required }, unless: :dry_run?
   validates :start_time, presence: true, numericality: { in: 0...1440 }, allow_nil: false
   validates :end_time, presence: true
   validates :hours, numericality: { greater_than: 0 }, if: :disposal?
@@ -238,12 +256,20 @@ class Trip < ApplicationRecord
   validates :trip_value, numericality: { greater_than_or_equal_to: 0 }
   validates :wait_minutes, numericality: { greater_than: 0, message: "must be entered for an arrival" }, if: -> { airport_transfer? && arrival? }
   validates :airport_direction, presence: true, if: :airport_transfer?
+  before_validation { self.partner_app = nil unless require_contractor_app }
+  validate :partner_app_active, if: -> { partner_app_id_changed? && partner_app }
   validate :end_differs_from_start
   validate :recurrence_complete
   validate :route_complete
   validate :vehicles_complete
   validate :belongs_to_client
   validate :timetable_complete, if: :corporate_shuttle?
+  validate :dry_run_complete, if: :dry_run?
+  validate :kind_kept_for_dry_run, on: :update
+  validate :stop_times_in_order, if: :ad_hoc?
+  validates :operator_cost, numericality: { greater_than_or_equal_to: 0 }, allow_nil: true
+  validates :operator_cost_basis, inclusion: { in: SHUTTLE_BUDGET_BASES, message: "for a shuttle is per run, per day or per month" },
+                                  if: :corporate_shuttle?
   validates :session, presence: true, if: :school_run?
   validates :unpaid_month_share, numericality: { only_integer: true, in: 0..100 }
   validate { errors.add(:unpaid_months, "must be months 1 to 12") if unpaid_months.any? { |m| !m.to_i.between?(1, 12) } }
@@ -270,7 +296,7 @@ class Trip < ApplicationRecord
     term = q.to_s.strip
     number = term.delete_prefix("TID").to_i
     like = "%#{sanitize_sql_like(term)}%"
-    left_joins(:client).where("trips.title ILIKE :q OR clients.name ILIKE :q OR trips.label ILIKE :q", q: like)
+    left_joins(:client).where("trips.title ILIKE :q OR clients.name ILIKE :q OR trips.label ILIKE :q OR trips.route_label ILIKE :q", q: like)
                        .or(left_joins(:client).where(trip_no: ..number).where("trips.trip_no + trips.trip_no_count > ?", number))
   }
 
@@ -313,6 +339,14 @@ class Trip < ApplicationRecord
   # Text colour on the route chip: dark on Yellow, white on the rest (nil when there is no chip).
   def route_text_color = route_color && (DARK_TEXT_ROUTE_COLORS.include?(route_color) ? "#212121" : "#FFFFFF")
 
+  # The budget a run on an operator's bus gets as its cost when no pay is agreed (nil for a per day / per month budget);
+  # per hour is times the run's minutes.
+  def run_operator_cost(minutes = end_time - start_time)
+    return nil unless operator_cost && RUN_COST_BASES.include?(operator_cost_basis)
+
+    operator_budget_per_hour? ? (operator_cost * minutes / 60).round(2) : operator_cost
+  end
+
   private
 
   def fill_defaults
@@ -321,20 +355,42 @@ class Trip < ApplicationRecord
     # Only a Corporate Shuttle has a head count option (a School Run counts when it has no name list, the rest never count).
     self.head_count = false unless corporate_shuttle?
     # Route label + colour belong to a Corporate Shuttle only (ignored on other kinds); a shuttle always has a colour.
+    # A shuttle has no Passengers field (pax 0) and picks its budget basis; the other kinds' basis follows the kind.
     if corporate_shuttle?
       self.route_color ||= DEFAULT_ROUTE_COLOR
+      self.pax = 0
     else
       self.route_label = self.route_color = nil
+      self.operator_cost_basis = disposal? && hourly_rate? ? "hour" : "trip"
     end
+    dry_run_defaults if dry_run?
     # A trip for a main contractor is sub-contracted unless the form says otherwise.
-    self.subcontracted = true if new_record? && client&.main_contractor? && !subcontracted_changed?
+    self.subcontracted = true if new_record? && client&.main_contractor? && !subcontracted_changed? && !dry_run?
     self.service_for = client_end_customer.name if client_end_customer && service_for.blank?
     self.title = default_title if title.blank?
   end
 
-  # Trip Name is optional: the Service For customer on a sub-contracted trip, else the client.
+  # Trip Name is optional: a shuttle's Route Label (the sign on the bus), else the Service For customer on a
+  # sub-contracted trip, else the client.
   def default_title
-    (subcontracted? && service_for.presence) || client&.name
+    return "Dry Run" if dry_run?
+
+    (corporate_shuttle? && route_label) || (subcontracted? && service_for.presence) || client&.name
+  end
+
+  # A Dry Run is never paid work (Q5, Q6): no client price, no driver pay, no operator budget, no passengers or luggage.
+  def dry_run_defaults
+    self.price = 0
+    self.trip_value = 0
+    self.operator_cost = nil
+    self.pax = 0
+    self.hourly_rate = self.meet_and_greet = self.luggage_on = self.subcontracted = false
+    self.meet_and_greet_fee = 0
+    self.price_per = "route"
+    self.price_set = "same"
+    self.price_basis = "trip"
+    vehicle_slots.each { it.price = nil }
+    build_dry_run if dry_run.nil?
   end
 
   # Disposal ends after its hours; an end at or before the start means the next day.
@@ -394,6 +450,45 @@ class Trip < ApplicationRecord
     self.pax = [ count, pax.to_i ].max if count.positive?
   end
 
+  # Ad Hoc / Charter "Set times at each stop": the pick-up's time is the start and the drop-off's time the end. Without
+  # stop times nothing changes. Checked in stop_times_in_order.
+  def ad_hoc_stop_times
+    timed = timed_stops
+    return if timed.empty? || timed.first[0] != outbound_in_order.first || timed.last[0] != outbound_in_order.last
+
+    self.start_time = timed.first[1]
+    self.end_time = timed.last[1]
+  end
+
+  def stop_times_in_order
+    timed = timed_stops
+    return if timed.empty?
+
+    errors.add(:base, "Enter the time at the pick-up point, or clear the stop times") if timed.first[0] != outbound_in_order.first
+    errors.add(:base, "Enter the time at the drop-off point, or clear the stop times") if timed.last[0] != outbound_in_order.last
+    timed.each_cons(2) do |(a, at), (b, bt)|
+      next if bt >= at
+
+      errors.add(:base, "The time at #{b.name} (#{Clock.hm(b.scheduled_time)}) is before the time at #{a.name} " \
+                        "(#{Clock.hm(a.scheduled_time)}). Stop times must not go back")
+    end
+    errors.add(:base, "Stop times must be within 24 hours of the pick-up") if timed.last[1] - timed.first[1] >= 1440
+  end
+
+  def outbound_in_order = outbound_stops.reject(&:marked_for_destruction?).sort_by(&:position)
+
+  # [[stop, minute]] for outbound stops with a time, in travel order. A time that goes back 12 hours or more from the one
+  # before is the next day (23:40 then 00:10 = 1450); a smaller step back stays as it is, so it shows as going back.
+  def timed_stops
+    day = 0
+    prev = nil
+    outbound_in_order.select(&:scheduled_time).map do |s|
+      day += 1440 if prev && s.scheduled_time + day <= prev - 720
+      prev = s.scheduled_time + day
+      [ s, prev ]
+    end
+  end
+
   def end_differs_from_start
     errors.add(:end_time, "must be different from the start time") if start_time && end_time && end_time == start_time
   end
@@ -406,12 +501,16 @@ class Trip < ApplicationRecord
     errors.add(:occurrence_count, "must be at least 1") if ends_count? && occurrence_count.to_i < 1
   end
 
+  def partner_app_active
+    errors.add(:partner_app, "is switched off") unless partner_app.active?
+  end
+
   def route_complete
     kept = stops.reject(&:marked_for_destruction?)
     errors.add(:stops, "have two points in the same place in the order") if kept.map { |s| [ s.direction, s.position ] }.uniq.size < kept.size
     out = kept.select { |s| s.direction == 1 }
     errors.add(:base, "Enter the pick-up point") if out.empty?
-    errors.add(:base, "Enter the drop-off point") if !disposal? && out.size < 2
+    errors.add(:base, "Enter the drop-off point") if !disposal? && !dry_run? && out.size < 2
   end
 
   def vehicles_complete
@@ -420,6 +519,22 @@ class Trip < ApplicationRecord
     slots = vehicle_slots.reject(&:marked_for_destruction?)
     errors.add(:vehicle_slots, "can't be more than the vehicles required") if slots.any? { |s| s.slot_no > vehicles_count }
     errors.add(:vehicle_slots, "have the same slot twice") if slots.map(&:slot_no).uniq.size < slots.size
+  end
+
+  # A dry run is a one-off trip on our own or a managed bus, with nobody on board.
+  def dry_run_complete
+    errors.add(:base, "A dry run is a one-off trip: it has no repeat days") if recurring?
+    if vehicle_slots.reject(&:marked_for_destruction?).any? { it.vehicle&.ownership == "external" }
+      errors.add(:base, "A dry run goes on our own bus or a managed bus")
+    end
+    errors.add(:base, "A dry run has no passengers") if stops.reject(&:marked_for_destruction?).any? { |s| s.students.reject(&:marked_for_destruction?).any? }
+  end
+
+  # Runs, pay and invoices read the kind, so a trip can't turn into a dry run or back.
+  def kind_kept_for_dry_run
+    return unless kind_changed? && kind_was.present? && [ kind, kind_was ].include?("dry_run")
+
+    errors.add(:kind, dry_run? ? "can't change to Dry Run: create a dry run from the trip instead" : "can't change: a dry run stays a dry run")
   end
 
   def belongs_to_client

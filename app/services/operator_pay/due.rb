@@ -25,7 +25,7 @@ module OperatorPay
     private
 
     def runs
-      scope = TripOccurrence.visible.where.not(operator_id: nil).between(@today.beginning_of_month << 3, @today.end_of_month)
+      scope = TripOccurrence.visible.without_dry_runs.where.not(operator_id: nil).between(@today.beginning_of_month << 3, @today.end_of_month)
                             .includes(:operator, :trip).chronological
       scope = scope.where(operator_id: @operator_id) if @operator_id
       list = scope.to_a

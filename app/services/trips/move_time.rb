@@ -1,6 +1,6 @@
 # Save Time over a whole trip (a one-off trip, or from the first run of a recurring trip with no time changes yet): the
 # trip itself moves, not one run. Its start and end and every stop time (on a shuttle: that run's times) move by the
-# same minutes; the flight time stays. Shifts set on its runs by Today Only are dropped, so each run takes the new time.
+# same minutes; the flight time stays. Shifts set on its runs by This Date Only are dropped, so each run takes the new time.
 # Goes through Trips::Save: the trip's own checks apply and its runs are synced.
 module Trips
   class MoveTime < ApplicationService

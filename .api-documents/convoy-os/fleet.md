@@ -85,6 +85,8 @@ The row fields plus:
 | Field | Description |
 | --- | --- |
 | `fuel_type` | What the bus runs on: `diesel`, `petrol`, `electric`, `hybrid` or null ([scheduler.md § 14.1](scheduler.md#141-vehicle)) |
+| `ownership_type` | `owned` (bought or on loan) or `rental`. Own buses only; an operator's bus is always `owned` (section 1.6). Also on the list rows. `ownership` (`own` / `managed` / `external`) is unchanged |
+| `rental` | Only when `ownership_type` is `rental`, else `null`: `{ rental_company, monthly_price, starts_on, ends_on, agreement, document_read_id }`; `agreement` = `{ url, name, size, content_type }` or `null` |
 | `registered_on`, `chassis_number`, `engine_number`, `coe_expires_on`, `road_tax_expires_on` | Log card details (editable on the vehicle form, [scheduler.md § 14.1](scheduler.md#141-vehicle)) |
 | `upcoming_drivers` | Default driver changes still to come (own buses): `[{ starts_on, start_time, driver: { id, name } \| null }]`. "Starts on" text (add the time when not "00:00") |
 | `fuel` | Fuel & Energy summary (section 8.5) |
@@ -98,6 +100,7 @@ Record sections and their calls:
 | Usual Driver, Change Driver (managed) | 1.5 below |
 | Log Card | `GET /vehicles/:vehicle_id/log_cards` |
 | Insurance (status badge, current and past policies) | `GET /vehicles/:vehicle_id/insurance_policies` |
+| Depot (own buses) | `GET /vehicles/:vehicle_id/depots` (1.7) |
 | Edit | The vehicle form ([scheduler.md § 14](scheduler.md#14-edit-vehicle)) |
 
 ### 1.4 Delete Vehicle: `DELETE /vehicles/:id`
@@ -136,6 +139,39 @@ When a choice is picked, show what will happen: `GET /operator_drivers/assign_pr
 422: `"PX9 is not a bus of Hup Seng"`, `"Chen has not accepted the invite yet"`.
 
 ---
+
+### 1.6 Ownership: Owned or Rental, Add Vehicle and Add Operator Vehicle
+
+**Fleet & People > Vehicles > Add** always makes one of our own buses (no Owner field). **Partners > Operator Vehicles > Add** is the same
+call with an operator.
+
+`POST /vehicles` and `PATCH /vehicles/:id` (JSON, or multipart when `rental[agreement]` is a file):
+
+```json
+{ "vehicle": { "plate": "PD6604E", "seats": 40, "ownership_type": "rental" },
+  "rental": { "rental_company": "Lion City Coach Rentals", "monthly_price": 3200, "starts_on": "2026-09-10", "ends_on": null },
+  "document_read_id": 123, "use_anyway": false, "operator_vehicle": false }
+```
+
+| Field | Description |
+| --- | --- |
+| `vehicle.ownership_type` | `owned` (default) or `rental` |
+| `rental.rental_company`, `monthly_price`, `starts_on` | Required for a rental. `ends_on` is optional (empty = no end) and must not be before `starts_on` |
+| `rental.agreement` | PDF, jpg, png, webp or heic, 1 byte to 5 MB (`422` otherwise). `rental.remove_agreement: true` removes it |
+| `document_read_id` | A finished read of kind `rental_agreement` (`POST /document_reads { kind: "rental_agreement", file }`, then poll). It fills only the **empty** rental fields (typed values win), keeps the file as the agreement when none was sent, and links the read. `422`: "That read was for a …", "The agreement is still being read", "This agreement is for PE7001K, not PD6604E. Use Anyway or Remove File first" (resend with `use_anyway: true`) |
+| `operator_vehicle` | `true` from Operator Vehicles > Add: `422` "Pick the operator this bus belongs to" without `vehicle.operator_id` |
+
+- `PATCH` may leave out `vehicle` (rental only). Switching `ownership_type` to `owned` removes the rental and its file.
+- A bus with an operator cannot be a rental (`422`: `ownership_type` can only be Rental for our own buses). Hide Ownership and the rental fields on the Operator Vehicles form; an older vehicle saved with an operator still shows Operator when opened.
+- The reader's result (`GET /document_reads/:id`): `{ plate, rental_company, monthly_price, starts_on, ends_on }`, each key left out when the agreement does not show it. Not a rental agreement: the read fails with "This does not look like a rental agreement".
+- A rental bus has no purchase or loan: `PATCH /finance/vehicles/:id` is refused (`422`) and Vehicle Financials shows the **Rental (auto)** line ([finance.md § 7](finance.md#7-vehicle-financials-profit-and-loss)).
+
+### 1.7 Depot (own buses): `GET / POST /vehicles/:vehicle_id/depots`
+
+The **Depot** card on an own bus's record: where the bus is kept on days it has no default driver, or its driver has no parking place
+(Trips > Plan starts and ends the bus's day there). Full contract, history rules and the `meta.home` text ("Today this bus parks where
+Lim Wei Jie parks: ..."): [plan.md § 3](plan.md#3-where-a-bus-parks). `POST { address, lat, lng, starts_on }` is the **Change** dialog
+(a picked search result gives `lat` / `lng`; typed text has no pin, so Plan counts no distance). Any company user; `404` for an operator's bus.
 
 ## 2. Drivers and Operator Drivers
 
@@ -262,6 +298,11 @@ Same response and rules on both pages (anyone who can see the page; no `vehicles
 - The eye button: `GET /drivers/:id/details?reveal_id=true` returns the full `id_number` (`id_revealed: true`). Each reveal is logged.
 - `vocational_status`: `expired` (red "Expired"), `due_soon` (orange "in N days", 90 days), `valid`.
 - Only the driver can change these details (Driver app); there is no endpoint to edit them.
+
+**Parks the Bus At** card (own drivers only, not operator drivers): `GET /drivers/:driver_id/parkings` (current place, upcoming change,
+history) and `POST` (the **Change** dialog). Where the driver keeps the bus overnight, since when. Plan uses it for the drive to the first
+pick-up and home after the last drop-off. Full contract: [plan.md § 3.1](plan.md#31-driver-get--post-driversdriver_idparkings). The place is
+the driver's parking, not their residential address (that stays the driver's own, in `kyc.address`).
 
 ### 2.5 Shown to Your Customers: `PATCH /drivers/:id/display`, `PATCH /operator_drivers/:id/display`
 

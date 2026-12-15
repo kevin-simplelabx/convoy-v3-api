@@ -16,7 +16,7 @@ let markers glide between reports on the front end.
 
 ## Contents
 
-1. [The board](#1-the-board)
+1. [The board](#1-the-board) (+ [On Shift, No Vehicle](#11-on-shift-no-vehicle-drivers_without_vehicle))
 2. [One bus](#2-one-bus)
 3. [Trace and Replay](#3-trace-and-replay)
 4. [Front-end only](#4-front-end-only)
@@ -76,6 +76,27 @@ let markers glide between reports on the front end.
 - `eta_at` is estimated as a straight line at 30 km/h from the last position. It is the planned time when there is no
   fresh position. `late_minutes` = ETA (or arrival) minus the planned time, never below 0.
 - `road` is always `null` for now (road names need a map service). Hide the Road line.
+
+### 1.1 On Shift, No Vehicle: `drivers_without_vehicle`
+
+`GET /live_map` also returns, next to `data` and `meta`, the drivers who are On Shift in the Convoy Driver app but have no bus
+(teal person markers and the **On Shift, No Vehicle (n)** panel section):
+
+```json
+{ "data": [ ... ], "meta": { ... },
+  "drivers_without_vehicle": [
+    { "id": 9, "kind": "driver", "name": "Haziq Rahman", "phone": "+6590077811", "on_shift_since": "2026-11-02T07:15:00+08:00",
+      "device_model": "iPhone 15", "lat": 1.2816, "lng": 103.8636, "recorded_at": "2026-11-02T08:19:00+08:00", "stale": false } ] }
+```
+
+- `kind` is `driver` (own) or `operator_driver` (managed). `id` is that record's id; `name` / `phone` are the company's own record.
+- `on_shift_since`: when the driver last went On Shift. `device_model`: the phone ("iPhone 15"); `null` until the app sends it.
+- `stale: true` when `recorded_at` is more than 5 minutes ago (grey marker; show "n min ago" instead of "GPS live").
+- Listed only when all of these hold: the driver works for this company (active), is On Shift, has **no vehicle now** (no default-driver entry
+  in force; a managed driver has no bus), has **no run on the road** at any company, and the app sent a position in the last 12 hours
+  **while working for this company**. A driver who works for two companies is shown only at the company picked in the app; Switch Company
+  in the app takes them off the old company's map. Not listed: off shift, no position, an older position, another company's drivers.
+- `q` filters the list too (name or phone). `state` and `team_id` do not (they are about buses); the list is not paged, sorted by name. Poll with the board. Clicking a row = move the map to `lat` / `lng`. A driver who is given a bus, or starts a trip, leaves the list.
 
 ## 2. One bus
 

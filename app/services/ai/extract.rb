@@ -3,6 +3,9 @@
 module Ai
   class Extract < ApplicationService
     FALLBACK_BETA = "server-side-fallback-2026-07-01"
+    # The most one read may send (about 30-60 PDF pages), counted with the free count_tokens call before the paid one,
+    # so a huge file cannot spend much credit. ENV AI_MAX_INPUT_TOKENS changes it.
+    MAX_INPUT_TOKENS = ENV.fetch("AI_MAX_INPUT_TOKENS", 100_000).to_i
 
     Result = Data.define(:data, :model, :input_tokens, :output_tokens)
 
@@ -16,10 +19,12 @@ module Ai
     end
 
     def call
+      messages = [ { role: :user, content: } ]
+      check_size!(messages)
       message = Ai.client.beta.messages.create(
         model: Ai::MODEL,
         max_tokens: @max_tokens,
-        messages: [ { role: :user, content: } ],
+        messages:,
         output_config: { effort: @effort, format: { type: :json_schema, schema: @schema } },
         betas: [ FALLBACK_BETA ],
         fallbacks: :default
@@ -40,6 +45,11 @@ module Ai
     end
 
     private
+
+    def check_size!(messages)
+      tokens = Ai.client.messages.count_tokens(model: Ai::MODEL, messages:).input_tokens
+      raise Error, "This file is too long to read in one go. Send only the pages you need" if tokens > MAX_INPUT_TOKENS
+    end
 
     def content
       blocks = []

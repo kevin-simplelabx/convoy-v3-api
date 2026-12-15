@@ -13,6 +13,7 @@ module Companies
 
       Company.transaction do
         company = Company.new(@params)
+        company.started_empty = true # gets the Get Started checklist and the menu tour (Onboarding::Checklist)
         company.code = free_code(company.name) if company.code.blank?
         company.save!
         ActsAsTenant.with_tenant(company) do

@@ -21,8 +21,9 @@ namespace :api_docs do
     runtime_log = Rails.root.join("tmp/parallel_runtime_rspec.log")
     saved = runtime_log.read if runtime_log.exist?
     begin
-      # bin/rails sets RAILS_ENV=development and dotenv loads DATABASE_URL (the development DB): keep them from the specs.
-      env = { "OPENAPI" => "1", "RAILS_ENV" => "test", "DATABASE_URL" => nil, "QUEUE_DATABASE_URL" => nil }
+      # bin/rails sets RAILS_ENV=development and dotenv loads DATABASE_URL (the development DB) and OSRM_URL (specs expect no road
+      # service: straight lines): keep them from the specs.
+      env = { "OPENAPI" => "1", "RAILS_ENV" => "test", "DATABASE_URL" => nil, "QUEUE_DATABASE_URL" => nil, "OSRM_URL" => nil }
       passed = system(env, "bundle", "exec", "parallel_rspec", *(spec_files || [ "spec/requests" ]))
     ensure
       File.write(runtime_log, saved) if saved

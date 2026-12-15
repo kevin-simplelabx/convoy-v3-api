@@ -1,5 +1,6 @@
 # What the drop dialog shows before a run moves to a bus: the choices, the runs moving with it, warnings
-# (the bus already has a run then, too few seats, operator hire ending) and the operator cost to prefill.
+# (the bus already has a run then, too few seats, operator hire ending), the operator cost to prefill and the Bus Change
+# Notice rule (V4-E1: auto | ask | opt | none, who is told, the message for each scope).
 module Occurrences
   class MovePreview < ApplicationService
     def initialize(occurrence:, vehicle:)
@@ -15,7 +16,8 @@ module Occurrences
         scopes: trip.recurring? ? %w[one later] : %w[one],
         members: Members.slots(@occ).size,
         warnings: warnings,
-        cost: cost_prefill(trip)
+        cost: cost_prefill(trip),
+        notice: BusChangeNotices.preview(@occ, @vehicle, Members.on_date(@occ))
       }
     end
 
@@ -31,7 +33,7 @@ module Occurrences
         scopes: @vehicle.nil? ? %w[perm] : %w[one range perm], members: 1, warnings:,
         regular: regular&.plate, operator: route_op&.slice(:id, :name),
         same_operator: route_op.present? && route_op.id == new_op&.id,
-        ask_who_arranges: route_op.present? && route_op.id != new_op&.id
+        ask_who_arranges: route_op.present? && route_op.id != new_op&.id, notice: { rule: "none" }
       }
     end
 
@@ -57,13 +59,14 @@ module Occurrences
                     .reject { |o| o.id == @occ.id || (o.trip_id && o.trip_id == @occ.trip_id && members.include?([ o.trip_run_id, o.slot_no ])) }
     end
 
-    # The pay agreed with the bus's operator on this trip, else the trip's operator cost.
+    # The pay agreed with the bus's operator on this trip, else the trip's Operator Budget and its basis
+    # (run | day | month | hour | trip; Move turns it into a per-run cost).
     def cost_prefill(trip)
       return nil if @vehicle.nil? || @vehicle.own?
 
       amount, basis = Assignments.agreed_pay(trip, @vehicle.operator_id)
       if amount then { amount:, basis:, source: "agreed" }
-      elsif trip.operator_cost then { amount: trip.operator_cost, basis: trip.disposal? ? "hour" : "run", source: "trip" }
+      elsif (budget = Assignments.budget(trip)) then budget.merge(source: "trip")
       end
     end
   end

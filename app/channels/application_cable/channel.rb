@@ -13,9 +13,16 @@ module ApplicationCable
     # Still signed in (the sign-in row is there and not expired)?
     def signed_in?
       return ChildSession.exists?(id: connection.child_session.id) if connection.child_session
+      return user_signed_in? if connection.try(:user_jwt)
 
       jwt = connection.driver_jwt || connection.app_jwt
       jwt.present? && jwt.class.exists?(id: jwt.id, exp: Time.current..)
+    end
+
+    # A Convoy OS sign-in: the allowlist row is there and not expired, and the user is still active (not suspended or removed).
+    def user_signed_in?
+      jwt = AllowlistedJwt.includes(:user).find_by(id: connection.user_jwt.id, exp: Time.current..)
+      jwt.present? && jwt.user.active_for_authentication?
     end
 
     def check_sign_in

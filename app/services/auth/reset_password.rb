@@ -13,7 +13,7 @@ module Auth
       raise Error, "This link has expired or was already used. Ask for a new one" if user.errors.include?(:reset_password_token)
       raise ActiveRecord::RecordInvalid, user if user.errors.any?
 
-      user.allowlisted_jwts.delete_all
+      user.allowlisted_jwts.destroy_all
       user
     end
   end

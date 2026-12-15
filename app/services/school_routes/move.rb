@@ -8,8 +8,10 @@ module SchoolRoutes
   class Move < ApplicationService
     SCOPES = %w[one range perm].freeze
 
-    def initialize(occurrence:, vehicle:, scope:, user:, starts_on: nil, ends_on: nil, arranged_by: "operator", daily_rate: nil, deduct: true, reason: nil)
+    def initialize(occurrence:, vehicle:, scope:, user:, starts_on: nil, ends_on: nil, arranged_by: "operator", daily_rate: nil, deduct: true, reason: nil,
+                   lock_version: nil)
       @occ = occurrence
+      @occ.lock_version = lock_version.to_i if lock_version.present?
       @route = occurrence.school_route
       @vehicle = vehicle
       @scope = scope.to_s
@@ -25,6 +27,7 @@ module SchoolRoutes
       raise Error, "Pick the bus" if @vehicle.nil? && @scope != "perm"
 
       SchoolRoute.transaction do
+        @occ.touch # checks lock_version (409 when the run changed since the drawer / grid was loaded)
         @scope == "perm" ? change_regular : replace
         @occ.update_columns(overridden_fields: @occ.overridden_fields - %w[vehicle_id]) if @occ.overridden?(:vehicle_id)
         Occurrences::Sync.call(routes: [ @route ], from: [ @from, Date.current ].max, to: [ @to, @from ].max + (@scope == "perm" ? 400 : 0))

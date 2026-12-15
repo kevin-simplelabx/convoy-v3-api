@@ -2,7 +2,7 @@
 # never in the Client Portal, the Convoy App or tracking links (clients see the pick-up time and the arrival).
 # - none: no standby on the trip, a School Run / School Bus run, or a shuttle run not ticked (`trip_runs.standby_needed`).
 #   A two-way trip's way back is its own trip with its own standby.
-# - report time = the run's first planned pick-up (a shuttle: that run's first stop; Today Only shift included) − minutes.
+# - report time = the run's first planned pick-up (a shuttle: that run's first stop; This Date Only shift included) − minutes.
 # - at_first_point: set "At the First Pick-up Point" (`same`), or the standby pin is within 20 m of the run's first point.
 #   Then there is no separate standby leg: the arrival at Point 1 is the reporting record. Else the Driver app records
 #   standby_arrived_at / standby_left_at / standby_skipped_at on the run (DriverApp::Drive standby_*).

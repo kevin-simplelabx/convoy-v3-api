@@ -116,7 +116,10 @@ module OpsControl
     def level(value, pair) = value >= pair[1] ? 2 : 1
 
     # On the main contractor's app (chosen after Start) nothing about the road comes to us: no alert.
+    # A Dry Run gets no late / no-show / early hits (the driver picks its time before the deadline, V4-D1); its GPS hits stay.
     def find_hits
+      return gps_hits if @occ.kind == "dry_run"
+
       list = early_hits
       return list if on_contractor_app?
 
@@ -141,6 +144,11 @@ module OpsControl
         end
         list << Hit.new("miss", 2, "Not at first pick-up. #{mins(-to_go * 60)} min late") if to_go <= -MISS_AFTER
       end
+      list + gps_hits
+    end
+
+    def gps_hits
+      list = []
       if started? && @occ.gps_off_at
         list << Hit.new("gps_off", 2, "Started without GPS at #{@occ.gps_off_at.in_time_zone.strftime('%H:%M')}")
       end

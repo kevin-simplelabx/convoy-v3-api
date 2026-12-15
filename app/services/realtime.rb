@@ -5,6 +5,7 @@
 #   app:<app_account_id>         alerts_changed, child_login_changed { dependant_id }        AppChannel
 #   child:<child_session_id>     notifications_changed (new bell rows; refetch Home + bell)  ChildChannel
 #   run:<occurrence_id>          run_changed { run_id }                                      TrackChannel
+#   ws:<company_id>:<page>       saved { page, keys, draft_id, by } after a Scheduler / Plan write (presence, holds: WorkspaceChannel)
 #   run:<occurrence_id>:position position { run_id, lat, lng, heading, speed_kmh, recorded_at } TrackChannel (screens that show it)
 module Realtime
   module_function
@@ -82,11 +83,22 @@ module Realtime
     after_commit { ids.each { broadcast(app_stream(it), type: "child_login_changed", dependant_id:) } }
   end
 
-  # Closes the sockets of a sign-in that ended (sign out, another phone, account deleted, child signed out).
+  # A Scheduler (page "scheduler") or Plan (page "plan", with the draft) write was committed: the other screens refetch;
+  # `keys` = the runs / items it touched, `by` = the user.
+  def workspace_saved(company_id:, page:, user:, keys: [], draft_id: nil)
+    return unless company_id
+
+    after_commit do
+      broadcast(Workspace.stream(company_id, page), type: "saved", page:, keys:, draft_id:, by: { user_id: user.id, name: user.shown_name })
+    end
+  end
+
+  # Closes the sockets of a sign-in that ended (sign out, another phone, account deleted, child signed out, Convoy OS user
+  # suspended / removed / password reset / Convoy Admin switched company).
   # (RemoteConnections needs every identifier of ApplicationCable::Connection, the others nil.)
   def disconnect(jwt)
-    ids = { driver_jwt: nil, app_jwt: nil, child_session: nil }
-    ids[{ DriverJwt => :driver_jwt, ChildSession => :child_session }.fetch(jwt.class, :app_jwt)] = jwt
+    ids = { driver_jwt: nil, app_jwt: nil, child_session: nil, user_jwt: nil }
+    ids[{ DriverJwt => :driver_jwt, ChildSession => :child_session, AllowlistedJwt => :user_jwt }.fetch(jwt.class, :app_jwt)] = jwt
     after_commit { safely { ActionCable.server.remote_connections.where(ids).disconnect(reconnect: false) } }
   end
 

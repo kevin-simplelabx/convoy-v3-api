@@ -2,6 +2,73 @@
 
 Things the app does by itself (no server field or call) and changes the app has to act on. Newest first.
 
+## 16/12/2026 — API-ISSUES #47, #48 (v6 notes of 14/12)
+
+Both are built in `0c29675`. **Not on staging yet**: they go with the next deploy, which wipes the data and re-seeds (this page will say when).
+
+| # | Issue | Answer | Doc |
+| --- | --- | --- | --- |
+| 47 | Dry runs | Done (V4-D2). Differences from the guess in #47: the run has `kind: "dry_run"` + a `dry_run` block (`goal`, `asked_stop_ids`, `due_at`, `note`, `briefed_at`), not `dry {…}`; Got It = `POST /driver/runs/:id/dry/briefed`; the photo's multipart field is `photo` (not `image`); `POST …/dry/done` takes `{ client_id, done_at, photos_expected, notes_expected }`, completes the run itself and answers `complete: false` until everything queued has arrived (keep "Sending…" and retry); Trip Details has `dry_run_stops` to resume after a restart | "Dry runs (V4-D2)" below, [driving § 15](driving.md#15-dry-runs-post-driverrunsiddrybriefed--dryphotos--dryphotos--drydone-put-drystopsstop_id) |
+| 48 | Vehicle assigned: push and sheet | Done (V4-A3): bell kind `vehicle_assigned` ("Vehicle assigned: PD3318K") + push; the bell's `vehicle` has `make`, `model`, `first` (first = "Your vehicle is ready", else "New vehicle assigned"), the from date is in `body`; Later keeps Take Over in `switches` / `meta.vehicle_switches` until done. An open app gets `notifications_changed` on `DriverChannel` | "Vehicle assigned notice and Take Over (V4-A3)" below, [vehicle § 5](vehicle.md#5-a-vehicle-assigned-in-convoy-os) |
+
+## 16/12/2026 — Bus Change Notices (V4-E1)
+
+Not breaking (no new kind). Not deployed yet. Doc: [notifications.md](notifications.md).
+
+| # | What to change | Doc |
+| --- | --- | --- |
+| 1 | A bell line `kind: "run_changed"` may now have the title **"Bus change"** ("<route> on Thu 19 Nov, 07:30: now on PD5126A (was PC8841T)." or "from …"), with `vehicle` = the new bus and `occurrence_id` = the first changed run. It comes when the office sends a Bus Change Notice for a run beyond tomorrow (pushed like other trip lines, channel `trip_alerts`). Draw it like "Trip changed"; tap opens the run when it is in the Drive tabs, else nothing | [notifications.md](notifications.md) |
+| 2 | Moving a run to another bus for **one date** in the Scheduler now rings the bell for runs today / tomorrow ("New trip assigned" / "Trip given to another driver" / "Trip changed") and marks the run New again, as other changes already did. Nothing to change | same |
+
+## 15/12/2026 — Dry runs (V4-D2)
+
+Not breaking for existing screens: the run card and Trip Details get a new `kind: "dry_run"` and a `dry_run` block (`null` on every other run); Trip Details gets `dry_run_stops`. Not deployed yet. Full contract: [driving § 15](driving.md#15-dry-runs-post-driverrunsiddrybriefed--dryphotos--dryphotos--drydone-put-drystopsstop_id).
+
+| # | What to change | Doc |
+| --- | --- | --- |
+| 1 | **Dry Run card, tag and Trip Details card** from `kind` / `dry_run` (`goal`, `asked_stop_ids`, `due_at`, `note`). No passengers: `expected_pax` 0, `requires` null | [driving § 15](driving.md#15-dry-runs-post-driverrunsiddrybriefed--dryphotos--dryphotos--drydone-put-drystopsstop_id) |
+| 2 | **Briefing** "Got It, Start the Dry Run" → `POST /driver/runs/:id/dry/briefed` (show it when `dry_run.briefed_at` is null) | same |
+| 3 | **Stop photo** (Take Stop Photo / Retake) → `POST …/dry/photos` multipart `stop_id`, `taken_at`, `photo`; retake replaces; **note** and **Leave Without Photo reason** → `PUT …/dry/stops/:stop_id` `{ note }` or `{ miss: nosafe \| blocked \| other }`. Save on the phone first and retry until 2xx | same |
+| 4 | **Send to the Office** → `POST …/dry/done` `{ client_id, done_at, photos_expected, notes_expected }`; it also completes the run (no separate `complete`). Keep "Sending…" and retrying while the answer has `complete: false` | same |
+| 5 | **Resume** from `dry_run_stops` (photo, note, miss per stop) after a restart; photo links expire after an hour | same |
+
+## 15/12/2026 — School Bus run moved for one date (V4-C4)
+
+Not breaking, no new field. The office can now move a School Bus route run for one date (This Date Only). The run's `start_time` / `end_time` and every stop's `planned_time` already come moved in `GET /driver/runs` and the run detail; a moved run rings the bell like any time change (today and tomorrow).
+
+| # | What to change | Doc |
+| --- | --- | --- |
+| 1 | Nothing, as long as the app shows the stop times the server sends (`stops[].planned_time`) and not times of its own | [runs § 1](runs.md#1-drive-the-days-runs-get-driverruns) |
+
+## 15/12/2026 — Main contractor's app: open it if installed, else the store (V4-B3)
+
+Not breaking. A run card and Trip Details get `partner_app` (`null` when the office picked no app). Docs: [runs § 1](runs.md#1-drive-the-days-runs-get-driverruns), [driving § 12](driving.md#12-main-contractor-app-post-driverrunsidapp_choice).
+
+| # | What to change | Doc |
+| --- | --- | --- |
+| 1 | **Continue on {name}** opens `partner_app`: Android intent by `android_package` (else Play Store by the same id), iOS by `ios_url_scheme` when set (else the App Store page by `ios_app_id`). When `partner_app` is null keep today's behaviour (no app to open) | [driving § 12](driving.md#12-main-contractor-app-post-driverrunsidapp_choice) |
+
+## 15/12/2026 — On Shift with no vehicle: keep sending GPS, send the phone model (V4-A4)
+
+Not breaking. Convoy OS Live Map now shows a driver who is On Shift with no vehicle (name, on shift since, phone, position). Docs: [gps § 2](gps.md#2-send-positions-post-driverpositions), [notifications § 5.1](notifications.md#51-register-the-push-token-put-driverdevice).
+
+| # | What to change | Doc |
+| --- | --- | --- |
+| 1 | **Send GPS while On Shift with no vehicle**, not only around trips: keep the idle schedule of `GET /driver/config` › `gps` (warm-up, one fix per `idle_distance_filter_m` / `idle_interval_seconds`, then Still here) running whenever the switch is On, also when `GET /driver/vehicle` has no bus. Batches go to `POST /driver/positions` as now (answer `vehicle: null`, `recorded: 0` is normal: the place is kept for the office). Today the app stops sending when there is no trip coming | [gps § 2](gps.md#2-send-positions-post-driverpositions) |
+| 2 | **Send the phone model**: `PUT /driver/device { device: { platform, push_token, model: "iPhone 15" } }` (up to 100 characters; the marketing name is best). Optional; the office shows an empty model until it arrives, and a call without `model` keeps the last one | [notifications § 5.1](notifications.md#51-register-the-push-token-put-driverdevice) |
+| 3 | **The place belongs to the company picked on the phone.** A driver of two companies is shown only at the one they are working for; Switch Company moves it. After switching, the next position is stored under the new company, so keep sending | [gps § 2](gps.md#2-send-positions-post-driverpositions) |
+
+## 15/12/2026 — Vehicle assigned notice and Take Over (V4-A3)
+
+Not breaking: one new bell kind, three new fields. Doc: [vehicle § 5](vehicle.md#5-a-vehicle-assigned-in-convoy-os), [notifications](notifications.md).
+
+| # | What to change | Doc |
+| --- | --- | --- |
+| 1 | **New bell kind `vehicle_assigned`** ("Vehicle assigned: PD3318K"), written and pushed when Convoy OS sets the driver as a vehicle's Default Driver from today or later (not on removal, a past entry or the same entry saved again). Tap opens the **Your vehicle is ready** / **New vehicle assigned** sheet. Push data is as for other lines (`vehicle_id`); sound `default`. | [notifications § 1, § 6](notifications.md) |
+| 2 | **Bell `vehicle` has `make`, `model`, `first`** (all lines with a vehicle). `first` = the driver had no default vehicle before: use **Your vehicle is ready** and "You are taking over vehicle". The date is in `body`. | [vehicle § 5](vehicle.md#5-a-vehicle-assigned-in-convoy-os) |
+| 3 | **Take Over stays until done**: a bus given from today that is the driver's bus now stays in `GET /driver/vehicle` › `switches` and `GET /driver/runs` › `meta.vehicle_switches` (`handover_done: false`) until today's handover is done, also after its start time. | [vehicle § 2, § 5](vehicle.md) |
+| 4 | **`vehicle_switch` is no longer written** for new entries (`vehicle_assigned` replaces it, also for a switch later today or tomorrow). Keep showing old `vehicle_switch` lines. | [notifications § 6](notifications.md#6-values-reference) |
+
 ## 09/12/2026 — Push sound for new trips and notices; live flight status (API-ISSUES #46, #45)
 
 #46 not breaking (pushes only). Doc: [notifications § 5.3](notifications.md#53-the-message).

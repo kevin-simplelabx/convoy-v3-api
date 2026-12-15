@@ -13,7 +13,7 @@ with_company("SD") do
     Trips::Save.call(trip: Trip.new(label: "seed-mbc-shuttle"), user: admin, attributes: {
       kind: "corporate_shuttle", client_id: google.id, title: "MBC Campus Shuttle", route_label: "F", route_color: "#3267D6", starts_on: monday - 56,
       days: [ 1, 2, 3, 4, 5 ], end_mode: "never", vehicles_count: 2, shuttle_return: true, price_by: "direction",
-      price_per: "route", price_basis: "month", route_tags: "Campus, Staff", color: "#3267D6", head_count: true,
+      price_per: "route", price_basis: "month", route_tags: "Campus, Staff", head_count: true,
       trip_value: 1, trip_value_return: 1, calendar_id: Calendar.kept.find_by!(name: "Google Office Calendar").id,
       stops_attributes: [
         { position: 0, name: "Labrador Park MRT Exit A", use: "pu", lat: 1.2722, lng: 103.8026, driver_note: "Exit A, across the road from the bus stop" },

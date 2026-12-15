@@ -17,6 +17,19 @@ namespace :occurrences do
     end
   end
 
+  desc "One-off (2026-12-15): Disposal per-hour Operator Budget as rate x hours on runs not yet in an Operator Payments batch"
+  task fix_hourly_budget: :environment do
+    Company.find_each do |company|
+      ActsAsTenant.with_tenant(company) do
+        Time.use_zone(company.timezone) do
+          r = Occurrences::FixHourlyBudget.call
+          puts "#{company.code}: #{r[:synced]} future rows synced, #{r[:fixed]} started runs fixed"
+          r[:check].each { |line| puts "  check assignment: #{line}" }
+        end
+      end
+    end
+  end
+
   desc "Compare stored future runs with what the generator says (reports differences, changes nothing)"
   task verify: :environment do
     Company.find_each do |company|

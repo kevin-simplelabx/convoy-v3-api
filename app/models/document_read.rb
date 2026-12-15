@@ -42,8 +42,15 @@ class DocumentRead < ApplicationRecord
     "maintenance_invoice" => "Ai::Readers::MaintenanceInvoice",
     "route_list" => "Ai::Readers::RouteList",
     "fuel_receipt" => "Ai::Readers::FuelReceipt",
-    "vehicle_loan_schedule" => "Ai::Readers::VehicleLoanSchedule"
+    "vehicle_loan_schedule" => "Ai::Readers::VehicleLoanSchedule",
+    "rental_agreement" => "Ai::Readers::RentalAgreement"
   }.freeze
+
+  # Limits on Claude spend (each read is one paid call; see also Ai::Extract::MAX_INPUT_TOKENS and the per-user limits in
+  # rack_attack.rb): pasted text up to 20,000 characters, and AI_READS_PER_COMPANY_DAY reads (default 200) per company
+  # per day in its timezone, failed reads included.
+  MAX_TEXT = 20_000
+  DAILY_LIMIT = ENV.fetch("AI_READS_PER_COMPANY_DAY", 200).to_i
 
   mount_uploader :file, DocumentUploader
 
@@ -53,6 +60,8 @@ class DocumentRead < ApplicationRecord
 
   validates :kind, inclusion: { in: READERS.keys }
   validate :file_or_text
+  validates :input_text, length: { maximum: MAX_TEXT, message: "is too long to read (%{count} characters at most)" }
+  validate :within_daily_limit, on: :create
 
   after_create_commit { DocumentReadJob.perform_later(company_id, id) }
 
@@ -81,5 +90,12 @@ class DocumentRead < ApplicationRecord
 
   def file_or_text
     errors.add(:base, "Add a file or a message") if file.blank? && input_text.blank?
+  end
+
+  def within_daily_limit
+    today = Time.current.in_time_zone(company.timezone).all_day
+    return if DocumentRead.where(company_id:, created_at: today).count < DAILY_LIMIT
+
+    errors.add(:base, "Your company has used today's #{DAILY_LIMIT} reads with Claude. Try again tomorrow")
   end
 end

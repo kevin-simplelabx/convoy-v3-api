@@ -6,16 +6,16 @@ module DriverApp
     # Not shown: removed by a change of plan, or a day the calendar skips.
     HIDDEN = %w[removed skipped].freeze
     KINDS = { "school_route" => "school", "school_run" => "school_run", "corporate_shuttle" => "shuttle", "disposal" => "disposal",
-              "airport_transfer" => "airport", "ad_hoc" => "adhoc" }.freeze
+              "airport_transfer" => "airport", "ad_hoc" => "adhoc", "dry_run" => "dry_run" }.freeze
     KIND_LABELS = { "school" => "School Bus", "school_run" => "School Run", "shuttle" => "Shuttle", "disposal" => "Disposal",
-                    "airport" => "Airport Transfer", "adhoc" => "Ad Hoc" }.freeze
+                    "airport" => "Airport Transfer", "adhoc" => "Ad Hoc", "dry_run" => "Dry Run" }.freeze
     STATUS_LABELS = { "scheduled" => "Scheduled", "on_the_way" => "On the Way", "started" => "Started", "ended" => "Ended",
                       "replaced" => "Replaced", "skipped" => "Skipped", "cancelled" => "Cancelled" }.freeze
     INCLUDES = [ :client, :vehicle, :original_vehicle, :driver, :operator_driver, :stop_events, :replacement, { trip_run: :times },
-                 { trip: [ :client, { stops: :photos }, :route_vias, :standby ] }, { school_route: [ { stops: [ :riders, :stop_point, { stop: :points } ] }, { plan: :school } ] } ].freeze
+                 { trip: [ :client, :partner_app, :dry_run, { stops: :photos }, :route_vias, :standby ] }, { school_route: [ { stops: [ :riders, :stop_point, { stop: :points } ] }, { plan: :school } ] } ].freeze
 
     DETAIL_INCLUDES = [ *INCLUDES, :passenger_marks, :driver_report, { disposal: %i[runs extensions] },
-                        { trip: [ :client, :route_vias, :attachments, { stops: :photos }, { standby: :photos }, { booking_trip: { booking: :days } } ] },
+                        { trip: [ :client, :partner_app, :route_vias, :attachments, { dry_run: %i[photos stop_results] }, { stops: :photos }, { standby: :photos }, { booking_trip: { booking: :days } } ] },
                         { school_route: [ :attendant, { plan: { school: :client } } ] } ].freeze
 
     module_function
@@ -96,6 +96,13 @@ module DriverApp
 
       { name: occ.client&.name, app_name: occ.client&.name, requires_app: occ.trip.require_contractor_app, choice: occ.contractor_app_choice,
         chosen_at: occ.contractor_app_chosen_at }
+    end
+
+    # The app the driver opens for a run the main contractor wants in its own app: { name, android_package, ios_app_id,
+    # ios_url_scheme } (open it if installed, else the store page), or nil.
+    def partner_app(occ)
+      app = occ.trip&.require_contractor_app ? occ.trip.partner_app : nil
+      app && app.slice(:name, :android_package, :ios_app_id, :ios_url_scheme).symbolize_keys
     end
 
     def contractor_app?(occ) = !!contractor(occ)&.dig(:requires_app)

@@ -148,6 +148,25 @@ class Rack::Attack
     req.ip if req.path.start_with?("/api/v1/app/household/links/")
   end
 
+  # The user of a Convoy OS Bearer token (the JWT's subject), else nil. Only decoded on the paths limited per user.
+  def self.staff_user_id(req)
+    token = req.get_header("HTTP_AUTHORIZATION").to_s[/\ABearer\s+(\S+)\z/i, 1] or return
+    payload = Warden::JWTAuth::TokenDecoder.new.call(token)
+    payload["sub"] if payload["scp"] == "user"
+  rescue JWT::DecodeError
+    nil
+  end
+
+  # Reading with Claude (every read is a paid call): 10 per minute and 100 per hour per user (else per IP). Each company
+  # also has a daily cap (DocumentRead::DAILY_LIMIT) and each read a size cap (Ai::Extract::MAX_INPUT_TOKENS).
+  DOCUMENT_READS = "/api/v1/document_reads".freeze
+  throttle("document_reads/minute", limit: 10, period: 60) do |req|
+    (staff_user_id(req) || req.ip).to_s if req.post? && req.path == DOCUMENT_READS
+  end
+  throttle("document_reads/hour", limit: 100, period: 1.hour) do |req|
+    (staff_user_id(req) || req.ip).to_s if req.post? && req.path == DOCUMENT_READS
+  end
+
   # Share Form answers from hired drivers (public): 10 per hour per IP
   throttle("share_forms/ip", limit: 10, period: 1.hour) do |req|
     req.ip if req.post? && req.path.start_with?("/api/v1/public/share_forms/")

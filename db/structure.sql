@@ -1599,6 +1599,65 @@ ALTER SEQUENCE public.bookings_id_seq OWNED BY public.bookings.id;
 
 
 --
+-- Name: bus_change_notices; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.bus_change_notices (
+    id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    source character varying DEFAULT 'scheduler'::character varying NOT NULL,
+    trip_id bigint,
+    school_route_id bigint,
+    fleet_plan_draft_id bigint,
+    scope character varying DEFAULT 'one'::character varying NOT NULL,
+    occurrence_ids bigint[] DEFAULT '{}'::bigint[] NOT NULL,
+    occurrence_date date,
+    first_run_at timestamp with time zone NOT NULL,
+    effective_from date NOT NULL,
+    from_vehicle_id bigint,
+    to_vehicle_id bigint,
+    audience character varying[] DEFAULT '{}'::character varying[] NOT NULL,
+    title character varying NOT NULL,
+    message text NOT NULL,
+    status character varying DEFAULT 'pending'::character varying NOT NULL,
+    closed_reason character varying,
+    created_by_id bigint,
+    decided_by_id bigint,
+    decided_at timestamp with time zone,
+    sent_at timestamp with time zone,
+    drivers_told integer DEFAULT 0 NOT NULL,
+    accounts_told integer DEFAULT 0 NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT bus_change_notices_audience CHECK ((audience <@ ARRAY['driver'::character varying, 'riders'::character varying, 'parents'::character varying, 'client'::character varying])),
+    CONSTRAINT bus_change_notices_closed_reason CHECK (((closed_reason IS NULL) OR ((closed_reason)::text = ANY (ARRAY[('changed_again'::character varying)::text, ('run_over'::character varying)::text])))),
+    CONSTRAINT bus_change_notices_scope CHECK (((scope)::text = ANY (ARRAY[('one'::character varying)::text, ('later'::character varying)::text]))),
+    CONSTRAINT bus_change_notices_source CHECK (((source)::text = ANY (ARRAY[('scheduler'::character varying)::text, ('plan'::character varying)::text]))),
+    CONSTRAINT bus_change_notices_status CHECK (((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('sent'::character varying)::text, ('auto'::character varying)::text, ('not_sent'::character varying)::text]))),
+    CONSTRAINT bus_change_notices_target CHECK (((trip_id IS NOT NULL) OR (school_route_id IS NOT NULL)))
+);
+
+
+--
+-- Name: bus_change_notices_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.bus_change_notices_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: bus_change_notices_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.bus_change_notices_id_seq OWNED BY public.bus_change_notices.id;
+
+
+--
 -- Name: bus_request_answer_moves; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -1914,7 +1973,8 @@ CREATE TABLE public.cable_tickets (
     used_at timestamp(6) without time zone,
     created_at timestamp(6) without time zone NOT NULL,
     child_session_id bigint,
-    CONSTRAINT cable_tickets_one_owner CHECK ((num_nonnulls(driver_jwt_id, app_jwt_id, child_session_id) = 1))
+    allowlisted_jwt_id bigint,
+    CONSTRAINT cable_tickets_one_owner_v2 CHECK ((num_nonnulls(driver_jwt_id, app_jwt_id, child_session_id, allowlisted_jwt_id) = 1))
 );
 
 
@@ -2783,6 +2843,44 @@ ALTER SEQUENCE public.client_bookable_vehicle_types_id_seq OWNED BY public.clien
 
 
 --
+-- Name: client_contacts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.client_contacts (
+    id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    client_id bigint NOT NULL,
+    client_end_customer_id bigint,
+    name character varying NOT NULL,
+    role character varying,
+    phone character varying,
+    email character varying,
+    discarded_at timestamp(6) without time zone,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
+-- Name: client_contacts_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.client_contacts_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: client_contacts_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.client_contacts_id_seq OWNED BY public.client_contacts.id;
+
+
+--
 -- Name: client_email_domains; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -3184,7 +3282,8 @@ CREATE TABLE public.client_sites (
     billing_name character varying,
     billing_uen character varying,
     billing_address text,
-    created_by_id bigint
+    created_by_id bigint,
+    client_end_customer_id bigint
 );
 
 
@@ -3411,7 +3510,14 @@ CREATE TABLE public.companies (
     corporate_shuttle_enabled boolean DEFAULT true NOT NULL,
     verified_at timestamp(6) without time zone,
     website character varying,
-    pay_visibility character varying DEFAULT 'live'::character varying NOT NULL
+    pay_visibility character varying DEFAULT 'live'::character varying NOT NULL,
+    operating_from integer DEFAULT 300 NOT NULL,
+    operating_to integer DEFAULT 1320 NOT NULL,
+    started_empty boolean DEFAULT false NOT NULL,
+    tour_done_at timestamp(6) without time zone,
+    depot_lat numeric(10,7),
+    depot_lng numeric(10,7),
+    CONSTRAINT companies_depot_pin CHECK (((depot_lat IS NULL) = (depot_lng IS NULL)))
 );
 
 
@@ -4122,6 +4228,7 @@ CREATE TABLE public.driver_devices (
     push_token character varying NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
+    model character varying,
     CONSTRAINT driver_devices_platform CHECK (((platform)::text = ANY (ARRAY[('ios'::character varying)::text, ('android'::character varying)::text])))
 );
 
@@ -4326,7 +4433,8 @@ CREATE TABLE public.driver_locations (
     recorded_at timestamp with time zone NOT NULL,
     still_here_at timestamp with time zone,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    company_id bigint
 );
 
 
@@ -4450,6 +4558,7 @@ CREATE TABLE public.driver_notifications (
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
     driver_account_id bigint,
+    first_vehicle boolean DEFAULT false NOT NULL,
     CONSTRAINT driver_notifications_one_driver CHECK ((num_nonnulls(driver_id, operator_driver_id, driver_account_id) = 1))
 );
 
@@ -4471,6 +4580,44 @@ CREATE SEQUENCE public.driver_notifications_id_seq
 --
 
 ALTER SEQUENCE public.driver_notifications_id_seq OWNED BY public.driver_notifications.id;
+
+
+--
+-- Name: driver_parkings; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.driver_parkings (
+    id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    driver_id bigint NOT NULL,
+    address text NOT NULL,
+    lat numeric(10,7),
+    lng numeric(10,7),
+    starts_on date NOT NULL,
+    created_by_id bigint,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT driver_parkings_pin CHECK (((lat IS NULL) = (lng IS NULL)))
+);
+
+
+--
+-- Name: driver_parkings_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.driver_parkings_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: driver_parkings_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.driver_parkings_id_seq OWNED BY public.driver_parkings.id;
 
 
 --
@@ -4894,6 +5041,79 @@ CREATE SEQUENCE public.drivers_id_seq
 --
 
 ALTER SEQUENCE public.drivers_id_seq OWNED BY public.drivers.id;
+
+
+--
+-- Name: dry_run_photos; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.dry_run_photos (
+    id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    trip_dry_run_id bigint NOT NULL,
+    trip_stop_id bigint NOT NULL,
+    photo character varying NOT NULL,
+    taken_at timestamp(6) without time zone NOT NULL,
+    used_at timestamp(6) without time zone,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
+-- Name: dry_run_photos_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.dry_run_photos_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: dry_run_photos_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.dry_run_photos_id_seq OWNED BY public.dry_run_photos.id;
+
+
+--
+-- Name: dry_run_stops; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.dry_run_stops (
+    id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    trip_dry_run_id bigint NOT NULL,
+    trip_stop_id bigint NOT NULL,
+    note text,
+    miss_reason character varying,
+    note_used_at timestamp(6) without time zone,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT dry_run_stops_miss_reason CHECK (((miss_reason)::text = ANY (ARRAY[('nosafe'::character varying)::text, ('blocked'::character varying)::text, ('other'::character varying)::text])))
+);
+
+
+--
+-- Name: dry_run_stops_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.dry_run_stops_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: dry_run_stops_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.dry_run_stops_id_seq OWNED BY public.dry_run_stops.id;
 
 
 --
@@ -5764,6 +5984,434 @@ CREATE SEQUENCE public.finance_settings_id_seq
 --
 
 ALTER SEQUENCE public.finance_settings_id_seq OWNED BY public.finance_settings.id;
+
+
+--
+-- Name: fleet_plan_draft_drivers; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.fleet_plan_draft_drivers (
+    id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    fleet_plan_draft_id bigint NOT NULL,
+    vehicle_id bigint NOT NULL,
+    driver_id bigint,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
+-- Name: fleet_plan_draft_drivers_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.fleet_plan_draft_drivers_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: fleet_plan_draft_drivers_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.fleet_plan_draft_drivers_id_seq OWNED BY public.fleet_plan_draft_drivers.id;
+
+
+--
+-- Name: fleet_plan_draft_items; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.fleet_plan_draft_items (
+    id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    fleet_plan_draft_id bigint NOT NULL,
+    item_key character varying NOT NULL,
+    base_vehicle_id bigint,
+    based_at timestamp with time zone NOT NULL,
+    moved boolean DEFAULT false NOT NULL,
+    vehicle_id bigint,
+    live_decision character varying,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT fleet_plan_draft_items_live_decision CHECK (((live_decision IS NULL) OR ((live_decision)::text = ANY (ARRAY[('keep'::character varying)::text, ('take'::character varying)::text, ('added'::character varying)::text, ('noted'::character varying)::text])))),
+    CONSTRAINT fleet_plan_draft_items_vehicle_when_moved CHECK ((moved OR (vehicle_id IS NULL)))
+);
+
+
+--
+-- Name: fleet_plan_draft_items_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.fleet_plan_draft_items_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: fleet_plan_draft_items_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.fleet_plan_draft_items_id_seq OWNED BY public.fleet_plan_draft_items.id;
+
+
+--
+-- Name: fleet_plan_drafts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.fleet_plan_drafts (
+    id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    name character varying NOT NULL,
+    effective_from date NOT NULL,
+    note text,
+    status character varying DEFAULT 'draft'::character varying NOT NULL,
+    created_by_id bigint,
+    applied_by_id bigint,
+    applied_at timestamp with time zone,
+    lock_version integer DEFAULT 0 NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT fleet_plan_drafts_applied_at CHECK ((((status)::text = 'draft'::text) OR (applied_at IS NOT NULL))),
+    CONSTRAINT fleet_plan_drafts_status CHECK (((status)::text = ANY (ARRAY[('draft'::character varying)::text, ('applied'::character varying)::text])))
+);
+
+
+--
+-- Name: fleet_plan_drafts_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.fleet_plan_drafts_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: fleet_plan_drafts_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.fleet_plan_drafts_id_seq OWNED BY public.fleet_plan_drafts.id;
+
+
+--
+-- Name: fleet_plan_fixed_lines; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.fleet_plan_fixed_lines (
+    id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    fleet_plan_setting_id bigint NOT NULL,
+    line character varying NOT NULL,
+    small_amount numeric(12,2) DEFAULT 0.0 NOT NULL,
+    big_amount numeric(12,2) DEFAULT 0.0 NOT NULL,
+    source character varying DEFAULT 'standard'::character varying NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT fleet_plan_fixed_lines_amounts CHECK (((small_amount >= (0)::numeric) AND (big_amount >= (0)::numeric))),
+    CONSTRAINT fleet_plan_fixed_lines_line CHECK (((line)::text = ANY (ARRAY[('instalment'::character varying)::text, ('insurance'::character varying)::text, ('road_tax'::character varying)::text, ('parking'::character varying)::text, ('inspection'::character varying)::text, ('gps'::character varying)::text, ('washing'::character varying)::text]))),
+    CONSTRAINT fleet_plan_fixed_lines_records_lines CHECK ((((source)::text = 'standard'::text) OR ((line)::text <> ALL (ARRAY[('inspection'::character varying)::text, ('gps'::character varying)::text])))),
+    CONSTRAINT fleet_plan_fixed_lines_source CHECK (((source)::text = ANY (ARRAY[('standard'::character varying)::text, ('records'::character varying)::text])))
+);
+
+
+--
+-- Name: fleet_plan_fixed_lines_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.fleet_plan_fixed_lines_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: fleet_plan_fixed_lines_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.fleet_plan_fixed_lines_id_seq OWNED BY public.fleet_plan_fixed_lines.id;
+
+
+--
+-- Name: fleet_plan_rates; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.fleet_plan_rates (
+    id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    fleet_plan_setting_id bigint NOT NULL,
+    energy character varying NOT NULL,
+    small_energy numeric(8,4) NOT NULL,
+    small_maintenance numeric(8,4) NOT NULL,
+    big_energy numeric(8,4) NOT NULL,
+    big_maintenance numeric(8,4) NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT fleet_plan_rates_amounts CHECK (((small_energy >= (0)::numeric) AND (small_maintenance >= (0)::numeric) AND (big_energy >= (0)::numeric) AND (big_maintenance >= (0)::numeric))),
+    CONSTRAINT fleet_plan_rates_energy CHECK (((energy)::text = ANY (ARRAY[('diesel'::character varying)::text, ('hybrid'::character varying)::text, ('electric'::character varying)::text])))
+);
+
+
+--
+-- Name: fleet_plan_rates_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.fleet_plan_rates_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: fleet_plan_rates_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.fleet_plan_rates_id_seq OWNED BY public.fleet_plan_rates.id;
+
+
+--
+-- Name: fleet_plan_requests; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.fleet_plan_requests (
+    id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    fleet_plan_draft_id bigint NOT NULL,
+    item_key character varying NOT NULL,
+    trip_id bigint,
+    school_route_id bigint,
+    title character varying NOT NULL,
+    kind character varying NOT NULL,
+    from_vehicle_id bigint,
+    to_vehicle_id bigint,
+    effective_from date NOT NULL,
+    pay_amount numeric(12,2),
+    pay_basis character varying,
+    status character varying DEFAULT 'pending'::character varying NOT NULL,
+    created_by_id bigint,
+    decided_by_id bigint,
+    decided_at timestamp with time zone,
+    note text,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT fleet_plan_requests_kind CHECK (((kind)::text = ANY (ARRAY[('sb'::character varying)::text, ('mgr'::character varying)::text]))),
+    CONSTRAINT fleet_plan_requests_pay_amount CHECK (((pay_amount IS NULL) OR (pay_amount >= (0)::numeric))),
+    CONSTRAINT fleet_plan_requests_pay_basis CHECK (((pay_basis IS NULL) OR ((pay_basis)::text = ANY (ARRAY[('run'::character varying)::text, ('day'::character varying)::text, ('month'::character varying)::text])))),
+    CONSTRAINT fleet_plan_requests_status CHECK (((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('approved'::character varying)::text, ('declined'::character varying)::text]))),
+    CONSTRAINT fleet_plan_requests_target CHECK (((trip_id IS NOT NULL) OR (school_route_id IS NOT NULL)))
+);
+
+
+--
+-- Name: fleet_plan_requests_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.fleet_plan_requests_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: fleet_plan_requests_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.fleet_plan_requests_id_seq OWNED BY public.fleet_plan_requests.id;
+
+
+--
+-- Name: fleet_plan_settings; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.fleet_plan_settings (
+    id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    target_small numeric(12,2) DEFAULT 7500.0 NOT NULL,
+    target_big numeric(12,2) DEFAULT 10000.0 NOT NULL,
+    stretch_pct numeric(5,2) DEFAULT 20.0 NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT fleet_plan_settings_amounts CHECK (((target_small >= (0)::numeric) AND (target_big >= (0)::numeric) AND (stretch_pct >= (0)::numeric)))
+);
+
+
+--
+-- Name: fleet_plan_settings_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.fleet_plan_settings_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: fleet_plan_settings_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.fleet_plan_settings_id_seq OWNED BY public.fleet_plan_settings.id;
+
+
+--
+-- Name: fleet_plan_vehicle_goals; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.fleet_plan_vehicle_goals (
+    id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    vehicle_id bigint NOT NULL,
+    target numeric(12,2),
+    stretch_pct numeric(5,2),
+    fixed_monthly numeric(12,2),
+    "position" integer,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT fleet_plan_vehicle_goals_amounts CHECK (((target >= (0)::numeric) AND (stretch_pct >= (0)::numeric) AND (fixed_monthly >= (0)::numeric)))
+);
+
+
+--
+-- Name: fleet_plan_vehicle_goals_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.fleet_plan_vehicle_goals_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: fleet_plan_vehicle_goals_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.fleet_plan_vehicle_goals_id_seq OWNED BY public.fleet_plan_vehicle_goals.id;
+
+
+--
+-- Name: fleet_plan_version_drivers; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.fleet_plan_version_drivers (
+    id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    fleet_plan_version_id bigint NOT NULL,
+    vehicle_id bigint NOT NULL,
+    driver_id bigint,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
+-- Name: fleet_plan_version_drivers_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.fleet_plan_version_drivers_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: fleet_plan_version_drivers_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.fleet_plan_version_drivers_id_seq OWNED BY public.fleet_plan_version_drivers.id;
+
+
+--
+-- Name: fleet_plan_version_items; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.fleet_plan_version_items (
+    id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    fleet_plan_version_id bigint NOT NULL,
+    item_key character varying NOT NULL,
+    title character varying NOT NULL,
+    kind character varying NOT NULL,
+    starts integer,
+    ends integer,
+    vehicle_id bigint,
+    monthly_price numeric(12,2) DEFAULT 0.0 NOT NULL,
+    pax integer,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
+-- Name: fleet_plan_version_items_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.fleet_plan_version_items_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: fleet_plan_version_items_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.fleet_plan_version_items_id_seq OWNED BY public.fleet_plan_version_items.id;
+
+
+--
+-- Name: fleet_plan_versions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.fleet_plan_versions (
+    id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    name character varying NOT NULL,
+    date date NOT NULL,
+    auto boolean DEFAULT false NOT NULL,
+    fleet_plan_draft_id bigint,
+    created_by_id bigint,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
+-- Name: fleet_plan_versions_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.fleet_plan_versions_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: fleet_plan_versions_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.fleet_plan_versions_id_seq OWNED BY public.fleet_plan_versions.id;
 
 
 --
@@ -7725,6 +8373,41 @@ ALTER SEQUENCE public.ops_alerts_id_seq OWNED BY public.ops_alerts.id;
 
 
 --
+-- Name: partner_apps; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.partner_apps (
+    id bigint NOT NULL,
+    name character varying NOT NULL,
+    android_package character varying,
+    ios_app_id character varying,
+    ios_url_scheme character varying,
+    active boolean DEFAULT true NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
+-- Name: partner_apps_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.partner_apps_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: partner_apps_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.partner_apps_id_seq OWNED BY public.partner_apps.id;
+
+
+--
 -- Name: pay_bonus_drivers; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -9184,6 +9867,41 @@ CREATE SEQUENCE public.rider_point_links_id_seq
 --
 
 ALTER SEQUENCE public.rider_point_links_id_seq OWNED BY public.rider_point_links.id;
+
+
+--
+-- Name: road_legs; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.road_legs (
+    id bigint NOT NULL,
+    from_lat numeric(8,5) NOT NULL,
+    from_lng numeric(8,5) NOT NULL,
+    to_lat numeric(8,5) NOT NULL,
+    to_lng numeric(8,5) NOT NULL,
+    km numeric(9,3) NOT NULL,
+    seconds integer NOT NULL,
+    fetched_at timestamp with time zone NOT NULL
+);
+
+
+--
+-- Name: road_legs_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.road_legs_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: road_legs_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.road_legs_id_seq OWNED BY public.road_legs.id;
 
 
 --
@@ -10738,7 +11456,8 @@ CREATE TABLE public.school_route_vehicle_changes (
     effective_from date NOT NULL,
     created_by_id bigint,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    fleet_plan_draft_id bigint
 );
 
 
@@ -11438,7 +12157,8 @@ CREATE TABLE public.trip_assignments (
     pay_basis character varying DEFAULT 'run'::character varying NOT NULL,
     created_by_id bigint,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    fleet_plan_draft_id bigint
 );
 
 
@@ -11493,6 +12213,51 @@ CREATE SEQUENCE public.trip_attachments_id_seq
 --
 
 ALTER SEQUENCE public.trip_attachments_id_seq OWNED BY public.trip_attachments.id;
+
+
+--
+-- Name: trip_dry_runs; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.trip_dry_runs (
+    id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    trip_id bigint NOT NULL,
+    source_trip_id bigint,
+    goal character varying DEFAULT 'learn'::character varying NOT NULL,
+    photo_mode character varying DEFAULT 'missing'::character varying NOT NULL,
+    due_at timestamp(6) without time zone,
+    note text,
+    briefed_at timestamp(6) without time zone,
+    done_at timestamp(6) without time zone,
+    driver_id bigint,
+    results_updated_at timestamp(6) without time zone,
+    created_by_id bigint,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    times_used_at timestamp(6) without time zone,
+    CONSTRAINT trip_dry_runs_goal CHECK (((goal)::text = ANY (ARRAY[('learn'::character varying)::text, ('time'::character varying)::text]))),
+    CONSTRAINT trip_dry_runs_photo_mode CHECK (((photo_mode)::text = ANY (ARRAY[('missing'::character varying)::text, ('all'::character varying)::text, ('none'::character varying)::text])))
+);
+
+
+--
+-- Name: trip_dry_runs_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.trip_dry_runs_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: trip_dry_runs_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.trip_dry_runs_id_seq OWNED BY public.trip_dry_runs.id;
 
 
 --
@@ -13456,7 +14221,9 @@ CREATE TABLE public.trip_stops (
     scheduled_time integer,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
-    return_name character varying
+    return_name character varying,
+    photo_asked boolean DEFAULT false NOT NULL,
+    source_stop_id bigint
 );
 
 
@@ -13591,7 +14358,7 @@ ALTER SEQUENCE public.trip_vehicle_slots_id_seq OWNED BY public.trip_vehicle_slo
 CREATE TABLE public.trips (
     id bigint NOT NULL,
     company_id bigint NOT NULL,
-    client_id bigint NOT NULL,
+    client_id bigint,
     client_site_id bigint,
     kind character varying NOT NULL,
     title character varying NOT NULL,
@@ -13683,8 +14450,12 @@ CREATE TABLE public.trips (
     flight_city character varying,
     route_label character varying(32),
     route_color character varying(7),
+    partner_app_id bigint,
+    operator_cost_basis character varying DEFAULT 'run'::character varying NOT NULL,
+    CONSTRAINT trips_client_unless_dry_run CHECK (((client_id IS NOT NULL) OR ((kind)::text = 'dry_run'::text))),
     CONSTRAINT trips_end_mode CHECK (((end_mode)::text = ANY (ARRAY[('none'::character varying)::text, ('never'::character varying)::text, ('date'::character varying)::text, ('count'::character varying)::text]))),
-    CONSTRAINT trips_kind CHECK (((kind)::text = ANY (ARRAY[('ad_hoc'::character varying)::text, ('corporate_shuttle'::character varying)::text, ('airport_transfer'::character varying)::text, ('disposal'::character varying)::text, ('school_run'::character varying)::text]))),
+    CONSTRAINT trips_kind CHECK (((kind)::text = ANY (ARRAY[('ad_hoc'::character varying)::text, ('corporate_shuttle'::character varying)::text, ('airport_transfer'::character varying)::text, ('disposal'::character varying)::text, ('school_run'::character varying)::text, ('dry_run'::character varying)::text]))),
+    CONSTRAINT trips_operator_cost_basis CHECK (((operator_cost_basis)::text = ANY (ARRAY[('run'::character varying)::text, ('day'::character varying)::text, ('month'::character varying)::text, ('hour'::character varying)::text, ('trip'::character varying)::text]))),
     CONSTRAINT trips_route_color_hex CHECK (((route_color IS NULL) OR ((route_color)::text ~ '^#[0-9A-F]{6}$'::text)))
 );
 
@@ -13845,7 +14616,8 @@ CREATE TABLE public.users (
     discarded_at timestamp(6) without time zone,
     all_schools boolean DEFAULT true NOT NULL,
     display_name character varying,
-    created_by_id bigint
+    created_by_id bigint,
+    get_started_hidden_at timestamp(6) without time zone
 );
 
 
@@ -13901,6 +14673,44 @@ CREATE SEQUENCE public.vehicle_cost_spike_acks_id_seq
 --
 
 ALTER SEQUENCE public.vehicle_cost_spike_acks_id_seq OWNED BY public.vehicle_cost_spike_acks.id;
+
+
+--
+-- Name: vehicle_depots; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.vehicle_depots (
+    id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    vehicle_id bigint NOT NULL,
+    address text NOT NULL,
+    lat numeric(10,7),
+    lng numeric(10,7),
+    starts_on date NOT NULL,
+    created_by_id bigint,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT vehicle_depots_pin CHECK (((lat IS NULL) = (lng IS NULL)))
+);
+
+
+--
+-- Name: vehicle_depots_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.vehicle_depots_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: vehicle_depots_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.vehicle_depots_id_seq OWNED BY public.vehicle_depots.id;
 
 
 --
@@ -14305,6 +15115,45 @@ ALTER SEQUENCE public.vehicle_log_cards_id_seq OWNED BY public.vehicle_log_cards
 
 
 --
+-- Name: vehicle_rentals; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.vehicle_rentals (
+    id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    vehicle_id bigint NOT NULL,
+    rental_company character varying NOT NULL,
+    monthly_price numeric(12,2) NOT NULL,
+    starts_on date NOT NULL,
+    ends_on date,
+    agreement character varying,
+    document_read_id bigint,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT vehicle_rentals_dates CHECK (((ends_on IS NULL) OR (ends_on >= starts_on)))
+);
+
+
+--
+-- Name: vehicle_rentals_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.vehicle_rentals_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: vehicle_rentals_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.vehicle_rentals_id_seq OWNED BY public.vehicle_rentals.id;
+
+
+--
 -- Name: vehicle_teams; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -14442,7 +15291,10 @@ CREATE TABLE public.vehicles (
     road_tax_expires_on date,
     source character varying DEFAULT 'console'::character varying NOT NULL,
     fuel_type character varying,
-    CONSTRAINT vehicles_fuel_type CHECK (((fuel_type)::text = ANY (ARRAY[('diesel'::character varying)::text, ('petrol'::character varying)::text, ('electric'::character varying)::text, ('hybrid'::character varying)::text])))
+    ownership_type character varying DEFAULT 'owned'::character varying NOT NULL,
+    CONSTRAINT vehicles_fuel_type CHECK (((fuel_type)::text = ANY (ARRAY[('diesel'::character varying)::text, ('petrol'::character varying)::text, ('electric'::character varying)::text, ('hybrid'::character varying)::text]))),
+    CONSTRAINT vehicles_ownership_type CHECK (((ownership_type)::text = ANY (ARRAY[('owned'::character varying)::text, ('rental'::character varying)::text]))),
+    CONSTRAINT vehicles_rental_own_bus_only CHECK ((((ownership_type)::text = 'owned'::text) OR (operator_id IS NULL)))
 );
 
 
@@ -15060,6 +15912,13 @@ ALTER TABLE ONLY public.bookings ALTER COLUMN id SET DEFAULT nextval('public.boo
 
 
 --
+-- Name: bus_change_notices id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.bus_change_notices ALTER COLUMN id SET DEFAULT nextval('public.bus_change_notices_id_seq'::regclass);
+
+
+--
 -- Name: bus_request_answer_moves id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -15267,6 +16126,13 @@ ALTER TABLE ONLY public.client_billing_contacts ALTER COLUMN id SET DEFAULT next
 --
 
 ALTER TABLE ONLY public.client_bookable_vehicle_types ALTER COLUMN id SET DEFAULT nextval('public.client_bookable_vehicle_types_id_seq'::regclass);
+
+
+--
+-- Name: client_contacts id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.client_contacts ALTER COLUMN id SET DEFAULT nextval('public.client_contacts_id_seq'::regclass);
 
 
 --
@@ -15557,6 +16423,13 @@ ALTER TABLE ONLY public.driver_notifications ALTER COLUMN id SET DEFAULT nextval
 
 
 --
+-- Name: driver_parkings id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.driver_parkings ALTER COLUMN id SET DEFAULT nextval('public.driver_parkings_id_seq'::regclass);
+
+
+--
 -- Name: driver_pay_month_lines id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -15631,6 +16504,20 @@ ALTER TABLE ONLY public.driver_vehicle_types ALTER COLUMN id SET DEFAULT nextval
 --
 
 ALTER TABLE ONLY public.drivers ALTER COLUMN id SET DEFAULT nextval('public.drivers_id_seq'::regclass);
+
+
+--
+-- Name: dry_run_photos id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.dry_run_photos ALTER COLUMN id SET DEFAULT nextval('public.dry_run_photos_id_seq'::regclass);
+
+
+--
+-- Name: dry_run_stops id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.dry_run_stops ALTER COLUMN id SET DEFAULT nextval('public.dry_run_stops_id_seq'::regclass);
 
 
 --
@@ -15785,6 +16672,83 @@ ALTER TABLE ONLY public.finance_approvers ALTER COLUMN id SET DEFAULT nextval('p
 --
 
 ALTER TABLE ONLY public.finance_settings ALTER COLUMN id SET DEFAULT nextval('public.finance_settings_id_seq'::regclass);
+
+
+--
+-- Name: fleet_plan_draft_drivers id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_draft_drivers ALTER COLUMN id SET DEFAULT nextval('public.fleet_plan_draft_drivers_id_seq'::regclass);
+
+
+--
+-- Name: fleet_plan_draft_items id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_draft_items ALTER COLUMN id SET DEFAULT nextval('public.fleet_plan_draft_items_id_seq'::regclass);
+
+
+--
+-- Name: fleet_plan_drafts id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_drafts ALTER COLUMN id SET DEFAULT nextval('public.fleet_plan_drafts_id_seq'::regclass);
+
+
+--
+-- Name: fleet_plan_fixed_lines id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_fixed_lines ALTER COLUMN id SET DEFAULT nextval('public.fleet_plan_fixed_lines_id_seq'::regclass);
+
+
+--
+-- Name: fleet_plan_rates id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_rates ALTER COLUMN id SET DEFAULT nextval('public.fleet_plan_rates_id_seq'::regclass);
+
+
+--
+-- Name: fleet_plan_requests id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_requests ALTER COLUMN id SET DEFAULT nextval('public.fleet_plan_requests_id_seq'::regclass);
+
+
+--
+-- Name: fleet_plan_settings id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_settings ALTER COLUMN id SET DEFAULT nextval('public.fleet_plan_settings_id_seq'::regclass);
+
+
+--
+-- Name: fleet_plan_vehicle_goals id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_vehicle_goals ALTER COLUMN id SET DEFAULT nextval('public.fleet_plan_vehicle_goals_id_seq'::regclass);
+
+
+--
+-- Name: fleet_plan_version_drivers id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_version_drivers ALTER COLUMN id SET DEFAULT nextval('public.fleet_plan_version_drivers_id_seq'::regclass);
+
+
+--
+-- Name: fleet_plan_version_items id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_version_items ALTER COLUMN id SET DEFAULT nextval('public.fleet_plan_version_items_id_seq'::regclass);
+
+
+--
+-- Name: fleet_plan_versions id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_versions ALTER COLUMN id SET DEFAULT nextval('public.fleet_plan_versions_id_seq'::regclass);
 
 
 --
@@ -16061,6 +17025,13 @@ ALTER TABLE ONLY public.ops_alerts ALTER COLUMN id SET DEFAULT nextval('public.o
 
 
 --
+-- Name: partner_apps id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.partner_apps ALTER COLUMN id SET DEFAULT nextval('public.partner_apps_id_seq'::regclass);
+
+
+--
 -- Name: pay_bonus_drivers id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -16324,6 +17295,13 @@ ALTER TABLE ONLY public.rider_datasets ALTER COLUMN id SET DEFAULT nextval('publ
 --
 
 ALTER TABLE ONLY public.rider_point_links ALTER COLUMN id SET DEFAULT nextval('public.rider_point_links_id_seq'::regclass);
+
+
+--
+-- Name: road_legs id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.road_legs ALTER COLUMN id SET DEFAULT nextval('public.road_legs_id_seq'::regclass);
 
 
 --
@@ -16726,6 +17704,13 @@ ALTER TABLE ONLY public.trip_attachments ALTER COLUMN id SET DEFAULT nextval('pu
 
 
 --
+-- Name: trip_dry_runs id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.trip_dry_runs ALTER COLUMN id SET DEFAULT nextval('public.trip_dry_runs_id_seq'::regclass);
+
+
+--
 -- Name: trip_price_cells id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -16866,6 +17851,13 @@ ALTER TABLE ONLY public.vehicle_cost_spike_acks ALTER COLUMN id SET DEFAULT next
 
 
 --
+-- Name: vehicle_depots id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.vehicle_depots ALTER COLUMN id SET DEFAULT nextval('public.vehicle_depots_id_seq'::regclass);
+
+
+--
 -- Name: vehicle_driver_schedules id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -16933,6 +17925,13 @@ ALTER TABLE ONLY public.vehicle_loan_payments ALTER COLUMN id SET DEFAULT nextva
 --
 
 ALTER TABLE ONLY public.vehicle_log_cards ALTER COLUMN id SET DEFAULT nextval('public.vehicle_log_cards_id_seq'::regclass);
+
+
+--
+-- Name: vehicle_rentals id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.vehicle_rentals ALTER COLUMN id SET DEFAULT nextval('public.vehicle_rentals_id_seq'::regclass);
 
 
 --
@@ -17283,6 +18282,14 @@ ALTER TABLE ONLY public.bookings
 
 
 --
+-- Name: bus_change_notices bus_change_notices_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.bus_change_notices
+    ADD CONSTRAINT bus_change_notices_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: bus_request_answer_moves bus_request_answer_moves_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -17520,6 +18527,14 @@ ALTER TABLE ONLY public.client_billing_contacts
 
 ALTER TABLE ONLY public.client_bookable_vehicle_types
     ADD CONSTRAINT client_bookable_vehicle_types_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: client_contacts client_contacts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.client_contacts
+    ADD CONSTRAINT client_contacts_pkey PRIMARY KEY (id);
 
 
 --
@@ -17851,6 +18866,14 @@ ALTER TABLE ONLY public.driver_notifications
 
 
 --
+-- Name: driver_parkings driver_parkings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.driver_parkings
+    ADD CONSTRAINT driver_parkings_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: driver_pay_month_lines driver_pay_month_lines_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -17936,6 +18959,22 @@ ALTER TABLE ONLY public.driver_vehicle_types
 
 ALTER TABLE ONLY public.drivers
     ADD CONSTRAINT drivers_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: dry_run_photos dry_run_photos_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.dry_run_photos
+    ADD CONSTRAINT dry_run_photos_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: dry_run_stops dry_run_stops_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.dry_run_stops
+    ADD CONSTRAINT dry_run_stops_pkey PRIMARY KEY (id);
 
 
 --
@@ -18112,6 +19151,94 @@ ALTER TABLE ONLY public.finance_approvers
 
 ALTER TABLE ONLY public.finance_settings
     ADD CONSTRAINT finance_settings_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: fleet_plan_draft_drivers fleet_plan_draft_drivers_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_draft_drivers
+    ADD CONSTRAINT fleet_plan_draft_drivers_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: fleet_plan_draft_items fleet_plan_draft_items_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_draft_items
+    ADD CONSTRAINT fleet_plan_draft_items_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: fleet_plan_drafts fleet_plan_drafts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_drafts
+    ADD CONSTRAINT fleet_plan_drafts_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: fleet_plan_fixed_lines fleet_plan_fixed_lines_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_fixed_lines
+    ADD CONSTRAINT fleet_plan_fixed_lines_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: fleet_plan_rates fleet_plan_rates_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_rates
+    ADD CONSTRAINT fleet_plan_rates_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: fleet_plan_requests fleet_plan_requests_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_requests
+    ADD CONSTRAINT fleet_plan_requests_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: fleet_plan_settings fleet_plan_settings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_settings
+    ADD CONSTRAINT fleet_plan_settings_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: fleet_plan_vehicle_goals fleet_plan_vehicle_goals_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_vehicle_goals
+    ADD CONSTRAINT fleet_plan_vehicle_goals_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: fleet_plan_version_drivers fleet_plan_version_drivers_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_version_drivers
+    ADD CONSTRAINT fleet_plan_version_drivers_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: fleet_plan_version_items fleet_plan_version_items_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_version_items
+    ADD CONSTRAINT fleet_plan_version_items_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: fleet_plan_versions fleet_plan_versions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_versions
+    ADD CONSTRAINT fleet_plan_versions_pkey PRIMARY KEY (id);
 
 
 --
@@ -18603,6 +19730,14 @@ ALTER TABLE ONLY public.ops_alerts
 
 
 --
+-- Name: partner_apps partner_apps_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.partner_apps
+    ADD CONSTRAINT partner_apps_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: pay_bonus_drivers pay_bonus_drivers_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -18904,6 +20039,14 @@ ALTER TABLE ONLY public.rider_datasets
 
 ALTER TABLE ONLY public.rider_point_links
     ADD CONSTRAINT rider_point_links_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: road_legs road_legs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.road_legs
+    ADD CONSTRAINT road_legs_pkey PRIMARY KEY (id);
 
 
 --
@@ -19371,6 +20514,14 @@ ALTER TABLE ONLY public.trip_attachments
 
 
 --
+-- Name: trip_dry_runs trip_dry_runs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.trip_dry_runs
+    ADD CONSTRAINT trip_dry_runs_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: trip_occurrences trip_occurrences_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19739,6 +20890,14 @@ ALTER TABLE ONLY public.vehicle_cost_spike_acks
 
 
 --
+-- Name: vehicle_depots vehicle_depots_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.vehicle_depots
+    ADD CONSTRAINT vehicle_depots_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: vehicle_driver_schedules vehicle_driver_schedules_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19816,6 +20975,14 @@ ALTER TABLE ONLY public.vehicle_loan_payments
 
 ALTER TABLE ONLY public.vehicle_log_cards
     ADD CONSTRAINT vehicle_log_cards_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: vehicle_rentals vehicle_rentals_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.vehicle_rentals
+    ADD CONSTRAINT vehicle_rentals_pkey PRIMARY KEY (id);
 
 
 --
@@ -19929,6 +21096,20 @@ CREATE INDEX idx_on_company_id_status_created_at_f335c61b86 ON public.external_v
 
 
 --
+-- Name: idx_on_company_id_status_effective_from_d0c5c190bd; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_on_company_id_status_effective_from_d0c5c190bd ON public.fleet_plan_drafts USING btree (company_id, status, effective_from);
+
+
+--
+-- Name: idx_on_company_id_status_first_run_at_ac05592ff3; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_on_company_id_status_first_run_at_ac05592ff3 ON public.bus_change_notices USING btree (company_id, status, first_run_at);
+
+
+--
 -- Name: idx_on_company_id_vocational_licence_expires_on_68d32c5ee3; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -19961,6 +21142,34 @@ CREATE UNIQUE INDEX idx_on_feasibility_study_id_bus_type_f4b637ec38 ON public.fe
 --
 
 CREATE INDEX idx_on_feasibility_study_id_position_e835660dba ON public.feasibility_fare_tiers USING btree (feasibility_study_id, "position");
+
+
+--
+-- Name: idx_on_fleet_plan_draft_id_item_key_bde2bd3910; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX idx_on_fleet_plan_draft_id_item_key_bde2bd3910 ON public.fleet_plan_draft_items USING btree (fleet_plan_draft_id, item_key);
+
+
+--
+-- Name: idx_on_fleet_plan_draft_id_vehicle_id_b4b25e83ac; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX idx_on_fleet_plan_draft_id_vehicle_id_b4b25e83ac ON public.fleet_plan_draft_drivers USING btree (fleet_plan_draft_id, vehicle_id);
+
+
+--
+-- Name: idx_on_fleet_plan_version_id_item_key_5146baa980; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX idx_on_fleet_plan_version_id_item_key_5146baa980 ON public.fleet_plan_version_items USING btree (fleet_plan_version_id, item_key);
+
+
+--
+-- Name: idx_on_fleet_plan_version_id_vehicle_id_e9f402cb61; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX idx_on_fleet_plan_version_id_vehicle_id_e9f402cb61 ON public.fleet_plan_version_drivers USING btree (fleet_plan_version_id, vehicle_id);
 
 
 --
@@ -21056,6 +22265,41 @@ CREATE UNIQUE INDEX index_bookings_on_submit_token ON public.bookings USING btre
 
 
 --
+-- Name: index_bus_change_notices_on_fleet_plan_draft_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_bus_change_notices_on_fleet_plan_draft_id ON public.bus_change_notices USING btree (fleet_plan_draft_id) WHERE (fleet_plan_draft_id IS NOT NULL);
+
+
+--
+-- Name: index_bus_change_notices_on_school_route_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_bus_change_notices_on_school_route_id ON public.bus_change_notices USING btree (school_route_id);
+
+
+--
+-- Name: index_bus_change_notices_on_trip_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_bus_change_notices_on_trip_id ON public.bus_change_notices USING btree (trip_id);
+
+
+--
+-- Name: index_bus_change_notices_pending_due; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_bus_change_notices_pending_due ON public.bus_change_notices USING btree (first_run_at) WHERE ((status)::text = 'pending'::text);
+
+
+--
+-- Name: index_bus_change_notices_sent_by_trip; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_bus_change_notices_sent_by_trip ON public.bus_change_notices USING btree (trip_id, effective_from) WHERE ((status)::text = ANY (ARRAY[('sent'::character varying)::text, ('auto'::character varying)::text]));
+
+
+--
 -- Name: index_bus_request_answer_moves_on_bus_request_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -21165,6 +22409,13 @@ CREATE INDEX index_bus_session_variants_on_bus_session_id_and_position ON public
 --
 
 CREATE INDEX index_bus_sessions_on_academic_year_id_and_position ON public.bus_sessions USING btree (academic_year_id, "position");
+
+
+--
+-- Name: index_cable_tickets_on_allowlisted_jwt_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_cable_tickets_on_allowlisted_jwt_id ON public.cable_tickets USING btree (allowlisted_jwt_id);
 
 
 --
@@ -21630,6 +22881,27 @@ CREATE INDEX index_client_bookable_vehicle_types_on_vehicle_type_id ON public.cl
 
 
 --
+-- Name: index_client_contacts_on_client_and_customer; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_client_contacts_on_client_and_customer ON public.client_contacts USING btree (client_id, client_end_customer_id, discarded_at);
+
+
+--
+-- Name: index_client_contacts_on_client_end_customer_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_client_contacts_on_client_end_customer_id ON public.client_contacts USING btree (client_end_customer_id) WHERE (client_end_customer_id IS NOT NULL);
+
+
+--
+-- Name: index_client_contacts_on_company_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_client_contacts_on_company_id ON public.client_contacts USING btree (company_id);
+
+
+--
 -- Name: index_client_email_domains_live; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -21928,6 +23200,13 @@ CREATE INDEX index_client_riders_on_company_id ON public.client_riders USING btr
 --
 
 CREATE INDEX index_client_riders_on_removed_by_id ON public.client_riders USING btree (removed_by_id);
+
+
+--
+-- Name: index_client_sites_on_client_end_customer_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_client_sites_on_client_end_customer_id ON public.client_sites USING btree (client_end_customer_id);
 
 
 --
@@ -22533,6 +23812,13 @@ CREATE INDEX index_driver_licences_on_driver_account_id ON public.driver_licence
 
 
 --
+-- Name: index_driver_locations_on_company_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_driver_locations_on_company_id ON public.driver_locations USING btree (company_id);
+
+
+--
 -- Name: index_driver_locations_on_driver_account_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -22579,6 +23865,20 @@ CREATE INDEX index_driver_notifications_on_driver_account_id_and_created_at ON p
 --
 
 CREATE INDEX index_driver_notifications_on_driver_id_and_created_at ON public.driver_notifications USING btree (driver_id, created_at) WHERE (driver_id IS NOT NULL);
+
+
+--
+-- Name: index_driver_parkings_on_company_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_driver_parkings_on_company_id ON public.driver_parkings USING btree (company_id);
+
+
+--
+-- Name: index_driver_parkings_on_driver_id_and_starts_on; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_driver_parkings_on_driver_id_and_starts_on ON public.driver_parkings USING btree (driver_id, starts_on);
 
 
 --
@@ -22796,6 +24096,48 @@ CREATE INDEX index_drivers_on_requested_by_id ON public.drivers USING btree (req
 --
 
 CREATE INDEX index_drivers_pending_expires_at ON public.drivers USING btree (expires_at) WHERE (((status)::text = 'pending'::text) AND (discarded_at IS NULL));
+
+
+--
+-- Name: index_dry_run_photos_on_company_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_dry_run_photos_on_company_id ON public.dry_run_photos USING btree (company_id);
+
+
+--
+-- Name: index_dry_run_photos_on_trip_dry_run_id_and_trip_stop_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_dry_run_photos_on_trip_dry_run_id_and_trip_stop_id ON public.dry_run_photos USING btree (trip_dry_run_id, trip_stop_id);
+
+
+--
+-- Name: index_dry_run_photos_on_trip_stop_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_dry_run_photos_on_trip_stop_id ON public.dry_run_photos USING btree (trip_stop_id);
+
+
+--
+-- Name: index_dry_run_stops_on_company_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_dry_run_stops_on_company_id ON public.dry_run_stops USING btree (company_id);
+
+
+--
+-- Name: index_dry_run_stops_on_trip_dry_run_id_and_trip_stop_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_dry_run_stops_on_trip_dry_run_id_and_trip_stop_id ON public.dry_run_stops USING btree (trip_dry_run_id, trip_stop_id);
+
+
+--
+-- Name: index_dry_run_stops_on_trip_stop_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_dry_run_stops_on_trip_stop_id ON public.dry_run_stops USING btree (trip_stop_id);
 
 
 --
@@ -23069,6 +24411,132 @@ CREATE UNIQUE INDEX index_finance_settings_on_company_id ON public.finance_setti
 --
 
 CREATE INDEX index_finance_settings_on_locked_by_id ON public.finance_settings USING btree (locked_by_id);
+
+
+--
+-- Name: index_fleet_plan_draft_drivers_on_company_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_fleet_plan_draft_drivers_on_company_id ON public.fleet_plan_draft_drivers USING btree (company_id);
+
+
+--
+-- Name: index_fleet_plan_draft_items_on_company_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_fleet_plan_draft_items_on_company_id ON public.fleet_plan_draft_items USING btree (company_id);
+
+
+--
+-- Name: index_fleet_plan_fixed_lines_on_company_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_fleet_plan_fixed_lines_on_company_id ON public.fleet_plan_fixed_lines USING btree (company_id);
+
+
+--
+-- Name: index_fleet_plan_fixed_lines_on_fleet_plan_setting_id_and_line; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_fleet_plan_fixed_lines_on_fleet_plan_setting_id_and_line ON public.fleet_plan_fixed_lines USING btree (fleet_plan_setting_id, line);
+
+
+--
+-- Name: index_fleet_plan_rates_on_company_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_fleet_plan_rates_on_company_id ON public.fleet_plan_rates USING btree (company_id);
+
+
+--
+-- Name: index_fleet_plan_rates_on_fleet_plan_setting_id_and_energy; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_fleet_plan_rates_on_fleet_plan_setting_id_and_energy ON public.fleet_plan_rates USING btree (fleet_plan_setting_id, energy);
+
+
+--
+-- Name: index_fleet_plan_requests_on_company_id_and_status_and_kind; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_fleet_plan_requests_on_company_id_and_status_and_kind ON public.fleet_plan_requests USING btree (company_id, status, kind);
+
+
+--
+-- Name: index_fleet_plan_requests_on_fleet_plan_draft_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_fleet_plan_requests_on_fleet_plan_draft_id ON public.fleet_plan_requests USING btree (fleet_plan_draft_id);
+
+
+--
+-- Name: index_fleet_plan_requests_on_school_route_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_fleet_plan_requests_on_school_route_id ON public.fleet_plan_requests USING btree (school_route_id);
+
+
+--
+-- Name: index_fleet_plan_requests_on_trip_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_fleet_plan_requests_on_trip_id ON public.fleet_plan_requests USING btree (trip_id);
+
+
+--
+-- Name: index_fleet_plan_requests_pending_by_item; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_fleet_plan_requests_pending_by_item ON public.fleet_plan_requests USING btree (company_id, item_key) WHERE ((status)::text = 'pending'::text);
+
+
+--
+-- Name: index_fleet_plan_settings_on_company_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_fleet_plan_settings_on_company_id ON public.fleet_plan_settings USING btree (company_id);
+
+
+--
+-- Name: index_fleet_plan_vehicle_goals_on_company_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_fleet_plan_vehicle_goals_on_company_id ON public.fleet_plan_vehicle_goals USING btree (company_id);
+
+
+--
+-- Name: index_fleet_plan_vehicle_goals_on_vehicle_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_fleet_plan_vehicle_goals_on_vehicle_id ON public.fleet_plan_vehicle_goals USING btree (vehicle_id);
+
+
+--
+-- Name: index_fleet_plan_version_drivers_on_company_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_fleet_plan_version_drivers_on_company_id ON public.fleet_plan_version_drivers USING btree (company_id);
+
+
+--
+-- Name: index_fleet_plan_version_items_on_company_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_fleet_plan_version_items_on_company_id ON public.fleet_plan_version_items USING btree (company_id);
+
+
+--
+-- Name: index_fleet_plan_versions_on_company_id_and_created_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_fleet_plan_versions_on_company_id_and_created_at ON public.fleet_plan_versions USING btree (company_id, created_at);
+
+
+--
+-- Name: index_fleet_plan_versions_on_fleet_plan_draft_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_fleet_plan_versions_on_fleet_plan_draft_id ON public.fleet_plan_versions USING btree (fleet_plan_draft_id);
 
 
 --
@@ -23919,6 +25387,13 @@ CREATE UNIQUE INDEX index_ops_alerts_open ON public.ops_alerts USING btree (occu
 
 
 --
+-- Name: index_partner_apps_on_lower_name; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_partner_apps_on_lower_name ON public.partner_apps USING btree (lower((name)::text));
+
+
+--
 -- Name: index_pay_bonus_drivers_on_driver_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -24490,6 +25965,20 @@ CREATE INDEX index_rider_point_links_on_school_id_and_kind_and_rid ON public.rid
 --
 
 CREATE INDEX index_rider_point_links_on_stop_point_id ON public.rider_point_links USING btree (stop_point_id);
+
+
+--
+-- Name: index_road_legs_on_fetched_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_road_legs_on_fetched_at ON public.road_legs USING btree (fetched_at);
+
+
+--
+-- Name: index_road_legs_on_pair; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_road_legs_on_pair ON public.road_legs USING btree (from_lat, from_lng, to_lat, to_lng);
 
 
 --
@@ -25074,6 +26563,13 @@ CREATE INDEX index_school_route_vehicle_changes_on_created_by_id ON public.schoo
 
 
 --
+-- Name: index_school_route_vehicle_changes_on_fleet_plan_draft_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_school_route_vehicle_changes_on_fleet_plan_draft_id ON public.school_route_vehicle_changes USING btree (fleet_plan_draft_id) WHERE (fleet_plan_draft_id IS NOT NULL);
+
+
+--
 -- Name: index_school_route_vehicle_changes_on_school_route_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -25501,6 +26997,13 @@ CREATE INDEX index_trip_assignments_on_created_by_id ON public.trip_assignments 
 
 
 --
+-- Name: index_trip_assignments_on_fleet_plan_draft_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_trip_assignments_on_fleet_plan_draft_id ON public.trip_assignments USING btree (fleet_plan_draft_id) WHERE (fleet_plan_draft_id IS NOT NULL);
+
+
+--
 -- Name: index_trip_assignments_on_operator_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -25547,6 +27050,41 @@ CREATE INDEX index_trip_attachments_on_trip_id ON public.trip_attachments USING 
 --
 
 CREATE INDEX index_trip_attachments_on_uploaded_by_id ON public.trip_attachments USING btree (uploaded_by_id);
+
+
+--
+-- Name: index_trip_dry_runs_on_company_id_and_due_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_trip_dry_runs_on_company_id_and_due_at ON public.trip_dry_runs USING btree (company_id, due_at);
+
+
+--
+-- Name: index_trip_dry_runs_on_created_by_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_trip_dry_runs_on_created_by_id ON public.trip_dry_runs USING btree (created_by_id);
+
+
+--
+-- Name: index_trip_dry_runs_on_driver_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_trip_dry_runs_on_driver_id ON public.trip_dry_runs USING btree (driver_id);
+
+
+--
+-- Name: index_trip_dry_runs_on_source_trip_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_trip_dry_runs_on_source_trip_id ON public.trip_dry_runs USING btree (source_trip_id);
+
+
+--
+-- Name: index_trip_dry_runs_on_trip_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_trip_dry_runs_on_trip_id ON public.trip_dry_runs USING btree (trip_id);
 
 
 --
@@ -25844,6 +27382,13 @@ CREATE INDEX index_trip_stops_on_company_id ON public.trip_stops USING btree (co
 
 
 --
+-- Name: index_trip_stops_on_source_stop_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_trip_stops_on_source_stop_id ON public.trip_stops USING btree (source_stop_id);
+
+
+--
 -- Name: index_trip_stops_on_trip_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -26026,6 +27571,13 @@ CREATE INDEX index_trips_on_pair_id ON public.trips USING btree (pair_id);
 
 
 --
+-- Name: index_trips_on_partner_app_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_trips_on_partner_app_id ON public.trips USING btree (partner_app_id);
+
+
+--
 -- Name: index_trips_on_route_tags; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -26128,6 +27680,20 @@ CREATE INDEX index_vehicle_cost_spike_acks_on_checked_by_id ON public.vehicle_co
 --
 
 CREATE UNIQUE INDEX index_vehicle_cost_spike_acks_unique ON public.vehicle_cost_spike_acks USING btree (vehicle_id, category, month);
+
+
+--
+-- Name: index_vehicle_depots_on_company_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_vehicle_depots_on_company_id ON public.vehicle_depots USING btree (company_id);
+
+
+--
+-- Name: index_vehicle_depots_on_vehicle_id_and_starts_on; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_vehicle_depots_on_vehicle_id_and_starts_on ON public.vehicle_depots USING btree (vehicle_id, starts_on);
 
 
 --
@@ -26359,6 +27925,27 @@ CREATE INDEX index_vehicle_log_cards_on_vehicle_id ON public.vehicle_log_cards U
 --
 
 CREATE UNIQUE INDEX index_vehicle_log_cards_one_current ON public.vehicle_log_cards USING btree (vehicle_id) WHERE current;
+
+
+--
+-- Name: index_vehicle_rentals_on_company_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_vehicle_rentals_on_company_id ON public.vehicle_rentals USING btree (company_id);
+
+
+--
+-- Name: index_vehicle_rentals_on_document_read_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_vehicle_rentals_on_document_read_id ON public.vehicle_rentals USING btree (document_read_id);
+
+
+--
+-- Name: index_vehicle_rentals_on_vehicle_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_vehicle_rentals_on_vehicle_id ON public.vehicle_rentals USING btree (vehicle_id);
 
 
 --
@@ -31282,6 +32869,14 @@ ALTER TABLE ONLY public.company_sequences
 
 
 --
+-- Name: fleet_plan_draft_drivers fk_rails_10b2fe2164; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_draft_drivers
+    ADD CONSTRAINT fk_rails_10b2fe2164 FOREIGN KEY (driver_id) REFERENCES public.drivers(id);
+
+
+--
 -- Name: maintenance_visits fk_rails_1178e489d2; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -31306,11 +32901,27 @@ ALTER TABLE ONLY public.rider_datasets
 
 
 --
+-- Name: fleet_plan_version_items fk_rails_11fb07a167; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_version_items
+    ADD CONSTRAINT fk_rails_11fb07a167 FOREIGN KEY (vehicle_id) REFERENCES public.vehicles(id);
+
+
+--
 -- Name: trips fk_rails_122c827faf; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.trips
     ADD CONSTRAINT fk_rails_122c827faf FOREIGN KEY (client_id) REFERENCES public.clients(id);
+
+
+--
+-- Name: vehicle_rentals fk_rails_134427af89; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.vehicle_rentals
+    ADD CONSTRAINT fk_rails_134427af89 FOREIGN KEY (company_id) REFERENCES public.companies(id);
 
 
 --
@@ -31498,6 +33109,14 @@ ALTER TABLE ONLY public.cca_credits
 
 
 --
+-- Name: bus_change_notices fk_rails_1850d9139d; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.bus_change_notices
+    ADD CONSTRAINT fk_rails_1850d9139d FOREIGN KEY (created_by_id) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
 -- Name: app_releases fk_rails_186d11a5fe; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -31559,6 +33178,14 @@ ALTER TABLE ONLY public.booking_cancellations
 
 ALTER TABLE ONLY public.clients
     ADD CONSTRAINT fk_rails_1af63b5f6f FOREIGN KEY (app_account_id) REFERENCES public.app_accounts(id) ON DELETE SET NULL;
+
+
+--
+-- Name: bus_change_notices fk_rails_1b9f7ba931; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.bus_change_notices
+    ADD CONSTRAINT fk_rails_1b9f7ba931 FOREIGN KEY (to_vehicle_id) REFERENCES public.vehicles(id) ON DELETE SET NULL;
 
 
 --
@@ -31722,6 +33349,14 @@ ALTER TABLE ONLY public.fare_areas
 
 
 --
+-- Name: fleet_plan_version_drivers fk_rails_209681a51f; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_version_drivers
+    ADD CONSTRAINT fk_rails_209681a51f FOREIGN KEY (fleet_plan_version_id) REFERENCES public.fleet_plan_versions(id) ON DELETE CASCADE;
+
+
+--
 -- Name: replacements fk_rails_20ad5cb2d5; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -31767,6 +33402,14 @@ ALTER TABLE ONLY public.rate_card_rates
 
 ALTER TABLE ONLY public.rider_point_links
     ADD CONSTRAINT fk_rails_2164356d09 FOREIGN KEY (created_by_id) REFERENCES public.users(id);
+
+
+--
+-- Name: fleet_plan_draft_items fk_rails_21a246627a; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_draft_items
+    ADD CONSTRAINT fk_rails_21a246627a FOREIGN KEY (fleet_plan_draft_id) REFERENCES public.fleet_plan_drafts(id) ON DELETE CASCADE;
 
 
 --
@@ -31834,6 +33477,22 @@ ALTER TABLE ONLY public.vehicle_cost_spike_acks
 
 
 --
+-- Name: fleet_plan_versions fk_rails_250fff53af; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_versions
+    ADD CONSTRAINT fk_rails_250fff53af FOREIGN KEY (created_by_id) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: fleet_plan_draft_drivers fk_rails_257285d6f0; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_draft_drivers
+    ADD CONSTRAINT fk_rails_257285d6f0 FOREIGN KEY (fleet_plan_draft_id) REFERENCES public.fleet_plan_drafts(id) ON DELETE CASCADE;
+
+
+--
 -- Name: cca_off_days fk_rails_2578850e0b; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -31871,6 +33530,14 @@ ALTER TABLE ONLY public.school_route_replacements
 
 ALTER TABLE ONLY public.maintenance_lines
     ADD CONSTRAINT fk_rails_26883d1f42 FOREIGN KEY (maintenance_visit_id) REFERENCES public.maintenance_visits(id);
+
+
+--
+-- Name: trip_assignments fk_rails_269998b818; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.trip_assignments
+    ADD CONSTRAINT fk_rails_269998b818 FOREIGN KEY (fleet_plan_draft_id) REFERENCES public.fleet_plan_drafts(id) ON DELETE SET NULL;
 
 
 --
@@ -32018,6 +33685,14 @@ ALTER TABLE ONLY public.driver_point_deductions
 
 
 --
+-- Name: fleet_plan_draft_drivers fk_rails_2df0520f66; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_draft_drivers
+    ADD CONSTRAINT fk_rails_2df0520f66 FOREIGN KEY (company_id) REFERENCES public.companies(id);
+
+
+--
 -- Name: school_bill_payments fk_rails_2ef371187a; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -32154,6 +33829,14 @@ ALTER TABLE ONLY public.driver_point_allocations
 
 
 --
+-- Name: bus_change_notices fk_rails_333d144d2a; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.bus_change_notices
+    ADD CONSTRAINT fk_rails_333d144d2a FOREIGN KEY (school_route_id) REFERENCES public.school_routes(id);
+
+
+--
 -- Name: fare_adjustment_targets fk_rails_33516b7af3; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -32167,6 +33850,14 @@ ALTER TABLE ONLY public.fare_adjustment_targets
 
 ALTER TABLE ONLY public.pay_bonus_tiers
     ADD CONSTRAINT fk_rails_336d373138 FOREIGN KEY (pay_bonus_id) REFERENCES public.pay_bonuses(id);
+
+
+--
+-- Name: fleet_plan_requests fk_rails_33a1d1b62a; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_requests
+    ADD CONSTRAINT fk_rails_33a1d1b62a FOREIGN KEY (trip_id) REFERENCES public.trips(id);
 
 
 --
@@ -32450,6 +34141,14 @@ ALTER TABLE ONLY public.driver_point_deductions
 
 
 --
+-- Name: fleet_plan_requests fk_rails_3d5816c99b; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_requests
+    ADD CONSTRAINT fk_rails_3d5816c99b FOREIGN KEY (to_vehicle_id) REFERENCES public.vehicles(id);
+
+
+--
 -- Name: allowlisted_jwts fk_rails_3d594c2c7d; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -32506,11 +34205,27 @@ ALTER TABLE ONLY public.school_riders
 
 
 --
+-- Name: fleet_plan_settings fk_rails_3f22c095c1; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_settings
+    ADD CONSTRAINT fk_rails_3f22c095c1 FOREIGN KEY (company_id) REFERENCES public.companies(id);
+
+
+--
 -- Name: fare_adjustments fk_rails_3f2faed1e0; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.fare_adjustments
     ADD CONSTRAINT fk_rails_3f2faed1e0 FOREIGN KEY (school_id) REFERENCES public.schools(id);
+
+
+--
+-- Name: fleet_plan_requests fk_rails_3f481d0596; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_requests
+    ADD CONSTRAINT fk_rails_3f481d0596 FOREIGN KEY (from_vehicle_id) REFERENCES public.vehicles(id);
 
 
 --
@@ -32527,6 +34242,14 @@ ALTER TABLE ONLY public.stops
 
 ALTER TABLE ONLY public.maintenance_visits
     ADD CONSTRAINT fk_rails_3f8af294e5 FOREIGN KEY (created_by_id) REFERENCES public.users(id);
+
+
+--
+-- Name: fleet_plan_drafts fk_rails_3fdc470fa3; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_drafts
+    ADD CONSTRAINT fk_rails_3fdc470fa3 FOREIGN KEY (applied_by_id) REFERENCES public.users(id) ON DELETE SET NULL;
 
 
 --
@@ -32666,6 +34389,14 @@ ALTER TABLE ONLY public.school_route_labels
 
 
 --
+-- Name: driver_locations fk_rails_44a0187e92; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.driver_locations
+    ADD CONSTRAINT fk_rails_44a0187e92 FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE SET NULL;
+
+
+--
 -- Name: client_invoice_sends fk_rails_44cb95a774; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -32719,6 +34450,14 @@ ALTER TABLE ONLY public.booking_events
 
 ALTER TABLE ONLY public.child_notifications
     ADD CONSTRAINT fk_rails_4658dd57e4 FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+
+--
+-- Name: fleet_plan_draft_items fk_rails_468c05c679; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_draft_items
+    ADD CONSTRAINT fk_rails_468c05c679 FOREIGN KEY (base_vehicle_id) REFERENCES public.vehicles(id);
 
 
 --
@@ -32882,6 +34621,14 @@ ALTER TABLE ONLY public.booking_attachments
 
 
 --
+-- Name: bus_change_notices fk_rails_4c0e4f439d; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.bus_change_notices
+    ADD CONSTRAINT fk_rails_4c0e4f439d FOREIGN KEY (fleet_plan_draft_id) REFERENCES public.fleet_plan_drafts(id) ON DELETE SET NULL;
+
+
+--
 -- Name: child_skip_requests fk_rails_4c65239fcb; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -32994,6 +34741,14 @@ ALTER TABLE ONLY public.shuttle_usuals
 
 
 --
+-- Name: fleet_plan_draft_drivers fk_rails_4eeec3b01f; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_draft_drivers
+    ADD CONSTRAINT fk_rails_4eeec3b01f FOREIGN KEY (vehicle_id) REFERENCES public.vehicles(id);
+
+
+--
 -- Name: bookings fk_rails_4f247edbe8; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -33090,6 +34845,14 @@ ALTER TABLE ONLY public.driver_pay_months
 
 
 --
+-- Name: fleet_plan_fixed_lines fk_rails_5490464812; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_fixed_lines
+    ADD CONSTRAINT fk_rails_5490464812 FOREIGN KEY (company_id) REFERENCES public.companies(id);
+
+
+--
 -- Name: booking_attachments fk_rails_54e3badbf9; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -33103,6 +34866,14 @@ ALTER TABLE ONLY public.booking_attachments
 
 ALTER TABLE ONLY public.trip_price_cells
     ADD CONSTRAINT fk_rails_55263bd202 FOREIGN KEY (company_id) REFERENCES public.companies(id);
+
+
+--
+-- Name: school_route_vehicle_changes fk_rails_5527dbced7; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.school_route_vehicle_changes
+    ADD CONSTRAINT fk_rails_5527dbced7 FOREIGN KEY (fleet_plan_draft_id) REFERENCES public.fleet_plan_drafts(id) ON DELETE SET NULL;
 
 
 --
@@ -33162,11 +34933,27 @@ ALTER TABLE ONLY public.trip_vehicle_requirements
 
 
 --
+-- Name: client_contacts fk_rails_57ff2e11d1; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.client_contacts
+    ADD CONSTRAINT fk_rails_57ff2e11d1 FOREIGN KEY (client_end_customer_id) REFERENCES public.client_end_customers(id);
+
+
+--
 -- Name: booking_days fk_rails_587e3d5483; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.booking_days
     ADD CONSTRAINT fk_rails_587e3d5483 FOREIGN KEY (booking_id) REFERENCES public.bookings(id);
+
+
+--
+-- Name: dry_run_photos fk_rails_58a3be68e6; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.dry_run_photos
+    ADD CONSTRAINT fk_rails_58a3be68e6 FOREIGN KEY (trip_stop_id) REFERENCES public.trip_stops(id);
 
 
 --
@@ -33199,6 +34986,14 @@ ALTER TABLE ONLY public.booking_cancellation_items
 
 ALTER TABLE ONLY public.client_approval_rule_sites
     ADD CONSTRAINT fk_rails_59130a794f FOREIGN KEY (client_site_id) REFERENCES public.client_sites(id) ON DELETE CASCADE;
+
+
+--
+-- Name: fleet_plan_version_items fk_rails_59502454d3; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_version_items
+    ADD CONSTRAINT fk_rails_59502454d3 FOREIGN KEY (fleet_plan_version_id) REFERENCES public.fleet_plan_versions(id) ON DELETE CASCADE;
 
 
 --
@@ -33322,6 +35117,22 @@ ALTER TABLE ONLY public.schools
 
 
 --
+-- Name: vehicle_rentals fk_rails_5c42a6d5f0; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.vehicle_rentals
+    ADD CONSTRAINT fk_rails_5c42a6d5f0 FOREIGN KEY (document_read_id) REFERENCES public.document_reads(id);
+
+
+--
+-- Name: fleet_plan_requests fk_rails_5c68d970a6; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_requests
+    ADD CONSTRAINT fk_rails_5c68d970a6 FOREIGN KEY (school_route_id) REFERENCES public.school_routes(id);
+
+
+--
 -- Name: vehicle_driver_schedules fk_rails_5d7d8402cd; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -33394,6 +35205,14 @@ ALTER TABLE ONLY public.school_policy_versions
 
 
 --
+-- Name: dry_run_photos fk_rails_5fbc3ba03a; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.dry_run_photos
+    ADD CONSTRAINT fk_rails_5fbc3ba03a FOREIGN KEY (trip_dry_run_id) REFERENCES public.trip_dry_runs(id);
+
+
+--
 -- Name: trip_stop_photos fk_rails_600dadf610; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -33415,6 +35234,14 @@ ALTER TABLE ONLY public.shuttle_alert_settings
 
 ALTER TABLE ONLY public.cca_standing_days
     ADD CONSTRAINT fk_rails_6055d42fc2 FOREIGN KEY (school_id) REFERENCES public.schools(id);
+
+
+--
+-- Name: fleet_plan_draft_items fk_rails_60d2244fde; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_draft_items
+    ADD CONSTRAINT fk_rails_60d2244fde FOREIGN KEY (vehicle_id) REFERENCES public.vehicles(id);
 
 
 --
@@ -33586,6 +35413,14 @@ ALTER TABLE ONLY public.bus_requests
 
 
 --
+-- Name: fleet_plan_fixed_lines fk_rails_66f9e82c27; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_fixed_lines
+    ADD CONSTRAINT fk_rails_66f9e82c27 FOREIGN KEY (fleet_plan_setting_id) REFERENCES public.fleet_plan_settings(id);
+
+
+--
 -- Name: bookings fk_rails_66fb7b6809; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -33626,11 +35461,35 @@ ALTER TABLE ONLY public.operator_pay_items
 
 
 --
+-- Name: dry_run_stops fk_rails_67bad9a4d4; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.dry_run_stops
+    ADD CONSTRAINT fk_rails_67bad9a4d4 FOREIGN KEY (company_id) REFERENCES public.companies(id);
+
+
+--
 -- Name: replacement_notifications fk_rails_67e910e45e; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.replacement_notifications
     ADD CONSTRAINT fk_rails_67e910e45e FOREIGN KEY (sent_by_id) REFERENCES public.users(id);
+
+
+--
+-- Name: fleet_plan_version_drivers fk_rails_685ec6289f; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_version_drivers
+    ADD CONSTRAINT fk_rails_685ec6289f FOREIGN KEY (company_id) REFERENCES public.companies(id);
+
+
+--
+-- Name: fleet_plan_requests fk_rails_6888eed46e; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_requests
+    ADD CONSTRAINT fk_rails_6888eed46e FOREIGN KEY (company_id) REFERENCES public.companies(id);
 
 
 --
@@ -33714,6 +35573,14 @@ ALTER TABLE ONLY public.booking_trip_points
 
 
 --
+-- Name: client_contacts fk_rails_6c4c2985bf; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.client_contacts
+    ADD CONSTRAINT fk_rails_6c4c2985bf FOREIGN KEY (company_id) REFERENCES public.companies(id);
+
+
+--
 -- Name: routing_settings fk_rails_6ccbc22684; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -33743,6 +35610,14 @@ ALTER TABLE ONLY public.trip_attachments
 
 ALTER TABLE ONLY public.trip_run_slots
     ADD CONSTRAINT fk_rails_6d6b4091a8 FOREIGN KEY (company_id) REFERENCES public.companies(id);
+
+
+--
+-- Name: dry_run_stops fk_rails_6d8792f677; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.dry_run_stops
+    ADD CONSTRAINT fk_rails_6d8792f677 FOREIGN KEY (trip_stop_id) REFERENCES public.trip_stops(id);
 
 
 --
@@ -33906,6 +35781,14 @@ ALTER TABLE ONLY public.school_checks
 
 
 --
+-- Name: dry_run_stops fk_rails_72d20324c8; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.dry_run_stops
+    ADD CONSTRAINT fk_rails_72d20324c8 FOREIGN KEY (trip_dry_run_id) REFERENCES public.trip_dry_runs(id);
+
+
+--
 -- Name: school_payout_adjustments fk_rails_72ecd5829c; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -33919,6 +35802,14 @@ ALTER TABLE ONLY public.school_payout_adjustments
 
 ALTER TABLE ONLY public.notice_deliveries
     ADD CONSTRAINT fk_rails_72f3faea95 FOREIGN KEY (notice_id) REFERENCES public.notices(id);
+
+
+--
+-- Name: fleet_plan_rates fk_rails_7379448eb6; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_rates
+    ADD CONSTRAINT fk_rails_7379448eb6 FOREIGN KEY (company_id) REFERENCES public.companies(id);
 
 
 --
@@ -33975,6 +35866,14 @@ ALTER TABLE ONLY public.school_payment_methods
 
 ALTER TABLE ONLY public.driver_phones
     ADD CONSTRAINT fk_rails_751a799d4a FOREIGN KEY (driver_account_id) REFERENCES public.driver_accounts(id) ON DELETE CASCADE;
+
+
+--
+-- Name: client_contacts fk_rails_766917a6b6; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.client_contacts
+    ADD CONSTRAINT fk_rails_766917a6b6 FOREIGN KEY (client_id) REFERENCES public.clients(id);
 
 
 --
@@ -34039,6 +35938,22 @@ ALTER TABLE ONLY public.allowlisted_jwts
 
 ALTER TABLE ONLY public.rate_card_amounts
     ADD CONSTRAINT fk_rails_780a986664 FOREIGN KEY (rate_card_distance_band_id) REFERENCES public.rate_card_distance_bands(id);
+
+
+--
+-- Name: fleet_plan_rates fk_rails_780e168f77; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_rates
+    ADD CONSTRAINT fk_rails_780e168f77 FOREIGN KEY (fleet_plan_setting_id) REFERENCES public.fleet_plan_settings(id);
+
+
+--
+-- Name: vehicle_depots fk_rails_7896fe4699; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.vehicle_depots
+    ADD CONSTRAINT fk_rails_7896fe4699 FOREIGN KEY (created_by_id) REFERENCES public.users(id) ON DELETE SET NULL;
 
 
 --
@@ -34122,6 +36037,14 @@ ALTER TABLE ONLY public.booking_days
 
 
 --
+-- Name: fleet_plan_requests fk_rails_7ceec046e5; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_requests
+    ADD CONSTRAINT fk_rails_7ceec046e5 FOREIGN KEY (created_by_id) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
 -- Name: family_riders fk_rails_7d69951a6b; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -34175,6 +36098,14 @@ ALTER TABLE ONLY public.notices
 
 ALTER TABLE ONLY public.pay_rates
     ADD CONSTRAINT fk_rails_7e44714815 FOREIGN KEY (pay_rate_period_id) REFERENCES public.pay_rate_periods(id);
+
+
+--
+-- Name: fleet_plan_requests fk_rails_7e484dcf43; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_requests
+    ADD CONSTRAINT fk_rails_7e484dcf43 FOREIGN KEY (decided_by_id) REFERENCES public.users(id) ON DELETE SET NULL;
 
 
 --
@@ -34570,6 +36501,14 @@ ALTER TABLE ONLY public.rate_card_distance_bands
 
 
 --
+-- Name: fleet_plan_requests fk_rails_8c61b666f6; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_requests
+    ADD CONSTRAINT fk_rails_8c61b666f6 FOREIGN KEY (fleet_plan_draft_id) REFERENCES public.fleet_plan_drafts(id);
+
+
+--
 -- Name: tracking_links fk_rails_8c76a19f97; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -34639,6 +36578,14 @@ ALTER TABLE ONLY public.stop_photo_submissions
 
 ALTER TABLE ONLY public.school_route_stops
     ADD CONSTRAINT fk_rails_8fc087f0bc FOREIGN KEY (stop_id) REFERENCES public.stops(id);
+
+
+--
+-- Name: vehicle_depots fk_rails_9029971cea; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.vehicle_depots
+    ADD CONSTRAINT fk_rails_9029971cea FOREIGN KEY (company_id) REFERENCES public.companies(id);
 
 
 --
@@ -34719,6 +36666,14 @@ ALTER TABLE ONLY public.fuel_alerts
 
 ALTER TABLE ONLY public.access_requests
     ADD CONSTRAINT fk_rails_93e06b79ef FOREIGN KEY (app_account_id) REFERENCES public.app_accounts(id) ON DELETE CASCADE;
+
+
+--
+-- Name: fleet_plan_vehicle_goals fk_rails_955c85fee8; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_vehicle_goals
+    ADD CONSTRAINT fk_rails_955c85fee8 FOREIGN KEY (vehicle_id) REFERENCES public.vehicles(id);
 
 
 --
@@ -34834,6 +36789,14 @@ ALTER TABLE ONLY public.school_documents
 
 
 --
+-- Name: vehicle_rentals fk_rails_98a21c6c11; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.vehicle_rentals
+    ADD CONSTRAINT fk_rails_98a21c6c11 FOREIGN KEY (vehicle_id) REFERENCES public.vehicles(id);
+
+
+--
 -- Name: notices fk_rails_98a64c4856; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -34863,6 +36826,14 @@ ALTER TABLE ONLY public.booking_trips
 
 ALTER TABLE ONLY public.registration_messages
     ADD CONSTRAINT fk_rails_9978f4bf2c FOREIGN KEY (school_registration_id) REFERENCES public.school_registrations(id) ON DELETE CASCADE;
+
+
+--
+-- Name: driver_parkings fk_rails_99ee43f5fb; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.driver_parkings
+    ADD CONSTRAINT fk_rails_99ee43f5fb FOREIGN KEY (created_by_id) REFERENCES public.users(id) ON DELETE SET NULL;
 
 
 --
@@ -34978,6 +36949,14 @@ ALTER TABLE ONLY public.shuttle_alert_setting_runs
 
 
 --
+-- Name: client_sites fk_rails_9e22666af7; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.client_sites
+    ADD CONSTRAINT fk_rails_9e22666af7 FOREIGN KEY (client_end_customer_id) REFERENCES public.client_end_customers(id);
+
+
+--
 -- Name: school_route_vehicle_changes fk_rails_9e97c8ef71; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -35018,6 +36997,14 @@ ALTER TABLE ONLY public.feasibility_fare_tiers
 
 
 --
+-- Name: fleet_plan_vehicle_goals fk_rails_9f559ab1de; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_vehicle_goals
+    ADD CONSTRAINT fk_rails_9f559ab1de FOREIGN KEY (company_id) REFERENCES public.companies(id);
+
+
+--
 -- Name: booking_trips fk_rails_9f9e0397f5; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -35042,6 +37029,14 @@ ALTER TABLE ONLY public.invoice_log_items
 
 
 --
+-- Name: fleet_plan_version_drivers fk_rails_a00967f4b7; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_version_drivers
+    ADD CONSTRAINT fk_rails_a00967f4b7 FOREIGN KEY (driver_id) REFERENCES public.drivers(id);
+
+
+--
 -- Name: driver_app_sessions fk_rails_a0768c3988; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -35063,6 +37058,14 @@ ALTER TABLE ONLY public.routing_runs
 
 ALTER TABLE ONLY public.cancellation_policies
     ADD CONSTRAINT fk_rails_a0e071d4cc FOREIGN KEY (company_id) REFERENCES public.companies(id);
+
+
+--
+-- Name: trip_dry_runs fk_rails_a158ce7102; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.trip_dry_runs
+    ADD CONSTRAINT fk_rails_a158ce7102 FOREIGN KEY (trip_id) REFERENCES public.trips(id);
 
 
 --
@@ -35130,6 +37133,14 @@ ALTER TABLE ONLY public.booking_trip_changes
 
 
 --
+-- Name: driver_parkings fk_rails_a4b4079d5c; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.driver_parkings
+    ADD CONSTRAINT fk_rails_a4b4079d5c FOREIGN KEY (driver_id) REFERENCES public.drivers(id);
+
+
+--
 -- Name: vehicle_insurance_policies fk_rails_a4dbba77e2; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -35159,6 +37170,14 @@ ALTER TABLE ONLY public.rate_card_periods
 
 ALTER TABLE ONLY public.rider_datasets
     ADD CONSTRAINT fk_rails_a55c4885a5 FOREIGN KEY (uploaded_by_id) REFERENCES public.users(id);
+
+
+--
+-- Name: bus_change_notices fk_rails_a6fa5ce735; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.bus_change_notices
+    ADD CONSTRAINT fk_rails_a6fa5ce735 FOREIGN KEY (from_vehicle_id) REFERENCES public.vehicles(id) ON DELETE SET NULL;
 
 
 --
@@ -35199,6 +37218,14 @@ ALTER TABLE ONLY public.school_bill_payments
 
 ALTER TABLE ONLY public.invoice_log_items
     ADD CONSTRAINT fk_rails_a83e2ddbee FOREIGN KEY (booking_id) REFERENCES public.bookings(id);
+
+
+--
+-- Name: bus_change_notices fk_rails_a841f39b5c; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.bus_change_notices
+    ADD CONSTRAINT fk_rails_a841f39b5c FOREIGN KEY (company_id) REFERENCES public.companies(id);
 
 
 --
@@ -35354,6 +37381,14 @@ ALTER TABLE ONLY public.app_release_items
 
 
 --
+-- Name: vehicle_depots fk_rails_add9a434f0; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.vehicle_depots
+    ADD CONSTRAINT fk_rails_add9a434f0 FOREIGN KEY (vehicle_id) REFERENCES public.vehicles(id);
+
+
+--
 -- Name: notification_emails fk_rails_adfef0df41; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -35386,6 +37421,14 @@ ALTER TABLE ONLY public.feasibility_scenarios
 
 
 --
+-- Name: fleet_plan_draft_items fk_rails_aed9fd9065; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_draft_items
+    ADD CONSTRAINT fk_rails_aed9fd9065 FOREIGN KEY (company_id) REFERENCES public.companies(id);
+
+
+--
 -- Name: trip_attachments fk_rails_aeee2a4ae8; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -35407,6 +37450,14 @@ ALTER TABLE ONLY public.bus_requests
 
 ALTER TABLE ONLY public.client_invoice_payments
     ADD CONSTRAINT fk_rails_af75035153 FOREIGN KEY (recorded_by_id) REFERENCES public.users(id);
+
+
+--
+-- Name: bus_change_notices fk_rails_af95c31dc2; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.bus_change_notices
+    ADD CONSTRAINT fk_rails_af95c31dc2 FOREIGN KEY (trip_id) REFERENCES public.trips(id);
 
 
 --
@@ -35642,6 +37693,14 @@ ALTER TABLE ONLY public.driver_notifications
 
 
 --
+-- Name: trip_dry_runs fk_rails_b8d3cb898a; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.trip_dry_runs
+    ADD CONSTRAINT fk_rails_b8d3cb898a FOREIGN KEY (created_by_id) REFERENCES public.users(id);
+
+
+--
 -- Name: booking_change_replies fk_rails_b914b9e7ff; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -35815,6 +37874,14 @@ ALTER TABLE ONLY public.occurrence_passengers
 
 ALTER TABLE ONLY public.company_links
     ADD CONSTRAINT fk_rails_bfe6904708 FOREIGN KEY (company_id) REFERENCES public.companies(id);
+
+
+--
+-- Name: fleet_plan_versions fk_rails_c035934067; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_versions
+    ADD CONSTRAINT fk_rails_c035934067 FOREIGN KEY (company_id) REFERENCES public.companies(id);
 
 
 --
@@ -36007,6 +38074,14 @@ ALTER TABLE ONLY public.app_issue_reports
 
 ALTER TABLE ONLY public.stops
     ADD CONSTRAINT fk_rails_c8abb56843 FOREIGN KEY (requested_by_id) REFERENCES public.users(id);
+
+
+--
+-- Name: cable_tickets fk_rails_c966a7241e; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cable_tickets
+    ADD CONSTRAINT fk_rails_c966a7241e FOREIGN KEY (allowlisted_jwt_id) REFERENCES public.allowlisted_jwts(id) ON DELETE CASCADE;
 
 
 --
@@ -36271,6 +38346,14 @@ ALTER TABLE ONLY public.child_skip_requests
 
 ALTER TABLE ONLY public.policy_reminders
     ADD CONSTRAINT fk_rails_d0b861de67 FOREIGN KEY (school_policy_version_id) REFERENCES public.school_policy_versions(id) ON DELETE CASCADE;
+
+
+--
+-- Name: fleet_plan_drafts fk_rails_d1336998b3; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_drafts
+    ADD CONSTRAINT fk_rails_d1336998b3 FOREIGN KEY (company_id) REFERENCES public.companies(id);
 
 
 --
@@ -36642,6 +38725,14 @@ ALTER TABLE ONLY public.client_invoices
 
 
 --
+-- Name: trip_dry_runs fk_rails_de15a918af; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.trip_dry_runs
+    ADD CONSTRAINT fk_rails_de15a918af FOREIGN KEY (driver_id) REFERENCES public.drivers(id);
+
+
+--
 -- Name: school_rider_absences fk_rails_de52047bcc; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -36655,6 +38746,14 @@ ALTER TABLE ONLY public.school_rider_absences
 
 ALTER TABLE ONLY public.route_list_version_students
     ADD CONSTRAINT fk_rails_de6ce64979 FOREIGN KEY (route_list_version_stop_id) REFERENCES public.route_list_version_stops(id);
+
+
+--
+-- Name: trip_dry_runs fk_rails_de7bc05a27; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.trip_dry_runs
+    ADD CONSTRAINT fk_rails_de7bc05a27 FOREIGN KEY (source_trip_id) REFERENCES public.trips(id);
 
 
 --
@@ -36834,6 +38933,14 @@ ALTER TABLE ONLY public.client_pickup_points
 
 
 --
+-- Name: trips fk_rails_e712239383; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.trips
+    ADD CONSTRAINT fk_rails_e712239383 FOREIGN KEY (partner_app_id) REFERENCES public.partner_apps(id);
+
+
+--
 -- Name: booking_cancellations fk_rails_e7a07b46b8; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -36847,6 +38954,14 @@ ALTER TABLE ONLY public.booking_cancellations
 
 ALTER TABLE ONLY public.pay_bonuses
     ADD CONSTRAINT fk_rails_e7d50d3571 FOREIGN KEY (company_id) REFERENCES public.companies(id);
+
+
+--
+-- Name: fleet_plan_versions fk_rails_e8100a67a7; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_versions
+    ADD CONSTRAINT fk_rails_e8100a67a7 FOREIGN KEY (fleet_plan_draft_id) REFERENCES public.fleet_plan_drafts(id) ON DELETE SET NULL;
 
 
 --
@@ -36871,6 +38986,14 @@ ALTER TABLE ONLY public.booking_change_replies
 
 ALTER TABLE ONLY public.fuel_entries
     ADD CONSTRAINT fk_rails_e888434f87 FOREIGN KEY (vehicle_id) REFERENCES public.vehicles(id);
+
+
+--
+-- Name: bus_change_notices fk_rails_e8abadc818; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.bus_change_notices
+    ADD CONSTRAINT fk_rails_e8abadc818 FOREIGN KEY (decided_by_id) REFERENCES public.users(id) ON DELETE SET NULL;
 
 
 --
@@ -36903,6 +39026,14 @@ ALTER TABLE ONLY public.pay_simulator_templates
 
 ALTER TABLE ONLY public.school_levels
     ADD CONSTRAINT fk_rails_e91dd6382f FOREIGN KEY (school_id) REFERENCES public.schools(id);
+
+
+--
+-- Name: dry_run_photos fk_rails_e957452647; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.dry_run_photos
+    ADD CONSTRAINT fk_rails_e957452647 FOREIGN KEY (company_id) REFERENCES public.companies(id);
 
 
 --
@@ -37282,11 +39413,27 @@ ALTER TABLE ONLY public.route_list_version_students
 
 
 --
+-- Name: driver_parkings fk_rails_f3890f421a; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.driver_parkings
+    ADD CONSTRAINT fk_rails_f3890f421a FOREIGN KEY (company_id) REFERENCES public.companies(id);
+
+
+--
 -- Name: vehicle_driver_schedules fk_rails_f38af088ae; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.vehicle_driver_schedules
     ADD CONSTRAINT fk_rails_f38af088ae FOREIGN KEY (driver_id) REFERENCES public.drivers(id);
+
+
+--
+-- Name: trip_stops fk_rails_f3d199f2e4; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.trip_stops
+    ADD CONSTRAINT fk_rails_f3d199f2e4 FOREIGN KEY (source_stop_id) REFERENCES public.trip_stops(id) ON DELETE SET NULL;
 
 
 --
@@ -37303,6 +39450,14 @@ ALTER TABLE ONLY public.driver_pay_months
 
 ALTER TABLE ONLY public.app_issue_reports
     ADD CONSTRAINT fk_rails_f4c27f177f FOREIGN KEY (dependant_id) REFERENCES public.dependants(id) ON DELETE SET NULL;
+
+
+--
+-- Name: trip_dry_runs fk_rails_f4d0cc19a8; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.trip_dry_runs
+    ADD CONSTRAINT fk_rails_f4d0cc19a8 FOREIGN KEY (company_id) REFERENCES public.companies(id);
 
 
 --
@@ -37343,6 +39498,14 @@ ALTER TABLE ONLY public.cca_credits
 
 ALTER TABLE ONLY public.families
     ADD CONSTRAINT fk_rails_f579f5619b FOREIGN KEY (company_id) REFERENCES public.companies(id);
+
+
+--
+-- Name: fleet_plan_version_drivers fk_rails_f58c6f3f4a; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_version_drivers
+    ADD CONSTRAINT fk_rails_f58c6f3f4a FOREIGN KEY (vehicle_id) REFERENCES public.vehicles(id);
 
 
 --
@@ -37394,6 +39557,14 @@ ALTER TABLE ONLY public.client_riders
 
 
 --
+-- Name: fleet_plan_version_items fk_rails_f8f5f2bbab; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_version_items
+    ADD CONSTRAINT fk_rails_f8f5f2bbab FOREIGN KEY (company_id) REFERENCES public.companies(id);
+
+
+--
 -- Name: trip_stop_students fk_rails_f980f79819; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -37415,6 +39586,14 @@ ALTER TABLE ONLY public.trip_time_changes
 
 ALTER TABLE ONLY public.operator_drivers
     ADD CONSTRAINT fk_rails_f9ed4c3458 FOREIGN KEY (operator_id) REFERENCES public.operators(id);
+
+
+--
+-- Name: fleet_plan_drafts fk_rails_fa98c577d8; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_plan_drafts
+    ADD CONSTRAINT fk_rails_fa98c577d8 FOREIGN KEY (created_by_id) REFERENCES public.users(id) ON DELETE SET NULL;
 
 
 --
@@ -37688,6 +39867,32 @@ ALTER TABLE public.trip_occurrences
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261216110100'),
+('20261216110000'),
+('20261216100200'),
+('20261216100100'),
+('20261216100000'),
+('20261216090100'),
+('20261216090000'),
+('20261216080000'),
+('20261216070000'),
+('20261215190000'),
+('20261215180200'),
+('20261215180100'),
+('20261215180000'),
+('20261215170000'),
+('20261215160100'),
+('20261215160000'),
+('20261215150200'),
+('20261215150100'),
+('20261215150000'),
+('20261215140100'),
+('20261215140000'),
+('20261215130000'),
+('20261215120100'),
+('20261215120000'),
+('20261215110000'),
+('20261215100000'),
 ('20261209120000'),
 ('20261209100000'),
 ('20261208180000'),

@@ -76,7 +76,7 @@ module Portal
         activity(k, states) if states.any?
       end
       %w[bookings shuttles].each do |k|
-        runs = trip_runs.where(trip: { kind: k == "shuttles" ? "corporate_shuttle" : Trip.kinds.keys - %w[corporate_shuttle] })
+        runs = trip_runs.where(trip: { kind: k == "shuttles" ? "corporate_shuttle" : Trip.kinds.keys - %w[corporate_shuttle dry_run] })
                         .includes(:stop_events).to_a
         list << activity(k, runs.map { RunState.call(it, @now) }) if runs.any?
       end
@@ -90,7 +90,7 @@ module Portal
     def runs_for(key)
       return school_rows(key) if SCHOOL.include?(key)
 
-      kinds = key == "shuttles" ? "corporate_shuttle" : Trip.kinds.keys - %w[corporate_shuttle]
+      kinds = key == "shuttles" ? "corporate_shuttle" : Trip.kinds.keys - %w[corporate_shuttle dry_run]
       trip_runs.where(trip: { kind: kinds }).includes(*INCLUDES).chronological.map { trip_row(it) }
     end
 

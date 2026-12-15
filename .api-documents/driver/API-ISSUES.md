@@ -4,8 +4,10 @@ Mismatches between the Driver app API on staging (https://convoy-api-staging.con
 (convoy-v3-api/.api-documents/driver/). Each endpoint is called on staging before it is wired; the scrubbed answers are
 kept as test fixtures in test/fixtures/. The backend answers in fe-updates.md.
 
-Last re-checked 2026-12-02 against convoy-v3-api d536b9a (#35–#38 fixed in 012b0d3). **Open: 4** (#39–#42, none blocking:
-requests that would remove app placeholders, and sample data). The next issue is #43.
+Last re-checked 2026-12-09 (afternoon) against convoy-v3-api aad7722: #46 (push sound) answered and documented
+(notifications.md § 5.3), #45 (live flight status) postponed by the backend until a paid flight-status plan is bought.
+**Open: 2** (#47, #48: v6 design notes of 14/12 waiting on API, logged 15/12; convoy-v3-api still at 964e796). The next
+issue is #49 (#42–#44 were dropped 03/12).
 #22–#34 (design changes 24–29/11) are answered and live on staging; the app work they need is under
 [Breaking now](#breaking-now-the-api-of-0112-already-on-staging). App-side gaps (the API has it, the app doesn't use it
 yet) and features of the old app are under [Gaps](#gaps-app-side-2611). What is still to do, in one list:
@@ -22,52 +24,40 @@ New issues go here, newest on top, in the integration.md § 9 format:
     Doc says: <doc>.md § x — what the doc says, and what the app does meanwhile
     ```
 
-## 42. Sample data (02/12)
+## 48. Vehicle assigned: push and sheet (15/12, waiting on API)
 ```
-Endpoint: GET /driver/runs, GET /driver/runs/:id   (Siti, Eric, Tony)
-Got:      no run in these states on staging: a disposal started with an extension (Eric's 3021–3023 are not started,
-          record null); a booking over several days (`series` null on every run); a School Bus run in term (holidays);
-          a passenger with `parent_phone2` (none on run 1841); a run driven in the main contractor's app
-          (Eric's 3314 / 3315: `contractor.choice` null)
-Doc says: runs.md § 4, disposal.md § 1, driving.md § 12 — the app now shows all of these (02/12), checked only with test
-          fixtures, because reaching these states means writes that change the sample accounts.
-Needs:    seed them for one sample driver (or say which runs may be driven for testing).
-App meanwhile: widget tests with fixtures.
-```
-
-## 41. Before You Go: the point of a child not riding (02/12)
-```
-Endpoint: GET /driver/runs/1841   (Siti)
-Got:      before_you_go.not_riding[] = { id, name, point: "Blk 101 Bedok North", state, reason } — the point's name only
-Doc says: runs.md § 4 — "children not riding today at their own stop"; nothing gives the stop's position.
-Needs:    `position` (the child's own stop) on each `not_riding` row.
-App meanwhile: matches the stop by name (the first point with that name), so two points with the same name would put
-          the child on the first one.
+Endpoint: none yet. Change note 2026-12-14-driver-vehicle-assigned-notice.md (v6 prototype, handoff 14/12)
+Asks:     when Convoy OS sets the driver as a vehicle's Default Driver, a push and a bell line
+          ("Vehicle assigned: PD3318K") with a kind the app can open as a sheet: plate, model, company, from date,
+          first vehicle or not ("Your vehicle is ready" / "New vehicle assigned"). Take Over Now opens the handover
+          inspection; Later keeps Take Over on Drive (the assignment in the driver's data already drives that).
+          Also a live update (runs_changed or a new frame) so an open app shows it without a refresh.
+App:      not built. Strings are in the prototype's driver-i18n.js ("Vehicle assigned: {p}", "Your vehicle is
+          ready", "New vehicle assigned", "{co} assigned you this vehicle from {d}.").
 ```
 
-## 40. Disposal: the coordinator (02/12)
+## 47. Dry runs (15/12, waiting on API)
 ```
-Endpoint: GET /driver/runs/3021   (Eric, disposal)
-Got:      contacts: [] — contact roles are requestor, guest, main_contractor, attendant, school_office (runs.md § 6)
-Doc says: disposal.md § 1 — "the coordinator directs" the bus during the block, but no field names them or their phone.
-Needs:    the event's coordinator on a disposal: a `coordinator` contact role { name, phone, note }, or
-          `disposal.coordinator`.
-App meanwhile: the disposal screen shows a fixed "Event Transport Coordinator" label with no name or call button.
-```
-
-## 39. My Vehicle Today: fuel type (02/12)
-```
-Endpoint: GET /driver/vehicle   (Siti, Eric)
-Got:      current { id, name, photo, plate, seats, since, since_time } — no fuel
-Doc says: vehicle.md § 1 — no fuel field; the prototype's My Vehicle Today has a Fuel row (sample "Diesel").
-Needs:    `fuel` on `current` and on each `switches[].vehicle` (e.g. diesel, petrol, electric, hybrid).
-App meanwhile: the Fuel row shows a fixed "Diesel".
+Endpoint: none yet. Change notes 2026-12-14-driver-dry-run.md ("How dry run results reach Convoy OS") and
+          2026-12-14-os-dry-run-trip.md (v6 prototype, handoff 14/12)
+Asks:     on the run: route type 'dry_run' and dry {goal learn|time, asked [stop ids], due 'YYYY-MM-DDTHH:MM' | null,
+          note, of}; no passengers, price or client.
+          briefed_at once, when the driver taps Got It (the note names the field but no call)
+          POST /driver/runs/:id/dry/photos   multipart stop_id, taken_at, image (Retake replaces the stop's photo)
+          PUT  /driver/runs/:id/dry/stops/:stop_id {note} ("" clears) or {miss: nosafe|blocked|other}
+          POST /driver/runs/:id/dry/done {done_at} after complete; answers once every queued photo, note and time
+          has arrived (the app shows "Sending..." in Finished until then)
+          (The note writes /trips/{tripId}/dry/...; the app's runs live under /driver/runs, so these paths are a
+          guess for the backend to name.)
+App:      not built (no mock data in the app). Arrive / leave / skip times already go as trip events. Photos and
+          notes would ride the offline queue like attendance; camera only, no gallery.
 ```
 
 ## Left to do (02/12)
 
-Nothing blocks the app on the server; #39–#42 above are requests (fuel, coordinator, Before You Go position, sample
-data). Everything on [Breaking now](#breaking-now-the-api-of-0112-already-on-staging) is
+Nothing is open on the server side. **New on staging 03/12, wired the same
+day**: `fuel` on My Vehicle Today and in Switch Vehicle (#39); the `coordinator` contact's name and Call on the disposal
+screen, and its role on Point of Contact (#40); Before You Go places a child by `not_riding[].position` (#41). Everything on [Breaking now](#breaking-now-the-api-of-0112-already-on-staging) is
 done; the rest is app work (details in the [Gaps](#gaps-app-side-2611) tables) and checks on a real phone.
 
 **Built 02/12 in the app's own style (no prototype design; for design review)**: late-start warning above the swipe
@@ -83,9 +73,10 @@ get the meeting point's geofence on the way there (and the Arrive countdown now 
 is (decided 02/12): a managed driver's Transport Company row shows the company whose trips they drive. Not possible:
 `gsm_bars` on iOS (no API); a socket on the company picker (nothing to watch).
 
-**Placeholders in the app** (no API needed): Arrival Sounds plays nothing; About version fixed and What's new / Help
-Centre / Terms / Privacy do nothing; Bahasa Melayu and Tamil "coming later"; Fuel fixed "Diesel" (no API field);
-disposal "Event Transport Coordinator" label fixed; mock leftovers in code and CLAUDE.md.
+**Placeholders in the app** (no API needed): done 04/12: Arrival Sounds chime on arrive / leave, About's version from
+the installed app, "What's new" hidden until there are release notes, mock leftovers removed. Kept as they are
+(decided 04/12, waiting on content): Help Centre topics without answers, Terms / Privacy one line each (convoy.sg has no
+legal pages yet), Bahasa Melayu and Tamil "coming later".
 
 **Checks on a real phone** (built, tried on simulators / emulators or staging reads only): Face ID, licence camera and
 background location on iPhone; QR scan on a live School Bus trip; standby while driving; the off-shift reminder firing;
@@ -149,12 +140,8 @@ what is needed unless the last column says otherwise. Nothing here is fixed yet;
 
 | Area | Gap |
 | --- | --- |
-| Settings | Arrival Sounds toggle saved but nothing plays (no audio code) |
-| Settings | About: version fixed "v1.0.0 (1)"; "What's new" does nothing. Help Centre rows have no action; Terms / Privacy are one fixed line each |
-| Settings | Bahasa Melayu and Tamil listed as "coming later" |
-| My Vehicle Today | Fuel is a fixed "Diesel" (no API field) |
-| Disposal | "Event Transport Coordinator" is a fixed label, not from `contacts` |
-| Code | Leftovers: `Constants.mockLatency`, "mock camera" comment in `qr_scan_screen.dart`, CLAUDE.md still mentions `MockUserRepository.handovers` and a mock attachment viewer |
+| Settings | Waiting on content (kept 04/12): Help Centre rows have no action; Terms / Privacy are one fixed line each |
+| Settings | Bahasa Melayu and Tamil listed as "coming later" (waiting on translations, kept 04/12) |
 
 ### Old app features not in the new app
 
@@ -222,3 +209,8 @@ All checked on staging. Numbers are kept so `API-ISSUES #N` references in old co
 | 36 | Sign-in | Docs said "Not deployed yet" while staging had the 30/11 API; fe-updates now marks each section "Live on staging" and promises breaking changes there before they deploy. A missing `country` → 422 "Pick your region" (checked) |
 | 37 | Sample data | Siti's run 1841 re-seeded 01/12: Ethan boards at point 2 by QR (`board_off_point`), records 5 / skipped / 1 / alighted 6 match the passengers (checked) |
 | 38 | Company Profile | Metrics count from the day the driver joined; distance only from GPS-recorded runs. Siti: from 2026-09-14, 278 trips, 75.6 h (16-minute shuttles), 301.1 km (checked) |
+| 39 | My Vehicle Today | `fuel` on `current` and `switches[].vehicle` live on staging 03/12 (Eric: diesel, hybrid); not in the docs yet. App: the Fuel row and the Switch Vehicle card show it (03/12) |
+| 40 | Disposal | `coordinator` contact role { name, phone, note } live 03/12 on Eric's 4937–4939; not on the older 3021–3064; not in the docs yet. App: name and Call on the disposal screen (03/12) |
+| 41 | Before You Go | `not_riding[].position` live 03/12 (Siti's 1841: Tan Wei Ling at 0); not in the docs yet. App: matches by position, by name only without it (03/12) |
+| 45 | Runs | Live flight status `airport.live { eta, status, late, landed }`: postponed 09/12 (no free flight-status plan allows commercial use; waits for a paid one, backend backlog; same shape when built). App: the On Route flight card shows the planned flight, "Lands …" and the wait; the live chip and "Est. landing" appear once `airport.live` is sent |
+| 46 | Notifications | Push sound live 09/12 (aad7722, notifications.md § 5.3): `run_assigned`, `run_changed`, `run_cancelled`, `run_removed` and Acknowledge notices carry Android `channel_id` `trip_alerts` + `sound` `alert_new_trip` and APNs `alert_new_trip.caf`; other kinds keep `default`. App: channel and files ship (0cb302f); in front the bell rings only for pushes with that sound (push.dart `_alerting`, 09/12) |

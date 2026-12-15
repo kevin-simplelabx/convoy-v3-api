@@ -51,6 +51,7 @@ class Client < ApplicationRecord
   include Discard::Model
 
   has_many :sites, class_name: "ClientSite", dependent: :destroy, inverse_of: :client
+  has_many :contacts, -> { kept.order(:name) }, class_name: "ClientContact", dependent: :destroy, inverse_of: :client
   has_many :end_customers, class_name: "ClientEndCustomer", dependent: :destroy, inverse_of: :client
   has_many :pickup_points, class_name: "ClientPickupPoint", dependent: :destroy, inverse_of: :client
   has_many :bookings, dependent: :restrict_with_error

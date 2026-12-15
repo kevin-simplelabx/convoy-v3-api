@@ -4,8 +4,13 @@
 # the max journey; the impact on the other children is worked out. full: routes can reach the child but none has a seat.
 # area: no route can reach the child. Routes: [{ id:, label:, free:, start:, end: (minutes), stops: [{ name:, ll:, tm:, n:, postals: }] }];
 # p: { arr_from:, arr_to: (minutes), hard_cap:, base_dwell:, per_student: (seconds) }.
+# Travel times (V4-C2): road minutes from one Roads.matrix over the session's stops, the school and the child's home,
+# scaled to the route's own pace (its timetable ÷ the road time of its legs, 0.8–3, 1.25 when unknown). A leg with no
+# road answer is the straight line at the route's straight-line pace; those legs are counted and the result says
+# `travel_times: "estimate"` (`"road"` when every leg had a road time).
 module RouteFit
-  ROAD = 1.3
+  PACE = (0.8..3.0)
+  PACE_UNKNOWN = 1.25
   KINDS = { "fits" => [ "Fits", "success", "covered" ], "new" => [ "New Stop", "warning", "change" ], "full" => [ "Bus Full", "danger", "change" ],
             "area" => [ "New Area", "neutral", "new" ], "none" => [ "Not Checked", "neutral", "none" ] }.freeze
   RANK = { "fits" => 0, "new" => 1, "none" => 2, "full" => 3, "area" => 4 }.freeze
@@ -25,30 +30,74 @@ module RouteFit
   # Minutes a new stop takes at the kerb.
   def dwell(p) = [ 0.5, ((p[:base_dwell] || 30).to_f + (p[:per_student] || 10).to_f) / 60 ].max
 
-  # The route's own driving speed (km a minute) from its timetable; 0.4 (24 km/h) when it cannot be told.
-  def speed(r, school, am, dw)
-    list = am ? r[:stops] + [ { ll: school, tm: r[:end] } ] : [ { ll: school, tm: r[:start] } ] + r[:stops]
-    d = t = 0.0
+  # Road minutes between two points from Roads.matrix, or nil (no road answer / no pin). `st[:sl]` collects the legs
+  # that fell back to the straight line.
+  class Road
+    def initialize(points, matrix)
+      @idx = points.each_with_index.to_h { |pt, i| [ round(pt), i ] }
+      @matrix = matrix
+    end
+
+    def min(a, b)
+      i = @idx[round(a)]
+      j = @idx[round(b)]
+      return unless i && j && @matrix && !@matrix[:straight_line][i][j]
+
+      @matrix[:min][i][j]
+    end
+
+    private
+
+    def round(pt) = [ pt[0].to_f.round(Roads::DECIMALS), pt[1].to_f.round(Roads::DECIMALS) ]
+  end
+
+  # One matrix call for the check; nil when the road service fails (every leg is then a counted estimate).
+  def road_for(routes, school, home)
+    points = (routes.flat_map { |r| r[:stops].filter_map { it[:ll] } } + [ school, home ]).compact.uniq
+    Road.new(points, Roads.matrix(points))
+  rescue StandardError => e
+    Rails.logger.warn("RouteFit road times failed: #{e.class}: #{e.message}")
+    Road.new([], nil)
+  end
+
+  # Travel time function for one route: road minutes × the route's pace, else the straight line at its straight-line pace.
+  def timer(r, o, am, dw, st)
+    list = am ? r[:stops] + [ { ll: o[:school], tm: r[:end] } ] : [ { ll: o[:school], tm: r[:start] } ] + r[:stops]
+    d = t = road = timed = 0.0
     list.each_cons(2) do |a, b|
       next if a[:tm].nil? || b[:tm].nil? || a[:ll].nil? || b[:ll].nil?
 
       dt = b[:tm] - a[:tm] - dw
       next unless dt.positive?
 
-      d += km(a[:ll], b[:ll]) * ROAD
+      d += km(a[:ll], b[:ll])
       t += dt
+      m = o[:road]&.min(a[:ll], b[:ll])
+      next unless m&.positive?
+
+      road += m
+      timed += dt
     end
-    (t.positive? ? d / t : 0.4).clamp(0.2, 0.9)
+    v = (t.positive? ? d / t : 0.3).clamp(0.15, 0.9)
+    k = road.positive? ? (timed / road).clamp(PACE.begin, PACE.end) : PACE_UNKNOWN
+    lambda do |a, b|
+      next 0 if a.nil? || b.nil? || a == b
+
+      m = o[:road]&.min(a, b)
+      next m * k if m
+
+      st[:legs] << [ a, b ]
+      km(a, b) / v
+    end
   end
 
   # The cheapest place to add the child's block on one route, with what it does to everyone else; nil when it cannot
   # keep the window and the max journey.
-  def insert(r, o)
+  def insert(r, o, st = { legs: Set.new })
     am = o[:session] != "PM"
     p = o[:p] || {}
     dw = dwell(p)
-    v = speed(r, o[:school], am, dw)
-    tt = ->(a, b) { km(a, b) * ROAD / v }
+    tt = timer(r, o, am, dw, st)
     h = o[:home][:ll]
     s = r[:stops]
     n = s.size
@@ -112,6 +161,13 @@ module RouteFit
   end
 
   def fit(session:, home:, school:, p:, routes:)
+    st = { legs: Set.new }
+    out = fit_routes(session:, home:, school:, p:, routes:, st:)
+    est = st[:legs].size
+    out.merge(travel_times: est.zero? ? "road" : "estimate", straight_line_legs: est)
+  end
+
+  def fit_routes(session:, home:, school:, p:, routes:, st:)
     am = session != "PM"
     pc = home[:postal].to_s.gsub(/\D/, "")
     return { kind: "area", why: "No map location for the address", impact: [ "No map location for the address" ] } unless home[:ll]
@@ -122,8 +178,8 @@ module RouteFit
                impact: [ "Nothing changes for the other children" ] }
     end
 
-    o = { session:, home:, school:, p: }
-    ins = routes.filter_map { |r| (x = insert(r, o)) && x.merge(r:) }.sort_by { it[:d] }
+    o = { session:, home:, school:, p:, road: road_for(routes, school, home[:ll]) }
+    ins = routes.filter_map { |r| (x = insert(r, o, st)) && x.merge(r:) }.sort_by { it[:d] }
     ok = ins.select { it[:r][:free].positive? }
     if (b = ok.first)
       return { kind: "new", route: b[:r][:id], label: b[:r][:label], stop: "New stop at the child’s block, after #{b[:before]}", tm: b[:tm],

@@ -76,7 +76,9 @@ Read on sign-in and after Switch Company:
   accuracy: shown to the office as GPS Good / Fair / Poor), `battery_pct`, `gsm_bars` (0–4). Points older than 48 hours
   are dropped; times in the future count as now.
 - Off shift (and no trip on the road) nothing is stored: `recorded: 0`, `shift: false`. `shift` in every answer is the driver's flag.
-  On shift with no trip the newest point is kept as the driver's latest place (one place, no history; the office does not see it yet).
+  On shift with no trip the newest point is kept as the driver's latest place under the company picked on the phone (one place, no history).
+  A driver on shift with **no vehicle** is shown to that company in Convoy OS Live Map (On Shift, No Vehicle; V4-A4): the app must keep sending
+  these points (idle numbers in [§ 1](#1-app-settings-get-driverconfig)) while On Shift with no vehicle, not only around trips. Switch Company clears the place for the old company.
 - The points go to the trip the driver has on the road (or the bus's run at that time) and to the bus the driver is on
   (`vehicle`). A driver on no bus today: `recorded: 0, vehicle: null` (nothing stored).
 - `arrived`: positions of points the server just marked as arrived from these points (§ 4) — refresh Trip Details.

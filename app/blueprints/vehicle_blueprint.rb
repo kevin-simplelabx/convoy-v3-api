@@ -1,7 +1,7 @@
 class VehicleBlueprint < ApplicationBlueprint
   fields :plate, :seats, :make, :year_made, :tags, :notes, :ownership, :size, :size_name,
          :default_picture, :driver_name, :driver_phone, :chassis_number, :engine_number, :registered_on,
-         :coe_expires_on, :road_tax_expires_on, :fuel_type, :source
+         :coe_expires_on, :road_tax_expires_on, :fuel_type, :ownership_type, :source
   # The record's own model (Draper's `model` is the wrapped record, so it is read from the object).
   field(:model) { |v| v.object.model }
   field(:vip) { |v| v.vip? }
@@ -15,6 +15,11 @@ class VehicleBlueprint < ApplicationBlueprint
   # The vehicle record dialog. fuel: Fuel & Energy summary (own buses); financials: the Vehicle Financials summary
   # (only for users with the vehfin permission: pass vehfin: true).
   view :record do
+    field(:rental) do |v|
+      r = v.object.rental
+      r && { rental_company: r.rental_company, monthly_price: r.monthly_price, starts_on: r.starts_on, ends_on: r.ends_on,
+             agreement: r.decorate.file_info(:agreement), document_read_id: r.document_read_id }
+    end
     field(:upcoming_drivers) { |v| v.upcoming_drivers }
     field(:fuel) { |_v, options| options[:fuel] }
     field(:financials) do |v, options|

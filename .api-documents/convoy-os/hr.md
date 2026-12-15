@@ -5,7 +5,7 @@ The HR menu (rail icon `badge`): driver pay. Pages: **Drivers**, **Earnings**, *
 
 Conventions (sign-in, errors, paging, files) are in [README.md](../README.md). All paths start with `/api/v1`.
 
-**Permissions.** HR needs the `finance` or `finview` permission (`403` otherwise); changing anything needs `finance`.
+**Permissions.** HR needs the `hr` permission (HR & Driver Pay; `403` otherwise), for viewing and for changing. Owners and Admins have it. `finance`, `finview` and `vehfin` no longer open HR. Driver pay lines inside Vehicle Financials stay under `vehfin`.
 **Unlock** and **Reopen Month** need an Admin (admin, Super Admin, or the `users` permission). A Convoy Admin can only read.
 
 **Locking.** Rate plans, pay schemes and bonuses can be locked once announced to drivers: a locked one can't be saved or
@@ -269,7 +269,7 @@ payload of `GET /session` and `GET /companies/:id`):
 | `confirmed` | Confirmed Months Only | Drivers see a month only after you confirm it here, with its statement. |
 | `off` | Don't Show | My Earnings is hidden in the Driver app. |
 
-`PATCH /pay/earnings/visibility { "pay_visibility": "confirmed" }` → `{ data: { pay_visibility } }` (finance permission;
+`PATCH /pay/earnings/visibility { "pay_visibility": "confirmed" }` → `{ data: { pay_visibility } }` (`hr` permission;
 toast "Driver app pay setting saved"). `422` "Pick This Month and Confirmed Months, Confirmed Months Only or Don't Show".
 Each change is in the Audit Log (item `driver_app`, "Show Pay to Drivers: Confirmed Months Only").
 

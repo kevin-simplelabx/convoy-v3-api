@@ -28,6 +28,8 @@ class ClientEndCustomer < ApplicationRecord
 
   belongs_to :client, inverse_of: :end_customers
 
+  has_many :contacts, class_name: "ClientContact", dependent: :destroy, inverse_of: :client_end_customer
+  has_many :sites, class_name: "ClientSite", dependent: :nullify
   has_many :trips, dependent: :restrict_with_error
   has_many :bookings, dependent: :restrict_with_error
 

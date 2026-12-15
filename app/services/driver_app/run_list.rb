@@ -22,8 +22,8 @@ module DriverApp
         status:, status_label: Runs::STATUS_LABELS[status], seen: occ.driver_seen_at.present? || !mine,
         started_at: occ.started_at, ended_at: occ.ended_at, gps_off_at: occ.gps_off_at, early_min: occ.early_min, late_min: occ.late_min, driver_end: driver_end(occ),
         points_count: points.size, first_point: points.first&.dig(:name), last_point: points.last&.dig(:name),
-        standby: Runs.standby(occ, points: planned), expected_pax: expected(occ), requires: Runs.requires(occ), contractor: Runs.contractor(occ), vehicle: vehicle && { id: vehicle.id, plate: vehicle.plate },
-        replaced_by: (status == "replaced" ? replaced_by(occ) : nil)
+        standby: Runs.standby(occ, points: planned), expected_pax: expected(occ), requires: Runs.requires(occ), contractor: Runs.contractor(occ), partner_app: Runs.partner_app(occ), vehicle: vehicle && { id: vehicle.id, plate: vehicle.plate },
+        replaced_by: (status == "replaced" ? replaced_by(occ) : nil), dry_run: DryRun.info(occ)
       }
     end
 

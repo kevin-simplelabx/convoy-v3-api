@@ -40,7 +40,7 @@ module Pay
 
     def load_runs(terms)
       types = VehicleType.enabled_for(ActsAsTenant.current_tenant).to_a
-      TripOccurrence.in_month(@month).visible.where(driver: @driver)
+      TripOccurrence.in_month(@month).visible.without_dry_runs.where(driver: @driver)
                     .joins("LEFT JOIN vehicles ON vehicles.id = trip_occurrences.vehicle_id").where(vehicles: { operator_id: nil })
                     .includes(:vehicle, :trip, school_route: { plan: :school }).chronological.map do |occ|
         hourly = occ.kind == "disposal" || occ.trip&.trip_value_by_hours?

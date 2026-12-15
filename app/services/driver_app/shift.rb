@@ -1,9 +1,10 @@
 # On Shift / Off Shift (V2 prototype 24/11/2026): one flag per driver, not per company. Off shift the phone sends nothing;
 # starting a trip or a disposal puts the driver on shift; a driver on a trip (at any company) cannot go off. The history
-# is kept (DriverShiftEvent); Convoy OS shows nothing yet (Q3).
+# is kept (DriverShiftEvent). Live Map shows a driver on shift with no vehicle (DriversWithoutVehicle, V4-A4).
 #   .set(account:, on:, at:, source:)    change the flag: a change older than the last one (a phone that was offline) is ignored
 #   .on_a_trip?(account)                 a run started and not ended at any company the driver works for
-#   .remember(account, point)            the latest on-shift position (R16: one row, no history)
+#   .remember(account, point, company:)  the latest on-shift position (R16: one row, no history) and the company it was
+#                                        reported under (the picked one: Live Map shows the driver there only)
 #   .still_here(account, at:, session_id:)  the phone stayed put: no new position
 #   .state(account)                      { on:, changed_at: }
 module DriverApp
@@ -32,11 +33,11 @@ module DriverApp
     end
 
     # The newest point of a batch, kept as the driver's place (older ones never move it back).
-    def remember(account, point)
+    def remember(account, point, company: nil)
       row = account.location || account.build_location
       return if row.recorded_at && row.recorded_at >= point[:at]
 
-      row.update!(lat: point[:lat], lng: point[:lng], gps_signal: point[:gps_signal], recorded_at: point[:at], still_here_at: nil)
+      row.update!(lat: point[:lat], lng: point[:lng], gps_signal: point[:gps_signal], recorded_at: point[:at], still_here_at: nil, company_id: company&.id)
     end
 
     # Also keeps Ops Control's "last seen in the app" fresh (the session's last_seen_at).

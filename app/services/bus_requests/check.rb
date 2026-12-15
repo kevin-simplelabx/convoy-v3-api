@@ -36,8 +36,9 @@ module BusRequests
       kinds = fits.values.map { it[:kind] }.reject { it == "none" }
       worst = (kinds.presence || [ "none" ]).max_by { RouteFit::RANK[it] }
       label, tone, code = RouteFit::KINDS[worst]
-      { code:, kind: worst, label: label + (kinds.any? && kinds.size < fits.size ? " (part)" : ""), tone:, current: false,
-        free: fits.values.filter_map { it[:free] }.min, summary: fits.map { |s, f| "#{s} #{one(s, f)}" }.join(" | "), sessions: fits }
+      legs = fits.values.sum { it[:straight_line_legs].to_i }
+      { travel_times: legs.zero? ? "road" : "estimate", straight_line_legs: legs, code:, kind: worst, label: label + (kinds.any? && kinds.size < fits.size ? " (part)" : ""), tone:, current: false,
+        free: fits.values.filter_map { it[:free] }.min, summary: (fits.map { |s, f| "#{s} #{one(s, f)}" } + (legs.zero? ? [] : [ "straight-line estimate" ])).join(" | "), sessions: fits }
     end
 
     # Where the child goes on accepting: route and stop per session that fits or takes a new stop.

@@ -30,14 +30,14 @@ module Users
 
     def suspend
       @user.suspended!
-      @user.allowlisted_jwts.delete_all
+      @user.allowlisted_jwts.destroy_all
     end
 
     def activate = @user.active!
 
     def remove
       @user.discard!
-      @user.allowlisted_jwts.delete_all
+      @user.allowlisted_jwts.destroy_all
     end
   end
 end

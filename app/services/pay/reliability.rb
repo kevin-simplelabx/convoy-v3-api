@@ -17,7 +17,7 @@ module Pay
     end
 
     def call
-      runs = TripOccurrence.where(driver_id: @driver.id, date: days).visible.where(starts_at: ..@now).to_a
+      runs = TripOccurrence.where(driver_id: @driver.id, date: days).visible.without_dry_runs.where(starts_at: ..@now).to_a
       @bonus.reliability_otp? ? on_time(runs) : attendance(runs)
     end
 

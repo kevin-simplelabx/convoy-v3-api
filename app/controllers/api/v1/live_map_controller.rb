@@ -5,16 +5,17 @@ module Api
     class LiveMapController < BaseController
       before_action { authorize :live_map, :index? }
 
-      # GET /live_map?q=&state=on_trip|available|offline&team_id=
+      # GET /live_map?q=&state=on_trip|available|offline&team_id= — `q` also filters drivers_without_vehicle.
       def index
+        q = params[:q].to_s.strip.downcase
         rows = LiveMap::Board.new(vehicles).rows
         counts = LiveMap::Board::STATES.index_with { |s| rows.count { |r| r[:state] == s } }
         rows = rows.select { |r| r[:state] == params[:state] } if LiveMap::Board::STATES.include?(params[:state])
         rows = rows.select { |r| r.dig(:team, :id) == params[:team_id].to_i } if params[:team_id].present?
-        if (q = params[:q].to_s.strip.downcase).present?
+        if q.present?
           rows = rows.select { |r| r[:plate].downcase.include?(q) || r.dig(:driver, :name).to_s.downcase.include?(q) }
         end
-        render json: { data: rows, meta: { counts:, now: Time.current, teams:, offline_after_minutes: LiveMap::OFFLINE_AFTER.in_minutes.to_i } }
+        render json: { data: rows, drivers_without_vehicle: without_vehicle(q), meta: { counts:, now: Time.current, teams:, offline_after_minutes: LiveMap::OFFLINE_AFTER.in_minutes.to_i } }
       end
 
       # GET /live_map/vehicles/:id
@@ -63,6 +64,12 @@ module Api
       def vehicles
         policy_scope(Vehicle).kept.includes(:vehicle_team, :operator, :operator_driver, :tracking_devices, driver_schedules: :driver,
                                                                                                            live_position: :tracking_device).order(:plate)
+      end
+
+      # On Shift, No Vehicle: the company's drivers on shift with no bus, their last place (V4-A4); `q` matches name or phone.
+      def without_vehicle(q)
+        list = DriversWithoutVehicle.new(current_company).rows
+        q.present? ? list.select { |d| d[:name].downcase.include?(q) || d[:phone].to_s.delete(" ").include?(q.delete(" ")) } : list
       end
 
       def teams = VehicleTeam.order(:name).map { |t| t.slice(:id, :name, :color) }

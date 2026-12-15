@@ -1,0 +1,58 @@
+{
+  "about": "Shared test cases for Plan's gap / day / fit rules (V4-F2). The API runs them in spec/services/fleet_plan/rules_spec.rb (FleetPlan::Rules); the FE runs the same file against its port of Convoy.plan.fit so the board's drag hints and GET /fleet_plan/board/fit agree. Items: key, start / end (minutes of the day), from / to ([lat, lng] of the first pick-up / last drop-off, null = not on the map), pax. Prototype names: s = start, e = end, ll0 = from, ll1 = to, k = key, vid = vehicle_id, v = verdict.",
+  "roads": {
+    "fake": "Any two different points: 15 km, 22 minutes by road. A point whose latitude is 9: no road answer (the rule then uses the straight line at 30 km/h, flagged straight_line). The same point: 0 km, 0 minutes.",
+    "none": "No road answer for any pair: every leg is a straight line at 30 km/h (haversine, earth radius 6371 km), flagged straight_line."
+  },
+  "gap": [
+    { "name": "road km and road time + 5 min: good", "roads": "fake",
+      "a": { "key": "a", "start": 360, "end": 415, "to": [1.3331, 103.7422] }, "b": { "key": "b", "start": 480, "end": 540, "from": [1.2985, 103.6253] },
+      "expect": { "gap": 65, "km": 15, "drive_minutes": 27, "spare": 38, "straight_line": false, "verdict": "good" } },
+    { "name": "overlap = clash", "roads": "fake",
+      "a": { "key": "a", "start": 360, "end": 415, "to": [1.3331, 103.7422] }, "b": { "key": "c", "start": 400, "end": 450, "from": null },
+      "expect": { "gap": -15, "spare": null, "verdict": "clash" } },
+    { "name": "not enough time to drive across = cant", "roads": "fake",
+      "a": { "key": "a", "start": 360, "end": 415, "to": [1.3331, 103.7422] }, "b": { "key": "d", "start": 425, "end": 450, "from": [1.2985, 103.6253] },
+      "expect": { "gap": 10, "drive_minutes": 27, "spare": -17, "verdict": "cant" } },
+    { "name": "a place not on the map, gap under 15 minutes = tight", "roads": "fake",
+      "a": { "key": "a", "start": 360, "end": 415, "to": [1.3331, 103.7422] }, "b": { "key": "e", "start": 425, "end": 460, "from": null },
+      "expect": { "gap": 10, "km": null, "drive_minutes": null, "spare": null, "straight_line": false, "verdict": "tight" } },
+    { "name": "a place not on the map, gap 15 minutes or more = unk (judged on the gap alone)", "roads": "fake",
+      "a": { "key": "a", "start": 360, "end": 415, "to": [1.3331, 103.7422] }, "b": { "key": "f", "start": 470, "end": 480, "from": null },
+      "expect": { "gap": 55, "verdict": "unk" } },
+    { "name": "no road answer = straight line at 30 km/h, always flagged", "roads": "none",
+      "a": { "key": "a", "start": 360, "end": 415, "to": [1.3331, 103.7422] }, "b": { "key": "g", "start": 470, "end": 480, "from": [1.2985, 103.6253] },
+      "expect": { "gap": 55, "km_rounded": 14, "drive_minutes": 32, "straight_line": true, "verdict": "good" } },
+    { "name": "the same place: 0 km, the 5 minutes to get going still count", "roads": "fake",
+      "a": { "key": "a", "start": 590, "end": 598, "to": [1.30, 103.80] }, "b": { "key": "n", "start": 600, "end": 660, "from": [1.30, 103.80] },
+      "expect": { "gap": 2, "km": 0, "drive_minutes": 5, "spare": -3, "verdict": "cant" } }
+  ],
+  "day": [
+    { "name": "time order, clashes, empty km, unknown gaps", "roads": "fake",
+      "items": [ { "key": "b", "start": 480, "end": 540, "from": [1.2985, 103.6253] }, { "key": "a", "start": 360, "end": 415, "to": [1.3331, 103.7422] }, { "key": "c", "start": 400, "end": 450, "from": null } ],
+      "expect": { "order": ["a", "c", "b"], "clashes": [["a", "c"]], "empty_km": 0, "unknown": 1, "straight_line_legs": 0 } }
+  ],
+  "fit": [
+    { "name": "free bus first, small bus and busy bus last (logic/tests.js)", "roads": "fake",
+      "item": { "key": "n", "start": 500, "end": 530, "pax": 20, "from": [1.30, 103.80], "to": [1.30, 103.80] },
+      "by_vehicle": { "v1": [ { "key": "p", "start": 490, "end": 520 } ], "v2": [ { "key": "q", "start": 400, "end": 430, "to": [1.30, 103.81] } ], "v3": [] },
+      "buses": [ { "id": "v1", "seats": 45 }, { "id": "v2", "seats": 45 }, { "id": "v3", "seats": 13 } ],
+      "expect": ["v2:good", "v3:small", "v1:clash"],
+      "expect_detail": { "v1": { "clash": "p" }, "v2": { "before_spare": 43, "extra_km": 15, "spare": 43 } } },
+    { "name": "ranking: good (most spare first), fits by time, tight, can't make it (least short first), too small", "roads": "fake",
+      "item": { "key": "n", "start": 600, "end": 660, "pax": 10, "from": [1.30, 103.80], "to": [1.31, 103.80] },
+      "by_vehicle": {
+        "a": [ { "key": "a1", "start": 500, "end": 560, "to": [1.32, 103.80] }, { "key": "a2", "start": 700, "end": 760, "from": [1.33, 103.80] } ],
+        "b": [ { "key": "b1", "start": 560, "end": 590, "to": [1.32, 103.80] } ],
+        "c": [ { "key": "c1", "start": 540, "end": 570, "to": [1.32, 103.80] } ],
+        "d": [ { "key": "d1", "start": 500, "end": 560, "to": null } ],
+        "e": [],
+        "f": [],
+        "g": [ { "key": "g1", "start": 590, "end": 598, "to": [1.30, 103.80] } ]
+      },
+      "buses": [ { "id": "a", "seats": 20 }, { "id": "b", "seats": 20 }, { "id": "c", "seats": 20 }, { "id": "d", "seats": 20 }, { "id": "e", "seats": 8 }, { "id": "f", "seats": 20 }, { "id": "g", "seats": 20 } ],
+      "expect": ["f:good", "a:good", "d:unk", "c:tight", "g:cant", "b:cant", "e:small"],
+      "expect_detail": { "a": { "before_spare": 13, "after_spare": 13, "extra_km": 15, "spare": 13 }, "c": { "spare": 3 }, "d": { "extra_km": 0, "spare": null },
+                         "f": { "extra_km": null, "spare": null }, "g": { "spare": -3 }, "b": { "spare": -17 } } }
+  ]
+}

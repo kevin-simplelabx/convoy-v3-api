@@ -1,7 +1,7 @@
 # What a trip's occurrences should be between two dates (pure: no writes). One row per date the trip runs
 # x shuttle run x vehicle slot (and a second part for a handover), with the layers of .notes/domains/occurrences.md (Layer model) applied in order:
 #   1 the trip (times, vehicle slot, Vehicle for Each Run), 2 assignment, 3 hand changes kept on the stored row
-#   (bus, operator cost, Today Only shift), 4 replacement. Status (5) is Sync's.
+#   (bus, operator cost, This Date Only shift), 4 replacement. Status (5) is Sync's.
 # Sync writes these rows (up to the horizon).
 module Occurrences
   class Generator
@@ -16,11 +16,13 @@ module Occurrences
       def digest = Digest::MD5.hexdigest(to_h.except(:trip_id, :school_route_id, :date, :trip_run_id, :slot_no, :part).to_json)
     end
 
-    def initialize(context:, fleet:, replacements: nil, zone: Time.zone)
+    # pattern: layers 1–2 only (Plan's Live, V4-F2): no stored-row changes, no replacements (route ones included).
+    def initialize(context:, fleet:, replacements: nil, zone: Time.zone, pattern: false)
       @ctx = context
       @fleet = fleet
       @replacements = replacements
       @zone = zone
+      @pattern = pattern
     end
 
     # existing: {identity => TripOccurrence}, the stored rows (their hand changes are layer 3).
@@ -30,7 +32,8 @@ module Occurrences
       dates = (@ctx.trip_dates(trip, from, to) + skips.keys).sort
       return [] if dates.empty?
 
-      replacement_index(from, to)
+      existing = {} if @pattern
+      replacement_index(from, to) unless @pattern
       pricer = Pricing::TripPrice.new(trip, @ctx)
       slots = (1..trip.vehicles_count).to_a
       runs = trip.corporate_shuttle? ? trip.runs.to_a : [ nil ]
@@ -71,10 +74,10 @@ module Occurrences
       elsif assignment then assignment.vehicle_id
       else planned_vehicle(trip, run, slot)
       end
-      bus = Occurrences.vehicle_attrs(@fleet, trip, vehicle_id, date, start_time)
+      bus = Occurrences.vehicle_attrs(@fleet, trip, vehicle_id, date, start_time, minutes: end_time - start_time)
       if assignment && !occ&.overridden?(:vehicle_id)
         bus[:operator_id] = assignment.operator_id if assignment.to_operator?
-        bus[:operator_cost] = assignment_pay(trip, assignment, date) || bus[:operator_cost] unless assignment.to_own?
+        bus[:operator_cost] = assignment_pay(trip, assignment, date, end_time - start_time) || bus[:operator_cost] unless assignment.to_own?
       end
       bus[:operator_cost] = occ.operator_cost if occ&.overridden?(:operator_cost)
 
@@ -91,6 +94,8 @@ module Occurrences
     # Layer 4: the replacement for the run, if any. A handover gives a second part on the new bus. A run that changes
     # driver keeps who had it (original_driver_id / original_operator_driver_id): they still see it, as Replaced.
     def replace(row, trip)
+      return [ row ] if @pattern
+
       rep = @replacements.for(row.trip_id, row.date, row.trip_run_id, row.slot_no, row.vehicle_id, school_route_id: row.school_route_id)
       return [ row ] if rep.nil?
 
@@ -134,7 +139,7 @@ module Occurrences
       return unless rep.arranged_by_us?
 
       row.operator_id = @fleet.operator_of(rep.vehicle_id)
-      row.operator_cost = @fleet.own?(rep.vehicle_id) || trip.nil? ? nil : trip.operator_cost
+      row.operator_cost = @fleet.own?(rep.vehicle_id) || trip.nil? ? nil : trip.run_operator_cost(row.end_time - row.start_time)
     end
 
     # Handover: part 1 on the original bus until the handover time, part 2 on the new bus from it; trip value shared.
@@ -159,13 +164,15 @@ module Occurrences
 
     def assignment_on(trip, run, slot, date) = Regular.assignment_on(trip, run, slot, date)
 
-    # Agreed pay per run: per run as is; per day shared over the slots it covers; per month also over the month's run days.
-    def assignment_pay(trip, assignment, date)
+    # Agreed pay per run: per run as is; per day shared over the slots it covers; per month also over the month's run days;
+    # per hour (Disposal) times the run's minutes.
+    def assignment_pay(trip, assignment, date, minutes)
       return nil if assignment.pay_amount.nil?
 
       n = [ assignment.slots.size, 1 ].max
       amount = assignment.pay_amount.to_d
       amount = case assignment.pay_basis
+      when "hour" then amount * minutes / 60
       when "day" then amount / n
       when "month" then amount / n / [ @ctx.trip_dates(trip, date.beginning_of_month, date.end_of_month).size, 1 ].max
       else amount
@@ -201,6 +208,10 @@ module Occurrences
       (total / count) + (slot <= total % count ? 1 : 0)
     end
 
-    def at(date, minutes) = @zone.local(date.year, date.month, date.day) + minutes.minutes
+    # Midnight is kept per date: two of these a row, and the zone lookup is most of a row's time.
+    def at(date, minutes)
+      @midnight ||= {}
+      (@midnight[date] ||= @zone.local(date.year, date.month, date.day)) + minutes.minutes
+    end
   end
 end

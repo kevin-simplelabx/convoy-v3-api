@@ -1,0 +1,85 @@
+# HR sample pay for a new company (Get Started > Use the Samples): the rate plan "Standard" and the pay scheme "Basic + Trips",
+# saved as the company's own (unlocked, ready to change). Same figures as the prototype's samples and the SimpleDrive seed.
+# A name the company already has is left alone, so calling it again adds nothing.
+module Pay
+  class Samples < ApplicationService
+    PLAN = "Standard".freeze
+    SCHEME = "Basic + Trips".freeze
+    WEEKDAYS = %w[mon tue wed thu fri].freeze
+    # name, days, time ranges, takes priority, extra on top of the base rate
+    PERIODS = [
+      [ "Off Peak", WEEKDAYS, [ %w[07:00 19:00] ], false, 0 ],
+      [ "Peak", WEEKDAYS, [ %w[05:00 07:00], %w[19:00 21:00] ], false, 2 ],
+      [ "Night", WEEKDAYS, [ %w[21:00 05:00] ], false, 3 ],
+      [ "Weekend and PH", %w[sat sun ph], [ %w[00:00 23:59] ], true, 4 ]
+    ].freeze
+
+    def initialize(company:, user:)
+      @company = company
+      @user = user
+    end
+
+    # { rate_plan: PayRatePlan, scheme: PayScheme, created: %w[rate_plan scheme] (what was added now) }
+    def call
+      ActsAsTenant.with_tenant(@company) do
+        PayScheme.transaction do
+          created = []
+          plan = find(PayRatePlan, PLAN)
+          created << "rate_plan" unless plan
+          plan ||= create_plan
+          scheme = find(PayScheme, SCHEME)
+          created << "scheme" unless scheme
+          scheme ||= create_scheme(plan)
+          { rate_plan: plan, scheme:, created: }
+        end
+      end
+    end
+
+    # Rate by seats (per trip, per hour), as in the SimpleDrive seed.
+    def self.base_rate(seats)
+      case seats
+      when ..6 then [ 12, 8 ]
+      when ..13 then [ 14, 10 ]
+      when ..23 then [ 16, 12 ]
+      when ..29 then [ 18, 14 ]
+      else [ 22, 16 ]
+      end
+    end
+
+    private
+
+    def find(model, name) = model.kept.find_by("LOWER(name) = ?", name.downcase)
+
+    def types = @types ||= VehicleType.enabled_for(@company).to_a
+
+    def create_plan
+      raise Error, "Add a vehicle type first" if types.empty?
+
+      params = { name: PLAN, description: "Weekday, peak, night and weekend rates", vehicle_type_ids: types.map(&:id),
+                 periods: PERIODS.map do |name, days, ranges, priority, add|
+                   { name:, days:, takes_priority: priority, ranges: ranges.map { |from, to| { start_time: from, end_time: to } },
+                     rates: types.map { |t| rate_for(t, add) } }
+                 end }
+      PayRatePlans::Save.call(plan: PayRatePlan.new, params:, user: @user).tap { |p| p.log_audit!("Added from the Get Started checklist") }
+    end
+
+    def rate_for(type, add)
+      trip, hour = self.class.base_rate(type.seats)
+      { vehicle_type_id: type.id, per_trip: trip + add, per_hour: hour + add }
+    end
+
+    def create_scheme(plan)
+      params = { name: SCHEME, description: "Basic pay with 1 trip a day included, topped up to S$2,200", scheme_type: "basic_plus_trips",
+                 pay_rate_plan_id: plan.id, basic_salary: 500, basic_covers_daily_trips: true, basic_covered_daily_trips: 1,
+                 has_guarantee: true, guaranteed_amount: 2200, on_top_ph: true, has_post_guarantee_boost: true,
+                 post_guarantee_boost_type: "percentage", post_guarantee_boost_value: 20, has_rejection_penalty: true,
+                 rejection_allowed_jobs: 1, has_daily_volume_incentive: true, has_weekly_target_incentive: true,
+                 has_monthly_target_incentive: true,
+                 route_bands: [ { up_to_minutes: 40, monthly_amount: 200 }, { up_to_minutes: 70, monthly_amount: 300 }, { up_to_minutes: nil, monthly_amount: 350 } ],
+                 volume_tiers: [ { from_trip: 7, to_trip: 10, boost_type: "flat", boost_value: 2 }, { from_trip: 11, to_trip: nil, boost_type: "flat", boost_value: 3 } ],
+                 weekly_tiers: [ { target_trips: 20, pay_as: "lump_sum", amount: 50 } ],
+                 monthly_tiers: [ { target_trips: 100, pay_as: "lump_sum", amount: 200 } ] }
+      PaySchemes::Save.call(scheme: PayScheme.new, params:, user: @user).tap { |s| s.log_audit!("Added from the Get Started checklist") }
+    end
+  end
+end

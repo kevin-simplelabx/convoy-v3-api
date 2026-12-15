@@ -1,0 +1,2 @@
+class VehicleRentalDecorator < ApplicationDecorator
+end

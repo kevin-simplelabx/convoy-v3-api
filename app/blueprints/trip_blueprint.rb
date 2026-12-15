@@ -5,7 +5,7 @@ class TripBlueprint < ApplicationBlueprint
   field(:start_time) { |t| t.start_time_hm }
   field(:end_time) { |t| t.end_time_hm }
   field(:ends_next_day) { |t| t.ends_next_day }
-  field(:client_name) { |t| t.client.name }
+  field(:client_name) { |t| t.client&.name }
 
   view :full do
     fields :client_site_id, :calendar_id, :hours, :occurrence_count, :skip_public_holidays, :trip_no_from, :trip_no_count,
@@ -13,15 +13,18 @@ class TripBlueprint < ApplicationBlueprint
            :requestor_name, :requestor_email, :requestor_phone, :guest_is_requestor, :guest_name, :guest_phone, :notes,
            :business_unit, :project, :booking_ref, :airport_direction, :flight_number, :flight_city, :terminal, :wait_minutes,
            :meet_and_greet, :signboard_name, :meet_and_greet_fee, :price_per, :price_set, :price_basis, :hourly_rate,
-           :trip_value, :trip_value_mode, :trip_value_rounding, :operator_cost, :operator_cancel_rule, :subcontracted,
+           :trip_value, :trip_value_mode, :trip_value_rounding, :operator_cost, :operator_cost_basis, :operator_cancel_rule, :subcontracted,
            :client_end_customer_id, :service_for, :contractor_contact_name, :contractor_contact_phone,
-           :require_contractor_app, :return_billing, :vehicles_required_text, :created_at, :updated_at,
-           :shuttle_return, :shuttle_separate_return, :price_by, :trip_value_per, :trip_value_return, :route_tags, :color, :route_label, :route_color,
+           :require_contractor_app, :partner_app_id, :return_billing, :vehicles_required_text, :created_at, :updated_at,
+           :shuttle_return, :shuttle_separate_return, :price_by, :trip_value_per, :trip_value_return, :route_tags, :route_label, :route_color,
            :approved_riders_only, :seat_reservation, :head_count, :no_fixed_bus, :operator_cancel_rule, :session,
            :paid_months_mode, :unpaid_months, :unpaid_month_share, :charge_no_school_days, :school_time_estimated,
            :route_list_name, :route_list_imported_at, :students_purged_at
     field(:flight_time) { |t| Clock.hm(t.flight_time) }
     field(:route_text_color) { |t| t.route_text_color }
+    field(:partner_app) { |t| t.partner_app && PartnerAppBlueprint.render_as_hash(t.partner_app) }
+    # Dry Run (V4-D1): null on other kinds.
+    field(:dry_run) { |t| t.dry_run_info }
     association :stops, blueprint: TripStopBlueprint
     field(:route_vias) { |t| t.route_vias.map { |v| v.slice(:id, :direction, :from_position, :position, :lat, :lng) } }
     field(:vehicle_requirements) do |t|

@@ -32,6 +32,11 @@ class AllowlistedJwt < ApplicationRecord
   belongs_to :user
   belongs_to :company, optional: true
 
+  # Signing out (or a suspended / removed user, a password reset) closes the sockets of this sign-in (WorkspaceChannel); a
+  # Convoy Admin who picks another company must reconnect, so the old company's stream is never kept open.
+  after_destroy_commit { Realtime.disconnect(self) }
+  after_update_commit { Realtime.disconnect(self) if saved_change_to_company_id? }
+
   scope :expired, -> { where(exp: ...Time.current) }
 
   # last_used_at for the device list, written at most every few minutes.

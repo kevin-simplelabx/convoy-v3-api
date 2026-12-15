@@ -48,6 +48,8 @@ env:
     MAIL_FROM: "Convoy <hello@convoy.sg>"
     # School Bus routing engine (accessory "routing" below)
     ROUTING_URL: http://convoy_v3-routing:4000
+    # Road km / minutes for Plan and Route Fit (Roads, V4-C1); same public demo server as the routing accessory below.
+    OSRM_URL: https://router.project-osrm.org
     # Action Cable pub/sub (WebSocket /cable of the Driver app and the Convoy App; accessory "redis" below)
     REDIS_URL: redis://convoy_v3-redis:6379/1
 

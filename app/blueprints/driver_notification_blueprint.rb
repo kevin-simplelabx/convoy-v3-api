@@ -10,7 +10,7 @@ class DriverNotificationBlueprint < Blueprinter::Base
   field(:run) do |n, o|
     n.occurrence_id && { id: n.occurrence_id, date: n.occurrence_date, open: o[:openable]&.include?(n.occurrence_id) || false }
   end
-  field(:vehicle) { |n| n.vehicle && { id: n.vehicle.id, plate: n.vehicle.plate } }
+  field(:vehicle) { |n| n.vehicle && { id: n.vehicle.id, plate: n.vehicle.plate, make: n.vehicle.make, model: n.vehicle.model, first: n.first_vehicle } }
   # Important block of the page: a request waiting for an answer, a notice to acknowledge. Everything else is Recent.
   field(:important) do |n, o|
     case n.kind

@@ -65,7 +65,7 @@ module ClientInvoices
     def entity(list, client, site) = list[[ client.id, site&.id ]] ||= Entity.new(client:, site:, bill: [], fees: [], blocked: [])
 
     def scope
-      s = TripOccurrence.visible.where.not(client_id: nil).includes({ client: { cancellation_policy: :tiers } }, trip: [ :client_site, :booking_trip ]).chronological
+      s = TripOccurrence.visible.without_dry_runs.where.not(client_id: nil).includes({ client: { cancellation_policy: :tiers } }, trip: [ :client_site, :booking_trip ]).chronological
       s = s.where.not(trip_id: Trip.joins(booking_trip: :booking).where(bookings: { payer: "self" }).select(:id))
       s = s.where(client_id: @client_id) if @client_id
       return s.where(trip_id: Trip.joins(:booking_trip).where(booking_trips: { booking_id: @booking.id }).select(:id)).where(date: ..@today) if @booking

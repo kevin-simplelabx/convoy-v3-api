@@ -856,6 +856,13 @@ only.
 - Add `meta.unseen_count` to the bell number. Opening the bell: `PATCH /trip_notifications/seen` (as well as `/booking_notifications/seen`;
   seen is stored per user). Click opens Ops Control.
 - Convoy OS has no WebSocket: poll it with the bell (the same interval as `GET /booking_notifications`).
+- **Dry run results (V4-D3):** the same list also has items with `kind: "dry_run_results"` (a driver sent a dry run to the office, or
+  added a note / photo after sending). They are not tied to a run: no `occurrence_id`, but `dry_run_id` and `trip_id`; click opens
+  Dry Runs on that record. Same `unseen` / `meta.unseen_count` rules. Shape: [dry-runs.md § 5](dry-runs.md#5-the-bell).
+- **Bus changes (V4-E1):** items `kind: "bus_change_pending"` ("Bus Changes to Tell": every pending Bus Change Notice, with Send
+  and the time left) and `kind: "bus_change_auto"` ("Sent automatically", last 14 days), with `bus_change_notice_id`; `meta.bus_changes_pending`. `meta.plan_requests_waiting` = Plan changes waiting for this user's
+  approval (V4-F3, Plan (n) in the Trips menu; [plan.md § 10](plan.md#10-approvals)).
+  Send = `POST /bus_change_notices/send { ids: [id] }`; click opens Bus Change Notices. Shape: [bus-change-notices.md § 5](bus-change-notices.md#5-the-bell).
 
 ### Files — `POST /bookings/:booking_id/attachments` · `DELETE /bookings/:booking_id/attachments/:id`
 
@@ -1051,3 +1058,61 @@ cancellation accepted on the Bookings page cancels its runs as by the client.
 | Trip History | Conditions During the Trip (weather / traffic), road names in the replay, Ops on Duty, Linked Incident Report, Client Feedback | Not in the response |
 | Trip History | Correct Record feeding driver pay and invoices | Corrections show in Trip History only |
 | Settings | Editing `on_time_minutes` and `speed_limit_kmh` | Defaults 5 min and 80 km/h (shown in `meta`) |
+
+## Contacts and partner app on the trip (V4-B3)
+
+Trip form (New Trip / Edit Trip, `POST /trips`, `PATCH /trips/:id`).
+
+**Contact pickers.** Main Contractor Contact, Requestor and Point of Contact each offer the client's contacts (and, when Service For names a
+customer, the customer's): `GET /clients/:client_id/contacts` ([clients.md § 2.5](clients.md#25-contacts-v4-b3)). Picking one copies its name / phone
+(requestor: also email) into the trip's own fields (`contractor_contact_name` / `_phone`, `requestor_name` / `_phone` / `_email`, `guest_name` / `guest_phone`);
+the trip keeps that text, so changing the contact later does not rewrite old trips. A contact typed and not saved is for this trip only.
+
+**Save to Contacts.** Send `save_contact: { kind }` beside `trip` (same level as `return_trip`) to also save the typed contact:
+
+| `kind` | Saved from | Saved on |
+| --- | --- | --- |
+| `contractor` | `contractor_contact_name` / `_phone`, role "Main contractor contact" | the client |
+| `requestor` | `requestor_name` / `_phone` / `_email` | the customer when `client_end_customer_id` is set, else the client |
+| `contact` | `guest_name` / `guest_phone` | the customer when `client_end_customer_id` is set, else the client |
+
+The answer has `meta.contact` (the contact, shape of [clients.md § 2.5](clients.md#25-contacts-v4-b3)) on both `POST` and `PATCH`; a contact already saved
+with the same name and phone is returned, not added twice. `422` "Enter the contact's name first" / "Pick which contact to save: contractor, requestor or contact" /
+the contact's own errors (bad phone, bad email). The trip is saved in the same transaction: a `422` here saves nothing.
+
+**Which App (Require Main Contractor App).** `partner_app_id` (from `GET /partner_apps?active=true`, [convoy-admin.md § 8](convoy-admin.md#8-partner-apps)) is kept only while
+`require_contractor_app` is true: with the switch off the server saves it as `null`. An app that is switched off cannot be picked (`422` "Partner app is switched off").
+The trip has `partner_app_id`, and the full view has `partner_app: { id, name, android_package, ios_app_id, ios_url_scheme, active }` or `null`. The Driver app gets it:
+[driver/runs.md](../driver/runs.md#1-drive-the-days-runs-get-driverruns).
+
+**Customer site.** "Add as a Site of [customer]": `POST /clients/:client_id/sites { client_site: { name, address, lat, lng, client_end_customer_id } }`
+([clients.md § 2.1](clients.md#21-sites)).
+
+## Trip form fixes (V4-B4)
+
+Trip form (`POST /trips`, `PATCH /trips/:id`); field details in [scheduler.md § 7.3](scheduler.md#73-trip-fields-trip).
+
+- **Corporate Shuttle has one label.** `route_label` is required (`422` "Enter the Route Label"); it is the sign on the bus and the trip
+  name when Trip Name is empty. No Trip Label and no Passengers field (`pax` saved as `0`). Trips search (`q`) also finds a shuttle by its Route Label.
+- **Ad Hoc / Charter: Set times at each stop.** `stops_attributes[].scheduled_time` on the outbound stops: the pick-up's time is the start,
+  the drop-off's time the end, and times must not go back (plain-word `422`s listed in scheduler.md).
+- **Cost card.** "If Your Own Bus Runs It: Driver Pay" = `trip_value*`; "If You Subcontract It: Operator Budget" = `operator_cost` +
+  `operator_cost_basis` (shuttle `run` / `day` / `month`; Disposal with hourly rate `hour`; the rest `trip`). The budget is never paid by
+  itself: per run / hour / trip budgets still become a run's `operator_cost` on an operator's bus; per day / month budgets only pre-fill
+  Agreed Pay (Assign page `data.budget`, drop dialog `cost`).
+- **One route colour.** The trip `color` field is gone; Scheduler runs' `color` is the shuttle's `route_color`.
+- Trip History records keep the run's `operator_cost` as before (a run of a per day / per month budget shuttle with no agreed pay has `null`).
+
+## Dry runs (V4-D1)
+
+A Dry Run is a trip of kind `dry_run` (Create Dry Run in the Scheduler drawer, or New Trip > Dry Run): details, fields and
+the `dry_run` block in [scheduler.md § 5.8](scheduler.md#58-create-dry-run-v4-d1).
+
+- **Trips page** (`GET /occurrences/list`): dry runs are listed like any run; `meta.kinds` includes `dry_run` only when one is
+  in the range, so offer "Dry Run" in the type filter then. `customer` is `null` unless a client was set for reference.
+- **Trips list** (`GET /trips?kind=dry_run`) and `GET /trips/:id`: `client_id` / `client_name` may be `null` on a dry run (never
+  on another kind); the full trip has `dry_run` (null on other kinds).
+- **Trip History** keeps dry runs (`kind_name` "Dry Run", `client` null).
+- **Bookings, Client Invoices, Invoice Log, Operator Payments, HR pay, Reports, Vehicle Financials, Dashboard revenue /
+  on-time**: dry runs never appear (not paid, no client price).
+

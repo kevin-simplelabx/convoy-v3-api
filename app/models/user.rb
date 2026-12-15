@@ -10,6 +10,7 @@
 #  display_name           :string
 #  email                  :string           default(""), not null
 #  encrypted_password     :string           default(""), not null
+#  get_started_hidden_at  :datetime
 #  last_seen_at           :datetime
 #  mobile                 :string
 #  name                   :string           not null
@@ -48,11 +49,11 @@ class User < ApplicationRecord
   include Devise::JWT::RevocationStrategies::Allowlist
   include Discard::Model
 
-  PERMISSIONS = %w[users schools plans planview library vehicles finance finview finset vehfin].freeze
+  PERMISSIONS = %w[users schools plans planview library vehicles finance finview finset vehfin hr].freeze
   PERMISSION_LABELS = {
     "users" => "Users", "schools" => "Schools & Riders", "plans" => "Stops & Route Plans", "planview" => "View Route Plans",
     "library" => "Stop Library", "vehicles" => "Vehicles & Attendants", "finance" => "Fares & Billing",
-    "finview" => "Finance Dashboard", "finset" => "Finance Settings", "vehfin" => "Vehicle Financials"
+    "finview" => "Finance Dashboard", "finset" => "Finance Settings", "vehfin" => "Vehicle Financials", "hr" => "HR & Driver Pay"
   }.freeze
 
   # Settings > Users > Start From a Role (and the View Role Permissions table).
@@ -66,6 +67,7 @@ class User < ApplicationRecord
     { id: "fleet", name: "Fleet Manager", tag: "Vehicles and staff", permissions: %w[vehicles] },
     { id: "finmgr", name: "Finance Manager", tag: "Runs billing and finance settings", permissions: %w[finance finview finset vehfin] },
     { id: "finops", name: "Finance Ops", tag: "Bills, payments and pay runs", permissions: %w[finance finview] },
+    { id: "hradmin", name: "HR Admin", tag: "Driver pay and HR matters", permissions: %w[hr] },
     { id: "viewer", name: "Viewer", tag: "Looks only", permissions: [] }
   ].map(&:freeze).freeze
 

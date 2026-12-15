@@ -1,0 +1,81 @@
+# One dry run as the Dry Runs page shows it (V4-D3): per stop the planned time against the time driven, the photo and note
+# the driver sent, and what has already been used on the original trip. `dry` comes from DryRunsQuery (it carries the run's
+# columns). Planned time (prototype drPlan): the stops' own times when every stop has one (School Run), moved so the first
+# is the run's start; else the run's start to end shared evenly (flagged `estimated`). Waypoints are not stops here.
+module DryRuns
+  class Record
+    ON_TIME_MIN = 2 # within 2 min of the plan counts as on time (green)
+
+    Stop = Data.define(:stop, :number, :planned_min, :arrived_min, :departed_min, :skipped, :diff, :leg, :photo, :result, :source_stop) do
+      def diff_state = diff.nil? ? nil : diff.abs <= ON_TIME_MIN ? "on_time" : diff.positive? ? "late" : "early"
+      def note = result&.note
+    end
+
+    attr_reader :dry, :trip, :source, :stops, :estimated
+
+    def initialize(dry)
+      @dry = dry
+      @trip = dry.trip
+      @source = dry.source_trip unless dry.source_trip&.discarded?
+      build
+    end
+
+    def status = dry.status_key
+    def due_at = dry.due_at
+    def date = dry.occurrence_date
+    def estimated? = @estimated
+
+    # Minutes driven from the first to the last stop, and planned for the same stops (nil until both ends have a time).
+    def driven_minutes = stops.size > 1 && stops.first.arrived_min && stops.last.arrived_min ? stops.last.arrived_min - stops.first.arrived_min : nil
+    def planned_minutes = stops.size > 1 ? stops.last.planned_min - stops.first.planned_min : nil
+
+    def used_stop?(stop, photo: false) = photo ? stop.photo&.used_at.present? : stop.result&.note_used_at.present?
+    def shuttle? = source&.corporate_shuttle? || false
+    def school_run? = source&.school_run? || false
+
+    # A stop the original trip still has (the one it was copied from).
+    def source_stop_of(stop)
+      found = stop.source_stop
+      found if source && found && found.trip_id == source.id
+    end
+
+    private
+
+    def build
+      list = trip.stops.reject(&:waypoint?).sort_by { [ it.direction, it.position ] }
+      ActiveRecord::Associations::Preloader.new(records: list, associations: { source_stop: :photos }).call
+      photos = dry.photos.index_by(&:trip_stop_id)
+      results = dry.stop_results.index_by(&:trip_stop_id)
+      events = occurrence.stop_events.index_by(&:position)
+      planned = planned_minutes_for(list)
+      previous = nil
+      @stops = list.each_with_index.map do |s, i|
+        event = events[s.position]
+        arrived = minute_of(event&.arrived_at)
+        row = Stop.new(stop: s, number: i + 1, planned_min: planned[i], arrived_min: arrived, departed_min: minute_of(event&.departed_at),
+                       skipped: event&.skipped || false, diff: arrived && arrived - planned[i], leg: arrived && previous && arrived - previous,
+                       photo: photos[s.id], result: results[s.id], source_stop: s.source_stop)
+        previous = arrived || previous
+        row
+      end
+    end
+
+    def occurrence = @occurrence ||= TripOccurrence.includes(:stop_events).find_by!(id: dry.occurrence_id, date: dry.occurrence_date)
+
+    def planned_minutes_for(list)
+      start = dry.occurrence_start_time
+      times = list.map(&:scheduled_time)
+      if list.any? && times.all?
+        @estimated = false
+        shift = start - times.first
+        return times.map { it + shift }
+      end
+      @estimated = true
+      length = ((dry.occurrence_end_time - start) % 1440).nonzero? || 30
+      list.each_index.map { |i| list.size > 1 ? (start + (length * i / (list.size - 1.0))).round : start }
+    end
+
+    # Minutes after midnight of the run's date, so a stop after midnight counts past 1440.
+    def minute_of(time) = time && ((time - dry.occurrence_date.in_time_zone) / 60).round
+  end
+end

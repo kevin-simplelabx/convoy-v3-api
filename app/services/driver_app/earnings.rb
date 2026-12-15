@@ -48,7 +48,7 @@ module DriverApp
     def months_between(from, to) = ((to.year * 12) + to.month) - ((from.year * 12) + from.month)
 
     def first_run_month
-      TripOccurrence.visible.where(driver: @member, date: ..Date.current).left_joins(:vehicle).where(vehicles: { operator_id: nil })
+      TripOccurrence.visible.without_dry_runs.where(driver: @member, date: ..Date.current).left_joins(:vehicle).where(vehicles: { operator_id: nil })
                     .minimum(:date)&.beginning_of_month
     end
 

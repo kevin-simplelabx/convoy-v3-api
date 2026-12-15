@@ -1,0 +1,2 @@
+class DryRunPhotoDecorator < ApplicationDecorator
+end

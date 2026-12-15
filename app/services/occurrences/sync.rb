@@ -14,6 +14,16 @@ module Occurrences
 
     def self.horizon = Date.current + HORIZON_DAYS
 
+    # Takes the per-trip / per-route advisory locks up front, in one order (a write over many trips, such as a Plan apply, would
+    # otherwise take them one by one as it goes and could deadlock with another). Inside a transaction; Sync taking one again
+    # in the same transaction is fine (advisory locks stack per session).
+    def self.lock!(trips: [], routes: [])
+      keys = trips.map { lock_key(Trip, it) } + routes.map { lock_key(SchoolRoute, it) }
+      keys.uniq.sort.each { TripOccurrence.connection.execute("SELECT pg_advisory_xact_lock(#{it})") }
+    end
+
+    def self.lock_key(klass, record) = Zlib.crc32("trip_occurrences:#{klass.name}:#{record.respond_to?(:id) ? record.id : record}")
+
     ROUTE_INCLUDES = [ :vehicle_changes, :replacements, { plan: :school } ].freeze
 
     # routes: School Bus routes (SchoolRoute records or ids) to sync as well. Dates past the horizon are never stored.
@@ -122,14 +132,28 @@ module Occurrences
     # The generator already kept what a person set on this run (layer 3), so its row is written as it is.
     # A calendar change skips or brings back a run (unless a person set its status, e.g. cancelled it).
     # A new driver, bus or time shows the run as New again in the Driver app.
+    # A row whose values already match (a drawer edit saved them, only the digest is old) just gets the new digest: its
+    # lock_version stays, so an Undo sent with it still works.
     def update(occ, row)
       attrs = row.to_h.except(:trip_id, :school_route_id, :date, :trip_run_id, :slot_no, :part)
       attrs[:status] = row.skip_reason ? "skipped" : "scheduled" if occ.removed? || ((occ.skipped? || occ.scheduled?) && !occ.overridden?(:status))
+      return refresh_digest(occ, row) if same_values?(occ, attrs)
+
       attrs[:driver_seen_at] = nil if DRIVER_SEES.any? { |k| occ.public_send(k) != attrs[k] }
       @bell.updated(occ, attrs)
       @touched << occ << { id: occ.id, date: occ.date, driver_id: attrs[:driver_id], operator_driver_id: attrs[:operator_driver_id] }
       bump(occ, attrs.merge(source_digest: row.digest))
       occ.id
+    end
+
+    def same_values?(occ, attrs)
+      attrs.all? { |k, v| occ.public_send(k) == TripOccurrence.type_for_attribute(k.to_s).cast(v) }
+    end
+
+    def refresh_digest(occ, row)
+      # update_all counts lock_version up by itself unless it is given.
+      TripOccurrence.where(id: occ.id, date: occ.date).update_all(source_digest: row.digest, lock_version: Arel.sql("lock_version"))
+      nil
     end
 
     # A real change moves the run's lock_version on, so a drawer opened before it gets 409 on its next action (rows left
@@ -166,6 +190,6 @@ module Occurrences
       end
     end
 
-    def lock_key(source) = Zlib.crc32("trip_occurrences:#{source.class.name}:#{source.id}")
+    def lock_key(source) = self.class.lock_key(source.class, source)
   end
 end

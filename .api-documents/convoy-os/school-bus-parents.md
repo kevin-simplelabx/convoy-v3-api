@@ -342,6 +342,14 @@ How the check is worked out:
 - **Free seats.** Seats, less the riders, less the seats held for accepted requests not yet in the plan, plus riders
   who have left by then.
 - **Limits.** The arrival window and max journey come from the year's Bus Sessions. Without them, the plan's own settings apply.
+- **Travel times (V4-C2).** The detour is **road minutes** (one road-matrix call over the session's stops, the school and the
+  child's home; answers are cached 30 days) × the route's own pace (its timetable time ÷ its road time, kept between 0.8 and 3;
+  1.25 when unknown). A leg with no road answer (or a road service that is down) uses the straight line at the route's
+  straight-line pace and is counted. Each session result in `check.sessions` / `route_fit` has `travel_times` (`"road"` when
+  every leg had a road time, else `"estimate"`) and `straight_line_legs` (how many different legs were estimated).
+  `check` has the same two fields for the whole request (legs summed over the sessions), and `check.summary` ends with
+  `| straight-line estimate` when `travel_times` is `"estimate"`. `fits`, `full` without legs and `area` with no pin
+  have no estimated legs (`"road"`, `0`). The old straight line × 1.3 is gone. Route plan changes written on their date use the same check.
 - **Worst session wins.** The row shows the worst session. The order from best to worst is Fits, New Stop, Not Checked,
   Bus Full, New Area. The label gets "(part)" when some, but not all, sessions are Not Checked (a request whose every session is Not Checked reads just "Not Checked").
 - **Other labels.** A renewal whose child already rides shows `Covered` (current route). An accepted request shows `Seat held`.

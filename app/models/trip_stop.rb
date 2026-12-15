@@ -10,6 +10,7 @@
 #  lat             :decimal(10, 7)
 #  lng             :decimal(10, 7)
 #  name            :string           not null
+#  photo_asked     :boolean          default(FALSE), not null
 #  position        :integer          not null
 #  return_name     :string
 #  scheduled_time  :integer
@@ -19,18 +20,21 @@
 #  updated_at      :datetime         not null
 #  client_site_id  :bigint
 #  company_id      :bigint           not null
+#  source_stop_id  :bigint
 #  trip_id         :bigint           not null
 #
 # Indexes
 #
 #  index_trip_stops_on_client_site_id  (client_site_id)
 #  index_trip_stops_on_company_id      (company_id)
+#  index_trip_stops_on_source_stop_id  (source_stop_id)
 #  index_trip_stops_on_trip_id         (trip_id)
 #
 # Foreign Keys
 #
 #  fk_rails_...  (client_site_id => client_sites.id)
 #  fk_rails_...  (company_id => companies.id)
+#  fk_rails_...  (source_stop_id => trip_stops.id) ON DELETE => nullify
 #  fk_rails_...  (trip_id => trips.id)
 #
 # A point on a trip's route, in order (direction 2 = a shuttle's own return stops).
@@ -46,6 +50,8 @@ class TripStop < ApplicationRecord
 
   belongs_to :trip, inverse_of: :stops
   belongs_to :client_site, optional: true
+  # A dry run's stop: the trip stop it was copied from (V4-D1).
+  belongs_to :source_stop, class_name: "TripStop", optional: true
   has_many :photos, -> { order(:position) }, class_name: "TripStopPhoto", dependent: :destroy, inverse_of: :stop
   has_many :students, -> { order(:position, :id) }, class_name: "TripStopStudent", dependent: :destroy, inverse_of: :trip_stop
 

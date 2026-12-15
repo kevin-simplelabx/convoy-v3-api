@@ -5,4 +5,9 @@ module Assignments
     a = trip.assignments.where(operator_id:).where.not(pay_amount: nil).reorder(:created_at).last
     a && [ a.pay_amount, a.pay_basis ]
   end
+
+  # The trip's Operator Budget, which pre-fills Agreed Pay for an operator with none agreed yet (never paid by itself).
+  def self.budget(trip)
+    trip.operator_cost && { amount: trip.operator_cost, basis: trip.operator_cost_basis }
+  end
 end

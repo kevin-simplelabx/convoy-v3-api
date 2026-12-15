@@ -14,7 +14,7 @@ module DriverApp
       passengers = Occurrences::Passengers.call(@occ, points:)
       RunList.new(member: @member, runs: [ @occ ]).card(@occ).merge(
         trip_value: Runs.trip_value(@occ, @member), notes: @trip&.notes, airport:, disposal:, series:, standby: standby(points), attachments:,
-        contacts:, replacement:, driver_feedback:, points: with_record(points, passengers), passengers:,
+        contacts:, replacement:, driver_feedback:, dry_run_stops: DryRun.results(@occ), points: with_record(points, passengers), passengers:,
         before_you_go: { not_riding: not_riding(passengers, points), skipped_points: skipped_points(points) },
         expected_pax: passengers.any? ? passengers.count { !it[:state].in?(%w[bus_not_required not_boarding]) } : @occ.pax
       )

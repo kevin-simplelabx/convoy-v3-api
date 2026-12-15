@@ -17,15 +17,21 @@ module Api
         render_data vehicle, VehicleBlueprint, view: :record, vehfin: current_user.can?(:vehfin), fuel:
       end
 
+      # POST { vehicle: {...}, rental: {...}, document_read_id, use_anyway, operator_vehicle }. Vehicles > Add is an own bus
+      # (ownership_type owned | rental, rental details in `rental`); Operator Vehicles > Add sends operator_vehicle: true
+      # and needs vehicle.operator_id (no rental there).
       def create
         vehicle = authorize Vehicle.new(vehicle_params)
-        vehicle.save!
+        raise ApplicationService::Error, "Pick the operator this bus belongs to" if operator_vehicle? && vehicle.operator_id.blank?
+
+        save_with_rental vehicle
         render_data vehicle, VehicleBlueprint, status: :created
       end
 
       def update
         vehicle = authorize kept.find(params[:id])
-        vehicle.update!(vehicle_params)
+        vehicle.assign_attributes(params.fetch(:vehicle, {}).permit(policy(Vehicle).permitted_attributes)) # the vehicle part may be left out (rental only)
+        save_with_rental vehicle
         render_data vehicle, VehicleBlueprint
       end
 
@@ -55,6 +61,17 @@ module Api
       end
 
       def vehicle_params = params.expect(vehicle: policy(Vehicle).permitted_attributes)
+
+      def operator_vehicle? = ActiveModel::Type::Boolean.new.cast(params[:operator_vehicle])
+
+      def save_with_rental(vehicle)
+        read = params[:document_read_id].presence && policy_scope(DocumentRead).find(params[:document_read_id])
+        Vehicle.transaction do
+          Vehicles::ApplyRental.call(vehicle:, params: params.fetch(:rental, {}).permit(*Vehicles::ApplyRental::PERMITTED), document_read: read,
+                                     use_anyway: ActiveModel::Type::Boolean.new.cast(params[:use_anyway]))
+          vehicle.save!
+        end
+      end
 
       def external_params
         params.permit(:plate, :seats, :driver_name, :driver_phone, :vehicle_id, :submission_id,

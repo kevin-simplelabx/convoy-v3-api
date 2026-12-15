@@ -61,15 +61,21 @@ module DriverApp
                                  body: "#{title_of(occ)} #{when_text(occ)} #{text}.", occurrence_id: occ.id, occurrence_date: occ.date)
     end
 
-    # A default driver entry that puts the driver on a bus from later today or tomorrow.
-    def self.vehicle_switch(entry, now: Time.current)
-      starts_at = entry.starts_on.in_time_zone + entry.start_time.minutes
-      return unless entry.driver_id && window?(entry.starts_on, starts_at, now)
+    # A default driver entry that gives the driver a bus from today on (V4-A3). One line, also for a switch later today or
+    # tomorrow (it replaces the old vehicle_switch line). `first`: the driver had no default bus before this entry.
+    def self.vehicle_assigned(entry, now: Time.current)
+      return unless entry.driver_id && entry.starts_on >= now.to_date
 
-      day = entry.starts_on == now.to_date ? "today" : "tomorrow"
-      DriverNotification.create!(company_id: entry.company_id, driver_id: entry.driver_id, kind: "vehicle_switch", title: "Vehicle switch #{day}",
-                                 body: "Switch to #{entry.vehicle.plate} from #{entry.start_time_hm} #{day}. Do the handover inspection before you take it.",
-                                 vehicle_id: entry.vehicle_id)
+      held = VehicleDriverSchedule.current_at(now.to_date, (now.hour * 60) + now.min).where(driver_id: entry.driver_id).where.not(id: entry.id)
+      plate = entry.vehicle.plate
+      DriverNotification.create!(company_id: entry.company_id, driver_id: entry.driver_id, kind: "vehicle_assigned", title: "Vehicle assigned: #{plate}",
+                                 body: "From #{vehicle_from_text(entry, now)}. Take it over before your first trip: walk around it, check it and take the photos the app asks for.",
+                                 vehicle_id: entry.vehicle_id, first_vehicle: held.none?)
+    end
+
+    def self.vehicle_from_text(entry, now)
+      day = case entry.starts_on when now.to_date then "today" when now.to_date + 1 then "tomorrow" else entry.starts_on.strftime("%a %-d %b") end
+      entry.start_time.positive? ? "#{entry.start_time_hm} #{day}" : day
     end
 
     def self.title_of(occ) = occ.school_route&.title || occ.trip&.title || occ.trip_label

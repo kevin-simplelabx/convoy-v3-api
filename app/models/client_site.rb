@@ -3,32 +3,35 @@
 # Table name: client_sites
 # Database name: primary
 #
-#  id              :bigint           not null, primary key
-#  address         :text
-#  billing_address :text
-#  billing_name    :string
-#  billing_uen     :string
-#  lat             :decimal(10, 7)
-#  lng             :decimal(10, 7)
-#  name            :string           not null
-#  own_billing     :boolean          default(FALSE), not null
-#  created_at      :datetime         not null
-#  updated_at      :datetime         not null
-#  client_id       :bigint           not null
-#  company_id      :bigint           not null
-#  created_by_id   :bigint
-#  school_id       :bigint
+#  id                     :bigint           not null, primary key
+#  address                :text
+#  billing_address        :text
+#  billing_name           :string
+#  billing_uen            :string
+#  lat                    :decimal(10, 7)
+#  lng                    :decimal(10, 7)
+#  name                   :string           not null
+#  own_billing            :boolean          default(FALSE), not null
+#  created_at             :datetime         not null
+#  updated_at             :datetime         not null
+#  client_end_customer_id :bigint
+#  client_id              :bigint           not null
+#  company_id             :bigint           not null
+#  created_by_id          :bigint
+#  school_id              :bigint
 #
 # Indexes
 #
-#  index_client_sites_on_client_id           (client_id)
-#  index_client_sites_on_client_id_and_name  (client_id,name) UNIQUE
-#  index_client_sites_on_company_id          (company_id)
-#  index_client_sites_on_created_by_id       (created_by_id)
-#  index_client_sites_on_school_id           (school_id) UNIQUE WHERE (school_id IS NOT NULL)
+#  index_client_sites_on_client_end_customer_id  (client_end_customer_id)
+#  index_client_sites_on_client_id               (client_id)
+#  index_client_sites_on_client_id_and_name      (client_id,name) UNIQUE
+#  index_client_sites_on_company_id              (company_id)
+#  index_client_sites_on_created_by_id           (created_by_id)
+#  index_client_sites_on_school_id               (school_id) UNIQUE WHERE (school_id IS NOT NULL)
 #
 # Foreign Keys
 #
+#  fk_rails_...  (client_end_customer_id => client_end_customers.id)
 #  fk_rails_...  (client_id => clients.id)
 #  fk_rails_...  (company_id => companies.id)
 #  fk_rails_...  (created_by_id => users.id)
@@ -40,6 +43,8 @@ class ClientSite < ApplicationRecord
   audited associated_with: :client
 
   belongs_to :client, inverse_of: :sites
+  # Set when the place is a site of a main contractor's customer ("Add as a Site of [customer]").
+  belongs_to :client_end_customer, optional: true, inverse_of: :sites
   belongs_to :school, optional: true
   belongs_to :created_by, class_name: "User", optional: true
   has_many :billing_contacts, -> { order(:position, :id) }, class_name: "ClientBillingContact", as: :billable, dependent: :delete_all
@@ -55,6 +60,7 @@ class ClientSite < ApplicationRecord
   validates :name, presence: true, uniqueness: { scope: :client_id, case_sensitive: false, message: "is already a site of this client" }
   validates :billing_name, presence: { message: "is needed: the legal name the site is billed as" }, if: :own_billing?
   validates :billing_uen, format: { with: Uen::FORMAT, message: Uen::MESSAGE }, allow_nil: true
+  validate :customer_of_client
   validate :school_free, if: -> { school_id.present? && will_save_change_to_school_id? }
   before_destroy :check_in_use, prepend: true
 
@@ -64,6 +70,10 @@ class ClientSite < ApplicationRecord
   end
 
   private
+
+  def customer_of_client
+    errors.add(:client_end_customer, "is not a customer of this client") if client_end_customer && client_end_customer.client_id != client_id
+  end
 
   def school_free
     errors.add(:school, "is already linked to #{school.client.name}") if school.client_id

@@ -2,7 +2,7 @@
 # and the bus's last report through the phone's tracking device at the picked company; then the server checks the
 # geofence of the next point. Points come only while a trip runs or is coming (the app's rule); without a bus today
 # nothing is stored on a bus. Off shift (and not on a trip) nothing is stored at all; on shift with no trip the newest point
-# is kept as the driver's own latest place (Shift.remember, R16). Returns { recorded:, run_id:, vehicle:, arrived:, shift: }.
+# is kept as the driver's own latest place under the picked company (Shift.remember, R16; Live Map: drivers with no vehicle, V4-A4). Returns { recorded:, run_id:, vehicle:, arrived:, shift: }.
 module DriverApp
   class RecordPositions < ApplicationService
     def initialize(jwt:, member:, points:)
@@ -19,7 +19,7 @@ module DriverApp
       shift = @jwt.driver_account.on_shift || run.present?
       return { recorded: 0, run_id: run&.id, vehicle: nil, arrived: [], shift: } if !shift || points.empty?
 
-      Shift.remember(@jwt.driver_account, points.max_by { it[:at] }) unless run # on a trip the trace has it
+      Shift.remember(@jwt.driver_account, points.max_by { it[:at] }, company: @member.company) unless run # on a trip the trace has it
       return { recorded: 0, run_id: run&.id, vehicle: nil, arrived: [], shift: } if vehicle.nil?
 
       device = device_for(vehicle)

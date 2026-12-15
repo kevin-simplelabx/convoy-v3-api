@@ -44,9 +44,10 @@ cards, [vehicle.md § 2](vehicle.md#2-the-switch-vehicle-card-on-drive)). A card
   "client": { "name": "St. Stephen's School", "via": null },
   "status": "scheduled", "status_label": "Scheduled", "seen": false, "started_at": null, "ended_at": null, "gps_off_at": null, "early_min": null, "late_min": null, "driver_end": null,
   "points_count": 4, "first_point": "Blk 123 Tampines St 11", "last_point": "St. Stephen's School",
-  "standby": null, "expected_pax": 13, "requires": "attendance", "contractor": null, "vehicle": { "id": 7, "plate": "PD997M" }, "replaced_by": null }
+  "standby": null, "expected_pax": 13, "requires": "attendance", "contractor": null, "vehicle": { "id": 7, "plate": "PD997M" }, "replaced_by": null, "dry_run": null }
 ```
 
+- `dry_run`: `null`, or on a Dry Run (`kind: "dry_run"`) `{ goal, goal_name, asked_stop_ids, due_at, note, briefed_at, done_at, results_updated_at }`; `client.name` can be `null` there ([driving § 15](driving.md#15-dry-runs-post-driverrunsiddrybriefed--dryphotos--dryphotos--drydone-put-drystopsstop_id)).
 - `seen: false` → the New badge (until Trip Details is opened, § 5; it comes back when the run's time, bus or driver changes).
 - `client.via`: on a sub-contracted trip, the main contractor ("Google Asia Pacific · via ABC Transport").
 - `standby`: the standby this run needs, or null (none on the trip, a shuttle run not ticked for it, a way back without
@@ -60,6 +61,9 @@ cards, [vehicle.md § 2](vehicle.md#2-the-switch-vehicle-card-on-drive)). A card
   `count` = School Run **without** a name list (an excursion) and a Corporate Shuttle with Head Count; `null` = Ad Hoc /
   Charter, Airport Transfer, Disposal: no count step, no "passengers not counted" warning, go straight to Start Trip. Convoy OS
   has no count option for those kinds (`head_count` is only kept on a Corporate Shuttle).
+- `partner_app`: the app to open for a run the main contractor wants in its own app (`contractor.requires_app` true and the trip form's Which App picked), else
+  null: `{ "name": "Eastern Coaches Driver", "android_package": "sg.easterncoaches.driver", "ios_app_id": "1590012345", "ios_url_scheme": "easterndriver://" }`
+  (`ios_url_scheme`, `ios_app_id` or `android_package` can be null). See [driving § 12](driving.md#12-main-contractor-app-post-driverrunsidapp_choice) for what the button does.
 - `contractor`: on a sub-contracted trip, the main contractor and its own driver app, else null:
   `{ "name": "Eastern Coaches", "requires_app": true, "choice": "contractor", "chosen_at": "2026-11-03T07:35:00+08:00" }`.
   `name` is also the app's name ("Continue on Eastern Coaches"). `requires_app: true` = the main contractor wants the
@@ -238,7 +242,7 @@ Send when Trip Details opens → the card with `seen: true`.
 
 | Field | Values |
 | --- | --- |
-| `kind` / `kind_label` | `school` School Bus, `school_run` School Run, `shuttle` Shuttle, `disposal` Disposal, `airport` Airport Transfer, `adhoc` Ad Hoc |
+| `kind` / `kind_label` | `school` School Bus, `school_run` School Run, `shuttle` Shuttle, `disposal` Disposal, `airport` Airport Transfer, `adhoc` Ad Hoc, `dry_run` Dry Run ([driving § 15](driving.md#15-dry-runs-post-driverrunsiddrybriefed--dryphotos--dryphotos--drydone-put-drystopsstop_id)) |
 | `status` / `status_label` | `scheduled` Scheduled, `on_the_way` On the Way (started, first point not left yet), `started` Started, `ended` Ended, `skipped` Skipped (the driver skipped the trip), `replaced` Replaced, `cancelled` Cancelled |
 | `direction` | `To School`, `To Home` (School Bus, School Run), `Outbound`, `Return` (shuttle, ad hoc return), `One Way`, `Arrival`, `Departure`, `As Directed` |
 | `requires` | `attendance`, `count`, null (Ad Hoc / Charter, Airport, Disposal) |

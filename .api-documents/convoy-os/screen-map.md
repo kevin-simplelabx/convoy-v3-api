@@ -21,6 +21,9 @@ A reverse index for front-end developers: find the screen and the button you are
 - [Dashboard](#dashboard)
 - [Reports](#reports): Shuttle Report
 - [School Bus: Schools & Year Setup](#school-bus-schools--year-setup)
+- [Plan](#plan)
+- [Dry Runs](#dry-runs)
+- [Bus Change Notices](#bus-change-notices)
 - [Ops Control](#ops-control)
 - [Live Map](#live-map)
 - [Finance](#finance): Client Invoices · Documents · Operator Payments · Vehicle Financials · Finance Settings
@@ -71,7 +74,7 @@ Rail icon `calendar_view_week`.
 
 | Screen / element | API | Doc |
 | --- | --- | --- |
-| Drop a run on another vehicle: the dialog (Today Only / From This Date On, warnings) | `GET /occurrences/:id/move_preview?vehicle_id=` | [scheduler § 3.1](scheduler.md#31-before-the-dialog-get-occurrencesidmove_previewvehicle_id) |
+| Drop a run on another vehicle: the dialog (Just This Date / From This Date On, warnings) | `GET /occurrences/:id/move_preview?vehicle_id=` | [scheduler § 3.1](scheduler.md#31-before-the-dialog-get-occurrencesidmove_previewvehicle_id) |
 | Confirm the move | `POST /occurrences/:id/move` | [scheduler § 3.2](scheduler.md#32-confirm-post-occurrencesidmove) |
 | Empty slot → New Trip | Trip form prefilled (vehicle, date, time) | [scheduler § 4](scheduler.md#4-empty-slot-menu) |
 | Empty slot → Maintenance | `GET /maintenance_visits/new?vehicle_id=&date=&start_time=` | [scheduler § 4](scheduler.md#4-empty-slot-menu) |
@@ -85,7 +88,8 @@ Rail icon `calendar_view_week`.
 | Cancel / Restore | `PATCH /occurrences/:id/cancel` / `restore` | [scheduler § 5.2](scheduler.md#52-drawer-actions) |
 | More › Force End Trip (run on the road) | `PATCH /occurrences/:id/end` | [scheduler § 5.2](scheduler.md#52-drawer-actions) |
 | Raise an Issue / Clear Issue | `POST` / `DELETE /occurrences/:id/issue` | [scheduler § 5.2](scheduler.md#52-drawer-actions) |
-| Change the pick-up time (one-off: Save; recurring: Today Only / Every Run From Today; Undo) | `PATCH /occurrences/:id/time` | [scheduler § 5.2](scheduler.md#52-drawer-actions) |
+| Change the pick-up time (Shift-drag or the pencil; one-off: Save; recurring: This Date Only / Every Run From [date]; shuttle and School Bus route runs: This Date Only; Back to the usual time) | `PATCH /occurrences/:id/time` | [scheduler § 5.2](scheduler.md#52-drawer-actions) |
+| Undo / Redo (Scheduler bar, Ctrl+Z / Ctrl+Shift+Z) | the opposite call per change | [scheduler § 5.7](scheduler.md#57-undo--redo-v4-c4) |
 | Change Vehicle | `move_preview` then `move` | [scheduler § 3](scheduler.md#3-drag-and-drop) |
 | Back to Regular Bus | `PATCH /occurrences/:id/regular_bus` | [scheduler § 5.2](scheduler.md#52-drawer-actions) |
 | Assign External Vehicle | `POST /vehicles/external`, then `move` | [External Vehicle](#new-external-vehicle) |
@@ -213,6 +217,7 @@ Rail icon `directions_bus`. Writing needs the `vehicles` permission.
 | Invite Driver / Edit | `POST /drivers` / `PATCH /drivers/:id` | [fleet § 2.2](fleet.md#22-invite-and-edit) |
 | Resend / Mark Accepted / Mark Declined / Remove driver / Invite Again | `PATCH /drivers/:id/resend` / `accept` / `decline` / `remove` / `reinvite` | [fleet § 2.3](fleet.md#23-row-buttons) |
 | Cancel invite / Delete | `DELETE /drivers/:id` | [fleet § 2.3](fleet.md#23-row-buttons) |
+| View Details: Parks the Bus At card, Change | `GET` / `POST /drivers/:driver_id/parkings` | [plan § 3.1](plan.md#31-driver-get--post-driversdriver_idparkings) |
 | View Details | `GET /drivers/:id/details` | [fleet § 2.4](fleet.md#24-view-details-get-driversiddetails) |
 | Shown to Your Customers | `PATCH /drivers/:id/display` (multipart) | [fleet § 2.5](fleet.md#25-shown-to-your-customers-patch-driversiddisplay) |
 
@@ -495,6 +500,7 @@ Rail footer icon `settings`.
 | Screen / element | API | Doc |
 | --- | --- | --- |
 | Open / Save / Add / Remove | `GET` / `PATCH /vehicles/:id`, `POST /vehicles`, `DELETE /vehicles/:id` | [scheduler § 14.1](scheduler.md#141-vehicle) |
+| Vehicle record: Depot card, Change | `GET` / `POST /vehicles/:vehicle_id/depots` | [plan § 3.2](plan.md#32-bus-get--post-vehiclesvehicle_iddepots) |
 | Default Driver: history / change from a date / remove an upcoming change | `GET` / `POST /vehicles/:vehicle_id/driver_schedules`, `DELETE .../driver_schedules/:id` | [scheduler § 14.2](scheduler.md#142-default-driver-own-buses) |
 | Log Card: list / upload / pick the plate / delete | `/vehicles/:vehicle_id/log_cards`, `PATCH .../log_cards/:id/resolve_plate` | [scheduler § 14.3](scheduler.md#143-log-card) |
 | Insurance: policies / files / Renew Policy | `/vehicles/:vehicle_id/insurance_policies`, `/insurance_documents`, `POST .../insurance_policies/renew` | [scheduler § 14.4](scheduler.md#144-insurance) |
@@ -562,6 +568,54 @@ Rail icon `school`. Read: any company user (their schools). Changes: see [school
 | Live Ops: session picker, KPIs, Needs Attention, filters, route list, overview map | `GET /schools/:id/live` | [live § 1](school-bus-live.md#1-live-ops-the-session) |
 | Live Ops route: banner, KPIs, boarding methods, crew, log, stops and children, route map | `GET /schools/:id/live/runs/:id`, `GET /live_map/runs/:id/track` | [live § 2](school-bus-live.md#2-live-ops-one-run) |
 | Live Ops weather, traffic, incidents | **No API yet** (hide) | [live § 5](school-bus-live.md#5-not-built-yet) |
+
+---
+
+## Plan
+
+Trips > Plan (code name FleetPlan). Every company user reads and changes it like the Scheduler; a Convoy Admin read only. The board
+itself comes in V4-F2.
+
+| Screen / element | API | Doc |
+| --- | --- | --- |
+| Goals and Costs: targets, % above the target, Fixed Costs table (Standard / From records), Per km table, Company Depot | `GET` / `PATCH /fleet_plan/settings` | [plan § 1](plan.md#1-goals-and-costs) |
+| Goals for [plate]: Target a Month, Stretch Goal %, Fixed Costs a Month for This Bus; bus order | `GET` / `PATCH /fleet_plan/vehicles/:id/goals` | [plan § 2](plan.md#2-goals-of-one-bus) |
+| Version History (list), Save Version, View (read-only board), Compare with Live | `GET` / `POST /fleet_plan/versions`, `GET …/:id`, `GET …/:id/compare` | [plan § 11](plan.md#11-version-history) |
+| Drag a bus column by its header (manual bus order, for everyone) | `PATCH /fleet_plan/order` | [plan § 12](plan.md#12-bus-order-patch-fleet_planorder--vehicle_ids-3-1-2-) |
+| Notices button | `GET /bus_change_notices?source=plan` | [plan § 13](plan.md#13-notices-button) |
+| Company Depot (also in Company Profile) | `PATCH /fleet_plan/settings { depot }` or `PATCH /companies/:id` (`depot_address`, `depot_lat`, `depot_lng`) | [plan § 1](plan.md#1-goals-and-costs), [settings](settings.md) |
+| Fleet > Drivers > Parks the Bus At; Fleet > Vehicles > Depot | `/drivers/:driver_id/parkings`, `/vehicles/:vehicle_id/depots` | [plan § 3](plan.md#3-where-a-bus-parks) |
+
+## Dry Runs
+
+Plan & Dispatch › Records › Dry Runs (after Trip History). Every company user; a Convoy Admin read only.
+
+| Screen / element | API | Doc |
+| --- | --- | --- |
+| Tabs with counts (All, Upcoming, Due Soon, Done, Overdue), search, rows (date, deadline, original trip, Trip ID, stops, bus, driver, status, photos x of y) | `GET /dry_runs?tab=&q=` | [dry-runs § 1](dry-runs.md#1-the-list) |
+| Record: header, drive time against the plan, Stops (planned / driven / difference, minutes from the stop before, photo, note) | `GET /dry_runs/:id` | [dry-runs § 2](dry-runs.md#2-a-dry-runs-record) |
+| Use as Stop Photo | `POST /dry_runs/:id/photos/:photo_id/use` | [dry-runs § 3](dry-runs.md#3-use-on-the-original-trip) |
+| Copy to Stop Note | `POST /dry_runs/:id/stops/:stop_id/use_note` | [dry-runs § 3](dry-runs.md#3-use-on-the-original-trip) |
+| Use These Times on the School Run / Use This Drive Time on the Trip | `POST /dry_runs/:id/use_times` | [dry-runs § 3](dry-runs.md#3-use-on-the-original-trip) |
+| Export CSV, Download Photos | `GET /dry_runs/:id/export.csv`, `GET /dry_runs/:id/photos.zip` | [dry-runs § 4](dry-runs.md#4-export-csv-and-download-photos) |
+| Open Scheduler | `date` / `trip_id` / `occurrence_id` of the row | FE only |
+| The bell: dry run results (`kind: dry_run_results`) | `GET /trip_notifications` | [dry-runs § 5](dry-runs.md#5-the-bell) |
+
+---
+
+## Bus Change Notices
+
+Plan & Dispatch › Dispatch › Bus Change Notices (n). Every company user; a Convoy Admin read only (no Send, Don't Send, tick boxes).
+
+| Screen / element | API | Doc |
+| --- | --- | --- |
+| Menu badge (n) = pending notices | `GET /bus_change_notices` → `meta.pending_total` | [bus-change-notices § 3](bus-change-notices.md#3-the-list) |
+| Filters Status / From / Trip date, search, rows (trip + date / time, message, who is told, from, decided by / when, time left, orange edge) | `GET /bus_change_notices?status=&source=&window=&q=` | [bus-change-notices § 3](bus-change-notices.md#3-the-list) |
+| Send, Select All + Send N Selected | `POST /bus_change_notices/send { ids }` | [bus-change-notices § 4](bus-change-notices.md#4-send-and-dont-send) |
+| Don't Send | `POST /bus_change_notices/:id/drop` | [bus-change-notices § 4](bus-change-notices.md#4-send-and-dont-send) |
+| Scheduler move dialog: Send Now / Keep Pending / Don't Send, Notify Now tick | `move_preview` → `notice`; `move { notice, notify_now }` | [scheduler § 3](scheduler.md#3-drag-and-drop) |
+| The bell: Bus Changes to Tell (`bus_change_pending`), Sent automatically (`bus_change_auto`) | `GET /trip_notifications` | [bus-change-notices § 5](bus-change-notices.md#5-the-bell) |
+| Plan board Notices button | `GET /bus_change_notices?source=plan` (V4-F4) | — |
 
 ---
 

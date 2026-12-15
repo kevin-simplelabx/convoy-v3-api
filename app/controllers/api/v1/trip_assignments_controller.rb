@@ -2,6 +2,9 @@
 module Api
   module V1
     class TripAssignmentsController < BaseController
+      include WorkspaceWrites
+      announces_saves :scheduler
+
       before_action :set_trip
 
       # GET /trips/:trip_id/assignments?from=
@@ -12,6 +15,8 @@ module Api
         render json: {
           data: {
             as_of:, operator_cancel_rule: @trip.operator_cancel_rule,
+            # Agreed Pay for an operator with no pay agreed on this trip yet starts at this budget ({ amount, basis } or nil).
+            budget: Assignments.budget(@trip),
             slots: Assignments::Board.call(@trip, as_of).map(&:to_h),
             history: history.map { |a| entry(a) }
           }

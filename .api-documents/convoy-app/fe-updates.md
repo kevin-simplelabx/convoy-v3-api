@@ -2,6 +2,15 @@
 
 Changes to calls the app already uses. Newest first.
 
+## 16/12/2026 — Bus Change Notices from the office (V4-E1)
+
+Not breaking (one new alert kind). Not deployed yet. Doc: [shuttles.md § 8](shuttles.md#8-alerts-the-app-receives-inbox).
+
+| # | What to change | Doc |
+| --- | --- | --- |
+| 1 | New inbox / push alert `kind: "bus_change_notice"` (icon `swap_horiz`, tone `warning`): the office told riders about a bus change on their shuttle (any date ahead, not only today / tomorrow). Title "Bus change: <plate>", body "On 19/11/2026, the 07:30 <route> shuttle runs on PD5126A instead of PC8841T." (or "From …"). Tap = `target: shuttle_route`, `target_id` = the employer link, `trip_id` = the route, like `shuttle_bus_change`. Draw it like `shuttle_bus_change`; an unknown kind must not break the list | [shuttles § 8](shuttles.md#8-alerts-the-app-receives-inbox), [home § 5](home.md#5-which-alerts-are-written-and-when) |
+| 2 | A run covered by such a notice gets no "Different bus" (`shuttle_bus_change`) alert 1 hour before the stop for the same bus (nobody is told twice). Nothing to change; it explains why some changes come as `bus_change_notice` only | same |
+
 ## 09/12/2026 — Links in emails
 
 Not breaking (new app links). Doc: [emails.md](../emails.md).

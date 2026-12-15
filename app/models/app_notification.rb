@@ -46,7 +46,7 @@
 #
 # One line in a Convoy App account's inbox (the Alerts tab), written by services when something happens (ConvoyApp::Alerts):
 # School Bus (trip started, bus 10 min away, running late, different bus, boarded / alighted, notice), shuttle (bus change,
-# cancelled, no / changed service, notice), a Family bill issued, a bus request answered, a booking confirmed / changed /
+# cancelled, no / changed service, notice, Bus Change Notice from the office (V4-E1)), a Family bill issued, a bus request answered, a booking confirmed / changed /
 # declined / cancelled, an organisation or Family invite. `dedupe_key` makes every alert fire once per account;
 # `occurrence_id` + `occurrence_date` point at the run (partitioned table, so no foreign key); `target` + `target_id` say
 # what a tap opens; `banner_until` keeps it on Home as a banner until then (unless dismissed). `pushed_at`: when it
@@ -58,6 +58,7 @@ class AppNotification < ApplicationRecord
     "shuttle_cancelled" => [ "event_busy", "danger", nil, nil ],
     "shuttle_service_day" => [ "event_note", "warning", nil, nil ],
     "shuttle_notice" => [ "campaign", "info", "notices", nil ],
+    "bus_change_notice" => [ "swap_horiz", "warning", nil, nil ],
     "school_started" => [ "directions_bus", "info", nil, "track_bus" ],
     "school_near" => [ "near_me", "info", nil, "track_bus" ],
     "school_late" => [ "schedule", "warning", "delays", "track_bus" ],

@@ -14,6 +14,7 @@
 #  make                :string
 #  model               :string
 #  notes               :text
+#  ownership_type      :string           default("owned"), not null
 #  photo               :string
 #  plate               :string           not null
 #  registered_on       :date
@@ -57,14 +58,19 @@ class Vehicle < ApplicationRecord
   VIP_PATTERN = "(^|[^a-z])vip([^a-z]|$)|alphard|vellfire".freeze
   OWNERSHIPS = %w[own managed external].freeze
   FUEL_TYPES = %w[diesel petrol electric hybrid].freeze
+  # Own buses only: owned (bought or on loan) or rented (vehicle_rentals). `ownership` above is the operator reading.
+  OWNERSHIP_TYPES = %w[owned rental].freeze
 
   mount_uploader :photo, ImageUploader
   tag_list :tags
 
   belongs_to :operator, optional: true
   has_one :financial, class_name: "VehicleFinancial", dependent: :destroy
+  has_one :rental, class_name: "VehicleRental", dependent: :destroy, autosave: true, inverse_of: :vehicle
   has_many :finance_entries, class_name: "VehicleFinanceEntry", dependent: :destroy
   belongs_to :vehicle_team, optional: true
+  has_many :depots, -> { order(:starts_on) }, class_name: "VehicleDepot", dependent: :destroy, inverse_of: :vehicle
+  has_one :plan_goal, class_name: "FleetPlanVehicleGoal", dependent: :destroy, inverse_of: :vehicle
   has_many :driver_schedules, -> { order(:starts_on) }, class_name: "VehicleDriverSchedule", dependent: :destroy
   has_one :operator_driver, dependent: :nullify
   has_many :log_cards, -> { order(created_at: :desc) }, class_name: "VehicleLogCard", dependent: :destroy
@@ -84,6 +90,8 @@ class Vehicle < ApplicationRecord
   validates :seats, numericality: { only_integer: true, greater_than: 0 }, allow_nil: true
   validates :year_made, numericality: { only_integer: true, in: 1980..2100 }, allow_nil: true
   validates :fuel_type, inclusion: { in: FUEL_TYPES }, allow_nil: true
+  validates :ownership_type, inclusion: { in: OWNERSHIP_TYPES }
+  validate :rental_only_for_own_bus
   validate :operator_same_company
   validate :dates_readable
   validate :plate_picked, on: :update
@@ -149,6 +157,8 @@ class Vehicle < ApplicationRecord
 
   def own? = operator_id.nil?
 
+  def rented? = ownership_type == "rental"
+
   # Tyre positions for maintenance lines, from the vehicle type its seats match (Convoy's tyre layout), plus the spare.
   def tyre_positions
     types = VehicleType.all.to_a
@@ -193,6 +203,11 @@ class Vehicle < ApplicationRecord
     %i[registered_on coe_expires_on road_tax_expires_on].each do |attr|
       errors.add(attr, "is not a valid date") if self[attr].nil? && read_attribute_before_type_cast(attr).present?
     end
+  end
+
+  def rental_only_for_own_bus
+    errors.add(:ownership_type, "can only be Rental for our own buses, not an operator's bus") if rented? && operator_id
+    errors.add(:base, "An operator's bus has no rental") if operator_id && rental && !rental.marked_for_destruction?
   end
 
   def operator_same_company

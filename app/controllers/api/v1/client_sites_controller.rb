@@ -7,7 +7,9 @@ module Api
 
       def index
         authorize ClientSite
-        render_list @client.sites.includes(:school, :billing_contacts).order(:name), ClientSiteBlueprint
+        sites = @client.sites.includes(:school, :billing_contacts).order(:name)
+        sites = sites.where(client_end_customer_id: params[:end_customer_id] == "none" ? nil : params[:end_customer_id]) if params[:end_customer_id].present?
+        render_list sites, ClientSiteBlueprint
       end
 
       def create
@@ -32,7 +34,7 @@ module Api
       end
 
       def record_params
-        params.expect(client_site: [ :name, :address, :lat, :lng, :school_id, :own_billing, :billing_name, :billing_uen, :billing_address,
+        params.expect(client_site: [ :name, :address, :lat, :lng, :school_id, :client_end_customer_id, :own_billing, :billing_name, :billing_uen, :billing_address,
                                      { billing_contacts: [ %i[name email send_as attention] ] } ])
       end
     end

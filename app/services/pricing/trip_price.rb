@@ -12,6 +12,7 @@ module Pricing
 
     # Amount for vehicle slot on a date, for a shuttle run (TripRun) or a plain trip.
     def run_price(slot:, date:, run: nil)
+      return 0.to_d if @trip.dry_run?
       return shuttle_price(run, slot, date) if @trip.corporate_shuttle? && run
 
       case @trip.price_basis
@@ -19,6 +20,17 @@ module Pricing
       when "day" then slot_price(slot)
       else cents(slot_price(slot) * month_factor(date) / month_days(date))
       end
+    end
+
+    # The agreed month figure of a vehicle slot (and shuttle run) of a trip priced per month, before it is spread over the
+    # month's runs (Plan counts it once, V4-F2: the per-run shares are rounded, so their sum drifts by cents).
+    def month_amount(slot:, run: nil)
+      return slot_price(slot) unless @trip.corporate_shuttle? && run
+
+      per_route = @trip.vehicles_count == 1 || @trip.price_per_route?
+      by = @trip.price_by_direction? && !@trip.shuttle_return? ? "all" : @trip.price_by
+      cell = find_cell(by, run, per_route ? nil : slot) or return 0.to_d
+      cents(cell.amount.to_d / (per_route ? @trip.vehicles_count : 1) / [ runs_in_row(by, run), 1 ].max)
     end
 
     # Price of vehicle slot n: a whole-route price is shared over the vehicles, else the slot's own price or the trip's.
@@ -87,14 +99,15 @@ module Pricing
     def runs_in_row(by, run)
       case by
       when "all" then @trip.runs.size
-      when "direction" then @trip.runs.count { |r| r.direction == run.direction }
+      when "direction" then @trip.runs.to_a.count { |r| r.direction == run.direction }
       else 1
       end
     end
 
     # Days the trip runs in the month of the date (at least 1), to spread a monthly amount.
     def month_days(date)
-      [ @ctx.trip_dates(@trip, date.beginning_of_month, date.end_of_month).size, 1 ].max
+      @month_days ||= {}
+      @month_days[date.beginning_of_month] ||= [ @ctx.trip_dates(@trip, date.beginning_of_month, date.end_of_month).size, 1 ].max
     end
 
     def cents(v) = v.to_d.round(2)

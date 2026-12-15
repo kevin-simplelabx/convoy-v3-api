@@ -21,6 +21,7 @@ Conventions: [README.md](README.md). Paths start with `/api/v1`. The trip and it
 12. [Main contractor app](#12-main-contractor-app-post-driverrunsidapp_choice)
 13. [Errors and reasons](#13-errors-and-reasons)
 14. [Standby area](#14-standby-area-post-driverrunsidstandby_arrive--standby_leave--standby_skip)
+15. [Dry runs](#15-dry-runs-post-driverrunsiddrybriefed--dryphotos--dryphotos--drydone-put-drystopsstop_id)
 
 ---
 
@@ -253,6 +254,10 @@ continue using {name} and return to Convoy Driver App when the trip is completed
   `POST /driver/runs/:id/complete { client_id, at, on_contractor_app: true }`. The run ends as completed
   (`driver_end.kind: "completed"`, `on_board: null`), no point gets a record, and `driver_feedback` is "Completed on
   {name}. Stops and counts recorded there." unless `feedback` is sent.
+- **Continue on {name}** uses the run's `partner_app` ([runs § 1](runs.md#1-drive-the-days-runs-get-driverruns), also in Trip Details): open the app if it is
+  installed, else its store page. Android: an intent with `android_package` (store: Play Store `market://details?id=<android_package>`). iOS: `ios_url_scheme`
+  when it is not null (`canOpenURL`), else the App Store page `https://apps.apple.com/app/id<ios_app_id>`. `partner_app` is null when the office did not pick an app: keep
+  the button as today, without opening anything.
 - The answer has `contractor.choice` and `chosen_at`. The choice is saved on the server: after a restart, a run with
   `choice: "contractor"` reopens the "I have completed my trip on {name}" dialog instead of asking again. It can be
   changed (stay ↔ contractor) until the run ends.
@@ -319,3 +324,48 @@ reporting record: nothing extra is sent. Standby actions answer `no_standby`.
 
 Errors: `not_started`, `no_standby`, `standby_not_arrived`, `standby_arrived`, `standby_left`, `standby_done`, and the
 usual `replaced` / `cancelled` / `ended` (§ 13). Disposals have no standby step (`standby: null`).
+
+---
+
+## 15. Dry runs: `POST /driver/runs/:id/dry/briefed` · `dry/photos` · `dry/done`, `PUT /driver/runs/:id/dry/stops/:stop_id`
+
+A dry run is a run with `kind: "dry_run"` (label "Dry Run"). It has no passengers (`expected_pax: 0`, `requires: null`, `passengers: []`) and
+is driven with the normal actions (`start`, `arrive`, `leave`, `skip_stop`), which record the stop times. The card and Trip Details carry:
+
+```json
+"dry_run": { "goal": "learn", "goal_name": "Learn the Route", "asked_stop_ids": [812, 813], "due_at": "2026-12-16T18:00:00.000+08:00",
+             "note": "Take a photo of where to wait", "briefed_at": null, "done_at": null, "results_updated_at": null }
+```
+
+`goal` is `learn` or `time`; `asked_stop_ids` are the stops asked for a photo (never waypoints); `due_at` is the deadline ("Any time before …", null = none).
+Trip Details also has `dry_run_stops` (every stop but waypoints, in order), so the app can resume after a restart or a new phone:
+`{ stop_id, position, name, asked, photo: { url, thumb_url, name, size, content_type, taken_at } | null, note, miss }`. Photo links are signed
+and expire after an hour, like every other file.
+
+These calls are **only for the run's own driver** (another driver: 404; the driver it was taken from: `replaced`; a trip that is not a dry run:
+`not_dry_run`; a cancelled run: `cancelled`). They need no `client_id` (except `dry/done`, below) because every one can be sent again with the same result.
+Save locally first, upload in the background, retry until the server answers 2xx. They keep working after the run ended.
+
+| Call | Body | What it does |
+| --- | --- | --- |
+| `POST …/dry/briefed` | `{ at }` | **Got It, Start the Dry Run**: sets `briefed_at` once (a second call keeps the first time) |
+| `POST …/dry/photos` | multipart `stop_id`, `taken_at`, `photo` (JPEG, longest side about 1600 px) | The stop's photo. **Retake replaces it** (the newest `taken_at` wins; an older upload sent again is ignored). A photo clears the stop's missed-photo reason |
+| `PUT …/dry/stops/:stop_id` | `{ note }` or `{ miss }` | `note`: the note for the next driver (up to 1000 characters; an empty string clears it). `miss`: `nosafe` \| `blocked` \| `other`, why there is no photo (ignored when the stop already has a photo) |
+| `POST …/dry/done` | `{ client_id, done_at, photos_expected, notes_expected }` | **Send to the Office**: completes the run like `complete` (needs the run started: `not_started`) and sets `done_at` |
+
+Every call answers `data`:
+
+```json
+{ "briefed_at": "…", "done_at": "…", "results_updated_at": null,
+  "photos": { "expected": 2, "received": 1 }, "notes": { "expected": 1, "received": 1 }, "complete": false }
+```
+
+`photos_expected` / `notes_expected` are the counts the phone has queued (stops with a photo, stops with a note). **`complete` is `false` until
+`done_at` is set and `received` has reached `expected` for both**: show "Sending…" in Finished and send the queued photos and notes, then call `dry/done` again
+(the run is completed only once; `client_id` repeats the same action). When `complete` is `true` the result is with the office.
+
+**Late results:** a photo, note or missed photo that arrives after `done_at` is still kept; it sets `results_updated_at` so the office sees the dry run changed.
+After Send to the Office the result is read-only on the phone (the app's rule, not the server's).
+
+Errors: 422 with `details` for a stop that is not on the trip, a waypoint, a missing `photo`, a bad `miss`, or a call with neither `note` nor `miss`.
+Convoy OS reads the results on the Dry Runs page (V4-D3).

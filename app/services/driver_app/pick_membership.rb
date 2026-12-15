@@ -14,9 +14,15 @@ module DriverApp
       session = @member && ActsAsTenant.with_tenant(@member.company) do
         DriverAppSession.create!(company: @member.company, @member.model_name.singular => @member, signed_in_at: Time.current, last_seen_at: Time.current)
       end
+      forget_place
       @jwt.update!(driver: @member.is_a?(Driver) ? @member : nil, operator_driver: @member.is_a?(OperatorDriver) ? @member : nil,
                    driver_app_session: session)
       @jwt
+    end
+
+    # The place was reported under the company the phone was in: working somewhere else, the old company stops seeing it.
+    def forget_place
+      DriverLocation.where(driver_account_id: @jwt.driver_account_id).where.not(company_id: @member&.company_id).update_all(company_id: nil) # rubocop:disable Rails/SkipsModelValidations
     end
 
     def self.close_session(jwt)

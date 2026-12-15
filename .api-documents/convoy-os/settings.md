@@ -29,7 +29,7 @@ The **Start From a Role** pills, the permission switches and the **View Role Per
 
 ```json
 { "data": {
-  "permissions": [ { "id": "users", "label": "Users" }, { "id": "schools", "label": "Schools & Riders" }, "..." ],
+  "permissions": [ { "id": "users", "label": "Users" }, { "id": "schools", "label": "Schools & Riders" }, "...", { "id": "hr", "label": "HR & Driver Pay" } ],
   "roles": [
     { "id": "owner", "name": "Super Admin", "tag": "Owns the account. Manages Admins", "permissions": ["users", "..."], "owner": true, "all_permissions": true },
     { "id": "planner", "name": "Planner", "tag": "Plans and edits routes", "permissions": ["schools", "plans", "planview"], "owner": false, "all_permissions": false }
@@ -38,6 +38,7 @@ The **Start From a Role** pills, the permission switches and the **View Role Per
 
 - Picking a role fills the permission switches with its `permissions` (and sets `owner` for Super Admin). Show the
   Super Admin pill only when the signed-in user is a Super Admin (`session.user.owner`).
+- `hr` (HR & Driver Pay) opens the whole HR section (Drivers, Earnings, Pay Schemes, Rate Plans, Simulator, Bonuses, Points, Rewards, Audit Log). The role **HR Admin** (`hradmin`, "Driver pay and HR matters") has only `hr`; the Finance roles do not have it.
 - The feature rows of the View Role Permissions table (what each permission lets you do) are fixed text on the front end:
   a feature is ticked for a role when the role has the feature's permission.
 
@@ -140,6 +141,8 @@ Open: `GET /companies/:id`. Save: `PATCH /companies/:id`. Use the company id fro
 | `country`, `country_locked`, `country_set_at`, `country_set_by { id, name }` | Country card: "Set on <date> by <name>" |
 | `country_request` | The pending Request a Country Change (§ 3.3) or `null` |
 | `pickup_grace_minutes` | Minutes (0–30, default 2) the Convoy Driver app waits after a pick-up point's planned time for the children expected there before the driver may leave. No card in the prototype; put it beside the Operations contacts |
+| `operating_from`, `operating_to`, `operating_from_hm`, `operating_to_hm` | Operating Hours card (under Timezone): the hours the Scheduler opens on. Minutes after midnight (default `300` / `1320` = `05:00` / `22:00`) plus the `HH:MM` text. Send either form (`"06:00"` or `360`). Every 30 minutes (`:00` / `:30`, 00:00–23:30); To earlier than From = runs past midnight (06:00 → 02:00 shows 20 hours); From = To → `422` on `operating_to`. Not `ops_hours` (that text is the contact hours drivers see) |
+| `depot_lat`, `depot_lng` | The map pin of `depot_address` (Trips > Plan's **Company Depot**, [plan.md § 1](plan.md#1-goals-and-costs); the same field is in Plan > Goals and Costs). Send both with the address when the address was picked from a search result. An address changed without a pin clears the old pin (it would point to the wrong place); both or neither (`422`) |
 | `ops_phone`, `ops_hours`, `ops_whatsapp`, `ops_email`, `website`, `depot_address` | Operations contacts drivers see in the Convoy Driver app (Contact Operations; `ops_email`, `ops_phone` and `website` are also the Company Profile's Email, Contact Number and Website; `website` starts with http:// or https://): phones in E.164, hours as text ("Mon–Sat 05:30–20:00"). No card in the prototype yet; send them like the other fields when one is added |
 
 Save sends only what changed (Save Changes / Discard are front end):
@@ -149,8 +152,8 @@ PATCH /companies/:id   (multipart when a logo is sent)
 company[short_name], company[theme_color], company[timezone], company[date_format], company[time_format],
 company[business_units_enabled], company[logo] (PNG, JPG, SVG, WebP), company[remove_logo]=true,
 company[country] (only while country_locked is false),
-company[ops_phone], company[ops_hours], company[ops_whatsapp], company[ops_email], company[depot_address],
-company[pickup_grace_minutes]
+company[ops_phone], company[ops_hours], company[ops_whatsapp], company[ops_email], company[depot_address], company[depot_lat], company[depot_lng],
+company[pickup_grace_minutes], company[operating_from], company[operating_to]
 ```
 
 Needs the `users` permission (`403` otherwise). `name` is ignored for company users. `422` details per field

@@ -44,8 +44,8 @@ class VehicleDriverSchedule < ApplicationRecord
   after_commit { OccurrenceDriverJob.perform_later(company_id, vehicle_id, [ starts_on, starts_on_before_last_save ].compact.min.iso8601) }
   # Fuel entries count for the driver of the day.
   after_commit { FuelRecomputeJob.perform_later(company_id, vehicle_id) }
-  # The driver's bell: a bus to take over later today or tomorrow.
-  after_create_commit { DriverApp::RunNotifications.vehicle_switch(self) }
+  # The driver's bell: a bus from today on (a new entry, or an entry given to another driver; saving the same one again is silent).
+  after_save_commit(if: :saved_change_to_driver_id?) { DriverApp::RunNotifications.vehicle_assigned(self) }
   belongs_to :driver, optional: true
   belongs_to :created_by, class_name: "User", optional: true
 

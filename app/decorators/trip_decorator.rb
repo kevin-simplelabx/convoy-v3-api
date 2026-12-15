@@ -27,6 +27,18 @@ class TripDecorator < ApplicationDecorator
 
   def ends_next_day = end_time.to_i >= 1440
 
+  # A Dry Run's block (trip form, drawer, Scheduler card): purpose, deadline, the stops asked for a photo and the trip it
+  # copies. nil on every other kind. Reads dry_run, its source_trip and stops (preload them).
+  def dry_run_info
+    d = object.dry_run or return nil
+
+    src = d.source_trip
+    { goal: d.goal, goal_name: d.goal_name, photo_mode: d.photo_mode, due_at: d.due_at, note: d.note,
+      photo_stops: object.stops.select(&:photo_asked).map { { id: it.id, position: it.position, name: it.name } },
+      source: src && { trip_id: src.id, trip_no: src.trip_id_on(src.starts_on), title: src.title, discarded: src.discarded? },
+      briefed_at: d.briefed_at, done_at: d.done_at, results_updated_at: d.results_updated_at }
+  end
+
   # Vehicles required in words: 2 x 23-seater, 1 x 13-seater.
   def vehicles_required_text = vehicle_requirements.map(&:label).join(", ")
 

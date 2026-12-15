@@ -13,6 +13,7 @@ Rails.application.routes.draw do
   namespace :api, defaults: { format: :json } do
     namespace :v1 do
       resource :session, only: %i[show create update destroy]
+      resource :cable_ticket, only: :create # Convoy OS WebSocket (WorkspaceChannel)
       # Convoy OS Forgot Password (E8)
       post "password/forgot", to: "passwords#forgot", as: :forgot_password
       post "password/reset", to: "passwords#reset", as: :reset_password
@@ -152,6 +153,10 @@ Rails.application.routes.draw do
             post :disposal_run_end
             post :disposal_extend
             post :disposal_end
+            post "dry/briefed", action: :dry_briefed, as: :dry_briefed
+            post "dry/photos", action: :dry_photo, as: :dry_photo
+            put "dry/stops/:stop_id", action: :dry_stop, as: :dry_stop
+            post "dry/done", action: :dry_done, as: :dry_done
           end
         end
         resources :positions, only: :create
@@ -333,6 +338,7 @@ Rails.application.routes.draw do
       # Convoy Admin
       resources :message_terms, only: %i[index create update destroy]
       resources :app_releases, only: %i[index create update destroy]
+      resources :partner_apps, only: %i[index create update destroy]
       get "leads", to: "company_leads#index"
       resources :staff_access_requests, only: :index do
         member do
@@ -603,7 +609,47 @@ Rails.application.routes.draw do
         post "runs/:id/acknowledge", action: :acknowledge, as: :acknowledge
       end
 
+      # Onboarding (new company: menu tour + Get Started checklist)
+      scope "onboarding", controller: :onboarding, as: :onboarding do
+        get "/", action: :show
+        post "tour_done", action: :tour_done
+        post "hide", action: :hide
+        post "show", action: :reveal, as: :reveal
+        post "pay_samples", action: :pay_samples
+      end
+
       # Live Map
+      # Plan (Trips > Plan, code name FleetPlan; controllers fleet_plan_*, no FleetPlan namespace: the service module has that name)
+      scope "fleet_plan", as: :fleet_plan do
+        resource :settings, controller: :fleet_plan_settings, only: %i[show update]
+        get "board", to: "fleet_plan_boards#show", as: :board
+        get "board/fit", to: "fleet_plan_boards#fit", as: :board_fit
+        get "vehicles/:id/goals", to: "fleet_plan_vehicle_goals#show", as: :vehicle_goals
+        patch "vehicles/:id/goals", to: "fleet_plan_vehicle_goals#update"
+        # Drafts and approvals (V4-F3). Item keys look like trip:12:run:0:slot:1 / route:5.
+        resources :drafts, controller: :fleet_plan_drafts, only: %i[index show create update destroy] do
+          member do
+            patch "items/:key", action: :move, as: :move_item, constraints: { key: %r{[^/]+} }
+            patch "drivers/:vehicle_id", action: :driver, as: :driver
+            get :live_changes
+            post "live_changes/:key", action: :review, as: :review, constraints: { key: %r{[^/]+} }
+            get :compare
+            post :apply
+          end
+        end
+        # Version History and the manual bus order (V4-F4)
+        resources :versions, controller: :fleet_plan_versions, only: %i[index show create] do
+          get :compare, on: :member
+        end
+        patch "order", to: "fleet_plan_vehicle_goals#order", as: :order
+        resources :requests, controller: :fleet_plan_requests, only: :index do
+          member do
+            post :approve
+            post :decline
+          end
+        end
+      end
+
       scope "live_map", controller: :live_map, as: :live_map do
         get "/", action: :index
         get "vehicles/:id", action: :vehicle, as: :vehicle
@@ -771,6 +817,7 @@ Rails.application.routes.draw do
         end
         resources :sites, controller: :client_sites, only: %i[index create update destroy]
         resources :end_customers, controller: :client_end_customers, only: %i[index create update destroy]
+        resources :contacts, controller: :client_contacts, only: %i[index create update destroy]
         resources :pickup_points, controller: :client_pickup_points, only: %i[index create update destroy]
       end
 
@@ -801,6 +848,7 @@ Rails.application.routes.draw do
           post :renew, on: :collection
         end
         resources :insurance_documents, controller: :vehicle_insurance_documents, only: %i[create update destroy]
+        resources :depots, controller: :vehicle_depots, only: %i[index create]
       end
       concern :invited do
         member do
@@ -813,7 +861,9 @@ Rails.application.routes.draw do
           patch :display, action: :set_display
         end
       end
-      resources :drivers, concerns: :invited
+      resources :drivers, concerns: :invited do
+        resources :parkings, controller: :driver_parkings, only: %i[index create]
+      end
       resources :operator_drivers, concerns: :invited do
         get :assign_preview, on: :collection
         patch :assign_vehicle, on: :member
@@ -847,6 +897,8 @@ Rails.application.routes.draw do
       resources :trips do
         get :next_number, on: :collection
         get :prices, on: :member
+        # Create Dry Run (V4-D1): a one-off Dry Run trip copied from this trip
+        post :dry_run, on: :member
         resources :attachments, controller: :trip_attachments, only: %i[create destroy]
         resources :assignments, controller: :trip_assignments, only: %i[index create destroy]
         resources :run_groups, controller: :trip_run_groups, only: %i[create destroy]
@@ -899,7 +951,24 @@ Rails.application.routes.draw do
         patch :preferences, action: :update_preferences
       end
 
-      # The bell's Trips section (Start Trip Early)
+      # Dry Runs page (V4-D3): the list, a record, what it collected as files, and "use" on the original trip
+      resources :dry_runs, only: %i[index show] do
+        member do
+          get :export
+          get :photos
+          post "photos/:photo_id/use", action: :use_photo, as: :use_photo
+          post "stops/:stop_id/use_note", action: :use_note, as: :use_note
+          post :use_times
+        end
+      end
+
+      # Bus Change Notices page (V4-E1): the list, Send (one or many), Don't Send
+      resources :bus_change_notices, only: :index do
+        post :send, on: :collection, action: :send_many, as: :send
+        post :drop, on: :member
+      end
+
+      # The bell's Trips section (Start Trip Early, dry run results, bus changes to tell / sent automatically)
       resource :trip_notifications, only: :show do
         patch :seen
       end

@@ -40,7 +40,11 @@ The last 30 days, newest first (100 at most), and the unread count for the red d
       "run": { "id": 790, "date": "2026-11-04", "open": false }, "vehicle": null, "notice": null },
     { "id": 39, "kind": "vehicle_switch", "title": "Vehicle switch today",
       "body": "Switch to PC1234X from 06:30 today. Do the handover inspection before you take it.", "at": "...", "read": false,
-      "run": null, "vehicle": { "id": 9, "plate": "PC1234X" }, "notice": null }
+      "run": null, "vehicle": { "id": 9, "plate": "PC1234X", "make": "Toyota", "model": "Coaster", "first": false }, "notice": null },
+    { "id": 42, "kind": "vehicle_assigned", "title": "Vehicle assigned: PC1234X",
+      "body": "From Mon 21 Dec. Take it over before your first trip: walk around it, check it and take the photos the app asks for.",
+      "at": "...", "read": false, "run": null,
+      "vehicle": { "id": 9, "plate": "PC1234X", "make": "Toyota", "model": "Coaster", "first": true }, "notice": null }
   ],
   "meta": { "unread": 2, "important": 1 } }
 ```
@@ -55,7 +59,8 @@ Tap a line — every tap marks it read (§ 2) first:
 | --- | --- |
 | `run.open: true` | Trip Details of `run.id` ([runs.md § 4](runs.md#4-trip-details-get-driverrunsid)) |
 | `run.open: false` (any run kind; always for `run_unassigned` / `run_removed`) | nothing; toast "This trip is no longer assigned to you" |
-| `vehicle_switch` (`run: null`) | Switch Vehicle ([vehicle.md](vehicle.md)) |
+| `vehicle_switch` (`run: null`; older lines) | Switch Vehicle ([vehicle.md](vehicle.md)) |
+| `vehicle_assigned` (`run: null`) | the **Your vehicle is ready** (`vehicle.first: true`) / **New vehicle assigned** sheet: plate, `make` + `model`, the date from `body`; **Take Over Now** opens the handover ([vehicle.md § 5](vehicle.md#5-a-vehicle-assigned-in-convoy-os)), **Later** closes it |
 | `notice` (`run: null`) | the notice (§ 3) |
 | `connection_request` | nothing to open: the card has View Company Profile, Decline and Accept (§ 7) |
 | `welcome` | nothing; mark it read |
@@ -114,8 +119,9 @@ driver is signed in on** (each sign-in registers its own token), **from every co
 
 ### 5.1 Register the push token: `PUT /driver/device`
 
-`{ device: { platform, push_token } }` → `204`. `platform` is `ios` or `android`; `push_token` is the FCM registration
-token (up to 4096 characters). `PATCH` works the same; flat parameters (`{ platform, push_token }`) are accepted too.
+`{ device: { platform, push_token, model } }` → `204`. `platform` is `ios` or `android`; `push_token` is the FCM registration
+token (up to 4096 characters); `model` (optional, up to 100 characters) is the phone, e.g. `iPhone 15`, shown to the office in Live Map
+(V4-A4). A call without `model` keeps the one sent before. `PATCH` works the same; flat parameters (`{ platform, push_token }`) are accepted too.
 Call it after sign-in and whenever Firebase gives a new token (`onTokenRefresh`). No company needs to be picked.
 
 - One token per sign-in: a second call replaces it. A token another sign-in registers moves to that sign-in.
@@ -138,7 +144,7 @@ Call it after sign-in and whenever Firebase gives a new token (`onTokenRefresh`)
 | Lines | Android | iOS (`aps.sound`) |
 | --- | --- | --- |
 | `run_assigned`, `run_changed`, `run_cancelled`, `run_removed`, and `notice` lines of an Acknowledge notice (`notice.kind = ack`) | `channel_id` **`trip_alerts`**, `sound` `alert_new_trip` | `alert_new_trip.caf` |
-| every other kind (`run_unassigned`, `vehicle_switch`, Open notices, `connection_request`, `welcome`) | `sound` `default` (no channel: the default one) | `default` |
+| every other kind (`run_unassigned`, `vehicle_switch`, `vehicle_assigned`, Open notices, `connection_request`, `welcome`) | `sound` `default` (no channel: the default one) | `default` |
 
 The app creates the Android channel `trip_alerts` with `res/raw/alert_new_trip` ("New trip or notice", two-note bell) and
 ships `alert_new_trip.caf` in the iOS bundle; a missing channel or file falls back to the default sound.
@@ -158,7 +164,7 @@ ships `alert_new_trip.caf` in the iOS bundle; a missing channel or file falls ba
 | `company_id`, `membership` | the company of the line; `membership` is the key for Switch Company ([auth § 4.1](auth.md#91-switch-company-patch-driversession)) |
 | `run_id`, `run_date` | run lines (`run_*` kinds) |
 | `notice_id` | `notice` lines |
-| `vehicle_id` | `vehicle_switch` lines |
+| `vehicle_id` | `vehicle_switch` and `vehicle_assigned` lines |
 
 **Tap** (app opened from the push):
 1. (Not for `connection_request`: see § 7.) If `membership` is not the current one (`GET /driver/session` → `current`), Switch Company to it first
@@ -173,7 +179,7 @@ not, as the app prefers.
 
 | Field | Values |
 | --- | --- |
-| `kind` | `run_assigned`, `run_changed` ("Trip changed"; "Trip back on"; "Passenger change" = a parent set today's afternoon Bus Not Required after their child asked, School Bus), `run_unassigned`, `run_cancelled`, `run_removed`, `vehicle_switch`, `notice`, `connection_request`, `welcome` |
+| `kind` | `run_assigned`, `run_changed` ("Trip changed"; "Trip back on"; "Bus change" = the office sent a Bus Change Notice about a run further ahead (V4-E1), `vehicle` = the new bus; "Passenger change" = a parent set today's afternoon Bus Not Required after their child asked, School Bus), `run_unassigned`, `run_cancelled`, `run_removed`, `vehicle_switch` (older lines), `vehicle_assigned`, `notice`, `connection_request`, `welcome` |
 | `request.state` | `pending`, `accepted`, `declined`, `expired` |
 | `notice.kind` | `ack` (Acknowledge), `view` (Open) |
 

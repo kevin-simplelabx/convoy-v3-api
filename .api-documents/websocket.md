@@ -1,7 +1,9 @@
-# WebSocket — live updates (Driver app, Convoy App)
+# WebSocket — live updates (Driver app, Convoy App, Convoy OS)
 
-The **Convoy Driver** app and the **Convoy App** get live changes over one WebSocket instead of polling. Convoy OS and the
-Client Portal still poll (their docs say how often); they move to the socket later.
+The **Convoy Driver** app and the **Convoy App** get live changes over one WebSocket instead of polling. **Convoy OS** uses
+it for one thing: who else is in the Scheduler and Plan, trips held while a colleague drags them, and an instant refresh
+after a colleague saves ([§ 7](#7-convoy-os-presence-held-trips-instant-refresh)). The rest of Convoy OS and the Client
+Portal still poll (their docs say how often).
 
 How it works in one line: open the socket once, subscribe to the channels of what is on screen, and when a message says
 something changed, **fetch the same REST endpoint again** — the REST response stays the source of truth. Only bus positions
@@ -15,6 +17,7 @@ come in full in the message (they change every few seconds).
 4. [Convoy App screens (TrackChannel)](#4-convoy-app-screens-trackchannel)
 5. [Reconnecting and the app in the background](#5-reconnecting-and-the-app-in-the-background)
 6. [Checklist](#6-checklist)
+7. [Convoy OS: presence, held trips, instant refresh](#7-convoy-os-presence-held-trips-instant-refresh)
 
 ---
 
@@ -26,6 +29,7 @@ come in full in the message (they change every few seconds).
    | --- | --- |
    | Driver app | `POST /api/v1/driver/cable_ticket` |
    | Convoy App | `POST /api/v1/app/cable_ticket` (after Create Your Account, else `403 profile_required`) |
+   | Convoy OS | `POST /api/v1/cable_ticket` (Bearer token of the signed-in user) |
 
    ```json
    { "data": { "ticket": "BzWKQLNqiwz7AfDCLfbZtopiqzEM7ZkVAlEm53qG-es", "expires_in": 60, "url": "/cable" } }
@@ -67,6 +71,7 @@ message is for.
 | --- | --- | --- | --- |
 | `DriverChannel` | Driver app | `{"channel":"DriverChannel"}` | `runs_changed`, `notifications_changed` |
 | `AppChannel` | Convoy App | `{"channel":"AppChannel"}` | `alerts_changed`, `child_login_changed` |
+| `WorkspaceChannel` | Convoy OS (ticket from `POST /cable_ticket`) | `{"channel":"WorkspaceChannel","page":"scheduler"}` or `"plan"` | `ready`, `sync`, `presence`, `bye`, `hold`, `release`, `hold_denied`, `saved` — [§ 7](#7-convoy-os-presence-held-trips-instant-refresh) |
 | `ChildChannel` | Convoy App child mode (ticket from `POST /app/child/cable_ticket`) | `{"channel":"ChildChannel"}` | `notifications_changed`; closed when a parent signs the child out |
 | `TrackChannel` | Convoy App | `{"channel":"TrackChannel","screen":"…", …the screen's params}` (§ 4) | `run_changed`, `position`, `gone` |
 
@@ -126,3 +131,72 @@ Example: `{"command":"subscribe","identifier":"{\"channel\":\"TrackChannel\",\"s
 3. Convoy App: `AppChannel` while signed in (after Create Your Account); `TrackChannel` per open live screen (§ 4).
 4. Refetch on (re)connect and when the app comes to the front; debounce refetches; move markers on `position`.
 5. Remove every timer that polled these screens.
+
+---
+
+## 7. Convoy OS: presence, held trips, instant refresh
+
+For the **Scheduler** and **Plan** pages only. It replaces the prototype's `BroadcastChannel` (`logic/mixins/presence.js`): the
+same messages, over the server, only between people of the **same company** looking at the **same page**.
+
+**Connect** as in § 1 with `POST /api/v1/cable_ticket` and the Bearer token. The socket belongs to that sign-in: signing out,
+being suspended or removed, a password reset, or (Convoy Admin) picking another company closes it with
+`disconnect … reconnect: false` → ask for a new ticket (`401` = sign-in screen). Subscribe when the page opens, unsubscribe
+when it closes (one subscription per page; Scheduler and Plan are two):
+
+```json
+{ "command": "subscribe", "identifier": "{\"channel\":\"WorkspaceChannel\",\"page\":\"scheduler\"}" }
+```
+
+The company is always the signed-in user's (a Convoy Admin: the company picked in the session); there is no company parameter.
+An unknown `page` or a socket without a company is rejected (`reject_subscription`).
+
+### 7.1 You send (`command: "message"`, `data` is a JSON string with `action`)
+
+| `action` | Fields | When |
+| --- | --- | --- |
+| `presence` | `date` (`YYYY-MM-DD`), `view`, `layout`, `editing` (bool), `dragging_key`, `scroll { x, y }`, `plan { draft_id, date }` (`draft_id` null = Live) | Every ~3 s and on change. Faster than twice a second is dropped. `date` / `view` / `layout` / `scroll` are what **Go to view** uses; `plan` is for page `plan` |
+| `bye` | – | The page closes (also sent for you when the socket closes) |
+| `hold` | `key`, and `draft_id` on the Plan page | A drag starts; **send it again every ~3 s while the drag lasts** (a hold ends 10 s after the last one) |
+| `release` | `key`, `draft_id` | Dropped or cancelled |
+
+`key` = the run key (`t<trip>|<date>|<run>|<slot>|<part>`, same as `occurrences[].key`) on the Scheduler, the card key
+(`trip:12:run:0:slot:1`, `route:3`) on Plan. Letters, digits and `| : . - _` only, up to 100 characters. At most 20 holds per
+tab. Name, colour and user id are **not** sent by you: the server adds them from the sign-in.
+
+### 7.2 You receive (`message` frames on the channel's `identifier`)
+
+| `type` | Payload | What to do |
+| --- | --- | --- |
+| `ready` | `tab`, `user { user_id, name, color, role }`, `can_hold` | Right after `confirm_subscription`. `tab` is this connection's id (ignore your own messages by it). `can_hold` false = Convoy Admin: show, never hold |
+| `sync` | – | Someone just opened the page: send `presence` now (and `hold` if you are dragging) so they see you |
+| `presence` | `tab, user_id, name, color, role, page` + the fields above | Keep one entry per `tab`; drop an entry not heard from for ~8 s. Same `user_id` in two tabs = "(another tab)". **Go to view** applies its `date`, `view`, `layout`, `scroll`; the avatar glow = `editing`; the card with `dragging_key` is shown as held |
+| `bye` | `tab` | Remove that entry |
+| `hold` | `key`, `draft_id`, `by { user_id, name, color, role }` | Mark the card held by `by` (the "Name is moving this" outline); it expires if no `hold` / `release` arrives for 10 s |
+| `release` | `key`, `draft_id` | Clear it |
+| `hold_denied` | `key`, `draft_id`, `by { name }` | To you only, when you sent `hold` for a card someone else holds: cancel the drag, flash "Name is moving this trip" |
+| `saved` | `page`, `keys` (runs / cards the write touched; may be empty), `draft_id` (Plan), `by { user_id, name }` | Sent after a Scheduler / Plan write was committed (the saver's own tabs get it too: skip it when `by.user_id` is you only if you have no other tab open). Refetch the grid / board. If you are dragging a card in `keys`, flash "Name just moved this trip. Look again before moving it" and cancel the drag |
+
+A write on the Scheduler (move, time, cancel, restore, issue, replacement, assignment, trip save / delete) announces on page
+`scheduler`; a Plan draft change on `plan`; **Apply** on both.
+
+### 7.3 `409` on the REST calls
+
+| Call | Answer |
+| --- | --- |
+| `POST /occurrences/:id/move`, `PATCH /occurrences/:id/time`, `PATCH /fleet_plan/drafts/:id/items/:key` while another user holds that card (the run's *Runs That Move Together* count too) | `409 { error: { code: "held", message: "Sam Ong is moving this trip right now", details: { by: "Sam Ong" } } }`. Your own hold never blocks you |
+| Any call with an old `lock_version` | `409 { error: { code: "conflict", message: "Sam Ong just changed this. Reload and try again", details: { by: "Sam Ong", at: "2026-12-15T09:02:11Z" } } }` — `details` (from the last audit) is **absent** when the last change was not a person (Sync, a job): then the message stays "Someone else changed this just now" |
+
+### 7.4 Not built (Q8 = B)
+
+- A colleague's card **gliding live** across the grid (`dov`, `ddm`, `pdov` of the prototype): the `hold` carries no position.
+- **Live mouse pointers** (`cur`) in the Scheduler and Plan.
+- The Plan "card shown on the bus they are over" (`pdrag` / `pdov`): only the held outline (`hold` with `draft_id`).
+
+All three can be added later on the same channel.
+
+### 7.5 Notes
+
+- Presence and holds are **not** replayed: after a reconnect, subscribe again and wait for `sync` / the next `presence`.
+- Holds are in Redis with a 10 s life; a Redis outage never blocks a write (the check says "not held").
+- The server closes the socket within a minute if the user is no longer allowed (sign-in gone, suspended, company changed).

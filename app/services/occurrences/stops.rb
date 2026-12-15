@@ -1,7 +1,8 @@
 # The points of a run in travel order, with their planned times: one place for Trip History, Live Map, Ops Control,
 # reports, tracking links and the Driver app. A trip run takes its trip's stops in the run's direction (a shuttle's
-# timetable, else each stop's time, else the start at the first stop) plus the run's Today Only shift; a School Bus run
-# takes its route's stops. `position` is the stop's index on that list (what occurrence_stop_events record).
+# timetable, else each stop's time, else the start at the first stop) plus the run's This Date Only shift; a School Bus
+# run takes its route's stops, moved by the same shift. `position` is the stop's index on that list (what
+# occurrence_stop_events record).
 module Occurrences
   module Stops
     module_function
@@ -30,7 +31,8 @@ module Occurrences
     def entries(occ)
       if occ.school_route
         return occ.school_route.stops.each_with_index.map do |s, i|
-          [ { position: i, name: s.name, use: nil, planned_time: s.scheduled_time_hm, planned_minute: s.scheduled_time, lat: s.lat, lng: s.lng,
+          minute = s.scheduled_time && s.scheduled_time + occ.shift_minutes
+          [ { position: i, name: s.name, use: nil, planned_time: Clock.hm(minute), planned_minute: minute, lat: s.lat, lng: s.lng,
               note: nil }, s ]
         end
       end
@@ -39,8 +41,17 @@ module Occurrences
 
       times = occ.trip_run ? occ.trip_run.stop_minutes : []
       direction = occ.trip_run&.direction || 1
+      day = 0
+      prev = nil
       trip.stops_in(direction).each_with_index.map do |s, i|
         minute = times[i] || s.scheduled_time || (occ.start_time - occ.shift_minutes if i.zero?)
+        # Stop times have no day: one 12 h or more before the stop before is the next day (23:40 then 00:20 = 1460),
+        # as Trip#timed_stops.
+        if minute
+          day += 1440 if prev && minute + day <= prev - 720
+          minute += day
+          prev = minute
+        end
         minute += occ.shift_minutes if minute
         [ { position: i, name: s.name_in(direction), use: s.use_in(direction), planned_time: Clock.hm(minute), planned_minute: minute, lat: s.lat, lng: s.lng,
             note: s.driver_note }, s ]

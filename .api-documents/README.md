@@ -25,6 +25,7 @@ Emails the API sends, and the front-end pages their links open: [emails.md](emai
 | HR (rail icon `badge`): Drivers, Earnings, Pay Schemes, Rate Plans, Bonuses, Points, Rewards, Salary Simulator, Audit Log | [hr.md](convoy-os/hr.md) |
 | Convoy Admin (Convoy staff only): Transport Companies, Message Terms, Discover, Company Leads, App Releases | [convoy-admin.md](convoy-os/convoy-admin.md) |
 | Dashboard (rail icon `dashboard`): the Company Dashboard (widgets, layout per user) | [dashboard.md](convoy-os/dashboard.md) |
+| Onboarding (new company: menu tour + Get Started checklist on the Dashboard, sample pay) | [onboarding.md](convoy-os/onboarding.md) |
 | Reports (rail icon `insert_chart`): the Shuttle Report for clients | [reports.md](convoy-os/reports.md) |
 | School Bus › Schools & Year Setup (rail icon `school`): schools, riders, academic years, holidays, levels, sessions, bus attendants | [school-bus-setup.md](convoy-os/school-bus-setup.md) |
 | School Bus › Fares, Policy, Payment Methods, Operator Pay (Year Setup money steps) | [school-bus-money.md](convoy-os/school-bus-money.md) |
@@ -33,6 +34,9 @@ Emails the API sends, and the front-end pages their links open: [emails.md](emai
 | School Bus › Families & Riders, Bus Service Registration, Bus Service Requests, CCA Rides | [school-bus-parents.md](convoy-os/school-bus-parents.md) |
 | School Bus › School Finance: Collections (Family Bills), Documents, Operator Payments (school pay runs) | [school-bus-finance.md](convoy-os/school-bus-finance.md) |
 | School Bus › School Dashboard and Live Ops | [school-bus-live.md](convoy-os/school-bus-live.md) |
+| Plan (Trips › Plan): Goals and Costs settings, goals of a bus, where a bus parks (driver parking, bus depot, company depot), the cost rules | [plan.md](convoy-os/plan.md) |
+| Dry Runs (Plan & Dispatch › Records): every dry run, what the driver collected, Use on the original trip, CSV / photos zip | [dry-runs.md](convoy-os/dry-runs.md) |
+| Bus Change Notices (Plan & Dispatch › Dispatch): notices about bus changes on fixed trips, Send / Don't Send, sent by Convoy 1 hour before | [bus-change-notices.md](convoy-os/bus-change-notices.md) |
 | Ops Control (rail icon `desktop_windows`): runs in the next 2 hours checked against rules, alerts, Acknowledge, Alert Log | [ops-control.md](convoy-os/ops-control.md) |
 | Live Map (rail icon `map`): every bus now, its device, the run it is on, Trace and Replay | [live-map.md](convoy-os/live-map.md) |
 | Finance (rail icon `account_balance`): Client Invoices, Documents, Operator Payments, Vehicle Financials, Finance Settings | [finance.md](convoy-os/finance.md) |
@@ -223,6 +227,15 @@ Log cards, insurance papers, workshop invoices, route lists and pasted trip mess
 1. `POST /document_reads` with `kind` and a `file` (multipart) or `input_text` → **202** `{ "data": { "id": 7, "status": "pending", ... } }`.
 2. Poll `GET /document_reads/:id` every 2–3 s until `status` is `done` (use `result`) or `failed` (show `error`).
 3. When saving the form, send `document_read_id` so the server attaches the same file; there is no second upload.
+
+Limits (each read is a paid Claude call). Show the `error.message` as it comes:
+
+| Limit | Answer |
+| --- | --- |
+| 10 reads a minute and 100 an hour per user | `POST` → **429** `too_many_requests` with `details.retry_after` (seconds), like the sign-in limits |
+| 200 reads a day per company (its own day, failed reads included) | `POST` → **422** "Your company has used today's 200 reads with Claude. Try again tomorrow" |
+| Pasted text up to 20,000 characters | `POST` → **422**, `details.input_text` "is too long to read (20000 characters at most)" |
+| One read up to about 30–60 PDF pages (100,000 input tokens) | The read ends `failed` with `error` "This file is too long to read in one go. Send only the pages you need" |
 
 | `kind` | Used by |
 | --- | --- |

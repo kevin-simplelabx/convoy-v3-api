@@ -27,3 +27,15 @@ with_company("SD") do
     vehicle.update!(details) if vehicle.chassis_number.blank?
   end
 end
+
+# V4-B1: PD6604E is a rented bus (Lion City Coach Rentals, S$3,200 a month from the 10th three months ago: the first month
+# is part of the rent in Vehicle Financials), with its agreement file.
+with_company("SD") do
+  bus = Vehicle.kept.find_by!(plate: "PD6604E")
+  if bus.rental.nil? && bus.financial.nil?
+    bus.update!(ownership_type: "rental")
+    bus.create_rental!(rental_company: "Lion City Coach Rentals Pte Ltd", monthly_price: 3200, starts_on: (Date.current << 3).change(day: 10))
+  end
+  rental = bus.rental
+  rental&.update!(agreement: SeedFiles.open("fleet", "PD6604E-rental-agreement.pdf")) if rental && rental.agreement.blank?
+end

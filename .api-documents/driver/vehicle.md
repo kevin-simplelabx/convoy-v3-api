@@ -12,6 +12,7 @@ Conventions: [README.md](README.md). Paths start with `/api/v1`. Needs a picked 
 2. [The Switch Vehicle card on Drive](#2-the-switch-vehicle-card-on-drive)
 3. [Handover inspection](#3-handover-inspection-post-drivervehiclehandovers)
 4. [Vehicle History](#4-vehicle-history-get-drivervehiclehistory)
+5. [A vehicle assigned in Convoy OS](#5-a-vehicle-assigned-in-convoy-os)
 
 ---
 
@@ -89,3 +90,20 @@ after today never show:
             "days": [ { "date": "2026-11-03", "vehicles": [ { "id": 7, "plate": "PC8812K", "runs": 1 }, { "id": 9, "plate": "PC1234X", "runs": 4 } ] } ],
             "handovers": [ "..." ] } }
 ```
+
+## 5. A vehicle assigned in Convoy OS
+
+When the office sets the driver as a vehicle's Default Driver (Edit Vehicle › Default Driver) from **today or later**, the
+driver gets a bell line `vehicle_assigned` ("Vehicle assigned: PD3318K") and a push ([notifications § 1](notifications.md)).
+Nothing is sent for a removal, an entry that starts in the past, or the same entry saved again; the driver it was taken
+from gets nothing new. It replaces the `vehicle_switch` line for new entries (old `vehicle_switch` lines stay in the bell).
+
+- Bell `vehicle`: `{ id, plate, make, model, first }`. `first` is true when the driver had no default vehicle when the line
+  was written: the sheet reads **Your vehicle is ready** (take-over title "You are taking over vehicle"); otherwise
+  **New vehicle assigned**. The date is in `body` ("From Mon 21 Dec", "From 06:30 tomorrow", "From today"). The rest of the sheet (company, seats,
+  photo) comes from `GET /driver/vehicle`.
+- **Take Over Now** → [handover](#3-handover-inspection-post-drivervehiclehandovers) with `vehicle_id`. **Later** keeps the
+  **Take Over** card on Drive.
+- Take Over until done: a bus whose entry started **today** and is the driver's bus now stays in `switches` (and in
+  `GET /driver/runs` › `meta.vehicle_switches`) with `handover_done: false`, even after its start time, until the
+  handover is done today. Later days it is just `current`. Buses starting later today or tomorrow are in `switches` as before.
