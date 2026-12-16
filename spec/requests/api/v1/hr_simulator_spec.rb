@@ -15,7 +15,7 @@ RSpec.describe "HR salary simulator" do
     end
   end
 
-  before { sign_in_as(create(:user, company:, permissions: %w[finview])) }
+  before { sign_in_as(create(:user, company:, permissions: %w[hr])) }
 
   it "works out a month with a school route retainer" do
     post api_v1_pay_simulate_path, params: { scheme_id: data[:scheme].id, vehicle_type_id: data[:van].id, month: "2026-11",

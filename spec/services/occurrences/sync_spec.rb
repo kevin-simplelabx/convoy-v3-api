@@ -155,7 +155,7 @@ RSpec.describe Occurrences::Sync, :tenant do
 
     day = TripOccurrence.where(trip: t, date: Date.new(2026, 11, 3)).order(:start_time, :slot_no)
     expect(day.map(&:trip_label)).to eq(%W[TID#{t.trip_no + 1}-1 TID#{t.trip_no + 1}-2 TID#{t.trip_no + 1}-3 TID#{t.trip_no + 1}-4])
-    expect(day.map(&:pax)).to eq([ 13, 12, 13, 12 ])
+    expect(day.map(&:pax)).to eq([ 0, 0, 0, 0 ]) # a shuttle has no Passengers field
     expect(day.map(&:start_time_hm).uniq).to eq(%w[07:30 08:30])
   end
 

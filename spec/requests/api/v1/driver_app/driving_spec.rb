@@ -414,7 +414,8 @@ RSpec.describe "Driver app driving" do
 
   it "records the main contractor's app choice after Start and completes a run driven in that app, as Ops Control and Trip History show" do
     eastern = within_tenant(company) { create(:client, name: "Eastern Coaches", kind: :transport_company) }
-    sub = create_trip(client: eastern, require_contractor_app: true, contractor_contact_name: "Mr Goh")
+    app = PartnerApp.create!(name: "Eastern Driver", android_package: "sg.eastern.driver", ios_app_id: "1590012345", ios_url_scheme: "easterndriver://")
+    sub = create_trip(client: eastern, require_contractor_app: true, partner_app_id: app.id, contractor_contact_name: "Mr Goh")
     plain = create_trip(start_time: "10:00", end_time: "11:00")
     token = driver_token("91234567")
 
@@ -426,6 +427,7 @@ RSpec.describe "Driver app driving" do
 
     act(token, sub, :start)
     expect(json.dig(:data, :contractor)).to eq(name: "Eastern Coaches", app_name: "Eastern Coaches", requires_app: true, choice: nil, chosen_at: nil)
+    expect(json.dig(:data, :partner_app)).to eq(name: "Eastern Driver", android_package: "sg.eastern.driver", ios_app_id: "1590012345", ios_url_scheme: "easterndriver://")
     act(token, sub, :complete, on_contractor_app: true)
     expect([ error, json.dig(:error, :message) ]).to eq([ "choose_contractor_first", "Choose Continue on Eastern Coaches first" ])
     act(token, sub, :app_choice, choice: "both")

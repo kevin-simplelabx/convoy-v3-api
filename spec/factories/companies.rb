@@ -12,11 +12,15 @@
 #  country_set_at            :datetime
 #  date_format               :string           default("dmy"), not null
 #  depot_address             :text
+#  depot_lat                 :decimal(10, 7)
+#  depot_lng                 :decimal(10, 7)
 #  external_vehicle_cap      :integer          default(10), not null
 #  logo                      :string
 #  name                      :string           not null
 #  observed_holidays         :string           default("off"), not null
 #  on_time_minutes           :integer          default(5), not null
+#  operating_from            :integer          default(300), not null
+#  operating_to              :integer          default(1320), not null
 #  ops_email                 :string
 #  ops_hours                 :string
 #  ops_phone                 :string
@@ -27,12 +31,14 @@
 #  school_run_enabled        :boolean          default(TRUE), not null
 #  short_name                :string(12)
 #  speed_limit_kmh           :integer          default(80), not null
+#  started_empty             :boolean          default(FALSE), not null
 #  status                    :string           default("active"), not null
 #  stop_photo_auto_driver    :boolean          default(FALSE), not null
 #  stop_photo_auto_parent    :boolean          default(FALSE), not null
 #  theme_color               :string
 #  time_format               :string           default("24"), not null
 #  timezone                  :string           default("Asia/Singapore"), not null
+#  tour_done_at              :datetime
 #  verified_at               :datetime
 #  website                   :string
 #  created_at                :datetime         not null

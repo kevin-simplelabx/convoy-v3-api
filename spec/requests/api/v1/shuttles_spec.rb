@@ -11,9 +11,9 @@ RSpec.describe "Corporate Shuttles" do
 
   let(:shuttle) do
     {
-      kind: "corporate_shuttle", client_id: s[:client].id, starts_on: "2026-11-02", days: [ 1, 2, 3, 4, 5 ], end_mode: "never",
+      kind: "corporate_shuttle", client_id: s[:client].id, route_label: "MBC", starts_on: "2026-11-02", days: [ 1, 2, 3, 4, 5 ], end_mode: "never",
       vehicles_count: 2, shuttle_return: true, price_by: "run", price_per: "vehicle", price_basis: "trip",
-      route_tags: "Campus, Staff", color: "#3267D6", head_count: true, trip_value: 1, trip_value_return: 0.5,
+      route_tags: "Campus, Staff", head_count: true, trip_value: 1, trip_value_return: 0.5,
       stops_attributes: [
         { position: 0, name: "Labrador Park MRT", use: "pu", return_name: "Labrador Park MRT Exit B" },
         { position: 1, name: "Alexandra Road", use: "both" },
@@ -134,7 +134,7 @@ RSpec.describe "Corporate Shuttles" do
     expect(json.dig(:data, :price_table)).to eq([])
   end
 
-  it "saves a new time on a one-off shuttle by moving that run of the timetable" do
+  it "changes a shuttle run's time for this date only; the timetable is changed in the trip form" do
     travel_to Time.zone.local(2026, 11, 2, 6, 0)
     post api_v1_trips_path, params: { trip: shuttle.merge(starts_on: "2026-11-04", days: [], end_mode: "none") }, as: :json
     id = json.dig(:data, :id)
@@ -142,8 +142,12 @@ RSpec.describe "Corporate Shuttles" do
     occ = json[:data].find { |o| o[:run_key] == "d1r1" && o[:slot_no] == 1 }
 
     patch time_api_v1_occurrence_path(occ[:id]), params: { scope: "from_here", start_time: "08:40" }, as: :json
-    expect(json[:data]).to include(start_time: "08:40", end_time: "09:00", shift_minutes: 0)
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(json.dig(:error, :message)).to eq("A shuttle's timetable is changed in the trip form")
+
+    patch time_api_v1_occurrence_path(occ[:id]), params: { scope: "today", start_time: "08:40" }, as: :json
+    expect(json[:data]).to include(start_time: "08:40", end_time: "09:00", shift_minutes: 10)
     get api_v1_trip_path(id)
-    expect(json.dig(:data, :runs).map { |r| r[:times] }).to eq([ %w[07:30 07:40 07:55], [ "08:40", nil, "09:00" ], %w[18:00 18:15 18:25] ])
+    expect(json.dig(:data, :runs).map { |r| r[:times] }).to eq([ %w[07:30 07:40 07:55], [ "08:30", nil, "08:50" ], %w[18:00 18:15 18:25] ])
   end
 end

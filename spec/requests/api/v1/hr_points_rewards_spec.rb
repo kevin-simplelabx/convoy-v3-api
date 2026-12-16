@@ -3,7 +3,7 @@ require "rails_helper"
 # HR > Points (lots used oldest-expiring first, expiry only takes what is left) and Rewards.
 RSpec.describe "HR points and rewards" do
   let(:company) { create(:company) }
-  let(:user) { create(:user, company:, name: "Marcus Lim", permissions: %w[finance]) }
+  let(:user) { create(:user, company:, name: "Marcus Lim", permissions: %w[hr]) }
   let!(:eric) { within_tenant(company) { create(:driver, name: "Eric Pang") } }
 
   before { sign_in_as(user) }

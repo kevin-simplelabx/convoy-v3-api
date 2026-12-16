@@ -36,7 +36,9 @@ RSpec.describe "Driver app sample accounts seed" do
         # both go back to their own bus
         expect(DriverApp::Vehicles.switches(eric).map { [ it[:vehicle].plate, it[:starts_at] ] })
           .to eq([ [ "PC7939R", Time.zone.local(2026, 11, 19, 12, 0) ] ])
-        expect(runs.(eric, Date.current + 1)).to eq([ [ "08:00", "disposal", nil, "scheduled" ], [ "14:00", "ad_hoc", nil, "scheduled" ] ])
+        # 10:30: the Learn-the-Route dry run on his bus (V4-D1, seed 99z)
+        expect(runs.(eric, Date.current + 1)).to eq([ [ "08:00", "disposal", nil, "scheduled" ], [ "10:30", "dry_run", nil, "scheduled" ],
+                                                      [ "14:00", "ad_hoc", nil, "scheduled" ] ])
         expect(runs.(frankie, Date.current + 1)).to eq([ [ "16:00", "ad_hoc", nil, "scheduled" ] ])
         expect(runs.(eric, Date.current + 2).map(&:first)).to eq(%w[08:00 16:00 18:00]) # 18:00: Day 3 of the DBS evening disposal
         expect(runs.(frankie, Date.current + 2).map(&:second)).to eq(%w[ad_hoc])
@@ -68,7 +70,7 @@ RSpec.describe "Driver app sample accounts seed" do
         eric = driver.("+6592104100")
         expect(DriverApp::Vehicles.current(eric)[:vehicle].plate).to eq("PD997M")
         expect(DriverApp::Vehicles.switches(eric).map { [ it[:vehicle].plate, it[:starts_at] ] })
-          .to eq([ [ "PC7939R", Time.zone.local(2026, 11, 21, 12, 0) ] ])
+          .to eq([ [ "PD997M", Time.zone.local(2026, 11, 20, 0, 0) ], [ "PC7939R", Time.zone.local(2026, 11, 21, 12, 0) ] ]) # his bus from today stays Take Over until the handover (V4-A3)
         expect(runs.(eric, Date.current).map(&:second)).to eq(%w[disposal ad_hoc disposal]) # the DBS evening's Day 3 (seeded 18/11)
         expect(runs.(driver.("+6592844842"), Date.current).map(&:third)).to eq([ "AM 2", "PM 2" ])
         expect(runs.(driver.("+6590034455"), Date.current).first.third).to eq("AM 1")

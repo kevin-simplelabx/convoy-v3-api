@@ -54,7 +54,7 @@ RSpec.describe "Companies" do
       post api_v1_companies_path, params: { company: { name: "New Co", code: "nc", external_vehicle_cap: 20 },
                                             admin: { name: "Ann", email: "ann@newco.sg", password: "Password1!" } }, as: :json
       expect(response).to have_http_status(:created)
-      expect(Company.find(json.dig(:data, :id))).to have_attributes(code: "NC", external_vehicle_cap: 20)
+      expect(Company.find(json.dig(:data, :id))).to have_attributes(code: "NC", external_vehicle_cap: 20, started_empty: true, tour_done_at: nil)
     end
   end
 end

@@ -1,6 +1,8 @@
 require "rails_helper"
 
 RSpec.describe "Default driver schedule" do
+  include ActiveJob::TestHelper
+
   let(:company) { create(:company) }
   let!(:data) do
     within_tenant(company) do
@@ -25,6 +27,47 @@ RSpec.describe "Default driver schedule" do
     expect(response).to have_http_status(:forbidden)
     delete api_v1_vehicle_driver_schedule_path(data[:bus], upcoming)
     expect(response).to have_http_status(:no_content)
+  end
+
+  # V4-A3: the driver's bell (and push) when Convoy OS gives them a bus from today on.
+  describe "vehicle assigned line" do
+    let(:path) { api_v1_vehicle_driver_schedules_path(data[:bus]) }
+    let(:lines) { DriverNotification.unscoped.where(kind: "vehicle_assigned").order(:id) }
+    let(:all_lines) { DriverNotification.unscoped }
+
+    def assign(driver, on, time: nil)
+      post path, params: { vehicle_driver_schedule: { driver_id: driver.id, starts_on: on, start_time: time }.compact }, as: :json
+      expect(response).to have_http_status(:created)
+    end
+
+    it "writes one line and one push, not again for the same entry, and says when it is the first vehicle" do
+      expect { assign(data[:a], Date.current + 3) }.to change(lines, :count).by(1).and have_enqueued_job(PushJob).once
+      line = lines.last
+      expect(line).to have_attributes(driver_id: data[:a].id, vehicle_id: data[:bus].id, title: "Vehicle assigned: #{data[:bus].plate}", first_vehicle: true)
+      expect(line.body).to start_with("From #{(Date.current + 3).strftime('%a %-d %b')}.")
+
+      expect { assign(data[:a], Date.current + 3) }.not_to change(all_lines, :count)
+      expect { assign(data[:b], Date.current + 3) }.to change(lines, :count).by(1) # given to another driver: that one is told
+      expect(lines.last.driver_id).to eq(data[:b].id)
+    end
+
+    it "is not the first vehicle when the driver is on a bus already, and says today for an entry from today" do
+      within_tenant(company) do
+        data[:bus].driver_schedules.create!(driver: data[:a], starts_on: Date.current - 5) # a past entry: no line
+        data[:other] = create(:vehicle)
+      end
+      post api_v1_vehicle_driver_schedules_path(data[:other]), params: { vehicle_driver_schedule: { driver_id: data[:a].id, starts_on: Date.current, start_time: "23:30" } }, as: :json
+      expect(lines.where(driver_id: data[:a].id).pluck(:first_vehicle, :body))
+        .to eq([ [ false, "From 23:30 today. Take it over before your first trip: walk around it, check it and take the photos the app asks for." ] ])
+    end
+
+    it "writes nothing for a past entry or a removal" do
+      expect { assign(data[:a], Date.current - 1) }.not_to change(all_lines, :count)
+      assign(data[:a], Date.current + 2)
+      entry = within_tenant(company) { VehicleDriverSchedule.find_by!(driver: data[:a], starts_on: Date.current + 2) }
+      expect { delete api_v1_vehicle_driver_schedule_path(data[:bus], entry) }
+        .not_to change(all_lines, :count)
+    end
   end
 
   it "takes only active drivers and own vehicles" do

@@ -22,4 +22,16 @@ RSpec.describe "Ai readers" do
     expect(data).to include(kind: "invoice", premium: "2450.0", gst: "220.5", total: "2670.5", ends_on: "2027-03-31")
     expect(data).not_to have_key(:starts_on)
   end
+
+  it "cleans a rental agreement reply" do
+    fake_claude.reply = { is_agreement: true, plate: "pd 6604 e", rental_company: " Lion City  Coach Rentals ", monthly_price: "S$ 3,200.00",
+                          starts_on: "2026-09-10", ends_on: "" }
+    data, = Ai::Readers::RentalAgreement.read(text: "x")
+    expect(data).to eq(plate: "PD6604E", rental_company: "Lion City Coach Rentals", monthly_price: "3200.0", starts_on: "2026-09-10")
+  end
+
+  it "rejects a document that is not a rental agreement" do
+    fake_claude.reply = { is_agreement: false }
+    expect { Ai::Readers::RentalAgreement.read(text: "x") }.to raise_error(ApplicationService::Error, /rental agreement/)
+  end
 end

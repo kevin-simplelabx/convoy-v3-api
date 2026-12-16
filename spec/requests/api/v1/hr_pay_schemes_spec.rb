@@ -5,7 +5,7 @@ RSpec.describe "HR pay schemes" do
   let(:company) { create(:company) }
   let!(:plan) { within_tenant(company) { PayRatePlan.create!(name: "Standard") } }
 
-  before { sign_in_as(create(:user, company:, permissions: %w[finance])) }
+  before { sign_in_as(create(:user, company:, permissions: %w[hr])) }
 
   def save(id: nil, lock: false, **attrs)
     body = { scheme: { name: "Basic + Trips", scheme_type: "basic_plus_trips", pay_rate_plan_id: plan.id }.merge(attrs), lock: }

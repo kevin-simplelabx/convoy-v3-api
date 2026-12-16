@@ -3,7 +3,7 @@ require "rails_helper"
 # HR > Pay Schemes and Bonuses: Unlock (Admin only; written to the HR audit log), then the record can be saved again.
 RSpec.describe "HR pay unlock" do
   let(:company) { create(:company) }
-  let(:finance) { create(:user, company:, permissions: %w[finance]) }
+  let(:finance) { create(:user, company:, permissions: %w[hr]) }
   let(:admin) { create(:user, :admin, company:) }
   let!(:plan) { within_tenant(company) { PayRatePlan.create!(name: "Standard") } }
 

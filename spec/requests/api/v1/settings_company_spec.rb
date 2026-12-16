@@ -41,6 +41,25 @@ RSpec.describe "Company settings" do
     expect(response).to have_http_status(:unprocessable_content)
   end
 
+  it "saves the Scheduler Operating Hours (30-minute steps, past midnight allowed, From = To refused)" do
+    sign_in_as(editor)
+    get api_v1_company_path(company)
+    expect(json[:data]).to include(operating_from: 300, operating_to: 1320, operating_from_hm: "05:00", operating_to_hm: "22:00")
+
+    patch api_v1_company_path(company), params: { company: { operating_from: "06:00", operating_to: "02:00" } }, as: :json
+    expect(json[:data]).to include(operating_from: 360, operating_to: 120, operating_to_hm: "02:00")
+
+    patch api_v1_company_path(company), params: { company: { operating_from: 420, operating_to: 420 } }, as: :json
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(json.dig(:error, :details, :operating_to)).to be_present
+
+    patch api_v1_company_path(company), params: { company: { operating_from: "06:15" } }, as: :json
+    expect(response).to have_http_status(:unprocessable_content)
+    patch api_v1_company_path(company), params: { company: { operating_from: "soon" } }, as: :json
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(company.reload).to have_attributes(operating_from: 360, operating_to: 120)
+  end
+
   it "picks the country once, then locks it" do
     sign_in_as(editor)
     patch api_v1_company_path(company), params: { company: { country: "TW" } }, as: :json

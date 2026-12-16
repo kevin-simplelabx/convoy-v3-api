@@ -58,9 +58,10 @@ RSpec.describe "Scheduler drops and assignments" do
     expect(json.dig(:data, :route_stops).pluck(:time)).to eq(%w[08:10 08:50])
 
     patch time_api_v1_occurrence_path(occ[:id]), params: { scope: "from_here", start_time: "08:30" }, as: :json
-    expect(json[:data]).to include(start_time: "08:30", end_time: "09:30", shift_minutes: 0, overridden_fields: [])
+    # Ad hoc stop times (V4-B4): the drop-off's time is the end, so the trip ends at 08:40 + 30
+    expect(json[:data]).to include(start_time: "08:30", end_time: "09:10", shift_minutes: 0, overridden_fields: [])
     get api_v1_trip_path(id)
-    expect(json[:data]).to include(start_time: "08:30", end_time: "09:30")
+    expect(json[:data]).to include(start_time: "08:30", end_time: "09:10")
     expect(json.dig(:data, :stops).pluck(:scheduled_time)).to eq(%w[08:30 09:10])
   end
 
@@ -193,7 +194,7 @@ RSpec.describe "Scheduler drops and assignments" do
   describe "shuttles" do
     let(:shuttle_id) do
       create_trip(
-        kind: "corporate_shuttle", days: [ 1, 2, 3, 4, 5 ], end_mode: "never", vehicle_slots_attributes: [],
+        kind: "corporate_shuttle", route_label: "S1", days: [ 1, 2, 3, 4, 5 ], end_mode: "never", vehicle_slots_attributes: [],
         runs_attributes: [
           { direction: 1, position: 0, times: %w[07:30 08:00], slots_attributes: [ { slot_no: 1, vehicle_id: f[:own].id, group_key: "am" } ] },
           { direction: 1, position: 1, times: %w[08:30 09:00], slots_attributes: [ { slot_no: 1, vehicle_id: f[:own].id, group_key: "am" } ] },
@@ -232,7 +233,7 @@ RSpec.describe "Scheduler drops and assignments" do
       expect(json.dig(:data, :slots).map { |x| x.values_at(:run_label, :end_time) }).to eq([ %w[07:30 08:00], %w[08:30 09:00], %w[17:30 18:00] ])
 
       back = create_trip(
-        kind: "corporate_shuttle", shuttle_return: true, days: [ 1, 2, 3, 4, 5 ], end_mode: "never", vehicle_slots_attributes: [],
+        kind: "corporate_shuttle", route_label: "S2", shuttle_return: true, days: [ 1, 2, 3, 4, 5 ], end_mode: "never", vehicle_slots_attributes: [],
         runs_attributes: [ { direction: 2, position: 0, times: %w[17:30 18:15], slots_attributes: [ { slot_no: 1, vehicle_id: f[:own].id } ] } ]
       )
       get api_v1_trip_assignments_path(back)

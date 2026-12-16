@@ -54,7 +54,7 @@ RSpec.describe "Driver app notifications" do
 
     kumar = driver_token("91234567")
     expect(lines(kumar).first(4)).to eq([
-      [ "vehicle_switch", "Switch to PD4472H from 06:30 tomorrow. Do the handover inspection before you take it." ],
+      [ "vehicle_assigned", "From 06:30 tomorrow. Take it over before your first trip: walk around it, check it and take the photos the app asks for." ],
       [ "run_changed", "Google Shuttle today, 08:30 is back on." ],
       [ "run_cancelled", "Google Shuttle today, 08:30 was cancelled." ],
       [ "run_changed", "Google Shuttle on today, 08:30 now starts at 08:30." ]

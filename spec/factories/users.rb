@@ -10,6 +10,7 @@
 #  display_name           :string
 #  email                  :string           default(""), not null
 #  encrypted_password     :string           default(""), not null
+#  get_started_hidden_at  :datetime
 #  last_seen_at           :datetime
 #  mobile                 :string
 #  name                   :string           not null

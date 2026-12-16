@@ -91,6 +91,22 @@ RSpec.describe "Driver app vehicle switch" do
     expect(json.dig(:data, :handovers).size).to eq(1)
   end
 
+  # V4-A3: a bus given to the driver from today shows Take Over (switches) until the handover is done, even once it has started.
+  it "keeps a bus that started today in switches until its handover is done" do
+    travel_to Time.zone.local(2026, 11, 3, 9, 0)
+    token = driver_token("91234567")
+    get api_v1_driver_app_vehicle_path, headers: as(token)
+    expect(json.dig(:data, :current, :plate)).to eq("PC1234X")
+    expect(json.dig(:data, :switches).map { [ it.dig(:vehicle, :plate), it[:handover_done] ] }).to eq([ [ "PC1234X", false ] ])
+    get api_v1_driver_app_runs_path, headers: as(token)
+    expect(json.dig(:meta, :vehicle_switches).map { it[:handover_done] }).to eq([ false ])
+
+    post api_v1_driver_app_vehicle_handovers_path, params: { client_id: SecureRandom.uuid, vehicle_id: f[:new_bus].id, photos: photos, declaration: true }, headers: as(token)
+    expect(response).to have_http_status(:created), json.inspect
+    get api_v1_driver_app_vehicle_path, headers: as(token)
+    expect(json.dig(:data, :switches)).to eq([])
+  end
+
   it "marks a handover photo up again with the pencil (by side or id, own handovers only, [] clears it) and ignores junk shapes" do
     travel_to Time.zone.local(2026, 11, 3, 6, 0)
     token = driver_token("91234567")

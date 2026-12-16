@@ -29,6 +29,26 @@ RSpec.describe ApplicationCable::Connection, type: :channel do
     expect(CableTicket.where(app_jwt_id: app_jwt.id)).to be_empty # the ticket went with its sign-in
   end
 
+  it "opens for a Convoy OS sign-in, once, and not for a user suspended or removed since" do
+    user = create(:user, :admin)
+    jwt = Auth::IssueToken.call(user:, name: "spec").last
+    ticket = CableTicket.issue!(jwt)
+    connect "/cable", params: { ticket: }
+    expect(connection.user_jwt).to eq(jwt)
+    expect(connection.driver_jwt).to be_nil
+    expect { connect "/cable", params: { ticket: } }.to have_rejected_connection
+
+    ticket = CableTicket.issue!(jwt)
+    user.suspended!
+    expect { connect "/cable", params: { ticket: } }.to have_rejected_connection
+    user.active!
+
+    ticket = CableTicket.issue!(jwt)
+    jwt.destroy!
+    expect { connect "/cable", params: { ticket: } }.to have_rejected_connection
+    expect(CableTicket.where(allowlisted_jwt_id: jwt.id)).to be_empty
+  end
+
   it "keeps only the ticket's digest" do
     ticket = CableTicket.issue!(driver_jwt)
     expect(CableTicket.last.token_digest).not_to include(ticket)

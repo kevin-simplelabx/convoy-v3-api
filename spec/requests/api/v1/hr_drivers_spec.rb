@@ -23,7 +23,7 @@ RSpec.describe "HR drivers" do
 
   before do
     travel_to Time.zone.local(2026, 11, 2, 9, 0)
-    sign_in_as(create(:user, company:, permissions: %w[finance]))
+    sign_in_as(create(:user, company:, permissions: %w[hr]))
   end
 
   def assign(kind, **attrs) = post(assignments_api_v1_pay_driver_path(eric, kind:), params: { assignment: attrs }, as: :json)

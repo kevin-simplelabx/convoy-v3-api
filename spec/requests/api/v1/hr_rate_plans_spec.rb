@@ -3,7 +3,7 @@ require "rails_helper"
 # HR > Rate Plans: save the whole plan, rate lookup (overnight, PH, priority), coverage, lock / unlock, permissions.
 RSpec.describe "HR rate plans" do
   let(:company) { create(:company) }
-  let(:finance) { create(:user, company:, name: "Marcus Lim", permissions: %w[finance finview]) }
+  let(:finance) { create(:user, company:, name: "Marcus Lim", permissions: %w[hr]) }
   let!(:types) { within_tenant(company) { { van: create(:vehicle_type, name: "Van", seats: 13), coach: create(:vehicle_type, name: "Coach", seats: 45) } } }
 
   def body(**over)
@@ -65,7 +65,7 @@ RSpec.describe "HR rate plans" do
     expect(response).to have_http_status(:no_content)
   end
 
-  it "is hidden without finance permissions" do
+  it "is hidden without the hr permission" do
     sign_in_as(create(:user, company:, permissions: %w[vehicles]))
     get api_v1_pay_rate_plans_path
     expect(response).to have_http_status(:forbidden)

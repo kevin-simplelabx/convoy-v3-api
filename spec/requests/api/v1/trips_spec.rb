@@ -26,7 +26,7 @@ RSpec.describe "Trips" do
 
   describe "Corporate Shuttle add-on" do
     let(:shuttle_attrs) do
-      base.merge(kind: "corporate_shuttle", days: [ 1, 2, 3, 4, 5 ], end_mode: "never", vehicle_slots_attributes: nil,
+      base.merge(kind: "corporate_shuttle", route_label: "OS", days: [ 1, 2, 3, 4, 5 ], end_mode: "never", vehicle_slots_attributes: nil,
                  runs_attributes: [ { direction: 1, position: 0, times: %w[07:30 08:15] } ])
     end
 
@@ -66,8 +66,8 @@ RSpec.describe "Trips" do
         expect(response).to have_http_status(:created), json.inspect
         expect(json[:data]).to include(route_label: "WEN CCK", route_color: "#F9AB00", route_text_color: "#212121")
 
-        create_shuttle
-        expect(json[:data]).to include(route_label: nil, route_color: "#007A80", route_text_color: "#FFFFFF")
+        create_shuttle(route_label: "F")
+        expect(json[:data]).to include(route_label: "F", route_color: "#007A80", route_text_color: "#FFFFFF")
       end
 
       it "refuses a label over 32 characters and a colour outside the swatches" do

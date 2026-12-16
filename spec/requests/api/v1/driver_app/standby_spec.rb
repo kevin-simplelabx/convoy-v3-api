@@ -97,7 +97,7 @@ RSpec.describe "Driver app standby" do
                                    skipped_at: nil)
     expect(h[:log].pluck(:text)).to include("PD3318K reported at the standby area, Jurong bus bay, 3 min after the reporting time")
     within_tenant(company) do
-      expect(DriverAppAction.where(occurrence_id: occ.id).pluck(:kind)).to eq(%w[start standby_arrive standby_leave arrive])
+      expect(DriverAppAction.where(occurrence_id: occ.id).order(:id).pluck(:kind)).to eq(%w[start standby_arrive standby_leave arrive])
     end
   end
 

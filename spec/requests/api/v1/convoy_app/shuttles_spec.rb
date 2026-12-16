@@ -20,7 +20,7 @@ RSpec.describe "Convoy App shuttles" do
       driver = create(:driver, name: "Daniel Wong")
       admin = create(:user, :admin, company:)
       trip = Trips::Save.call(trip: Trip.new, user: admin, attributes: {
-        kind: "corporate_shuttle", client_id: client.id, title: "MBC Campus Shuttle", label: "mbc", starts_on: "2026-11-02", days: [ 1, 2, 3, 4, 5 ], end_mode: "never",
+        kind: "corporate_shuttle", client_id: client.id, title: "MBC Campus Shuttle", label: "mbc", route_label: "F", starts_on: "2026-11-02", days: [ 1, 2, 3, 4, 5 ], end_mode: "never",
         vehicles_count: 2, shuttle_return: true, price_by: "all", price_basis: "trip", route_tags: "Campus, Staff", trip_value: 1, trip_value_return: 1,
         stops_attributes: [
           { position: 0, name: "Labrador Park MRT", use: "pu", lat: 1.2722, lng: 103.8026, address: "Exit A" },
@@ -35,6 +35,8 @@ RSpec.describe "Convoy App shuttles" do
         ],
         price_table: [ { row: "all", col: "all", amount: 50 } ]
       }).trip
+      # An older shuttle saved before Route Label was required (V4-B4): the app shows its name instead.
+      trip.update_columns(route_label: nil) # rubocop:disable Rails/SkipsModelValidations
       { client:, site:, trip:, admin:, bus1:, bus2:, spare:, driver:, am1: trip.runs.find { it.direction == 1 && it.position.zero? }, am2: trip.runs.find { it.direction == 1 && it.position == 1 },
         pm: trip.runs.find { it.direction == 2 }, alexandra: trip.stops.find { it.name == "Alexandra Road" }, labrador: trip.stops.find { it.name == "Labrador Park MRT" } }
     end

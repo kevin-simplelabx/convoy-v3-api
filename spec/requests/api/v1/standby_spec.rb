@@ -58,7 +58,7 @@ RSpec.describe "Standby Area" do
 
   it "resolves the standby per shuttle run: each run's first stop, Not needed for this run, at least one run ticked" do
     shuttle = {
-      kind: "corporate_shuttle", client_id: f[:client].id, starts_on: "2026-11-02", days: [ 1, 2, 3, 4, 5 ], end_mode: "never",
+      kind: "corporate_shuttle", client_id: f[:client].id, route_label: "MBC", starts_on: "2026-11-02", days: [ 1, 2, 3, 4, 5 ], end_mode: "never",
       vehicles_count: 1, shuttle_return: true, price_by: "run", price_per: "vehicle", price_basis: "trip", trip_value: 1,
       stops_attributes: [ { position: 0, name: "Labrador Park MRT", use: "pu" }, { position: 1, name: "Mapletree Business City", use: "do" } ],
       vehicle_requirements_attributes: [ { vehicle_type_id: f[:type].id, count: 1 } ],

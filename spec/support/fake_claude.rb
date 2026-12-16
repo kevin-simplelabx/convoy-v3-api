@@ -3,15 +3,19 @@ class FakeClaude
   Block = Struct.new(:type, :text)
   Usage = Struct.new(:input_tokens, :output_tokens)
   Reply = Struct.new(:content, :stop_reason, :model, :usage)
+  Count = Struct.new(:input_tokens)
 
   attr_reader :requests
-  attr_accessor :reply, :stop_reason, :error
+  attr_accessor :reply, :stop_reason, :error, :input_tokens
 
   def initialize
     @requests = []
     @reply = {}
     @stop_reason = :end_turn
+    @input_tokens = 1200
   end
+
+  def count_tokens(**) = Count.new(input_tokens)
 
   def beta = self
   def messages = self

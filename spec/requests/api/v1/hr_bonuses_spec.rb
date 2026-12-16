@@ -18,7 +18,7 @@ RSpec.describe "HR bonuses" do
 
   before do
     travel_to Time.zone.local(2026, 11, 2, 9, 0)
-    sign_in_as(create(:user, company:, permissions: %w[finance]))
+    sign_in_as(create(:user, company:, permissions: %w[hr]))
   end
 
   def save(id: nil, **attrs)
