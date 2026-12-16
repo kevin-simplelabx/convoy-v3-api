@@ -8,7 +8,7 @@ documents. Newest first. Each item: what changed, before → after, and what the
 
 All 20 notes answered: **13 fixed in the API** (1, 3–8, 12, 15, 17–20), **5 were doc gaps, now documented** (2, 9, 13, 14, 16),
 **1 stays as designed** (10), and **staging now reads with Claude** (11, limit 15 reads per company per day).
-**Small breaking changes** (5, 18, 19, 20; see the Front-end column). Not on staging yet (local, needs a deploy).
+**Small breaking changes** (5, 18, 19, 20; see the Front-end column). **On staging (`f665bd4`, deployed 16/12/2026, no re-seed)**: ZZ notices 5–7 are gone from the list, and ZZ Used App (id 5) can now be deleted from Partner Apps.
 
 | # | #48 note | Answer | Front-end |
 | --- | --- | --- | --- |
