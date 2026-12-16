@@ -1,6 +1,7 @@
-# Kamal 2 (https://kamal-deploy.org), settings shared by both destinations. Always deploy with a destination:
-#   bin/kamal deploy -d staging      config/deploy.staging.yml    + .kamal/secrets.staging
-#   bin/kamal deploy -d production   config/deploy.production.yml + .kamal/secrets.production
+# Kamal 2 (https://kamal-deploy.org), settings shared by both destinations. Deploy with bin/deploy (builds the image on the
+# staging server, no local Docker; it runs `bin/kamal deploy -d <destination> --skip-push`):
+#   bin/deploy staging      config/deploy.staging.yml    + .kamal/secrets.staging
+#   bin/deploy production   config/deploy.production.yml + .kamal/secrets.production
 # Kamal deep-merges the destination file into this one, so nothing environment-specific (hosts, domains, staging
 # shortcuts) lives here: a staging setting here would reach production. Guide: .notes/deploy.md
 service: convoy_v3
@@ -20,14 +21,15 @@ proxy:
   healthcheck:
     path: /up
 
-# GitHub Container Registry (private package ghcr.io/kevin-simplelabx/convoy-v3-api): the Mac pushes, the servers pull
-# straight from GitHub. Token: classic PAT with write:packages in .kamal/registry_token.
+# GitHub Container Registry (private package ghcr.io/kevin-simplelabx/convoy-v3-api): the staging server builds and pushes
+# (bin/deploy), the servers pull straight from GitHub. Token: classic PAT with write:packages in .kamal/registry_token.
 registry:
   server: ghcr.io
   username: kevin-simplelabx
   password:
     - KAMAL_REGISTRY_PASSWORD
 
+# Used only by a plain `bin/kamal deploy` (local Docker); bin/deploy builds on the staging server instead.
 builder:
   arch: amd64
 

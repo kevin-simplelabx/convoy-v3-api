@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Deploy without local Docker: the image is built on the staging server (native amd64; the Mac is arm64 and would emulate),
+# pushed to ghcr, then Kamal deploys that tag with --skip-push. Both destinations use the same image, so production gets
+# exactly the image staging ran (an already-pushed commit is not built again).
+#   bin/deploy staging
+#   bin/deploy production [more `kamal deploy` options]
+# Commit first: the image is built from HEAD (git archive), never from the working tree. Guide: .notes/deploy.md
+set -euo pipefail
+
+dest=${1:-}
+case "$dest" in
+  staging|production) shift ;;
+  *) echo "Usage: bin/deploy staging|production [kamal deploy options]" >&2; exit 1 ;;
+esac
+
+if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+  echo "Uncommitted changes: commit first (the image is built from HEAD)." >&2
+  exit 1
+fi
+
+sha=$(git rev-parse HEAD)
+image=ghcr.io/kevin-simplelabx/convoy-v3-api
+builder=${BUILD_HOST:-deployer@13.229.92.162}
+ssh_opts=(-o KexAlgorithms=curve25519-sha256)
+
+if ssh "${ssh_opts[@]}" "$builder" "docker manifest inspect $image:$sha" >/dev/null 2>&1; then
+  echo "== $image:$sha is already on ghcr, not building again"
+else
+  echo "== Building $image:$sha on $builder"
+  git archive --format=tar HEAD | ssh "${ssh_opts[@]}" "$builder" \
+    "docker build --label service=convoy_v3 -t $image:$sha - && docker push $image:$sha && docker builder prune -f --filter until=168h >/dev/null"
+fi
+
+echo "== Deploying $sha to $dest"
+exec "$(dirname "$0")/kamal" deploy -d "$dest" --skip-push --version="$sha" "$@"
