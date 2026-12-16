@@ -27,7 +27,7 @@ module Api
       def create
         authorize FleetPlanDraft
         source = params[:copy_from_id].presence && FleetPlanDraft.find(params[:copy_from_id])
-        draft = FleetPlan::Drafts::Create.call(user: current_user, name: params.require(:name), effective_from: params.require(:effective_from),
+        draft = FleetPlan::Drafts::Create.call(user: current_user, name: params[:name], effective_from: params[:effective_from], # blank = 422 from the service
                                                note: params[:note], copy_from: source)
         render_data draft, FleetPlanDraftBlueprint, status: :created
       end
@@ -64,7 +64,7 @@ module Api
       # GET /fleet_plan/drafts/:id/live_changes
       def live_changes
         rows = FleetPlan::Drafts::LiveChanges.call(draft: @draft)
-        render json: { data: rows, meta: { count: rows.size, counts: rows.map { it[:change] }.tally } }
+        render json: { data: rows, meta: { count: rows.size, counts: { "moved" => 0, "added" => 0, "removed" => 0 }.merge(rows.map { it[:change] }.tally) } }
       end
 
       # POST /fleet_plan/drafts/:id/live_changes/:key { decision: keep|take|add|noted, lock_version } → the draft's board

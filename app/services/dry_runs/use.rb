@@ -45,8 +45,8 @@ module DryRuns
     end
 
     def note
-      result = @dry.stop_results.find_by!(trip_stop_id: @id)
-      raise Error, "This stop has no note" if result.note.blank?
+      result = @dry.stop_results.find_by(trip_stop_id: @id)
+      raise Error, "This stop has no note" if result.nil? || result.note.blank?
       raise Error.new("This note is already copied", code: "already_used") if result.note_used_at
 
       stop = source_stop!(result.trip_stop_id)

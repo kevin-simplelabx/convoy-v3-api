@@ -11,14 +11,15 @@ module FleetPlan
 
       def call
         FleetPlanDraft.transaction do
-          Drafts.lock!(@draft, @lock_version)
+          Drafts.lock!(@draft, @lock_version, touch: false)
           @draft.name = @attrs[:name].to_s.strip if @attrs.key?(:name)
           raise Error, "Give the draft a name" if @draft.name.blank?
 
           @draft.note = @attrs[:note].to_s.strip.presence if @attrs.key?(:note)
           date = @attrs.key?(:effective_from) ? Drafts.date!(@attrs[:effective_from]) : @draft.effective_from
           moved = date != @draft.effective_from
-          @draft.update!(effective_from: date)
+          @draft.effective_from = date
+          @draft.changed? ? @draft.save! : @draft.touch
           Drafts.rebase!(@draft, Drafts.live(@draft)) if moved
           @draft
         end

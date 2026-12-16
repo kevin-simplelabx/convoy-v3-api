@@ -17,7 +17,7 @@ RSpec.describe "Finance vehicle financials" do
 
   it "works out the loan schedule and what is owed" do
     get api_v1_finance_vehicles_path
-    expect(json[:data].first).to include(plate: "PC7475L", status: "no_details", due_this_month: "0.0") # a decimal like the rows with a loan
+    expect(json[:data].first).to include(plate: "PC7475L", ownership_type: "owned", status: "no_details", due_this_month: "0.0") # a decimal like the rows with a loan
 
     save(funding: "loan", loan_amount: 100_000)
     expect(json.dig(:error, :details).keys).to include(:tenure_months, :first_due_on)
@@ -57,6 +57,8 @@ RSpec.describe "Finance vehicle financials" do
     expect(json.dig(:error, :message)).to eq("That read was for a fuel receipt")
     patch api_v1_finance_vehicle_path(bus), params: { financial: { purchase_price: 1 }, document_read_id: loan_read(status: "pending").id }, as: :json
     expect(json.dig(:error, :message)).to eq("The schedule is still being read")
+    patch api_v1_finance_vehicle_path(bus), params: { financial: { purchase_price: 1 }, document_read_id: loan_read(status: "failed").id }, as: :json
+    expect(json[:error]).to include(code: "read_failed")
   end
 
   it "fills empty fields from the lender's schedule and checks the plate" do

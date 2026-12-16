@@ -354,7 +354,7 @@ Own vehicles only. Needs the `vehfin` permission.
 
 | Action | Call |
 | --- | --- |
-| List, filter All / Loan / Paid in Full / No Details, search, KPIs | `GET /finance/vehicles?filter=all\|loan\|cash\|none&q=` |
+| List, filter All / Loan / Paid in Full / No Details, search, KPIs | `GET /finance/vehicles?filter=all\|loan\|cash\|none&q=`. Rows (and the vehicle below) carry `ownership_type` (`owned` / `rental`): a rental bus has no purchase or loan |
 | A vehicle (purchase, loan, schedule) | `GET /finance/vehicles/:vehicle_id` |
 | Edit form → Save | `PATCH /finance/vehicles/:vehicle_id { financial: {...} }` (multipart with `financial[schedule_file]`) |
 | Remove File (the lender's schedule) | `PATCH /finance/vehicles/:vehicle_id { financial: { remove_schedule_file: true } }` (the file and its reading go; instalments marked paid stay) |

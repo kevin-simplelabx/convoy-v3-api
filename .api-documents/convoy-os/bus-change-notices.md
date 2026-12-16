@@ -68,6 +68,9 @@ Delivery when a notice is sent (`sent` or `auto`):
 Before sending, Convoy checks the moved runs: when none is still on the new bus the notice is closed as `not_sent` with
 `closed_reason: "changed_again"`; when they are all over / cancelled, `closed_reason: "run_over"`. Nobody is told then.
 
+**A deleted trip's notices** are left out everywhere: the list, its `counts`, `pending_total`, and the bell (`GET /trip_notifications`).
+A pending one is never sent (its runs are gone; it is closed as `run_over` when due). Nothing to delete by hand.
+
 ## 3. The list
 
 `GET /bus_change_notices?status=&source=&window=&q=&page=` — paged (`meta.page / limit / count / pages`). Pending and future

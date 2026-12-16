@@ -12,27 +12,27 @@ module Api
 
       # The vehicle record (list row fields plus upcoming driver changes, fuel and financials summaries).
       def show
-        vehicle = authorize kept.find(params[:id])
-        fuel = vehicle.own? ? FuelStatsPresenter.summary(FuelVehicleStats.new.call([ vehicle.id ])[vehicle.id]) : nil
-        render_data vehicle, VehicleBlueprint, view: :record, vehfin: current_user.can?(:vehfin), fuel:
+        render_record authorize(kept.find(params[:id]))
       end
 
       # POST { vehicle: {...}, rental: {...}, document_read_id, use_anyway, operator_vehicle }. Vehicles > Add is an own bus
       # (ownership_type owned | rental, rental details in `rental`); Operator Vehicles > Add sends operator_vehicle: true
-      # and needs vehicle.operator_id (no rental there).
+      # and needs vehicle.operator_id (no rental there). Create and update answer the record, as show does.
       def create
         vehicle = authorize Vehicle.new(vehicle_params)
-        raise ApplicationService::Error, "Pick the operator this bus belongs to" if operator_vehicle? && vehicle.operator_id.blank?
+        if operator_vehicle? && vehicle.operator_id.blank?
+          raise ApplicationService::Error.new("Pick the operator this bus belongs to", details: { operator_id: [ "Pick the operator this bus belongs to" ] })
+        end
 
         save_with_rental vehicle
-        render_data vehicle, VehicleBlueprint, status: :created
+        render_record vehicle, status: :created
       end
 
       def update
         vehicle = authorize kept.find(params[:id])
         vehicle.assign_attributes(params.fetch(:vehicle, {}).permit(policy(Vehicle).permitted_attributes)) # the vehicle part may be left out (rental only)
         save_with_rental vehicle
-        render_data vehicle, VehicleBlueprint
+        render_record vehicle
       end
 
       # Delete Vehicle: refused while the bus still has runs or workshop visits from now on.
@@ -61,6 +61,11 @@ module Api
       end
 
       def vehicle_params = params.expect(vehicle: policy(Vehicle).permitted_attributes)
+
+      def render_record(vehicle, status: :ok)
+        fuel = vehicle.own? ? FuelStatsPresenter.summary(FuelVehicleStats.new.call([ vehicle.id ])[vehicle.id]) : nil
+        render_data vehicle, VehicleBlueprint, view: :record, vehfin: current_user.can?(:vehfin), fuel:, status:
+      end
 
       def operator_vehicle? = ActiveModel::Type::Boolean.new.cast(params[:operator_vehicle])
 

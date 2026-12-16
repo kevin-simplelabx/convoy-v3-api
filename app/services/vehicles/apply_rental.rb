@@ -32,6 +32,7 @@ module Vehicles
 
     def apply_reading(rental)
       raise Error, "That read was for a #{@read.kind.humanize.downcase}" unless @read.kind == "rental_agreement"
+      raise Error.new("The agreement could not be read. Remove the file or try another one", code: "read_failed") if @read.failed?
       raise Error, "The agreement is still being read" unless @read.done?
 
       r = @read.data

@@ -7,7 +7,7 @@
 #   hold { key, draft_id }   a drag started (send again every few seconds while it lasts) · release { key, draft_id }  dropped or cancelled
 # The server sends (to everyone on the page; `tab` is the sender's connection, so two tabs of one person are two entries):
 #   ready { tab, user, can_hold }       to the new subscriber · sync   everyone sends presence (and holds) again
-#   presence { tab, user_id, name, color, role, … } · bye { tab } · hold { key, draft_id, by } · release { key, draft_id }
+#   presence { tab, user_id, name, color, role, … } · bye { tab } · hold { tab, key, draft_id, by } · release { tab, key, draft_id }
 #   hold_denied { key, draft_id, by }   to the one who asked, when somebody else holds the key
 #   saved { page, keys, draft_id, by }  after a Scheduler / Plan write was committed (Realtime.workspace_saved): refetch
 # A Convoy Admin watches and shows in the list, but never holds (hold is ignored). Live drag positions and pointers are not sent.
@@ -59,7 +59,7 @@ class WorkspaceChannel < ApplicationCable::Channel
     holder = Workspace::Holds.take(@company_id, scope, key, @user.id)
     if holder == @user.id
       @holds << [ scope, key, draft_id ]
-      send_all(type: "hold", key:, draft_id:, by: identity)
+      send_all(type: "hold", tab: @tab, key:, draft_id:, by: identity)
     else
       transmit({ type: "hold_denied", key:, draft_id:, by: { name: User.where(id: holder).pick(:name) || "Someone" } })
     end
@@ -82,7 +82,7 @@ class WorkspaceChannel < ApplicationCable::Channel
 
   def let_go(scope, key, draft_id)
     Workspace::Holds.release(@company_id, scope, key, @user.id)
-    send_all(type: "release", key:, draft_id:)
+    send_all(type: "release", tab: @tab, key:, draft_id:)
   end
 
   # The company this sign-in works in now.

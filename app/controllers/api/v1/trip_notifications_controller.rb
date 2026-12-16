@@ -17,8 +17,8 @@ module Api
         authorize :ops_control, :index?
         runs = early_runs
         dry = dry_run_results
-        pending = BusChangeNotice.pending.order(:first_run_at)
-        auto = BusChangeNotice.where(status: "auto").where(sent_at: WINDOW.ago..).order(sent_at: :desc)
+        pending = BusChangeNotice.listed.pending.order(:first_run_at)
+        auto = BusChangeNotice.listed.where(status: "auto").where(sent_at: WINDOW.ago..).order(sent_at: :desc)
         seen = @pref.trips_seen_at
         unseen = (seen ? runs.where("started_at > ?", seen) : runs).count + (seen ? dry.where("#{RESULT_AT} > ?", seen) : dry).count +
                  (seen ? pending.where("created_at > ?", seen) : pending).count + (seen ? auto.where("sent_at > ?", seen) : auto).count

@@ -82,6 +82,8 @@ class BusChangeNotice < ApplicationRecord
 
   scope :pending, -> { where(status: "pending") }
   scope :sent, -> { where(status: SENT) }
+  # Lists and the bell show no notice of a deleted trip (a pending one is closed as run_over when due: its runs are gone).
+  scope :listed, -> { where(trip_id: nil).or(where(trip_id: Trip.kept.select(:id))) }
 
   def pending? = status == "pending"
   def sent? = SENT.include?(status)

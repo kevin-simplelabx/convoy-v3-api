@@ -209,7 +209,7 @@ Trip run:
 | `cost` | Optional, for a bus that is not ours: operator cost |
 | `cost_basis` | `run` (default), `day` (shared over the runs moved), `month` (also over the month's run days), `hour` (Disposal: × hours) |
 | `lock_version` | Of the run |
-| `notice` | `ask` rule only (V4-E1): `send` (default, Send Now), `pending` (Keep Pending), `skip` (Don't Send: kept as `not_sent`). Anything else `422` |
+| `notice` | `ask` rule only (V4-E1): `send` (default, Send Now), `pending` (Keep Pending), `skip` (Don't Send: kept as `not_sent`). Anything else `422`, code `invalid` ("Choose Send Now, Keep Pending or Don't Send") |
 | `notify_now` | `opt` rule only: `true` sends the notice now; otherwise no notice is made |
 
 School route run:

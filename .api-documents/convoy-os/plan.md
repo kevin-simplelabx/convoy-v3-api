@@ -316,7 +316,7 @@ its buses; other trips `run:0`) or `route:<school_route_id>`. Prototype keys `a|
 | `kind`, `kind_name` | The trip kind, or `school_bus` / "School Bus" (purple card). Teal for a Scheduler trip, red when `clash`, faded for `one_off` |
 | `title`, `trip_label` | Trip title (a route: "SSS AM 1"); the day's Trip ID |
 | `vehicle_id` | The Live bus (`null` = Unassigned) |
-| `today_only`, `today_vehicle` | The run of that date is on another bus (a one-day move or a replacement in the Scheduler): "Today only: on PD4472H" (`today_vehicle: null` = unassigned that day). Only within the 120-day horizon |
+| `today_only`, `today_vehicle` | The run of that date is on another bus (a one-day move or a replacement in the Scheduler): "Today only: on PD4472H". `today_vehicle` = `{ id, plate }`, `null` = unassigned that day (or `today_only: false`). Only within the 120-day horizon |
 | `revenue_month` | Revenue in the month of `date`: the month's runs at their price; a trip priced **per month** counts its monthly price once ("S$1,400.00/mo", not the rounded run shares; a School Run with paid months keeps the run sum); a School Bus route what an operator would be paid for it that month (as Vehicle Financials). `null` on one-offs (they have `price`, the run's price) |
 | `runs_month`, `run_days_month` | Runs of this card in the month (working days for the km) |
 | `operator_pay_month` | The operator's pay for this card in the month: agreed pay per run / per day (each run day) / per month (once), else the per-run Operator Budget; `null` = not set. A School Bus route on an operator bus = its route pay |
@@ -325,6 +325,7 @@ its buses; other trips `run:0`) or `route:<school_route_id>`. Prototype keys `a|
 | `client` | The customer served: a sub-contracted trip's "Service for", else the client's customer, else the client; a route: the school |
 | `main_contractor` | The client when the trip is sub-contracted |
 | `from`, `to` | First pick-up and last drop-off names (a route ends at the school in the morning, starts there in the afternoon) |
+| `from_point`, `to_point` | `{ lat, lng }` of the first and last stop that has a map pin, `null` when none has one. For the drag hint's straight line between two cards (§ 7.2); the Best Bus answer (§ 7) stays the exact one |
 | `attendant` | School Bus routes only: `{ name }` when the route needs a Bus Attendant (`name: null` = not picked). Trips have no attendant field (not drawn per trip in our trip form) |
 | `remarks` | The first line of the trip's Notes |
 | `trip_km`, `trip_km_straight_line_legs` | Road km of the trip from its stops in order |
@@ -395,7 +396,8 @@ Every bus column of the board (same `show_sb_operator`) ranked for one fixed car
 
 While a card is dragged the FE ranks the buses itself with its port of `Convoy.plan.fit` (logic/plan.js), from the board it already has
 (cards' `start` / `end` / `seats_needed`, each column's `seats`). For the road legs it has no OSRM: use the gaps the board returned where the
-pair is the same, else the straight line at 30 km/h flagged as an estimate (the dialog in 7.1 has the road answer).
+pair is the same, else the straight line at 30 km/h between one card's `to_point` and the next card's `from_point` (§ 6.2), flagged as an
+estimate (the dialog in 7.1 has the road answer). A card with no point: "Fits by time".
 **Keep the port in step with the server**: [`plan-fit-cases.json`](plan-fit-cases.json) holds shared test cases (gap, day, fit, with a fake
 road service). The API runs them in `spec/services/fleet_plan/rules_spec.rb`; run the same file in the FE tests. Field names there are the
 API's (`start`, `end`, `from`, `to`, `key`; prototype `s`, `e`, `ll0`, `ll1`, `k`).
@@ -409,7 +411,7 @@ from Live on that date (its **base**: one row per fixed card). It keeps only wha
 Unassigned) and **default drivers** of own buses. A card you did not move follows Live. Who can: every company user reads; starting,
 changing and applying follow the Scheduler (any company user). A Convoy Admin reads only (`403` on writes).
 
-**Versions**: every change to a draft takes `lock_version` (from the draft, or from the board's `draft.lock_version`) and counts it up;
+**Versions**: every change to a draft takes `lock_version` (from the draft, or from the board's `draft.lock_version`) and counts it up by one (always send the value the last answer gave);
 a stale one answers `409` ("Someone else changed this just now"). Reload the board, then try again. An applied draft can't change
 (`422`, code `applied`).
 
@@ -430,7 +432,7 @@ buses as the draft has them.
 | --- | --- |
 | `GET /fleet_plan/drafts?status=draft\|applied` | Paged. Open drafts first, then the newest. Row: `id, name, effective_from, note, status, lock_version, created_by { id, name }, created_at, updated_at, applied_by, applied_at, moves_count, drivers_count, pending_requests_count` (`moves_count` = stored moves; the board's `changes_count` is against Live now) |
 | `GET /fleet_plan/drafts/:id` | One row |
-| `POST /fleet_plan/drafts { name, effective_from, note, copy_from_id }` | **New Draft**. `201`. `copy_from_id` = "Starts from the open draft's changes" (its moves and driver changes). `422` "Give the draft a name", "Pick the date it takes effect, from today on" |
+| `POST /fleet_plan/drafts { name, effective_from, note, copy_from_id }` | **New Draft**. `201`. `copy_from_id` = "Starts from the open draft's changes" (its moves and driver changes). `422` "Give the draft a name" (code `name_required`; also for a missing `name`), "Pick the date it takes effect, from today on" |
 | `PATCH /fleet_plan/drafts/:id { name, note, effective_from, lock_version }` | **Edit**. A new date takes a new base from Live on that date: moves of cards still in Live are kept, driver changes are kept |
 | `DELETE /fleet_plan/drafts/:id` | `204`. Nothing in Live changes. An applied draft is kept (`422 applied`) |
 
@@ -458,7 +460,7 @@ bus with **no** default driver (the board and Compare show it; Apply writes it).
 ### 8.5 Live changed since this draft: `GET /fleet_plan/drafts/:id/live_changes`
 
 What changed in Live on the draft's date since the draft's base was taken (someone moved a trip From This Date On in the Scheduler, a
-School Bus route got another regular bus, a draft was applied, a trip was added or removed). `meta.count`, `meta.counts { moved, added, removed }`.
+School Bus route got another regular bus, a draft was applied, a trip was added or removed). `meta.count`, `meta.counts { moved, added, removed }` (all three keys, `0` when none).
 
 | Field | Description |
 | --- | --- |

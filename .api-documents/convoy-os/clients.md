@@ -132,7 +132,7 @@ every site comes back. Trip form: when we are the sub-contractor and the Service
 
 ### 2.2 Their Customers (Main Contractor)
 
-`GET /clients/:client_id/end_customers` → `{ data: [{ client_id, name, created_at }] }` by name, `POST /clients/:client_id/end_customers { client_end_customer: { name } }` (**201**), `PATCH /clients/:client_id/end_customers/:id { client_end_customer: { name } }` (**200**, renames; the same name check), `DELETE /clients/:client_id/end_customers/:id`.
+`GET /clients/:client_id/end_customers` → `{ data: [{ id, client_id, name, created_at }] }` by name (`id` is what `PATCH` / `DELETE` and `GET /clients/:id/sites?end_customer_id=` take), `POST /clients/:client_id/end_customers { client_end_customer: { name } }` (**201**), `PATCH /clients/:client_id/end_customers/:id { client_end_customer: { name } }` (**200**, renames; the same name check), `DELETE /clients/:client_id/end_customers/:id`.
 `422` "Name is already on the list" (any case); a customer used by trips or bookings can't be removed.
 
 ### 2.3 Bookable Vehicles: `PUT /clients/:id/bookable_vehicle_types`

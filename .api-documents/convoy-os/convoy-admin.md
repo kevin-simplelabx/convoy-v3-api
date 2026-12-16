@@ -334,9 +334,10 @@ OS user can read the list (the trip form's **Which App**); only Convoy Admin add
 | List (by name) | `GET /partner_apps` (`?active=true` for the trip form's pick list) |
 | Add | `POST /partner_apps { partner_app: { name, android_package, ios_app_id, ios_url_scheme, active } }` → **201** |
 | Edit | `PATCH /partner_apps/:id` → **200** |
-| Delete | `DELETE /partner_apps/:id` → **204**; `422` while a trip uses it (switch it off with `active: false` instead) |
+| Delete | `DELETE /partner_apps/:id` → **204**; `422` "1 trip still uses this app. Switch it off instead, or change those trips first" while a trip that is not deleted uses it. Deleted trips never block it |
 
 Partner app: `{ id, name, android_package ("sg.eastern.driver"), ios_app_id ("1590012345", a leading "id" is dropped), ios_url_scheme ("easterndriver://" or null), active }`.
+Optional: `android_package` / `ios_app_id` (one of the two is needed), `ios_url_scheme` (empty or `null` = none).
 Prototype `{id, name, android, ios}` = `{ id, name, android_package, ios_app_id }`.
 `422`: "Name is already on the list" (any case); "Enter the Android package id or the Apple App Store id" (one of the two is needed);
 package id "looks wrong, e.g. com.grab.driver"; App Store id is the number in the store link. An app with `active: false` stays on trips

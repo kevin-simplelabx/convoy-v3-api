@@ -14,12 +14,13 @@ module FleetPlan
       raise ApplicationService::Error, "Pick the date it takes effect (YYYY-MM-DD)"
     end
 
-    # Every change to a draft: refused once applied; checks the version sent (409) and counts it up.
-    def lock!(draft, lock_version)
+    # Every change to a draft: refused once applied; checks the version sent (409) and counts it up by one. touch: false = the
+    # caller saves the draft itself (one save, so still one step).
+    def lock!(draft, lock_version, touch: true)
       raise ApplicationService::Error.new("This draft is applied. It can't change any more", code: "applied") if draft.applied?
 
       draft.lock_version = lock_version.to_i if lock_version.present?
-      draft.touch
+      draft.touch if touch
     end
 
     def live(draft, money: false) = Live.call(date: draft.effective_from, money:)

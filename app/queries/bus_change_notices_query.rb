@@ -28,14 +28,14 @@ class BusChangeNoticesQuery
     BusChangeNotice::STATUSES.index_with { by.fetch(it, 0) }.merge("all" => by.values.sum)
   end
 
-  def pending_total = BusChangeNotice.pending.count
+  def pending_total = BusChangeNotice.listed.pending.count
 
   def meta = { status:, source:, window:, counts:, pending_total: }
 
   private
 
   def filtered
-    scope = BusChangeNotice.all
+    scope = BusChangeNotice.listed
     scope = scope.where(source: @source) unless @source == "all"
     scope = by_window(scope)
     return scope if @q.empty?

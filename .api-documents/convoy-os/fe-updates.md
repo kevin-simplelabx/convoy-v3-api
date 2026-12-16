@@ -4,6 +4,33 @@ Changes to existing Convoy OS endpoints made while building other apps (Convoy D
 on (renamed, removed or changed fields and endpoints). New optional fields are not listed here; they are in the menu
 documents. Newest first. Each item: what changed, before → after, and what the front-end has to do.
 
+## 16/12/2026 — API-ISSUES #48: V4 mismatches found while wiring
+
+**Small breaking changes** (5, 18, 19, 20; see the table). Not on staging yet (local, needs a deploy). Every line answered:
+
+| # | #48 note | Answer | Front-end |
+| --- | --- | --- | --- |
+| 1 | `use_note` on a stop with no note = `404` | Fixed: a stop the driver recorded nothing for is now `422` "This stop has no note", same as a stop with an empty note ([dry-runs.md § 3](dry-runs.md#3-use-on-the-original-trip)) | Show the message; drop the `404` case |
+| 2 | Bad `notice` on a move = `422` `invalid`, no code in the doc | Right: `invalid` is the code of every rule error without its own code. Doc now names it ([scheduler.md § 3](scheduler.md#3-drag-and-drop)) | – |
+| 3 | Notices outlive their deleted trip | Fixed: a deleted trip's notices are left out of the list, `counts`, `pending_total` and the bell; a pending one is never sent ([bus-change-notices.md § 2](bus-change-notices.md)). ZZ ids 5–7 drop off once deployed | Nothing to delete by hand |
+| 4 | `GET /finance/vehicles` has no `ownership_type` | Added on the rows and on `GET /finance/vehicles/:id` ([finance.md § 7](finance.md)) | Stop reading `GET /vehicles/:id` for it |
+| 5 | `POST` / `PATCH /vehicles` answer without `rental` | Fixed: both now answer the full record, same body as `GET /vehicles/:id` (`rental`, `upcoming_drivers`, `fuel`, `financials`) ([fleet.md § 1.6](fleet.md#16-ownership-owned-or-rental-add-vehicle-and-add-operator-vehicle)) | Use the save answer; no follow-up `GET` |
+| 6 | A failed read answers "The agreement is still being read" | Fixed: a `failed` read is now `422` code `read_failed` "The agreement could not be read. Remove the file or try another one" (same for the loan schedule in Vehicle Financials) | Show it on the file row |
+| 7 | "Rental rental company can't be blank" | Fixed: "Rental company can't be blank", "Start date …", "End date …", "Monthly price …"; `details` keys stay `rental.<field>` | Drop the "Rental " trim |
+| 8 | "Pick the operator this bus belongs to" has no details | Fixed: `details { operator_id: ["Pick the operator this bus belongs to"] }` | Show it under the Operator field |
+| 9 | Live Map times carry milliseconds | Kept: every API time is ISO 8601 and may carry milliseconds. Doc says so ([live-map.md § 1.1](live-map.md)) | Parse times; never compare text |
+| 10 | `GET /session` company has no `operating_from` / `operating_to` | As designed: the Scheduler reads them from `GET /companies/:id` ([scheduler.md](scheduler.md), Operating Hours). `/session` stays small | Keep reading `GET /companies/:id` |
+| 11 | Document reads fail on staging (no API key) | Staging has no `ANTHROPIC_API_KEY` yet (production has one). Backend ops task; we will tell you when it is set | – |
+| 12 | A partner app stays undeletable after its trip is deleted; raw Rails message | Fixed: deleted trips no longer block it; while a live trip uses it: `422` "1 trip still uses this app. Switch it off instead, or change those trips first". ZZ Used App (id 5) can be deleted after the deploy | Show the message |
+| 13 | `end_customers` items carry `id`, the doc doesn't list it | Doc fixed: `{ id, client_id, name, created_at }` ([clients.md § 2.2](clients.md)) | – |
+| 14 | `ios_url_scheme` accepts `null` | It is optional (was in the shape as "or null"); now said plainly ([convoy-admin.md](convoy-admin.md), Partner Apps) | – |
+| 15 | Board cards have no first pick-up / last drop-off lat/lng | Added: `from_point`, `to_point` = `{ lat, lng }` or `null` ([plan.md § 6.2](plan.md), § 7.2) | Straight-line drag hints from `to_point` → next `from_point` |
+| 16 | `today_vehicle` is `{ id, plate }`, not an id | Right; the doc now shows the shape ([plan.md § 6.2](plan.md)) | Read `today_vehicle.plate` |
+| 17 | Empty `live_changes` answers `counts: {}` | Fixed: always `counts { moved, added, removed }`, `0` when none | – |
+| 18 | Editing a draft adds 2 to `lock_version` | Fixed: every draft change adds exactly 1. Keep sending the value from the last answer | – |
+| 19 | `POST /fleet_plan/drafts` with no / empty name = `400` | Fixed: `422` code `name_required` "Give the draft a name" (a missing `effective_from` is `422` too) | Show it under Name |
+| 20 | `hold` / `release` carry no `tab`; `draft_id` on `saved` / `hold`? | `hold` and `release` now carry `tab` (skip your own echo by it, as for `presence`). `draft_id` is on `hold`, `release`, `hold_denied` and `saved` (Plan) ([websocket.md § 7](../websocket.md#7-convoy-os-presence-held-trips-instant-refresh)) | Match your own hold by `tab` |
+
 ## 16/12/2026 — API-ISSUES #47: v6 prototype (handoff 14/12)
 
 Everything in #47 is built (V4 tasks below). **On staging (`e82664b`, data wiped and re-seeded 16/12/2026)**: sample accounts as before. One part is left out: live drag and cursors.

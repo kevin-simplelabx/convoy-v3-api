@@ -172,8 +172,8 @@ tab. Name, colour and user id are **not** sent by you: the server adds them from
 | `sync` | – | Someone just opened the page: send `presence` now (and `hold` if you are dragging) so they see you |
 | `presence` | `tab, user_id, name, color, role, page` + the fields above | Keep one entry per `tab`; drop an entry not heard from for ~8 s. Same `user_id` in two tabs = "(another tab)". **Go to view** applies its `date`, `view`, `layout`, `scroll`; the avatar glow = `editing`; the card with `dragging_key` is shown as held |
 | `bye` | `tab` | Remove that entry |
-| `hold` | `key`, `draft_id`, `by { user_id, name, color, role }` | Mark the card held by `by` (the "Name is moving this" outline); it expires if no `hold` / `release` arrives for 10 s |
-| `release` | `key`, `draft_id` | Clear it |
+| `hold` | `tab`, `key`, `draft_id`, `by { user_id, name, color, role }` | Mark the card held by `by` (the "Name is moving this" outline); it expires if no `hold` / `release` arrives for 10 s |
+| `release` | `tab`, `key`, `draft_id` | Clear it. `tab` = the holder's connection (skip your own echo by it, as for `presence`) |
 | `hold_denied` | `key`, `draft_id`, `by { name }` | To you only, when you sent `hold` for a card someone else holds: cancel the drag, flash "Name is moving this trip" |
 | `saved` | `page`, `keys` (runs / cards the write touched; may be empty), `draft_id` (Plan), `by { user_id, name }` | Sent after a Scheduler / Plan write was committed (the saver's own tabs get it too: skip it when `by.user_id` is you only if you have no other tab open). Refetch the grid / board. If you are dragging a card in `keys`, flash "Name just moved this trip. Look again before moving it" and cancel the drag |
 

@@ -23,7 +23,10 @@ class PartnerApp < ApplicationRecord
   PACKAGE_FORMAT = /\A[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z0-9_]+)+\z/
   IOS_ID_FORMAT = /\A\d{5,}\z/
 
-  has_many :trips, dependent: :restrict_with_error
+  has_many :trips
+
+  # Only trips that are not deleted keep an app: deleted (discarded) trips let go of it, so they never block the delete.
+  before_destroy :release_trips, prepend: true
 
   normalizes :name, with: ->(v) { v.to_s.squish }
   normalizes :android_package, :ios_url_scheme, with: ->(v) { v.to_s.strip.presence }
@@ -38,6 +41,15 @@ class PartnerApp < ApplicationRecord
   scope :active, -> { where(active: true) }
 
   private
+
+  def release_trips
+    used = trips.kept.count
+    if used.positive?
+      errors.add(:base, "#{used} #{'trip'.pluralize(used)} still #{used == 1 ? 'uses' : 'use'} this app. Switch it off instead, or change those trips first")
+      throw :abort
+    end
+    trips.discarded.update_all(partner_app_id: nil)
+  end
 
   def has_a_store
     errors.add(:base, "Enter the Android package id or the Apple App Store id") if android_package.blank? && ios_app_id.blank?

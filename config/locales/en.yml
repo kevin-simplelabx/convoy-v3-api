@@ -35,3 +35,10 @@ en:
         commission_pct: "Commission"
       discover_placement:
         commission_pct: "Commission"
+      # Rental fields saved with the vehicle: "Rental company can't be blank", not "Rental rental company …".
+      vehicle/rental:
+        rental_company: "Rental company"
+        monthly_price: "Monthly price"
+        starts_on: "Start date"
+        ends_on: "End date"
+        agreement: "Agreement"

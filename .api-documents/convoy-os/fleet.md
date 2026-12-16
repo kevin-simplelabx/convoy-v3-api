@@ -158,8 +158,14 @@ call with an operator.
 | `vehicle.ownership_type` | `owned` (default) or `rental` |
 | `rental.rental_company`, `monthly_price`, `starts_on` | Required for a rental. `ends_on` is optional (empty = no end) and must not be before `starts_on` |
 | `rental.agreement` | PDF, jpg, png, webp or heic, 1 byte to 5 MB (`422` otherwise). `rental.remove_agreement: true` removes it |
-| `document_read_id` | A finished read of kind `rental_agreement` (`POST /document_reads { kind: "rental_agreement", file }`, then poll). It fills only the **empty** rental fields (typed values win), keeps the file as the agreement when none was sent, and links the read. `422`: "That read was for a …", "The agreement is still being read", "This agreement is for PE7001K, not PD6604E. Use Anyway or Remove File first" (resend with `use_anyway: true`) |
-| `operator_vehicle` | `true` from Operator Vehicles > Add: `422` "Pick the operator this bus belongs to" without `vehicle.operator_id` |
+| `document_read_id` | A finished read of kind `rental_agreement` (`POST /document_reads { kind: "rental_agreement", file }`, then poll). It fills only the **empty** rental fields (typed values win), keeps the file as the agreement when none was sent, and links the read. `422`: "That read was for a …", "The agreement is still being read" (still `pending`), "The agreement could not be read. Remove the file or try another one" (code `read_failed`: the read ended `failed`), "This agreement is for PE7001K, not PD6604E. Use Anyway or Remove File first" (resend with `use_anyway: true`) |
+| `operator_vehicle` | `true` from Operator Vehicles > Add: `422` "Pick the operator this bus belongs to" without `vehicle.operator_id`, with `details { operator_id: [same text] }` |
+
+**Answer** (`201` / `200`): the vehicle record, the same body as `GET /vehicles/:id` (with `rental`, `upcoming_drivers`, `fuel`, `financials`).
+
+**Rental errors** (`422`, code `invalid`): `details` keys are `rental.rental_company`, `rental.monthly_price`, `rental.starts_on`,
+`rental.ends_on`, `rental.agreement`; the texts name the field only ("Rental company can't be blank", "Start date can't be blank",
+"End date must be greater than or equal to 2026-09-10").
 
 - `PATCH` may leave out `vehicle` (rental only). Switching `ownership_type` to `owned` removes the rental and its file.
 - A bus with an operator cannot be a rental (`422`: `ownership_type` can only be Rental for our own buses). Hide Ownership and the rental fields on the Operator Vehicles form; an older vehicle saved with an operator still shows Operator when opened.

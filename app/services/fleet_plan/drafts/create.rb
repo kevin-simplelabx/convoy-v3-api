@@ -12,7 +12,7 @@ module FleetPlan
       end
 
       def call
-        raise Error, "Give the draft a name" if @name.blank?
+        raise Error.new("Give the draft a name", code: "name_required") if @name.blank?
 
         date = Drafts.date!(@date)
         FleetPlanDraft.transaction do

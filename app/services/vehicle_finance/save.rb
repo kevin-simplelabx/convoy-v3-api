@@ -34,6 +34,7 @@ module VehicleFinance
 
     def apply_reading(fin)
       raise Error, "That read was for a #{@read.kind.humanize.downcase}" unless @read.kind == "vehicle_loan_schedule"
+      raise Error.new("The schedule could not be read. Remove the file or try another one", code: "read_failed") if @read.failed?
       raise Error, "The schedule is still being read" unless @read.done?
 
       r = (@read.result || {}).deep_symbolize_keys

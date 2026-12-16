@@ -215,6 +215,7 @@ module FleetPlan
       trip = item.trip
       names = item.stop_names
       today_bus = item.today_only && item.today_vehicle_id && @vehicles[item.today_vehicle_id]
+      pins = item.points.compact # the first pick-up / last drop-off on the map (drag hints: straight line between cards)
       {
         key: item.key, source: item.source, one_off: item.one_off, kind: trip ? trip.kind : "school_bus", kind_name: trip ? trip.kind_name : "School Bus",
         trip_id: trip&.id, trip_run_id: item.run&.id, run_key: item.run&.key, slot_no: item.slot_no, school_route_id: item.route&.id,
@@ -226,6 +227,7 @@ module FleetPlan
         pax: item.row.pax, seats_needed: need, seats_over: !!(v&.seats && need.to_i > v.seats),
         route_label: trip&.route_label, route_color: trip&.corporate_shuttle? ? trip.route_color : nil, route_text_color: trip&.corporate_shuttle? ? trip.route_text_color : nil,
         client: client_name(item), main_contractor: trip&.subcontracted? ? trip.client&.name : nil, from: names.first, to: names.last,
+        from_point: pins.first&.then { |lat, lng| { lat:, lng: } }, to_point: pins.last&.then { |lat, lng| { lat:, lng: } },
         attendant: attendant(item.route), remarks: trip&.notes.to_s.lines.first&.strip.presence,
         trip_km: @trip_km[item.key]&.dig(:km)&.round(1), trip_km_straight_line_legs: @trip_km[item.key]&.dig(:straight_line_legs),
         clash: @clash_keys.include?(item.key), moved: !!item.moved,

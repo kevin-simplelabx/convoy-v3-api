@@ -118,7 +118,7 @@ Each call changes the **original trip** through the normal trip save (validated,
 | Call | Does |
 | --- | --- |
 | `POST /dry_runs/:id/photos/:photo_id/use` | **Use as Stop Photo**: the photo becomes the original stop's **first** photo; at most 3 stay (the oldest goes). `photo_id` = `stops[].photo.id` |
-| `POST /dry_runs/:id/stops/:stop_id/use_note` | **Copy to Stop Note**: the driver's note is added on a new line to the original stop's driver note. `stop_id` = `stops[].stop_id` |
+| `POST /dry_runs/:id/stops/:stop_id/use_note` | **Copy to Stop Note**: the driver's note is added on a new line to the original stop's driver note. `stop_id` = `stops[].stop_id`. A stop with no driver note (or one the driver recorded nothing for) is `422` "This stop has no note", code `invalid` |
 | `POST /dry_runs/:id/use_times` | School Run: every stop that has a driven time takes it, counted from the first pick-up (the first keeps its time); the trip's start / end follow its first / last stop. Other trips: `end_time` = start + `driven_minutes` (an Ad Hoc trip with stop times also moves its last stop's time) |
 
 Each photo and note can be used once. Undo on the Scheduler page takes a use back (it is a normal trip change); the dry run keeps

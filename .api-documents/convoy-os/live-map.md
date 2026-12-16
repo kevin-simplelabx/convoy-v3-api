@@ -91,6 +91,7 @@ let markers glide between reports on the front end.
 
 - `kind` is `driver` (own) or `operator_driver` (managed). `id` is that record's id; `name` / `phone` are the company's own record.
 - `on_shift_since`: when the driver last went On Shift. `device_model`: the phone ("iPhone 15"); `null` until the app sends it.
+- Times are ISO 8601 in the company's time zone and may carry milliseconds (`2026-11-02T07:15:00.000+08:00`); parse them, do not compare text.
 - `stale: true` when `recorded_at` is more than 5 minutes ago (grey marker; show "n min ago" instead of "GPS live").
 - Listed only when all of these hold: the driver works for this company (active), is On Shift, has **no vehicle now** (no default-driver entry
   in force; a managed driver has no bus), has **no run on the road** at any company, and the app sent a position in the last 12 hours
