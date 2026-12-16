@@ -6,7 +6,9 @@ documents. Newest first. Each item: what changed, before → after, and what the
 
 ## 16/12/2026 — API-ISSUES #48: V4 mismatches found while wiring
 
-**Small breaking changes** (5, 18, 19, 20; see the table). Not on staging yet (local, needs a deploy). Every line answered:
+All 20 notes answered: **13 fixed in the API** (1, 3–8, 12, 15, 17–20), **5 were doc gaps, now documented** (2, 9, 13, 14, 16),
+**1 stays as designed** (10), and **staging now reads with Claude** (11, limit 15 reads per company per day).
+**Small breaking changes** (5, 18, 19, 20; see the Front-end column). Not on staging yet (local, needs a deploy).
 
 | # | #48 note | Answer | Front-end |
 | --- | --- | --- | --- |
@@ -20,7 +22,7 @@ documents. Newest first. Each item: what changed, before → after, and what the
 | 8 | "Pick the operator this bus belongs to" has no details | Fixed: `details { operator_id: ["Pick the operator this bus belongs to"] }` | Show it under the Operator field |
 | 9 | Live Map times carry milliseconds | Kept: every API time is ISO 8601 and may carry milliseconds. Doc says so ([live-map.md § 1.1](live-map.md)) | Parse times; never compare text |
 | 10 | `GET /session` company has no `operating_from` / `operating_to` | As designed: the Scheduler reads them from `GET /companies/:id` ([scheduler.md](scheduler.md), Operating Hours). `/session` stays small | Keep reading `GET /companies/:id` |
-| 11 | Document reads fail on staging (no API key) | Staging has no `ANTHROPIC_API_KEY` yet (production has one). Backend ops task; we will tell you when it is set | – |
+| 11 | Document reads fail on staging (no API key) | Fixed: staging now has a Claude key, so every read works there (rental agreement, loan schedule, log card, insurance, route list…). **Staging limit: 15 reads per company per day** (production stays 200), failed reads included; the 16th answers `422` "Your company has used today's 15 reads with Claude. Try again tomorrow". The per-user 10 a minute / 100 an hour (`429`) are unchanged ([README § Rate limits](../README.md#rate-limits)) | Test reads with small files; spread tests over the sample companies (each has its own 15); show the `422` message as is |
 | 12 | A partner app stays undeletable after its trip is deleted; raw Rails message | Fixed: deleted trips no longer block it; while a live trip uses it: `422` "1 trip still uses this app. Switch it off instead, or change those trips first". ZZ Used App (id 5) can be deleted after the deploy | Show the message |
 | 13 | `end_customers` items carry `id`, the doc doesn't list it | Doc fixed: `{ id, client_id, name, created_at }` ([clients.md § 2.2](clients.md)) | – |
 | 14 | `ios_url_scheme` accepts `null` | It is optional (was in the shape as "or null"); now said plainly ([convoy-admin.md](convoy-admin.md), Partner Apps) | – |

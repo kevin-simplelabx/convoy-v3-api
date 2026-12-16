@@ -233,7 +233,7 @@ Limits (each read is a paid Claude call). Show the `error.message` as it comes:
 | Limit | Answer |
 | --- | --- |
 | 10 reads a minute and 100 an hour per user | `POST` → **429** `too_many_requests` with `details.retry_after` (seconds), like the sign-in limits |
-| 200 reads a day per company (its own day, failed reads included) | `POST` → **422** "Your company has used today's 200 reads with Claude. Try again tomorrow" |
+| 200 reads a day per company (its own day, failed reads included; **15 on staging**) | `POST` → **422** "Your company has used today's 200 reads with Claude. Try again tomorrow" |
 | Pasted text up to 20,000 characters | `POST` → **422**, `details.input_text` "is too long to read (20000 characters at most)" |
 | One read up to about 30–60 PDF pages (100,000 input tokens) | The read ends `failed` with `error` "This file is too long to read in one go. Send only the pages you need" |
 

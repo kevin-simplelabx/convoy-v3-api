@@ -39,6 +39,9 @@ env:
     APP_OTP_CODE: 123456
     # Staging only: seeds / live_map:simulate may write sample GPS data (Live Map, Ops Control). Never in production.
     SAMPLE_DATA: 1
+    # Staging only: reads with Claude per company per day (default 200). Staging shares production's Anthropic key, so FE
+    # testing is kept small (API-ISSUES #48.11).
+    AI_READS_PER_COMPANY_DAY: 15
 
 accessories:
   db:
