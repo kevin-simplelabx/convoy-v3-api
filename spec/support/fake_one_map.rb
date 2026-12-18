@@ -23,6 +23,12 @@ class FakeOneMap
     @searches << text
     @points.values.select { it[:address].downcase.include?(text.downcase) }.first(limit)
   end
+
+  def reverse(lat, lng)
+    raise Geo::OneMap::Unavailable, "down" if down
+
+    @points.values.find { (it[:lat] - lat).abs < 0.0005 && (it[:lng] - lng).abs < 0.0005 }
+  end
 end
 
 module FakeOneMapHelper

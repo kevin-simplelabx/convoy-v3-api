@@ -2,4 +2,5 @@
 class GeoPolicy < ApplicationPolicy
   def postal? = true
   def search? = true
+  def reverse? = true
 end

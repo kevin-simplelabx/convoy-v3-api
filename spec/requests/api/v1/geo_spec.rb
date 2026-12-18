@@ -57,4 +57,39 @@ RSpec.describe "Geo" do
       expect(response).to have_http_status(:unprocessable_content)
     end
   end
+
+  describe "GET /geo/reverse" do
+    it "answers the place at a position" do
+      fake_one_map.add("238801", 1.3009, 103.8397, "313 Orchard Road")
+      get api_v1_geo_reverse_path, params: { lat: 1.3009, lng: 103.8397 }
+      expect(response.parsed_body["data"]).to include("address" => "313 Orchard Road")
+      expect(response.parsed_body["meta"]).to eq("source" => "onemap")
+    end
+
+    it "answers null data when no building is near" do
+      get api_v1_geo_reverse_path, params: { lat: 1.2, lng: 103.7 }
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body["data"]).to be_nil
+    end
+
+    it "asks for numbers" do
+      get api_v1_geo_reverse_path, params: { lat: "x", lng: 103.7 }
+      expect(response).to have_http_status(:unprocessable_content)
+    end
+
+    it "falls back to Photon when OneMap cannot be reached" do
+      fake_one_map.down = true
+      Geo::Photon.client = instance_double(Geo::Photon, reverse: { lat: 1.3, lng: 103.8, address: "2 Orchard Turn", name: "ION", postal: nil })
+      get api_v1_geo_reverse_path, params: { lat: 1.3, lng: 103.8 }
+      expect(response.parsed_body["meta"]).to eq("source" => "photon")
+    ensure
+      Geo::Photon.client = nil
+    end
+  end
+
+  it "limits the places of a search" do
+    %w[238801 238802 238803].each { fake_one_map.add(it, 1.3, 103.8, "Orchard #{it}") }
+    get api_v1_geo_search_path, params: { q: "orchard", limit: 2 }
+    expect(response.parsed_body["data"].size).to eq(2)
+  end
 end

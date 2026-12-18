@@ -652,6 +652,7 @@ Rails.application.routes.draw do
 
       get "geo/postal/:code", to: "geo#postal", as: :geo_postal
       get "geo/search", to: "geo#search", as: :geo_search
+      get "geo/reverse", to: "geo#reverse", as: :geo_reverse
       scope "live_map", controller: :live_map, as: :live_map do
         get "/", action: :index
         get "vehicles/:id", action: :vehicle, as: :vehicle

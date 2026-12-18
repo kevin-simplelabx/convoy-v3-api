@@ -11,7 +11,7 @@ RSpec.describe Geo::OneMap do
 
   it "finds a postal code" do
     allow(Faraday).to receive(:get).and_return(answer({ "results" => [ { "POSTAL" => "455789", "LATITUDE" => "1.3138", "LONGITUDE" => "103.9283", "BLK_NO" => "20", "ROAD_NAME" => "SIGLAP VIEW" } ] }))
-    expect(client.search("455789")).to eq(lat: 1.3138, lng: 103.9283, address: "20 SIGLAP VIEW")
+    expect(client.search("455789")).to eq(lat: 1.3138, lng: 103.9283, address: "20 SIGLAP VIEW", name: nil, postal: "455789")
   end
 
   it "answers nil when OneMap does not know the postal code" do
@@ -56,6 +56,23 @@ RSpec.describe Geo::OneMap do
     allow(Faraday).to receive(:get).and_return(answer({ "results" => [ { "LATITUDE" => "1.3", "LONGITUDE" => "103.9", "BLK_NO" => "1", "ROAD_NAME" => "LORONG 1" },
                                                                        { "LATITUDE" => "1.4", "LONGITUDE" => "103.8", "BLK_NO" => "NIL", "ROAD_NAME" => "LORONG 2" } ] }))
     expect(client.search_text("loron", limit: 2).last[:address]).to eq("LORONG 2") # OneMap writes NIL when there is no block number
-    expect(client.search_text("loron", limit: 1)).to eq([ { lat: 1.3, lng: 103.9, address: "1 LORONG 1" } ])
+    expect(client.search_text("loron", limit: 1)).to eq([ { lat: 1.3, lng: 103.9, address: "1 LORONG 1", name: nil, postal: nil } ])
+  end
+
+  it "names the building of a place and drops the parts OneMap writes as NIL" do
+    allow(Faraday).to receive(:get).and_return(answer({ "results" => [ { "LATITUDE" => "1.3", "LONGITUDE" => "103.9", "BLK_NO" => "NIL", "ROAD_NAME" => "ORCHARD TURN",
+                                                                         "BUILDING" => "ION ORCHARD", "POSTAL" => "238801" } ] }))
+    expect(client.search_text("ion").first).to include(address: "ORCHARD TURN", name: "ION ORCHARD", postal: "238801")
+  end
+
+  it "finds the nearest building to a position" do
+    allow(Faraday).to receive(:get).and_return(answer({ "GeocodeInfo" => [ { "BUILDINGNAME" => "ION ORCHARD", "BLOCK" => "2", "ROAD" => "ORCHARD TURN",
+                                                                             "POSTALCODE" => "238801", "LATITUDE" => "1.304", "LONGITUDE" => "103.832" } ] }))
+    expect(client.reverse(1.304, 103.832)).to eq(lat: 1.304, lng: 103.832, address: "2 ORCHARD TURN", name: "ION ORCHARD", postal: "238801")
+  end
+
+  it "answers nil when no building is near the position" do
+    allow(Faraday).to receive(:get).and_return(answer({ "GeocodeInfo" => [] }))
+    expect(client.reverse(1.0, 103.0)).to be_nil
   end
 end

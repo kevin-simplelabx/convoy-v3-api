@@ -13,6 +13,7 @@ answer 401. The API keeps the token and refreshes it; use the new endpoints ([ge
 | --- | --- | --- | --- |
 | 1 | `src/services/postal.ts` | OneMap search from the browser → `GET /geo/postal/:code` | Call the API; 404 `not_found` = unknown code, 503 `geo_unavailable` = keep the `approx` fallback |
 | 2 | `src/services/geo.ts` `oneMapSearch` | OneMap, then Photon from the browser → `GET /geo/search?q=` | Use `data[0]`; drop the Photon fallback here (the API does it) |
+| 3 | `searchPlaces` (suggestions), `reverseGeo` (dragged pin) | Photon from the browser (403 on production) → `GET /geo/search?q=&limit=10`, `GET /geo/reverse` | Places now have `name` and `postal`; see [geo.md](geo.md) |
 
 ## 16/12/2026 — API-ISSUES #48: V4 mismatches found while wiring
 
