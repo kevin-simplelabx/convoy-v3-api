@@ -38,6 +38,8 @@
 /.kamal/routing_secret
 /.kamal/firebase_credentials.json
 /.kamal/sendgrid_api_key
+/.kamal/onemap_email
+/.kamal/onemap_password
 
 .notes*
 

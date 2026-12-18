@@ -16,6 +16,13 @@ class FakeOneMap
     @searches << postal
     @points[postal]
   end
+
+  def search_text(text, limit: 5)
+    raise Geo::OneMap::Unavailable, "down" if down
+
+    @searches << text
+    @points.values.select { it[:address].downcase.include?(text.downcase) }.first(limit)
+  end
 end
 
 module FakeOneMapHelper

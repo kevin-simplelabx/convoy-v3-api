@@ -5,6 +5,8 @@ require "rails_helper"
 RSpec.describe Geo::OneMap do
   subject(:client) { described_class.new }
 
+  before { allow(Geo::OneMapToken).to receive(:current).and_return("tok") }
+
   def answer(body, status: 200) = instance_double(Faraday::Response, success?: status < 400, status:, body: body.to_json)
 
   it "finds a postal code" do
@@ -27,5 +29,33 @@ RSpec.describe Geo::OneMap do
     allow(Faraday).to receive(:get).and_return(answer({ "error" => "Authentication token missing.", "results" => [] }))
     expect { described_class.lookup("455789") }.to raise_error(Geo::OneMap::Unavailable)
     expect(PostalGeocode.where(postal: "455789")).to be_empty
+  end
+
+  it "sends the token" do
+    allow(Faraday).to receive(:get).and_return(answer({ "results" => [] }))
+    client.search("455789")
+    expect(Faraday).to have_received(:get).with(anything, anything, "Authorization" => "tok")
+  end
+
+  it "asks for a new token and tries once more after a 401" do
+    allow(Geo::OneMapToken).to receive(:invalidate!)
+    allow(Faraday).to receive(:get).and_return(answer({ "message" => "Unauthorized" }, status: 401),
+                                               answer({ "results" => [ { "POSTAL" => "455789", "LATITUDE" => "1.3", "LONGITUDE" => "103.9" } ] }))
+    expect(client.search("455789")).to include(lat: 1.3, lng: 103.9)
+    expect(Geo::OneMapToken).to have_received(:invalidate!).once
+  end
+
+  it "raises Unavailable when the second try is a 401 too" do
+    allow(Geo::OneMapToken).to receive(:invalidate!)
+    allow(Faraday).to receive(:get).and_return(answer({ "message" => "Unauthorized" }, status: 401))
+    expect { client.search("455789") }.to raise_error(Geo::OneMap::Unavailable, /401/)
+    expect(Faraday).to have_received(:get).twice
+  end
+
+  it "lists the places for a typed text" do
+    allow(Faraday).to receive(:get).and_return(answer({ "results" => [ { "LATITUDE" => "1.3", "LONGITUDE" => "103.9", "BLK_NO" => "1", "ROAD_NAME" => "LORONG 1" },
+                                                                       { "LATITUDE" => "1.4", "LONGITUDE" => "103.8", "BLK_NO" => "NIL", "ROAD_NAME" => "LORONG 2" } ] }))
+    expect(client.search_text("loron", limit: 2).last[:address]).to eq("LORONG 2") # OneMap writes NIL when there is no block number
+    expect(client.search_text("loron", limit: 1)).to eq([ { lat: 1.3, lng: 103.9, address: "1 LORONG 1" } ])
   end
 end

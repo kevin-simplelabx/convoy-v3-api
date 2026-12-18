@@ -1,4 +1,4 @@
-# Singapore postal codes on the map through the OneMap search API (public, no key), as the prototype does. Answers are
+# Singapore postal codes on the map through the OneMap search API (needs a token: Geo::OneMapToken). Answers are
 # kept in postal_geocodes. Tests swap the client for a fake (spec/support/fake_one_map.rb).
 module Geo
   class OneMap
@@ -27,16 +27,37 @@ module Geo
     end
 
     def search(postal)
-      res = Faraday.get(URL, { searchVal: postal, returnGeom: "Y", getAddrDetails: "Y", pageNum: 1 }) { it.options.timeout = 8 }
+      row = results(postal).find { it["POSTAL"] == postal }
+      row && point(row)
+    end
+
+    # Up to `limit` places for a name or address typed by a person: [{ lat:, lng:, address: }].
+    def search_text(text, limit: 5) = results(text).first(limit).map { point(it) }
+
+    private
+
+    def results(term)
+      res = get(term)
+      if res.status == 401 # token revoked or expired early: one new token, one more try
+        OneMapToken.invalidate!
+        res = get(term)
+      end
       raise Unavailable, "OneMap answered #{res.status}" unless res.success?
 
       body = JSON.parse(res.body)
-      raise Unavailable, "OneMap refused the request: #{body['error']}" if body["error"].present? # not "postal code not found": never cached as that
+      raise Unavailable, "OneMap refused the request: #{body['error']}" if body["error"].present? # not "not found": never cached as that
 
-      row = Array(body["results"]).find { it["POSTAL"] == postal }
-      row && { lat: row["LATITUDE"].to_f, lng: row["LONGITUDE"].to_f, address: [ row["BLK_NO"], row["ROAD_NAME"] ].compact_blank.join(" ") }
+      Array(body["results"])
     rescue Faraday::Error, JSON::ParserError => e
       raise Unavailable, e.message
+    end
+
+    def point(row)
+      { lat: row["LATITUDE"].to_f, lng: row["LONGITUDE"].to_f, address: [ row["BLK_NO"], row["ROAD_NAME"] ].reject { it.blank? || it == "NIL" }.join(" ") }
+    end
+
+    def get(term)
+      Faraday.get(URL, { searchVal: term, returnGeom: "Y", getAddrDetails: "Y", pageNum: 1 }, "Authorization" => OneMapToken.current) { it.options.timeout = 4 }
     end
   end
 end

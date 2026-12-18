@@ -4,6 +4,16 @@ Changes to existing Convoy OS endpoints made while building other apps (Convoy D
 on (renamed, removed or changed fields and endpoints). New optional fields are not listed here; they are in the menu
 documents. Newest first. Each item: what changed, before → after, and what the front-end has to do.
 
+## 18/12/2026 — OneMap search goes through the API (no more 401)
+
+OneMap's search now needs a token, so the calls the browser made straight to `onemap.gov.sg/api/common/elastic/search`
+answer 401. The API keeps the token and refreshes it; use the new endpoints ([geo.md](geo.md)). Tiles are unchanged.
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `src/services/postal.ts` | OneMap search from the browser → `GET /geo/postal/:code` | Call the API; 404 `not_found` = unknown code, 503 `geo_unavailable` = keep the `approx` fallback |
+| 2 | `src/services/geo.ts` `oneMapSearch` | OneMap, then Photon from the browser → `GET /geo/search?q=` | Use `data[0]`; drop the Photon fallback here (the API does it) |
+
 ## 16/12/2026 — API-ISSUES #48: V4 mismatches found while wiring
 
 All 20 notes answered: **13 fixed in the API** (1, 3–8, 12, 15, 17–20), **5 were doc gaps, now documented** (2, 9, 13, 14, 16),

@@ -18,6 +18,7 @@ module ErrorHandling
     rescue_from ApplicationService::Error, with: ->(e) { render_error(:unprocessable_content, e.message, code: e.code || "invalid", details: e.details) }
     rescue_from ActsAsTenant::Errors::NoTenantSet, with: -> { render_error(:unprocessable_content, "Pick a company first") }
     rescue_from Routing::Client::Unavailable, with: :render_routing_unavailable
+    rescue_from Geo::OneMap::Unavailable, with: :render_geo_unavailable
   end
 
   private
@@ -60,6 +61,12 @@ module ErrorHandling
   def render_routing_unavailable(exception)
     Rails.error.report(exception, handled: true)
     render_error(:service_unavailable, "Routing service is not available", code: "routing_unavailable")
+  end
+
+  # OneMap cannot be reached (or the token cannot be had). The upstream text goes to the error log only.
+  def render_geo_unavailable(exception)
+    Rails.error.report(exception, handled: true)
+    render_error(:service_unavailable, "The map search is not available", code: "geo_unavailable")
   end
 
   def render_internal_error(exception)

@@ -1,0 +1,25 @@
+# Places for a name or address typed by a person. OneMap first; when it cannot be reached, Photon. Answers are kept for an
+# hour per text (a Photon answer is not kept). { places: [{ lat:, lng:, address: }], source: "onemap" | "photon" }
+module Geo
+  class Search < ApplicationService
+    TTL = 1.hour
+
+    def initialize(text:) = @text = text.to_s.squish
+
+    def call
+      raise Error, "Type at least 2 characters" if @text.length < 2
+
+      key = [ "geo:search", @text.downcase ]
+      Rails.cache.read(key) || find.tap { Rails.cache.write(key, it, expires_in: TTL) if it[:source] == "onemap" }
+    end
+
+    private
+
+    def find
+      { places: Geo::OneMap.client.search_text(@text), source: "onemap" }
+    rescue Geo::OneMap::Unavailable => e
+      Rails.error.report(e, handled: true)
+      { places: Geo::Photon.client.search_text(@text), source: "photon" }
+    end
+  end
+end

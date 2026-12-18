@@ -40,6 +40,8 @@ env:
     - ROUTING_SECRET
     - FIREBASE_CREDENTIALS
     - SENDGRID_API_KEY
+    - ONEMAP_EMAIL
+    - ONEMAP_PASSWORD
   clear:
     DB_HOST: convoy_v3-db
     # Container clock in SGT (logs, Time.now, Date#to_time). Recurring jobs already follow config.time_zone (Solid Queue).

@@ -35,6 +35,7 @@ The API docs in this folder are the source of truth. Do not invent endpoints, pa
 | `school-bus-live.md` | School Bus: School Dashboard (Operations, Finance), Live Ops (session, one run) | When `screen-map.md` links to it |
 | `ops-control.md` | Ops Control: board, rules, Acknowledge, Alert Log | When `screen-map.md` links to it |
 | `live-map.md` | Live Map: board, one bus, Trace, Replay | When `screen-map.md` links to it |
+| `geo.md` | Geo: postal code and place search (the OneMap token stays on the server) | When a screen looks up a postal code or a place name |
 | `finance.md` | Finance: client invoices, documents, operator payments, vehicle financials, finance settings | When `screen-map.md` links to it |
 | `websocket.md` | Live updates over a WebSocket for the Driver app and the Convoy App (Convoy OS still polls, as each menu doc says) | Not needed for Convoy OS yet |
 | `convoy-v3-api.openapi.json` | OpenAPI 3.0 of every endpoint with request / response examples recorded from real calls (2.4 MB) | For the exact shape of a request / response (section 1.1) |
