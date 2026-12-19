@@ -1,6 +1,7 @@
-# Ops Control — API Guide
+# Ops Overview — API Guide
 
-Ops Control (rail icon `desktop_windows`) is a control-station view of every trip whose first pick-up is in the next
+Ops Overview (renamed from **Ops Control** on 17/12/2026; menu Today › Right Now; rail icon `desktop_windows`, page id `opsctl`;
+**the API paths stay `/ops_control`**) is a control-station view of every trip whose first pick-up is in the next
 2 hours. Each run is checked against fixed rules so the duty team can call the driver in time. You need the `vehicles` or
 `plans` permission to see it. A Convoy Admin can see it but cannot acknowledge. Conventions are in
 [README.md](../README.md); paths start with `/api/v1`.
@@ -23,6 +24,8 @@ appears.
 ## Contents
 
 1. [The board](#1-the-board)
+   - [1.1 Trip Status and Device](#11-trip-status-and-device-v5-d3)
+   - [1.2 Trip details drawer and Locate](#12-trip-details-drawer-and-locate-v5-d3)
 2. [Rules](#2-rules)
 3. [Acknowledge](#3-acknowledge)
 4. [Alert Log](#4-alert-log)
@@ -55,10 +58,16 @@ appears.
     "clients": [ { "id": 3, "name": "Google" } ],
     "rows": [ {
       "id": 37, "key": "t12|2026-11-02|0|1|1", "date": "2026-11-02", "trip_label": "TID000001", "title": "WEN Shuttle",
-      "client": { "id": 3, "name": "Google" }, "route": "Boon Lay MRT to Mapletree Business City",
-      "vehicle_id": 48, "plate": "SBA0001A", "driver": { "name": "Tan Wei Ming", "phone": "+6591234471" },
+      "client": { "id": 3, "name": "Google" }, "route": "Boon Lay MRT to Mapletree Business City", "school": false,
+      "vehicle_id": 48, "plate": "SBA0001A",
+      "driver": { "name": "Tan Wei Ming", "phone": "+6591234471", "shift": { "on": true, "since": "2026-11-02T06:36:00+08:00" } },
       "first_pickup_at": "2026-11-02T08:10:00+08:00", "ends_at": "2026-11-02T10:00:00+08:00", "timeline_from": "2026-11-02T07:55:00+08:00",
       "state": "action_now", "severity": 2, "arrived_at": null, "started_at": null, "early_min": null, "late_min": null,
+      "trip_status": { "step": "not_started", "point_no": null, "stop_name": null, "distance_m": null, "eta_at": null, "points_done": 0,
+                       "points_total": 3, "report_by": null, "picking_up": null, "first_pickup_at": "2026-11-02T08:10:00+08:00",
+                       "app_open": false, "ended_at": null, "on_contractor_app": false },
+      "device": { "status": "app_not_open", "urgent": false, "source": "tracker", "last_seen_at": "2026-11-01T18:30:00+08:00",
+                  "last_fix_at": "2026-11-02T07:59:50+08:00", "moving": null },
       "app": { "status": "not_logged_in", "started_at": null, "ended_at": null, "signed_in_at": null, "last_seen_at": "2026-11-01T18:30:00+08:00" },
       "gps": { "status": "to_first_pickup", "last_ping_at": "2026-11-02T07:59:50+08:00", "distance_m": 300, "stops_reached": 0, "stops": 2,
               "speed_kmh": 24.0, "moving": true },
@@ -115,7 +124,9 @@ Acknowledge. Add "+`more` more in the table below" when `more` > 0. `escalated: 
   - Show `first_pickup_at`.
   - Countdown before the pick-up: "in N min". After it: "N min overdue".
   - Once arrived (`arrived_at` set): "Arrived on time", or "Arrived N min late" when more than 2 min late.
-- `app.status` (Driver App column):
+- `trip_status` and `device` (V5-D3): the **Trip Status** and **Device** columns, see [§ 1.1](#11-trip-status-and-device-v5-d3).
+  `school`: a School Run or School Bus run (Pick-up Order and students in the drawer).
+- `app.status` (Driver App column; the V5 page still draws it — kept, see § 1.1):
 
   | `app.status` | Label and sub-line |
   | --- | --- |
@@ -155,6 +166,89 @@ Acknowledge. Add "+`more` more in the table below" when `more` > 0. `escalated: 
   - Show the button when `can_acknowledge` is true.
   - Once every open alert is acknowledged, `acknowledged` = `{ at, by }`. Show "Acknowledged HH:MM by Name".
 - Call: `tel:` + `driver.phone`.
+- `driver.shift` (V5-A1; row and trip details drawer): the driver's Convoy Driver app shift, `{ on, since }`. Under the name: `on` →
+  "On shift since 06:36" (green; just "On shift" when `since` is null = never switched in the app), else "Off shift" (grey). `null` when the
+  driver has no app account (typed-in, replacement or external driver). Full log: [fleet.md § 2.4](fleet.md) Shift Log.
+
+### 1.1 Trip Status and Device (V5-D3)
+
+The trip's progress (`trip_status`, in the Driver app's words) is kept apart from what the device sends (`device`), so a late
+trip is not mixed up with a phone that stopped sending. Action Now / At Risk badges and the alert line stay above and under
+the status (`state`, `alerts`).
+
+**`trip_status.step`** → label (dot colour) and detail line:
+
+| `step` | Label | Detail line |
+| --- | --- | --- |
+| `not_started` | Not Started (grey) | `app_open` → "Driver has the app open · first pick-up HH:MM", else "First pick-up HH:MM" (`first_pickup_at`) |
+| `at_standby` | At Standby Area (teal) | "Waiting near Point 1 · report by HH:MM" (`report_by`) |
+| `to_point` | `point_no` 1 → "On The Way to Point 1"; else "Going to Point `point_no`" (teal / green) | Point 1: "`distance_m` away · ETA HH:MM" (m below 1000, else km with 1 decimal; leave out ETA when `eta_at` is null). Later: "`points_done` of `points_total` points done · next `stop_name`" |
+| `at_point` | Arrived at Point `point_no` (green) | "`stop_name`" + " · picking up `picking_up`" when set (school trips) |
+| `ended` | Trip Ended (grey) | "Ended HH:MM · `points_done` of `points_total` points" (`ended_at`) |
+
+- **At Standby Area** = the driver tapped **Arrive at Standby Location** and has not tapped Go to Point 1 / Skip Standby. Only trips
+  with a separate Standby Area have it; School Run and School Bus runs have no standby in Convoy OS, so the prototype's "school trip within
+  0.9 km of Point 1" guess is not used.
+- **Arrived at Point n** lasts until the driver leaves the point (Leave / Skip); the last point stays "Arrived" until the trip ends.
+- Point numbers are the Driver app's (a School Bus run counts the school: last in the morning, Point 1 in the afternoon).
+- `distance_m` / `eta_at`: straight line from the bus's last position (ETA at 30 km/h, only with a fix in the last 180 s and after Start).
+- `on_contractor_app: true`: the driver continues in the main contractor's app; nothing about the road reaches us (no points, no GPS).
+
+**`device.status`** → label (icon, colour) and detail line "Phone · …" / "GPS tracker · …" (`source` `phone` | `tracker`; a tracker
+wins over the phone, as on Live Map):
+
+| `status` | Label | Detail |
+| --- | --- | --- |
+| `app_not_open` | App Not Open (`phonelink_off`) | "last seen …" (`last_seen_at`, "never" when null) |
+| `signed_off` | Signed Off Trip (`smartphone`, grey) | "trip ended HH:MM" (`trip_status.ended_at`) |
+| `no_gps` | No GPS Signal (`location_off`, red) | "last location N min ago" (`last_fix_at`; "no location yet" when null) |
+| `online` | Online (`smartphone`, green) | "GPS Ns ago · moving / not moving" (`last_fix_at`, `moving`) |
+
+- Checked in this order. `app_not_open` = no Convoy Driver app sign-in now (also for a typed-in driver with no app account).
+- No GPS = the last fix is over **180 s** old (or none).
+- `urgent: true` → red: App Not Open on a run not done, from 20 min before the first pick-up (only for a driver with an app account);
+  No GPS Signal (not while `on_contractor_app`). Otherwise grey / green as above.
+
+The old `app` / `gps` objects stay (the V5 page still draws the Driver App and GPS columns); drop them when the FE no longer reads them.
+
+### 1.2 Trip details drawer and Locate (V5-D3)
+
+`GET /ops_control/runs/:id` — click a row (or its Locate button). Same access as the board. Only runs of today or yesterday
+(past midnight); others → 404.
+
+`data` = the row from § 1 (all its fields: `trip_status`, `device`, `alerts`, `driver` with `phone` and `shift`, …) plus:
+
+```json
+{ "vehicle": { "id": 52, "plate": "PD6604E", "make": "Mercedes-Benz", "model": "Sprinter" },
+  "progress": { "points_done": 2, "points_total": 3, "percent": 67 },
+  "stops": [
+    { "number": 1, "position": 0, "name": "Blk 101 Bedok North", "lat": 1.3305, "lng": 103.9373, "kind": "pick_up", "school": false,
+      "planned_at": "2026-11-03T06:30:00+08:00", "state": "done", "done_at": "2026-11-03T06:31:00+08:00", "skipped": false, "about_at": null,
+      "students": { "expected": 2, "boarded": 1, "no_show": 1 } },
+    { "number": 2, "name": "Blk 32 Siglap", "state": "next", "about_at": "2026-11-03T06:52:00+08:00",
+      "students": { "expected": 1, "boarded": 0, "no_show": 0 }, "…": "…" },
+    { "number": 3, "name": "St. Stephen's School", "kind": "drop_off", "school": true, "state": "upcoming", "students": null, "…": "…" } ],
+  "students": { "total": 3, "boarded": 1, "on_board": 1, "no_show": 1, "not_riding": 1, "all_dropped_off": false },
+  "position": { "lat": 1.325, "lng": 103.932, "recorded_at": "2026-11-03T06:49:40+08:00", "source": "phone", "device_status": "moving",
+                "gps_lost_minutes": null, "google_maps_url": "https://www.google.com/maps/search/?api=1&query=1.325000,103.932000" } }
+```
+
+Drawer:
+- Header: `title`, `trip_label` · `client.name`, `route`; Trip Status and Device as in § 1.1; vehicle and driver (+ shift).
+- Progress bar: `progress.percent`, "`points_done` of `points_total` points done".
+- List title: `school` → "Pick-up Order", else "Stops". Per stop: number, `name`, "Planned HH:MM" (`planned_at`), and by `state`:
+  `done` / `current` → "Done HH:MM" (`done_at`; "Skipped" when `skipped`); `next` → "Next · about HH:MM" (`about_at`: the ETA with a
+  fresh fix, else the planned time); `upcoming` → nothing. `kind`: `pick_up` | `drop_off` | `both` | `via` (road pin).
+- Students (school trips only; **counts only**, names stay in School Live Ops), `stops[].students` on pick-up points:
+  `done` → "`boarded` of `expected` boarded"; `current` → "Boarding now"; else "`expected` to pick up". A drop-off point: "School · drop-off"
+  when `school`, else "Drop-off". Children not riding today (Bus Not Required, Not Boarding) are left out of `expected`.
+- Total line: "`students.boarded` of `students.total` students on board", + " (all dropped off)" when `all_dropped_off`.
+- Call: `tel:` + `driver.phone` ("Call {first name}").
+
+Locate (dialog): title "Locate {plate}", sub "{driver} · {title}", Trip Status and Device lines, map with the stops (`stops[].lat/lng`,
+numbered pins, tooltip `name`) and the bus at `position`. `position.gps_lost_minutes` set → "No GPS for N min. The bus is shown
+where the {source} last reported it (hh:mm:ss of `recorded_at`)". Coordinates `lat, lng` (5 decimals), Open in Google Maps
+(`google_maps_url`), Call. `position: null` = the bus has never reported. Refetch while open (every 10–15 s, as the board).
 
 ## 2. Rules
 
@@ -217,5 +311,5 @@ The FE handles these without the API:
 - Full Screen, How It Works and the ⓘ explainers.
 - The clock (`meta.now` plus elapsed time) and the company / date header.
 
-The Convoy OS "Requests" banner above Ops Control (School Bus applications) is fed by `GET /bus_requests/alerts`
+The Convoy OS "Requests" banner above Ops Overview (School Bus applications) is fed by `GET /bus_requests/alerts`
 ([school-bus-parents § 6](school-bus-parents.md#6-alerts-and-the-0800-email)).

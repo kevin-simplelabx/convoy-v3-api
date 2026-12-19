@@ -31,7 +31,7 @@ module Occurrences
       list = Occurrences::Stops.planned(@occ)
       list.each_with_index.map do |s, i|
         minute = s[:planned_minute] || (i == list.size - 1 ? @occ.end_time : nil)
-        { name: s[:name], time: Clock.hm(minute), use: s[:use], lat: s[:lat]&.to_f, lng: s[:lng]&.to_f }
+        { name: s[:name], time: Clock.hm(minute), use: s[:use], lat: s[:lat]&.to_f, lng: s[:lng]&.to_f, note: s[:rider_note] }
       end
     end
 

@@ -55,7 +55,8 @@ class Driver < ApplicationRecord
   has_many :vehicle_driver_schedules, dependent: :restrict_with_error
   has_many :parkings, -> { order(:starts_on) }, class_name: "DriverParking", dependent: :destroy, inverse_of: :driver
   has_many :pay_schemes, -> { order(:starts_on) }, class_name: "DriverPayScheme", dependent: :destroy
-  has_many :pay_vehicle_types, -> { order(:starts_on) }, class_name: "DriverVehicleType", dependent: :destroy
+  has_many :pay_rate_overrides, -> { order(:starts_on) }, class_name: "DriverPayRateOverride", dependent: :destroy
+  has_many :time_offs, class_name: "DriverTimeOff", dependent: :destroy
   has_many :pay_months, class_name: "DriverPayMonth", dependent: :restrict_with_error
   has_many :app_sessions, class_name: "DriverAppSession", dependent: :delete_all
 

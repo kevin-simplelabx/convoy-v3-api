@@ -24,7 +24,8 @@ A reverse index for front-end developers: find the screen and the button you are
 - [Plan](#plan)
 - [Dry Runs](#dry-runs)
 - [Bus Change Notices](#bus-change-notices)
-- [Ops Control](#ops-control)
+- [Ops Overview](#ops-overview) (was Ops Control)
+- [Live Ops](#live-ops) (views per client as tabs)
 - [Live Map](#live-map)
 - [Finance](#finance): Client Invoices · Documents · Operator Payments · Vehicle Financials · Finance Settings
 - [HR](#hr): Drivers · Earnings · Pay Schemes · Rate Plans · Bonuses · Points · Rewards · Salary Simulator · Audit Log
@@ -69,6 +70,10 @@ Rail icon `calendar_view_week`.
 | External Vehicle | `POST /vehicles/external` | [External Vehicle](#new-external-vehicle) |
 | New Trip | Trip form | [Trip form](#trip-form) |
 | How It Works, Legend, Edit / View Only lock, zoom, link lines | FE only | [scheduler § 2](scheduler.md#2-toolbar) |
+| Driver Time Off blocks (striped amber, "N trips to decide"), run tooltip "Driver …: … at this time" | `GET /scheduler` → `time_offs[]`, `occurrences[].time_off` | [scheduler § 19](scheduler.md#19-driver-time-off-v5-b1) |
+| Time Off dialog: open / Save / Delete (driver, kind, dates, times, note, files) | `GET /driver_time_offs/:id`, `POST` / `PATCH /driver_time_offs` (multipart `files[]`, `remove_file_ids[]`), `DELETE /driver_time_offs/:id`; list `GET /driver_time_offs?driver_id=&from=&to=` | [scheduler § 19](scheduler.md#19-driver-time-off-v5-b1) |
+| Time Off dialog: Keep a run (or undo) | `PUT` / `DELETE /driver_time_offs/:id/keeps/:occurrence_id?date=` | [scheduler § 19](scheduler.md#19-driver-time-off-v5-b1) |
+| Amber **update** marker on a card (time changed for one date) | run `time_change` (`GET /scheduler`, `GET /occurrences`) | [scheduler § 1](scheduler.md#1-load-the-grid) |
 
 ### Drag and drop, empty slot
 
@@ -77,7 +82,8 @@ Rail icon `calendar_view_week`.
 | Drop a run on another vehicle: the dialog (Just This Date / From This Date On, warnings) | `GET /occurrences/:id/move_preview?vehicle_id=` | [scheduler § 3.1](scheduler.md#31-before-the-dialog-get-occurrencesidmove_previewvehicle_id) |
 | Confirm the move | `POST /occurrences/:id/move` | [scheduler § 3.2](scheduler.md#32-confirm-post-occurrencesidmove) |
 | Empty slot → New Trip | Trip form prefilled (vehicle, date, time) | [scheduler § 4](scheduler.md#4-empty-slot-menu) |
-| Empty slot → Maintenance | `GET /maintenance_visits/new?vehicle_id=&date=&start_time=` | [scheduler § 4](scheduler.md#4-empty-slot-menu) |
+| Empty slot → Maintenance | `GET /maintenance_visits/new?vehicle_id=&date=&start_time=&end_time=` | [scheduler § 4](scheduler.md#4-empty-slot-menu) |
+| Select a time range on a bus → Driver Time Off | Time Off dialog prefilled (driver of that bus, date, times) | [scheduler § 19](scheduler.md#19-driver-time-off-v5-b1) |
 | Empty slot → Inspection | Coming soon, no API | [scheduler § 4](scheduler.md#4-empty-slot-menu) |
 
 ### Trip drawer (click a run)
@@ -89,6 +95,8 @@ Rail icon `calendar_view_week`.
 | More › Force End Trip (run on the road) | `PATCH /occurrences/:id/end` | [scheduler § 5.2](scheduler.md#52-drawer-actions) |
 | Raise an Issue / Clear Issue | `POST` / `DELETE /occurrences/:id/issue` | [scheduler § 5.2](scheduler.md#52-drawer-actions) |
 | Change the pick-up time (Shift-drag or the pencil; one-off: Save; recurring: This Date Only / Every Run From [date]; shuttle and School Bus route runs: This Date Only; Back to the usual time) | `PATCH /occurrences/:id/time` | [scheduler § 5.2](scheduler.md#52-drawer-actions) |
+| Why the Time Changed (note, Save) | `PATCH /occurrences/:id/time_note { note }`; or `note` with `PATCH /occurrences/:id/time` `scope: today` | [scheduler § 5.2](scheduler.md#52-drawer-actions) |
+| Why the Time Changed: attach / view / remove a file | `POST /occurrences/:id/time_files` (multipart `file`, one per call) / `time_change.files[].url` / `DELETE /occurrences/:id/time_files/:file_id` | [scheduler § 5.2](scheduler.md#52-drawer-actions) |
 | Undo / Redo (Scheduler bar, Ctrl+Z / Ctrl+Shift+Z) | the opposite call per change | [scheduler § 5.7](scheduler.md#57-undo--redo-v4-c4) |
 | Change Vehicle | `move_preview` then `move` | [scheduler § 3](scheduler.md#3-drag-and-drop) |
 | Back to Regular Bus | `PATCH /occurrences/:id/regular_bus` | [scheduler § 5.2](scheduler.md#52-drawer-actions) |
@@ -218,8 +226,10 @@ Rail icon `directions_bus`. Writing needs the `vehicles` permission.
 | Resend / Mark Accepted / Mark Declined / Remove driver / Invite Again | `PATCH /drivers/:id/resend` / `accept` / `decline` / `remove` / `reinvite` | [fleet § 2.3](fleet.md#23-row-buttons) |
 | Cancel invite / Delete | `DELETE /drivers/:id` | [fleet § 2.3](fleet.md#23-row-buttons) |
 | View Details: Parks the Bus At card, Change | `GET` / `POST /drivers/:driver_id/parkings` | [plan § 3.1](plan.md#31-driver-get--post-driversdriver_idparkings) |
-| View Details | `GET /drivers/:id/details` | [fleet § 2.4](fleet.md#24-view-details-get-driversiddetails) |
-| Shown to Your Customers | `PATCH /drivers/:id/display` (multipart) | [fleet § 2.5](fleet.md#25-shown-to-your-customers-patch-driversiddisplay) |
+| View Details | `GET /drivers/:id/details` | [fleet § 2.4](fleet.md#24-view-details-get-driversiddetails-get-operator_driversiddetails) |
+| View Details: Shift Log card (now, last 14 days) | `GET /drivers/:driver_id/shifts` | [fleet § 2.4](fleet.md#24-view-details-get-driversiddetails-get-operator_driversiddetails) |
+| "Suspended by Convoy" label (rows, details) | `account_suspended` | [convoy-admin § 10.1](convoy-admin.md#101-drivers) |
+| Shown to Your Customers | `PATCH /drivers/:id/display` (multipart) | [fleet § 2.5](fleet.md#25-shown-to-your-customers-patch-driversiddisplay-patch-operator_driversiddisplay) |
 
 ### Bus Attendants
 
@@ -324,6 +334,9 @@ Convoy staff only (rail items Discover, Company Leads, Transport Companies, App 
 | Discover: Pause, Resume, End now, Duplicate | `POST /discover/placements/:id/pause` · `/resume` · `/end` · `/duplicate` | [convoy-admin § 3](convoy-admin.md#pause-resume-end-now-duplicate) |
 | Company Leads | `/leads` | [convoy-admin § 4](convoy-admin.md#4-company-leads) |
 | App Releases: Driver App / Convoy App switch, list, New Release, Edit, Delete, "In the app now" | `GET /app_releases?app=`, `POST` / `PATCH` / `DELETE /app_releases` | [convoy-admin § 7](convoy-admin.md#7-app-releases) |
+| Regions: Open switch per region, counts, "Last changed by …" | `GET /regions`, `PATCH /regions/:code { open }` | [convoy-admin § 9](convoy-admin.md#9-regions) |
+| Sign-ups › Drivers: list, search, tab counts, Edit, Suspend / Lift, Delete | `GET /driver_accounts`, `GET` / `PATCH /driver_accounts/:id`, `POST …/suspend { reason }` / `…/lift`, `DELETE /driver_accounts/:id` | [convoy-admin § 10.1](convoy-admin.md#101-drivers) |
+| Sign-ups › Transport Companies (status New / Using Convoy / Suspended, UEN, fleet, drivers) | `GET /companies?q=&sort=newest` | [convoy-admin § 10.2](convoy-admin.md#102-transport-companies) |
 | Vehicle type requests (Add Type / Decline), country change requests | `/vehicle_type_requests`, `/country_requests` | [fleet § 5.2](fleet.md#52-request-a-new-type), [settings § 3.3](settings.md#33-request-a-country-change) |
 
 ---
@@ -386,7 +399,8 @@ Rail icon `badge`. Needs the `finance` or `finview` permission.
 | Screen / element | API | Doc |
 | --- | --- | --- |
 | Drivers: list, search, Pay Scheme Today | `GET /pay/drivers` | [hr § 3](hr.md#3-drivers) |
-| Drivers: Assign Scheme / Vehicle Type, dates, remove | `POST /pay/drivers/:id/:kind`, `PATCH` / `DELETE /pay/drivers/:id/:kind/:assignment_id` (`:kind` = `schemes` or `vehicle_types`) | [hr § 3](hr.md#3-drivers) |
+| Drivers: Assign Scheme, dates, remove | `POST /pay/drivers/:id/schemes`, `PATCH` / `DELETE /pay/drivers/:id/schemes/:assignment_id` | [hr § 3](hr.md#3-drivers) |
+| Drivers: Pay Rate Override card (Add with reason, edit, End Now, remove) | `POST /pay/drivers/:id/rate_overrides`, `PATCH` / `DELETE …/rate_overrides/:override_id`, `POST …/:override_id/end_now` | [hr § 3.1](hr.md#31-pay-rate-override) |
 | Earnings: month, list, totals | `GET /pay/earnings?month=` | [hr § 5](hr.md#5-earnings) |
 | Earnings: a driver (runs, breakdown, chart, bonuses) | `GET /pay/earnings/:driver_id?month=` | [hr § 5](hr.md#5-earnings) |
 | Earnings: Raise an Issue / Clear Issue | `POST` / `DELETE /occurrences/:id/issue` | [hr § 5](hr.md#5-earnings) |
@@ -395,6 +409,7 @@ Rail icon `badge`. Needs the `finance` or `finview` permission.
 | Pay Schemes: list, editor, Save / Save and Lock, Lock / Unlock, Delete | `/pay/schemes` | [hr § 2](hr.md#2-pay-schemes) |
 | Rate Plans: list, editor, Save / Save and Lock, Lock / Unlock, Delete | `/pay/rate_plans` | [hr § 1](hr.md#1-rate-plans) |
 | Rate Plans: Coverage | `GET /pay/rate_plans/:id/coverage` | [hr § 1.2](hr.md#12-coverage) |
+| Rate Plans: Use the Sample; Pay Schemes: Use the Sample / Use the Sample Rate Plan | `POST /pay/rate_plans/sample` / `POST /pay/schemes/sample` | [hr § 1](hr.md#1-rate-plans), [§ 2](hr.md#2-pay-schemes) |
 | Bonuses: list, editor, period options, Lock / Unlock, Delete | `/pay/bonuses`, `GET /pay/bonuses/periods` | [hr § 6](hr.md#6-bonuses) |
 | Points: drivers, balance, history, Award / Deduct | `/pay/points`, `/pay/points/:driver_id` | [hr § 7.1](hr.md#71-points) |
 | Rewards: list, editor, photo, Delete | `/pay/rewards` | [hr § 7.2](hr.md#72-rewards) |
@@ -413,7 +428,7 @@ Rail footer icon `settings`.
 | Screen / element | API | Doc |
 | --- | --- | --- |
 | Open the page, View only banner (`can_edit`) | `GET /companies/:id` (id from `GET /session`) | [settings § 3.1](settings.md#31-open-and-save) |
-| Save Changes (logo, Short Name, Theme Colour, Timezone, Date / Time Format, Business Units) | `PATCH /companies/:id` | [settings § 3.1](settings.md#31-open-and-save) |
+| Save Changes (logo, Short Name, UEN, Theme Colour, Timezone, Date / Time Format, Business Units) | `PATCH /companies/:id` | [settings § 3.1](settings.md#31-open-and-save) |
 | Country cards | `GET /countries`; pick once: `PATCH /companies/:id { company: { country } }` | [settings § 3.2](settings.md#32-countries-get-countries) |
 | Request a Change, Withdraw | `POST /country_requests`, `POST /country_requests/:id/withdraw` | [settings § 3.3](settings.md#33-request-a-country-change) |
 | Convoy Admin: Approve / Decline | `POST /country_requests/:id/approve` / `decline` | [settings § 3.3](settings.md#33-request-a-country-change) |
@@ -451,6 +466,10 @@ Rail footer icon `settings`.
 | Prices: Revenue by Vehicle / Price From Rate Card | `GET /trips/:id/prices?date=` / `POST /rate_cards/quote` | [scheduler § 7.6](scheduler.md#76-prices) |
 | Client picker, Add New Client | `/clients` | [scheduler § 7.7](scheduler.md#77-client-picker-and-add-new-client) |
 | Fill from Message | `POST /document_reads` `kind: trip_message` | [scheduler § 7.8](scheduler.md#78-fill-from-message) |
+| Stop: Add a note for the driver / Add a note for riders | `stops_attributes[].driver_note` / `rider_note` (≤ 500) | [trips § Trip form fixes](trips.md#trip-form-fixes-v4-b4) |
+| Ad Hoc stop times (pick-up time alone is enough) | `stops_attributes[].scheduled_time`, `end_time` | [scheduler § 7.3](scheduler.md#73-trip-fields-trip) |
+| Require Main Contractor App: a listed app / Other app (name, Android, iOS) | `partner_app_id` (`GET /partner_apps?active=true`) or `contractor_app_name` / `_android` / `_ios` | [trips § Contacts and partner app](trips.md#contacts-and-partner-app-on-the-trip-v4-b3) |
+| Autosave draft; "You have a trip you did not finish" strip: Continue / Delete | `PUT /trip_drafts/:id` (client uuid), `GET /trip_drafts`, `GET /trip_drafts/:id`, `DELETE /trip_drafts/:id`; `POST /trips { trip_draft_id }` | [trips § Trip form drafts](trips.md#trip-form-drafts-v5-f3) |
 | School Run: Import Route List, review, Save Pick-up Point, Earlier Lists, Next 12 Months | `POST /route_lists/review`, `POST /trips/:trip_id/route_list`, `/pickup_points`, `GET /trips/:trip_id/route_list_versions`, `GET /trips/:trip_id/school_run_bill` | [scheduler § 7.9](scheduler.md#79-school-run-import-route-list) |
 
 ### Replace dialog and Replacements list
@@ -488,6 +507,8 @@ Rail footer icon `settings`.
 | Templates | `GET /notice_templates` | [scheduler § 12](scheduler.md#12-notice-form) |
 | Send / Edit (scheduled) | `POST /notices` / `PATCH /notices/:id` | [scheduler § 12](scheduler.md#12-notice-form) |
 | School Routes: school picker / route chips | `GET /schools` / `GET /schools/:id/routes?date=` | [scheduler § 12](scheduler.md#12-notice-form) |
+| Send To chips (by trip type; hint until a trip is picked; default ticked) | `GET /notices/audiences?trip_id=` or `?school_id=` → send `audiences[]` | [scheduler § 12.1](scheduler.md#121-send-to-who-a-notice-can-go-to-v5-b3) |
+| Delivery channels (In-App Banner, Push, SMS) and the Sent line | `channels[]` in the save body; `sent[]` per audience | [scheduler § 12](scheduler.md#12-notice-form) |
 
 ### New External Vehicle
 
@@ -573,8 +594,7 @@ Rail icon `school`. Read: any company user (their schools). Changes: see [school
 
 ## Plan
 
-Trips > Plan (code name FleetPlan). Every company user reads and changes it like the Scheduler; a Convoy Admin read only. The board
-itself comes in V4-F2.
+Trips > Plan (code name FleetPlan). Every company user reads and changes it like the Scheduler; a Convoy Admin read only.
 
 | Screen / element | API | Doc |
 | --- | --- | --- |
@@ -585,6 +605,13 @@ itself comes in V4-F2.
 | Notices button | `GET /bus_change_notices?source=plan` | [plan § 13](plan.md#13-notices-button) |
 | Company Depot (also in Company Profile) | `PATCH /fleet_plan/settings { depot }` or `PATCH /companies/:id` (`depot_address`, `depot_lat`, `depot_lng`) | [plan § 1](plan.md#1-goals-and-costs), [settings](settings.md) |
 | Fleet > Drivers > Parks the Bus At; Fleet > Vehicles > Depot | `/drivers/:driver_id/parkings`, `/vehicles/:vehicle_id/depots` | [plan § 3](plan.md#3-where-a-bus-parks) |
+| Goals and Costs: Shared Fixed Costs card | `PATCH /fleet_plan/settings { shared: [...] }` (whole list) | [plan § 1](plan.md#1-goals-and-costs) |
+| The board (Live or a draft), columns, cards, money; How Break-even Adds Up | `GET /fleet_plan/board?date=` (`money.shared`, `money.breakdown`) | [plan § 6](plan.md#6-the-live-board) |
+| Best Bus for This Trip | `GET /fleet_plan/board/fit` | [plan § 7](plan.md#7-best-bus-for-this-trip) |
+| Drafts: list, start, move a card, change a driver, Compare, Apply | `/fleet_plan/drafts` | [plan § 8](plan.md#8-drafts), [§ 9](plan.md#9-apply-draft) |
+| Unconfirmed (n) list, New / Edit / Delete unconfirmed trip | `GET` / `POST /fleet_plan/unconfirmed_trips`, `GET` / `PATCH` / `DELETE …/:id` | [plan § 15](plan.md#15-unconfirmed-trips-v5-c2) |
+| Drag an Unconfirmed card (`p|<id>`) to another bus, on Live or a draft | `PATCH /fleet_plan/unconfirmed_trips/:id { vehicle_id }` | [plan § 15](plan.md#15-unconfirmed-trips-v5-c2) |
+| Convert to Trip | `GET /fleet_plan/unconfirmed_trips/:id/trip_form?date=` → Trip form → `POST /trips { fleet_plan_unconfirmed_trip_id }` | [plan § 15](plan.md#15-unconfirmed-trips-v5-c2) |
 
 ## Dry Runs
 
@@ -619,19 +646,37 @@ Plan & Dispatch › Dispatch › Bus Change Notices (n). Every company user; a C
 
 ---
 
-## Ops Control
+## Ops Overview
 
-Rail icon `desktop_windows`. Needs `vehicles` or `plans`. Poll the board every 10–15 s.
+Renamed from Ops Control (17/12/2026; menu Today › Right Now, page id `opsctl`; paths stay `/ops_control`). Rail icon `desktop_windows`.
+Needs `vehicles` or `plans`. Poll the board every 10–15 s.
 
 | Screen / element | API | Doc |
 | --- | --- | --- |
-| KPI tiles, action banner, tabs with counts, client select, search, sort, trip table (status, Driver App, GPS, ETA, timeline, issue) | `GET /ops_control?tab=&client_id=&q=&sort=` | [ops-control § 1](ops-control.md#1-the-board) |
+| KPI tiles, action banner, tabs with counts, client select, search, sort, trip table (status, Trip Status, Device, Driver App, GPS, ETA, timeline, issue) | `GET /ops_control?tab=&client_id=&q=&sort=` | [ops-control § 1](ops-control.md#1-the-board), [§ 1.1](ops-control.md#11-trip-status-and-device-v5-d3) |
+| Trip details drawer (progress, Stops / Pick-up Order, students counts), Locate dialog | `GET /ops_control/runs/:id` | [ops-control § 1.2](ops-control.md#12-trip-details-drawer-and-locate-v5-d3) |
 | Rules card | `meta.rules` (static text) | [ops-control § 2](ops-control.md#2-rules) |
 | Acknowledge (row, banner) | `POST /ops_control/runs/:id/acknowledge` | [ops-control § 3](ops-control.md#3-acknowledge) |
 | Call | `tel:` driver phone | FE only |
 | Alert Log | `GET /ops_control/log` | [ops-control § 4](ops-control.md#4-alert-log) |
 | Alarm Sound, Full Screen, How It Works, ⓘ | FE only | — |
 | Requests banner (School Bus) | `GET /bus_requests/alerts` | [parents § 6](school-bus-parents.md#6-alerts-and-the-0800-email) |
+
+---
+
+## Live Ops
+
+Today › Right Now › Live Ops (page id `lvops`; V5-D1, replaces Saved Live Views). Needs `vehicles` or `plans` (Convoy Admin: shared views, read only).
+Poll the board every 30 s.
+
+| Screen / element | API | Doc |
+| --- | --- | --- |
+| View tabs (order, last tab), empty state | `GET /live_views` | [live-ops § 1.1](live-ops.md#11-list-tabs) |
+| Tab drag, tab pick | `PUT /live_views/prefs` | [live-ops § 1.3](live-ops.md#13-tab-order-and-last-tab) |
+| New View / Edit View dialog, Delete | `GET /live_views/clients`, `POST`, `PATCH`, `DELETE /live_views/:id` | [live-ops § 1.2](live-ops.md#12-new--edit-view-dialog) |
+| Filters, KPIs, Needs Attention, status tabs, trip table, map | `GET /live_views/:id/board` | [live-ops § 2](live-ops.md#2-board) |
+| Trip drawer (row, Needs Attention item, bus on the map) | `GET /live_views/:id/runs/:key` | [live-ops § 3](live-ops.md#3-trip-drawer) |
+| Clock, Full Screen, map style / layers / Fit | FE only (map feeds as Live Map) | — |
 
 ---
 

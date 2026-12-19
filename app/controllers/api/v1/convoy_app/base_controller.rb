@@ -52,7 +52,7 @@ module Api
           render_session(token:, work_link: result[:work_link])
         end
 
-        # The session: { token, token_type, expires_at } after a log-in, and the account with this_phone.
+        # The session: { token, token_type, expires_at } after a log-in, the account with this_phone, and splash_audiences (V5-G1).
         # work_link: only when the Work tab has just created the account (ConvoyApp::WorkLogIn#work_link).
         def render_session(token: nil, work_link: nil)
           jwt = current_app_jwt
@@ -60,6 +60,7 @@ module Api
             data: {
               **(token ? { token:, token_type: "Bearer", expires_at: jwt.exp.iso8601 } : {}),
               account: AppAccountBlueprint.render_as_hash(jwt.app_account.decorate, jwt:),
+              splash_audiences: ::ConvoyApp::SplashAudiences.call(account: jwt.app_account),
               **(work_link ? { work_link: } : {})
             }
           }

@@ -29,7 +29,8 @@ module Api
         render json: { data: { kpis: page.kpis, spend: page.spend } }
       end
 
-      # GET /maintenance_visits/new?vehicle_id=&date=&start_time= — a blank visit: the bus's default driver that day, 2 hours.
+      # GET /maintenance_visits/new?vehicle_id=&date=&start_time=&end_time= — a blank visit: the bus's default driver that day;
+      # end_time = the picked range's end (Scheduler drag), else start + 2 hours.
       def new
         authorize MaintenanceVisit, :create?
         vehicle = Vehicle.kept.own.find(params.require(:vehicle_id))
@@ -37,7 +38,7 @@ module Api
         start = Clock.minutes(params[:start_time].presence || "09:00")
         driver = vehicle.default_driver_on(date)
         render json: { data: { vehicle_id: vehicle.id, plate: vehicle.plate, driver_id: driver.is_a?(Driver) ? driver.id : nil,
-                               date:, start_time: Clock.hm(start), end_time: Clock.hm([ start + 120, 1439 ].min),
+                               date:, start_time: Clock.hm(start), end_time: Clock.hm(Clock.minutes(params[:end_time].presence) || [ start + 120, 1439 ].min),
                                kind: "service", status: "scheduled", gst_on: true, gst_rate: 9, tyre_positions: vehicle.tyre_positions } }
       end
 

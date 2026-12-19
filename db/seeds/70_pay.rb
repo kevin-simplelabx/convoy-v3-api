@@ -17,7 +17,8 @@ with_company("SD") do
   if plan.periods.empty?
     types.each { |t| plan.plan_vehicle_types.find_or_create_by!(vehicle_type: t) }
     periods.each_with_index do |(name, days, ranges, priority, add), i|
-      period = plan.periods.create!(name:, days:, takes_priority: priority, position: i)
+      period = plan.periods.create!(name:, days:, position: i)
+      plan.update!(priority_period: period) if priority
       ranges.each { |from, to| period.ranges.create!(start_time: from, end_time: to) }
       types.each do |t|
         trip, hour = base.(t.seats)
@@ -56,7 +57,8 @@ with_company("SD") do
 end
 
 # Driver pay assignments: the second active driver moved to Monthly 2,400 on the 1st of this month (the others stay on
-# the default scheme); one driver is paid at Coach rates whatever bus they drive.
+# the default scheme); one driver is paid as Coach whatever bus they drive (an old-style row with no reason: `legacy`;
+# the Pay Rate Override samples with reasons are in 99zh).
 with_company("SD") do
   drivers = Driver.kept.active.order(:id).to_a
   monthly = PayScheme.kept.find_by!(name: "Monthly 2,400")
@@ -67,8 +69,9 @@ with_company("SD") do
     DriverPayScheme.recut!(d.id)
   end
   coach = SeedFiles.vehicle_types(Company.find_by!(code: "SD")).where("seats >= 40").first
-  if (d = drivers[2]) && coach && !d.pay_vehicle_types.exists?
-    d.pay_vehicle_types.new(company_id: d.company_id, vehicle_type: coach, starts_on: Date.current.beginning_of_month - 1.month).save!(validate: false)
+  if (d = drivers[2]) && coach && !d.pay_rate_overrides.exists?
+    d.pay_rate_overrides.new(company_id: d.company_id, vehicle_type: coach, mode: "as", legacy: true,
+                             starts_on: Date.current.beginning_of_month - 1.month).save!(validate: false)
   end
 end
 

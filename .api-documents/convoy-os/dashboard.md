@@ -24,7 +24,7 @@ widgets follow permissions. A Convoy Admin can read but not save a layout (`PUT`
 
 Widgets: `{ sections [{ key, title }], widgets [{ key, section, title, icon, page, link, cols, rows }], cols: 8, max_pages: 6 }`.
 `page` = the page id the widget's link opens (`opsctl`, `trips`, `scheduler`, `triphist`, `vehicles`, `drivers`, …: the same
-ids as [integration.md](../integration.md)); `link` = the link's label ("Ops Control", "Trip History", "Vehicles", …).
+ids as [integration.md](../integration.md)); `link` = the link's label ("Ops Overview", "Trip History", "Vehicles", …).
 
 | Key | Title | Who sees it |
 | --- | --- | --- |

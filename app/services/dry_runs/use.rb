@@ -3,17 +3,22 @@
 #   photo      a driver's photo becomes the first photo of the original stop; at most TripStop::MAX_PHOTOS stay (the oldest go)
 #   note       the driver's note is added to the original stop's driver note (a new line)
 #   times      School Run: every stop time follows the dry run from the first pick-up (and the trip's start / end follow the
-#              first / last stop); other trips: end time = start + the minutes driven; shuttles are refused
+#              first / last stop); other trips: end time = start + the minutes driven; shuttles are refused.
+#              V5-B2: the admin may edit first. `stop_times [{ stop_id, time }]` (School Run: every point, plain HH:MM, each the same
+#              or later than the one before; stop_id = the dry run's stop id) or `end_time` (other kinds, after the start) are saved
+#              as sent; without either the driven times are used as before.
 # Each stop / photo can be used once. A stop with no original (made from New Trip, trip deleted, stop removed) can't be used.
 module DryRuns
   class Use < ApplicationService
     ACTIONS = %w[photo note times].freeze
 
-    def initialize(dry:, user:, action:, id: nil)
+    def initialize(dry:, user:, action:, id: nil, stop_times: nil, end_time: nil)
       @dry = dry
       @user = user
       @action = action.to_s
       @id = id
+      @stop_times = stop_times
+      @end_time = end_time
     end
 
     def call
@@ -57,10 +62,48 @@ module DryRuns
 
     def times
       raise Error.new("A shuttle timetable is changed in the trip form", code: "shuttle") if @source.corporate_shuttle?
-      raise Error, "No drive time yet: the driver has not driven the first and last stop" unless @record.driven_minutes
+      edited = @stop_times.present? || @end_time.present?
+      raise Error, "No drive time yet: the driver has not driven the first and last stop" unless edited || @record.driven_minutes
 
-      save!(@source.school_run? ? school_run_times : end_time_only)
+      save!(attributes_for_times(edited))
       @dry.update!(times_used_at: Time.current)
+    end
+
+    def attributes_for_times(edited)
+      return (@source.school_run? ? school_run_times : end_time_only) unless edited
+
+      @source.school_run? ? edited_stop_times : edited_end_time
+    end
+
+    # School Run, edited: every point needs a time, each the same or later than the one before (plain HH:MM, no past midnight).
+    def edited_stop_times
+      msg = "Every stop needs a time, and each stop must be the same or later than the one before."
+      given = Array(@stop_times).to_h { [ it[:stop_id].to_i, parse_time(it[:time], msg, "stop_times") ] }
+      times = @record.stops.map { given[it.stop.id] || raise(Error.new(msg, code: "stop_times")) }
+      raise Error.new(msg, code: "stop_times") if times.each_cons(2).any? { |a, b| b < a }
+
+      rows = @record.stops.zip(times).filter_map { |row, time| (src = source_stop_of(row)) && { id: src.id, scheduled_time: time } }
+      raise Error, "None of the stops is on the original trip any more" if rows.empty?
+
+      { stops_attributes: rows, start_time: rows.first[:scheduled_time], end_time: rows.last[:scheduled_time] }
+    end
+
+    # Other kinds, edited: the end must be after the start; a trip with times at its stops moves its last stop too.
+    def edited_end_time
+      msg = "The end time must be after the start (#{Clock.hm(@source.start_time)})."
+      ends = parse_time(@end_time, msg, "end_time")
+      raise Error.new(msg, code: "end_time") if ends <= @source.start_time
+
+      last = @source.stops_in(1).reject(&:waypoint?).last
+      { end_time: ends, **(last&.scheduled_time ? { stops_attributes: [ { id: last.id, scheduled_time: ends } ] } : {}) }
+    end
+
+    def parse_time(value, message, code)
+      raise ArgumentError unless value.to_s.match?(/\A\d{1,2}:\d{2}\z/)
+
+      Clock.minutes(value.to_s).tap { raise ArgumentError if it >= 1440 }
+    rescue ArgumentError
+      raise Error.new(message, code:)
     end
 
     # end = start + the minutes driven. A trip with times at its stops (Ad Hoc) takes its end from the last stop's time, so that

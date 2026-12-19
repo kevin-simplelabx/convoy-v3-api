@@ -1,5 +1,7 @@
 # Create or edit a notice (Send Notice from the trip drawer, prefilled with the trip and its timing).
-# start: "now" or a time; the end is a period (5..30 min or any) or a time. Push and SMS sends are recorded.
+# start: "now" or a time; the end is a period (5..30 min or any) or a time. Who it goes to must suit what it is for
+# (Notices::Audiences: 422 audience_not_allowed / not_available_yet / dry_run). A notice in force now goes out at once
+# (ConvoyApp::Alerts::Notices: app deliveries + the push / SMS send rows); a scheduled one when it starts (AppAlertsJob).
 module Notices
   class Save < ApplicationService
     def initialize(notice:, attributes:, user:, start: "now", period_minutes: nil, run_keys: nil, route_ids: nil)
@@ -24,9 +26,9 @@ module Notices
         @notice.message = @notice.notice_template&.message if @notice.message.blank?
         set_runs
         set_routes
-        first = @notice.new_record?
+        check_audiences
         @notice.save!
-        record_sends if first
+        ::ConvoyApp::Alerts.safely { ::ConvoyApp::Alerts::Notices.call(notice: @notice) } if @notice.state == "active"
         @notice
       end
     end
@@ -63,8 +65,11 @@ module Notices
       allowed.each { |id| @notice.route_targets.build(school_route_id: id) }
     end
 
-    def record_sends
-      %w[push sms].each { |ch| @notice.deliveries.create!(channel: ch) if @notice.public_send(:"#{ch}?") }
+    # Only once the trip / school is picked (else the model says what is missing).
+    def check_audiences
+      return if @notice.for_trip? ? @notice.trip.nil? : @notice.school.nil?
+
+      Audiences.for(@notice).check!(@notice.audiences)
     end
   end
 end

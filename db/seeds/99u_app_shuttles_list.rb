@@ -45,7 +45,7 @@ with_company("SD") do
     type = ->(seats) { VehicleType.find_by!(key: seats > 13 ? "mb23" : "van").id }
 
     stop = lambda do |position, name, lat, lng, note, use: "both", site: nil, sv: false|
-      { position:, name:, lat:, lng:, driver_note: note, use:, client_site_id: site&.id, street_view_url: sv ? street_view.(lat, lng) : nil }
+      { position:, name:, lat:, lng:, driver_note: note, rider_note: note, use:, client_site_id: site&.id, street_view_url: sv ? street_view.(lat, lng) : nil }
     end
     routes = [
       { label: "ECO CBP", title: "East Coast to Changi Business Park", color: "#7B4BC0", plate: "PD7781C", no_fixed_bus: true,
@@ -128,8 +128,8 @@ ActsAsTenant.with_tenant(taipei) do
         v.save!
       end.id
     end
-    l2 = { name: "TPKD, L2 Entrance", lat: 25.013, lng: 121.468, driver_note: "L2 Entrance", use: "do", client_site_id: tpkd.id }
-    at = ->(position, name, lat, lng, note, use: "both") { { position:, name:, lat:, lng:, driver_note: note, use: } }
+    l2 = { name: "TPKD, L2 Entrance", lat: 25.013, lng: 121.468, driver_note: "L2 Entrance", rider_note: "L2 Entrance", use: "do", client_site_id: tpkd.id }
+    at = ->(position, name, lat, lng, note, use: "both") { { position:, name:, lat:, lng:, driver_note: note, rider_note: note, use: } }
     [
       { label: "B", title: "Taipei City to Banqiao", color: "#3267D6", bus: buses[0],
         stops: [ at.(0, "TPE101, Xinyi Rd.", 25.0339, 121.5645, "Xinyi Rd. side", use: "pu"), at.(1, "MRT Banqiao", 25.0143, 121.4625, "Exit 2 bus bay"), l2.merge(position: 2) ],

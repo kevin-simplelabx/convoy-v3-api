@@ -40,6 +40,16 @@ RSpec.describe FleetPlan::Rules do
     end
   end
 
+  describe ".shared_lines" do
+    it "splits each cost over the buses running trips, a line rounded to cents; no bus, no lines" do
+      cfg = config.with(shared: [ { id: 1, name: "Rent", amount: 100.to_d }, { id: 2, name: "Software", amount: 800.to_d } ])
+      expect(described_class.shared_lines(cfg, 3)).to eq([ { id: 1, name: "Rent", total: 100, split_over: 3, amount: 33.33.to_d },
+                                                           { id: 2, name: "Software", total: 800, split_over: 3, amount: 266.67.to_d } ])
+      expect(described_class.shared_lines(cfg, 0)).to eq([])
+      expect(described_class.shared_lines(config, 2)).to eq([])
+    end
+  end
+
   describe ".fixed_standard" do
     it "sample 13-seater: instalment 3200 + insurance 2000/yr + road tax 600/yr; big buses are empty until set" do
       expect(described_class.fixed_standard(config, nil, 13)[:total]).to eq(3416.67)

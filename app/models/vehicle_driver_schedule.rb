@@ -53,6 +53,7 @@ class VehicleDriverSchedule < ApplicationRecord
   validates :start_time, numericality: { only_integer: true, in: 0...1440 }
   validate :own_vehicle
   validate :active_driver, if: :driver
+  validates :driver, assignable_driver: true
 
   # Entries in force on a date: per vehicle, the latest one starting on or before the date (a change during the day counts
   # for the whole day).

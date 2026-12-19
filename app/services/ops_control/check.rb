@@ -4,7 +4,7 @@ module OpsControl
   class Check
     Hit = Data.define(:kind, :severity, :message)
 
-    attr_reader :occ, :hits
+    attr_reader :occ, :hits, :now, :session, :last_seen
 
     # session: the driver's current app sign-in (nil = not logged in); last_seen: when the driver was last in the app.
     def initialize(occ, now:, session:, last_seen:)
@@ -80,6 +80,13 @@ module OpsControl
       names.size > 1 ? "#{names.first} to #{names.last}" : names.first
     end
 
+    def live = @occ.vehicle&.live_position
+    def planned = @planned ||= Occurrences::Stops.planned(@occ)
+    # The Driver app's points (a School Bus run with its school): Point n = index + 1.
+    def points = @points ||= Occurrences::Stops.points(@occ)
+    def school? = @occ.school_route_id.present? || !!@occ.trip&.school_run?
+    def status = @status ||= Status.new(self)
+
     private
 
     def app_status
@@ -107,8 +114,6 @@ module OpsControl
       [ Hit.new("early", 0, "Started early: #{minutes} min before first pick-up (Start Trip Early). No action needed") ]
     end
 
-    def live = @occ.vehicle&.live_position
-    def planned = @planned ||= Occurrences::Stops.planned(@occ)
     def first_stop = planned.first
     def first_event = @occ.stop_events.min_by(&:position)
     def gps_lost? = ping_minutes.to_i >= GPS[0]

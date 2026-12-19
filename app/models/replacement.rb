@@ -98,6 +98,7 @@ class Replacement < ApplicationRecord
   validate { errors.add(:base, "Pick the run") if for_run? && trip_id.nil? && school_route_id.nil? }
   validates :vehicle, presence: { message: "must be picked" }, if: -> { kind_veh? || kind_crew? || kind_hand? }
   validate :new_driver_given, if: :kind_drv?
+  validates :driver, :operator_driver, assignable_driver: true
   validates :handover_stop, :handover_time, presence: true, if: :kind_hand?
   validates :pay_split, presence: true, if: :kind_hand?
   validates :original_share, numericality: { only_integer: true, in: 0..100 }, if: -> { kind_hand? && pay_to_split? }

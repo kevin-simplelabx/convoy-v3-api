@@ -29,6 +29,7 @@ class FleetPlanSetting < ApplicationRecord
   belongs_to :company
   has_many :fixed_lines, -> { order(:id) }, class_name: "FleetPlanFixedLine", dependent: :destroy, inverse_of: :setting
   has_many :rates, -> { order(:id) }, class_name: "FleetPlanRate", dependent: :destroy, inverse_of: :setting
+  has_many :shared_costs, -> { order(:position, :id) }, class_name: "FleetPlanSharedCost", dependent: :destroy, inverse_of: :setting
 
   validates :target_small, :target_big, :stretch_pct, numericality: { greater_than_or_equal_to: 0 }
 
@@ -55,6 +56,7 @@ class FleetPlanSetting < ApplicationRecord
     FleetPlan::Config.new(
       target_small:, target_big:, stretch_pct:,
       fixed: fixed_lines.to_h { [ it.line, { small: it.small_amount, big: it.big_amount, source: it.source } ] },
+      shared: shared_costs.select { it.amount.positive? }.map { { id: it.id, name: it.name, amount: it.amount } },
       rates: rates.to_h { [ it.energy, { small: { energy: it.small_energy, maintenance: it.small_maintenance }, big: { energy: it.big_energy, maintenance: it.big_maintenance } } ] }
     )
   end

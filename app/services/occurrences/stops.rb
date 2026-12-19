@@ -7,7 +7,7 @@ module Occurrences
   module Stops
     module_function
 
-    # [{ position, name, use, planned_time, planned_minute, lat, lng, note }]
+    # [{ position, name, use, planned_time, planned_minute, lat, lng, note (driver only), rider_note (riders / parents) }]
     def planned(occ) = entries(occ).map(&:first)
 
     # The Driver app's points: planned plus the address, notes, photos, Street View, pick-up / drop-off, the road pins
@@ -18,14 +18,33 @@ module Occurrences
       end
       return list unless occ.school_route
 
-      school = occ.school_route.plan.school
       am = occ.school_route.plan.session == "am"
-      point = { position: list.size, name: school.name, use: am ? "do" : "pu", planned_time: Clock.hm(am ? occ.end_time : occ.start_time),
-                planned_minute: am ? occ.end_time : occ.start_time, lat: school.lat, lng: school.lng, note: nil,
-                address: [ school.address, school.postal && "Singapore #{school.postal}" ].compact_blank.join(", ").presence,
-                school: true, pickup: !am, dropoff: am, waypoint: false, photos: [], street_view_url: nil, vias: [] }
+      point = school_point(occ, list.size).merge(photos: [], street_view_url: nil, vias: [])
       list.each { |s| s.merge!(pickup: am, dropoff: !am) }
       am ? list + [ point ] : [ point ] + list
+    end
+
+    # The Driver app's points without the details (Ops Overview): planned + pickup / dropoff / waypoint / school, the
+    # school added as in detailed. Point n = index + 1.
+    def points(occ)
+      list = planned(occ)
+      if occ.school_route
+        am = occ.school_route.plan.session == "am"
+        list.each { |s| s.merge!(pickup: am, dropoff: !am, waypoint: false, school: false) }
+        point = school_point(occ, list.size)
+        return am ? list + [ point ] : [ point ] + list
+      end
+      list.each { |s| s.merge!(pickup: s[:use].in?(%w[pu both]), dropoff: s[:use].in?(%w[do both]), waypoint: s[:use] == "via", school: false) }
+    end
+
+    # A School Bus run's school as a point: the drop-off in the morning (last), the pick-up in the afternoon (first).
+    def school_point(occ, position)
+      school = occ.school_route.plan.school
+      am = occ.school_route.plan.session == "am"
+      { position:, name: school.name, use: am ? "do" : "pu", planned_time: Clock.hm(am ? occ.end_time : occ.start_time),
+        planned_minute: am ? occ.end_time : occ.start_time, lat: school.lat, lng: school.lng, note: nil, rider_note: nil,
+        address: [ school.address, school.postal && "Singapore #{school.postal}" ].compact_blank.join(", ").presence,
+        school: true, pickup: !am, dropoff: am, waypoint: false }
     end
 
     def entries(occ)
@@ -33,7 +52,7 @@ module Occurrences
         return occ.school_route.stops.each_with_index.map do |s, i|
           minute = s.scheduled_time && s.scheduled_time + occ.shift_minutes
           [ { position: i, name: s.name, use: nil, planned_time: Clock.hm(minute), planned_minute: minute, lat: s.lat, lng: s.lng,
-              note: nil }, s ]
+              note: nil, rider_note: nil }, s ]
         end
       end
       trip = occ.trip
@@ -54,7 +73,7 @@ module Occurrences
         end
         minute += occ.shift_minutes if minute
         [ { position: i, name: s.name_in(direction), use: s.use_in(direction), planned_time: Clock.hm(minute), planned_minute: minute, lat: s.lat, lng: s.lng,
-            note: s.driver_note }, s ]
+            note: s.driver_note, rider_note: s.rider_note }, s ]
       end
     end
 

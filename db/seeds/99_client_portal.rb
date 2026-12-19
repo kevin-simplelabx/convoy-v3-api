@@ -19,7 +19,7 @@ with_company("SD") do
 
   shuttle = Trip.kept.find_by(client: google, kind: "corporate_shuttle")
   if shuttle && !Notice.exists?(trip: shuttle, message: "From Monday the 18:00 run leaves from Tower 2 lobby")
-    Notice.create!(company_id: shuttle.company_id, audience: "trip", trip: shuttle, message: "From Monday the 18:00 run leaves from Tower 2 lobby",
-                   starts_at: Time.current.beginning_of_day - 1.day, ends_at: Time.current.end_of_day + 7.days, banner: true, push: true, created_by: ops)
+    Notice.create!(company_id: shuttle.company_id, audience: "trip", trip: shuttle, audiences: %w[riders], channels: %w[banner push], message: "From Monday the 18:00 run leaves from Tower 2 lobby",
+                   starts_at: Time.current.beginning_of_day - 1.day, ends_at: Time.current.end_of_day + 7.days, created_by: ops)
   end
 end

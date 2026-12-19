@@ -399,9 +399,9 @@ RSpec.describe "Convoy App shuttles" do
       expect(saturday[:stops].pluck(:name, :time)).to eq([ [ "Labrador Park MRT", nil ], [ "Alexandra Road", nil ], [ "Mapletree Business City", nil ] ])
     end
 
-    it "sends each stop's photos, Street View link and the description drivers and riders see (V3 H2), also on a day with no service" do
+    it "sends each stop's photos, Street View link and the rider note, never the driver note (V3 H2, V5-F1), also on a day with no service" do
       within_tenant(company) do
-        f[:labrador].update!(driver_note: "Bus bay outside Exit A", street_view_url: "https://maps.google.com/?cbll=1.2722,103.8026")
+        f[:labrador].update!(driver_note: "Gate code 4412, park behind the kiosk", rider_note: "Bus bay outside Exit A", street_view_url: "https://maps.google.com/?cbll=1.2722,103.8026")
         f[:labrador].photos.create!(company_id: company.id, photo: fixture_file_upload("photo.png", "image/png"))
       end
       r = rider
@@ -411,6 +411,9 @@ RSpec.describe "Convoy App shuttles" do
       expect(alexandra).to include(note: nil, photos: [], street_view_url: nil)
       closed = route(r, date: "2026-11-21")[:data][:stops].first
       expect(closed).to include(note: "Bus bay outside Exit A", photos: [ a_hash_including(content_type: "image/png") ])
+      expect(response.body).not_to include("Gate code 4412")
+      get "#{base(r)}/routes/#{f[:trip].id}", params: { date: "2026-11-21" }, headers: r[:h]
+      expect(response.body).not_to include("Gate code 4412")
       expect(route(r)[:data][:route]).to include(route_label: "MBC Campus Shuttle", shape: "both", directions: [ a_hash_including(dest: "To Mapletree Business City"), a_hash_including(dest: "To Labrador Park MRT") ])
     end
 

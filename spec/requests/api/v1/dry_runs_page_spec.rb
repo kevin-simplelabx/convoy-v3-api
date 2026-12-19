@@ -234,6 +234,18 @@ RSpec.describe "Dry Runs page (V4-D3)" do
       expect(json[:data][:uses][:times_used_at]).to be_present
     end
 
+    it "uses the edited end time, shows current / driven / prefill, and refuses an end that is not after the start" do
+      get api_v1_dry_run_path(dry.id)
+      expect(json[:data][:uses][:end_time]).to include(start: "08:00", prefill: "08:59")
+      expect(json[:data][:stops].first).to include(current: "08:00", driven: "08:00", prefill: "08:00")
+      post use_times_api_v1_dry_run_path(dry.id), params: { end_time: "08:00" }
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(json.dig(:error, :message)).to eq("The end time must be after the start (08:00).")
+      post use_times_api_v1_dry_run_path(dry.id), params: { end_time: "09:15" }
+      expect(response).to have_http_status(:ok), json.inspect
+      expect(within_tenant(company) { f[:source].reload.end_time_hm }).to eq("09:15")
+    end
+
     it "refuses a shuttle and says so on the record" do
       within_tenant(company) { Trip.where(id: f[:source].id).update_all(kind: "corporate_shuttle") } # rubocop:disable Rails/SkipsModelValidations
       get api_v1_dry_run_path(dry.id)
@@ -282,6 +294,54 @@ RSpec.describe "Dry Runs page (V4-D3)" do
       expect(within_tenant(company) { sr.stops.order(:position).map(&:scheduled_time_hm) }).to eq(%w[06:30 06:55 07:29])
       expect([ sr.start_time_hm, sr.end_time_hm ]).to eq(%w[06:30 07:29])
       expect(json[:data][:uses]).to include(times_kind: "school_run")
+    end
+  end
+
+  describe "use edited times on a School Run" do
+    let(:sr) do
+      within_tenant(company) do
+        Trips::Save.call(trip: Trip.new, user: f[:admin], attributes: {
+          kind: "school_run", session: "am", client_id: f[:client].id, title: "St. Stephen's AM", starts_on: "2026-11-04", start_time: "06:30", end_time: "07:30", days: [ 1, 2, 3, 4, 5 ],
+          end_mode: "never", pax: 20, price: 300, trip_value: 40,
+          stops_attributes: [ { position: 0, name: "Block 1", use: "pu", lat: 1.30, lng: 103.80, scheduled_time: "06:30" },
+                              { position: 1, name: "Block 2", use: "pu", lat: 1.31, lng: 103.81, scheduled_time: "06:45" },
+                              { position: 2, name: "St. Stephen's", use: "do", lat: 1.32, lng: 103.82, scheduled_time: "07:30" } ],
+          vehicle_requirements_attributes: [ { vehicle_type_id: f[:type].id, count: 1 } ], vehicle_slots_attributes: [ { slot_no: 1, vehicle_id: f[:bus].id } ]
+        }).trip
+      end
+    end
+    let(:run) do
+      within_tenant(company) do
+        Trips::CreateDryRun.call(source: Trip.includes(:stops, :route_vias, :vehicle_requirements, runs: :times).find(sr.id), user: f[:admin],
+                                 params: { date: "2026-11-02", start_time: "06:30", vehicle_id: f[:bus].id, goal: "time", photo_mode: "none" })
+      end
+    end
+    let(:stop_ids) { run.dry_run && within_tenant(company) { run.stops.reject(&:waypoint?).sort_by(&:position).map(&:id) } }
+
+    before { finish!(dry_run: run.dry_run) }
+
+    it "shows current, driven and prefill per stop" do
+      get api_v1_dry_run_path(run.dry_run.id)
+      expect(json[:data][:stops].map { it.slice(:current, :prefill) }).to eq([ { current: "06:30", prefill: "06:30" }, { current: "06:45", prefill: "06:55" }, { current: "07:30", prefill: "07:29" } ])
+      expect(json[:data][:uses][:end_time]).to be_nil
+    end
+
+    it "saves the times as sent and moves the trip's start and end" do
+      post use_times_api_v1_dry_run_path(run.dry_run.id), params: { stop_times: stop_ids.zip(%w[06:30 06:50 07:30]).map { |id, t| { stop_id: id, time: t } } }
+      expect(response).to have_http_status(:ok), json.inspect
+      expect(within_tenant(company) { sr.reload.stops.order(:position).map(&:scheduled_time_hm) }).to eq(%w[06:30 06:50 07:30])
+      expect(json[:data][:uses][:times_used_at]).to be_present
+    end
+
+    it "refuses a time that goes back, a missing point and a time that is not HH:MM" do
+      times = ->(list) { { stop_times: stop_ids.zip(list).map { |id, t| { stop_id: id, time: t } } } }
+      [ %w[06:30 06:20 07:30], [ "06:30", "", "07:30" ], %w[06:30 6:5x 07:30] ].each do |list|
+        post use_times_api_v1_dry_run_path(run.dry_run.id), params: times.call(list)
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(json.dig(:error, :message)).to eq("Every stop needs a time, and each stop must be the same or later than the one before.")
+      end
+      post use_times_api_v1_dry_run_path(run.dry_run.id), params: { stop_times: times.call(%w[06:30 06:50])[:stop_times] }
+      expect(response).to have_http_status(:unprocessable_content)
     end
   end
 

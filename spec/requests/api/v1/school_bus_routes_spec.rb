@@ -128,7 +128,7 @@ RSpec.describe "School Bus routes on the Scheduler" do
   end
 
   it "sends a school notice to some of its routes" do
-    post api_v1_notices_path, params: { notice: { audience: "school", school_id: f[:school].id, to_parents: true, banner: true, message: "Heavy rain, buses may be late" },
+    post api_v1_notices_path, params: { notice: { audience: "school", school_id: f[:school].id, audiences: %w[parents], channels: %w[banner], message: "Heavy rain, buses may be late" },
                                         period_minutes: 30, route_ids: [ f[:route].id ] }, as: :json
     expect(json[:data]).to include(route_ids: [ f[:route].id ], state: "active")
 
@@ -151,7 +151,7 @@ RSpec.describe "School Bus routes on the Scheduler" do
     get api_v1_school_routes_path(f[:school]), params: { date: "2026-09-30" }
     expect(json[:data]).to eq([])
 
-    post api_v1_notices_path, params: { notice: { audience: "school", school_id: f[:school].id, to_parents: true, banner: true, message: "Late" },
+    post api_v1_notices_path, params: { notice: { audience: "school", school_id: f[:school].id, audiences: %w[parents], channels: %w[banner], message: "Late" },
                                         period_minutes: 30, route_ids: [ draft.id ] }, as: :json
     expect(json.dig(:error, :message)).to eq("Pick routes in use at this school")
   end

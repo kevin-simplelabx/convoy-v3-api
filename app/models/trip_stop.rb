@@ -13,6 +13,7 @@
 #  photo_asked     :boolean          default(FALSE), not null
 #  position        :integer          not null
 #  return_name     :string
+#  rider_note      :text
 #  scheduled_time  :integer
 #  street_view_url :string
 #  use             :string           default("both"), not null
@@ -46,7 +47,11 @@ class TripStop < ApplicationRecord
   USES = { "pu" => "Pick-up", "do" => "Drop-off", "both" => "Pick-up and Drop-off", "via" => "Waypoint Only" }.freeze
   MAX_PHOTOS = 3
 
+  MAX_RIDER_NOTE = 500
+
   normalizes :street_view_url, with: -> { it.presence }
+  # V5-F1: the note riders and parents see with the stop (driver_note is for the driver only).
+  normalizes :rider_note, with: -> { it.strip.presence }
 
   belongs_to :trip, inverse_of: :stops
   belongs_to :client_site, optional: true
@@ -65,6 +70,7 @@ class TripStop < ApplicationRecord
   validates :position, presence: true
   validates :lat, numericality: { in: -90..90 }, allow_nil: true
   validates :lng, numericality: { in: -180..180 }, allow_nil: true
+  validates :rider_note, length: { maximum: MAX_RIDER_NOTE }
   validate :photo_limit
 
   def waypoint? = use_via?

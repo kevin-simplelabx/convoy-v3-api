@@ -1,7 +1,7 @@
 # Convoy Admin — API Guide
 
 The Convoy Admin menus (only for Convoy staff, role `convoy_admin`): **Transport Companies**, **Message Terms**,
-**Discover**, **Company Leads**, **App Releases**. Company users get `403`. Conventions are in [README.md](../README.md); paths start with `/api/v1`.
+**Discover**, **Company Leads**, **App Releases**, **Regions**, **Sign-ups**. Company users get `403`. Conventions are in [README.md](../README.md); paths start with `/api/v1`.
 These are Convoy's own records, so no company needs to be picked first.
 
 ## Contents
@@ -14,6 +14,8 @@ These are Convoy's own records, so no company needs to be picked first.
 6. [Schools to Check](#6-schools-to-check)
 7. [App Releases](#7-app-releases)
 8. [Partner Apps](#8-partner-apps)
+9. [Regions](#9-regions)
+10. [Sign-ups](#10-sign-ups)
 
 ---
 
@@ -21,13 +23,14 @@ These are Convoy's own records, so no company needs to be picked first.
 
 | Action | Call |
 | --- | --- |
-| List | `GET /companies` (`q[name_i_cont]`) |
+| List | `GET /companies` (`q[name_i_cont]`, or a plain `?q=text` over name, code, UEN, ops email and the Super Admin's name / email; `?sort=newest` = newest sign-up first, else by name) |
 | New Company → Create Company | `POST /companies { company: { name, code? }, admin: { name, email, password } }` |
 | External Vehicles limit, School Run / Corporate Shuttle / Route List Import switches, Personal Bookings | `PATCH /companies/:id { company: { external_vehicle_cap, school_run_enabled, corporate_shuttle_enabled, route_list_import_enabled, accepts_personal_bookings } }` |
 | Verified badge (Driver app) | `PATCH /companies/:id { company: { verified: true \| false } }` (Convoy Admin only; ignored from a company's own user) |
 | Open (work inside a company) | `PATCH /session { company_id }` |
 
-Row (Convoy Admin view): the company fields plus `admin { name, email }`, `schools_count`, `users_count`, `created_at`,
+Row (Convoy Admin view): the company fields plus `admin { name, email, mobile }` (the Super Admin = the contact),
+`uen`, `usage`, `activated_at`, `fleet_size`, `drivers_connected` (§ 10.2), `schools_count`, `users_count`, `created_at`,
 `external_vehicle_cap`, `school_run_enabled`, `corporate_shuttle_enabled`, `route_list_import_enabled`, `verified` + `verified_at`
 (Convoy checked the business registration: drivers see **Verified**, else **Unverified** on the connection request and the
 Company Profile; SimpleDrive in the seed, the other companies are not), `accepts_personal_bookings` (the company takes
@@ -342,3 +345,90 @@ Prototype `{id, name, android, ios}` = `{ id, name, android_package, ios_app_id 
 `422`: "Name is already on the list" (any case); "Enter the Android package id or the Apple App Store id" (one of the two is needed);
 package id "looks wrong, e.g. com.grab.driver"; App Store id is the number in the store link. An app with `active: false` stays on trips
 that already use it but cannot be picked for a trip (`422` "Partner app is switched off").
+
+## 9. Regions
+
+Convoy Admin only (Platform > Regions). Singapore, Taiwan, Malaysia, Thailand and Hong Kong, each with the **Open** switch and
+the count of driver accounts and companies in it. An open region can be picked on the Driver app's Select Your Region screen;
+a closed one shows "Coming soon" and refuses log-in and sign-up codes. Singapore is open by default; at least one stays open.
+`GET /countries` (Company Settings) is the same table: its `live` is the region's `open`.
+
+| Screen | Call | Result |
+| --- | --- | --- |
+| Page opens | `GET /regions` | `{ data: [ { code, name, open, currency, phone_prefix, drivers, companies, changed_by, changed_at } ], meta: { count, last_change } }`, fixed order SG, TW, MY, TH, HK. `drivers` = every driver account in the region, `companies` = every company. `meta.last_change` = `{ region, by, at }` of the latest switch, or `null` before any ("Singapore only (default)") |
+| Open switch | `PATCH /regions/:code { open: true \| false }` (code any case) | `{ data: region, meta: { last_change } }`; the page shows "{Region} is open for sign-ups" / "{Region} shows as Coming Soon" |
+
+`422` `code: "last_open"`, message "Keep at least one region open" (closing the only open region). `404` unknown code, `403` for
+anyone but Convoy Admin. Switching to the state it already has changes nothing (no new "last change").
+
+## 10. Sign-ups
+
+Convoy Admin only (Platform > Sign-ups, V5-A4): two tabs, **Drivers** and **Transport Companies**, one search box each.
+Tab labels: `meta.counts { drivers, companies }` of `GET /driver_accounts` (totals, not filtered).
+
+### 10.1 Drivers
+
+| Screen | Call | Result |
+| --- | --- | --- |
+| Tab opens / search | `GET /driver_accounts?q=&page=` | Newest sign-up first. `q` matches name, mobile (digits; spaces and `+` ignored, 3+ digits), email, or the name of a connected company. `{ data: [account], meta: { page, limit, count, pages, counts: { drivers, companies } } }` |
+| Edit details → Save Changes | `PATCH /driver_accounts/:id { driver_account: { name, phone, email, country } }` | `{ data: account }`, flash "Driver details saved" |
+| Suspend → Suspend | `POST /driver_accounts/:id/suspend { reason }` | `{ data: account }`, flash "{name} is suspended" |
+| Lift Suspension | `POST /driver_accounts/:id/lift` | `{ data: account }`, flash "{name} can log in again" (no confirm, as the prototype) |
+| Delete account → Delete Account | `DELETE /driver_accounts/:id` | **204**, flash "Driver account deleted" |
+| One account | `GET /driver_accounts/:id` | `{ data: account }` |
+
+Account:
+
+```json
+{ "id": 12, "name": "Kelvin Ong", "preferred_name": null, "phone": "+6593775502", "phone_display": "+65 9377 5502",
+  "email": "kelvin.ong88@gmail.com", "country": "SG", "region": { "code": "SG", "name": "Singapore" },
+  "signed_up_at": "2026-11-08T10:02:00+08:00", "last_sign_in_at": "2026-12-18T07:41:00+08:00",
+  "status": "active", "suspension": null, "deletion_on": null, "connected_count": 2,
+  "connections": [
+    { "key": "driver-41", "company": { "id": 1, "name": "SimpleDrive" }, "operator": null, "status": "active", "since": "2026-11-09T09:00:00+08:00" },
+    { "key": "operator_driver-7", "company": { "id": 1, "name": "SimpleDrive" }, "operator": "Hup Seng", "status": "pending", "since": "2026-12-17T10:00:00+08:00" } ] }
+```
+
+- `status`: `active` | `suspended`; `suspension`: `{ reason, at, by }` while suspended (row "Suspended: {reason}", opacity .75), else `null`.
+- `connections`: every company record of the person that is a connection: `active` (since = joined), `pending` (an
+  invitation; since = invited), `ended` (left the company; since = left). Declined and deleted records are left out. Sorted
+  Active, Pending, Ended, then company name. `operator` = the managed operator's name for an operator driver, else `null`.
+  Chip tooltip "{Status} since {date}".
+- `connected_count`: connections not ended ("N companies"; 0 = "Not connected").
+- `deletion_on`: the date the driver's own Delete Account (30-day grace) removes it, else `null` (no badge in the prototype).
+
+**Edit details**: `name` and `phone` required (`422` "Enter the driver's name" / "Enter a valid mobile number", phone with
+`+` and the dial code; spaces are fine). `email` optional (`""` clears). `country` = any region code, open or not (`GET /regions`).
+A new mobile must be free: `422` "That number is already used for another Driver account" / "{Company} already has another
+driver with that number. Ask them to change it first". The companies' pending and active records take the new number (as when
+the driver changes it in the app; past companies keep the old one). A new mobile or email shows as **not verified** until the
+driver uses it. Only send what changed, or all four.
+
+**Suspend**: `reason` required (`422 reason_required` "Give a reason"; ≤ 300). `422 already_suspended` / `not_suspended` on a
+second Suspend / Lift. While suspended the driver is signed out everywhere, cannot sign in (`403 suspended` in the app), and
+cannot be **given** new work by any company (`422`, below); companies see `account_suspended: true` on the driver
+(Drivers and Operator Drivers rows, Driver Details: show **Suspended by Convoy**). Work given before the suspension stays.
+
+**Delete account**: at once (no 30-day grace). The person leaves every company first (active → Past Drivers, pending
+invitations → declined), is signed out everywhere, then the account, profile, licences, photos and their audit rows are
+removed. Each company keeps its own driver record and trip history under the driver's name. Cannot be undone.
+
+New work refused for a suspended driver (`422`, the message names the driver or the field): default driver of a bus
+(`details.driver` "Driver is suspended by Convoy and cannot be given trips"), Replacement driver (own or operator driver),
+putting an operator driver on a bus, Plan draft **Change driver**.
+
+### 10.2 Transport Companies
+
+`GET /companies?sort=newest&q=` (the § 1 list; `q` = name, code, UEN, ops email, Super Admin name / email). Per row:
+
+| Field | Shown |
+| --- | --- |
+| `uen` | "UEN 201912345K", `null` → "No UEN yet" |
+| `country` | Region name (`GET /regions`) |
+| `admin { name, email, mobile }` | Contact line "name · email · mobile" (the Super Admin) |
+| `created_at` | "Signed up {date}" |
+| `usage` | `new` → **New**, `using` → **Using Convoy** (`activated_at` = when its first run ended; set once), `suspended` → **Suspended** (`status`) |
+| `fleet_size` | "N vehicles": own vehicles, not deleted (operator buses left out) |
+| `drivers_connected` | "N drivers connected": Driver accounts with a pending or active record (own or operator driver), each person once |
+
+A row opens Transport Companies (§ 1).

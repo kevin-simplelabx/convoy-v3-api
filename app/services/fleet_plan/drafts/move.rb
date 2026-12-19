@@ -11,6 +11,8 @@ module FleetPlan
       end
 
       def call
+        raise Error.new("Move an unconfirmed trip with PATCH /fleet_plan/unconfirmed_trips/:id", code: "unconfirmed_trip") if Unconfirmed.id_from(@key)
+
         vehicle = @vehicle_id && Vehicle.kept.find_by(id: @vehicle_id)
         raise Error, "That bus is no longer in use" if @vehicle_id && vehicle.nil?
 

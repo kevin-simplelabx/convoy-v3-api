@@ -5,6 +5,13 @@ class TripOccurrenceBlueprint < ApplicationBlueprint
          :issue_reason, :issue_raised_at, :cancelled_at, :ended_at, :starts_at, :ends_at, :ends_next_day, :overridden_fields, :lock_version,
          :replacement_id, :trip_assignment_id
   field(:route_stops) { |o| o.route_stops }
+  # This Date Only: why the time changed (card icon + tooltip); null at the usual time.
+  field(:time_change) { |o| o.time_change_info }
+  # Driver Time Off over this run on its bus, not marked Keep (Scheduler only; tooltip "Driver {name}: {label} at this time").
+  field(:time_off, if: ->(_name, _o, options) { options.key?(:time_offs) }) do |o, options|
+    t = options[:time_offs][[ o.id, o.date ]]
+    t && { id: t.id, driver_name: t.person&.name, kind: t.kind, label: t.label, from: t.span_hm.first, to: t.span_hm.last }
+  end
   field(:client_name) { |o| o.client&.name }
   field(:start_time) { |o| o.start_time_hm }
   field(:end_time) { |o| o.end_time_hm }
@@ -37,14 +44,16 @@ class TripOccurrenceBlueprint < ApplicationBlueprint
   end
 
   view :drawer do
+    # Why the Time Changed block: the time change with its files.
+    field(:time_change) { |o| o.time_change_info(files: true) }
     field(:replacement) { |o| o.replacement && ReplacementBlueprint.render_as_hash(o.replacement.decorate) }
     # The banner notice active on this run now (shown at the top of the drawer).
     field(:notice) do |o|
       n = if o.school_route_id
-            Notice.active_at(Time.current).for_school.where(school_id: o.school&.id, banner: true).includes(:route_targets, :created_by)
+            Notice.active_at(Time.current).for_school.banners.where(school_id: o.school&.id).includes(:route_targets, :created_by)
                   .order(:starts_at).find { |x| x.covers_route?(o.school_route_id) }
       else
-            Notice.active_at(Time.current).where(trip_id: o.trip_id, banner: true).includes(:created_by, runs: :trip_run).order(:starts_at).find { |x| x.covers_run?(o.trip_run_id) }
+            Notice.active_at(Time.current).banners.where(trip_id: o.trip_id).includes(:created_by, runs: :trip_run).order(:starts_at).find { |x| x.covers_run?(o.trip_run_id) }
       end
       n && { id: n.id, message: n.message, ends_at: n.ends_at, by: n.created_by&.name }
     end

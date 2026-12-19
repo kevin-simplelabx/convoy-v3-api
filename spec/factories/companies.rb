@@ -5,6 +5,7 @@
 #
 #  id                        :bigint           not null, primary key
 #  accepts_personal_bookings :boolean          default(FALSE), not null
+#  activated_at              :timestamptz
 #  business_units_enabled    :boolean          default(FALSE), not null
 #  code                      :string(6)        not null
 #  corporate_shuttle_enabled :boolean          default(TRUE), not null
@@ -39,6 +40,7 @@
 #  time_format               :string           default("24"), not null
 #  timezone                  :string           default("Asia/Singapore"), not null
 #  tour_done_at              :datetime
+#  uen                       :string(20)
 #  verified_at               :datetime
 #  website                   :string
 #  created_at                :datetime         not null
@@ -49,9 +51,11 @@
 #
 #  index_companies_on_code               (code) UNIQUE
 #  index_companies_on_country_set_by_id  (country_set_by_id)
+#  index_companies_on_uen                (uen) UNIQUE WHERE (uen IS NOT NULL)
 #
 # Foreign Keys
 #
+#  fk_rails_...  (country => regions.code)
 #  fk_rails_...  (country_set_by_id => users.id)
 #
 FactoryBot.define do

@@ -13,6 +13,7 @@ page id is in brackets after each heading (`v.<page>` in the prototype).
 
 | Screen / button | Call | Doc |
 | --- | --- | --- |
+| Splash taglines (pick on the phone by `splash_audiences`, kids by age) | `GET /app/taglines` (public, `ETag`); `splash_audiences` in the session | [auth § 10.4](auth.md#104-splash-taglines-get-apptaglines-public), [§ 10.1](auth.md#101-app-start-get-appsession) |
 | Tabs Mobile \| Email \| Work, the format checks | FE only (the server checks again: `422`) | [auth § 1](auth.md#1-the-rules-in-short) |
 | Mobile → Send Code (Resend) | `POST /app/session/code` (`no_account` → "No account with … yet" card + Create Account) | [auth § 2.1](auth.md#21-post-appsessioncode-public) |
 | One-Time Code (code `123456` for now) | `POST /app/session` | [auth § 2.2](auth.md#22-post-appsession-public) |

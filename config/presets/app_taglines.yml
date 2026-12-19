@@ -1,0 +1,857 @@
+# Convoy App splash taglines (V5-G1), copied in bank order from Convoy Project V5/data/taglines.js. `reference` is internal and never sent to the app.
+- code: K01
+  audience: kids
+  tagline: The wheels on the bus go round and round!
+  reference: Nursery rhyme
+  min_age: 6
+  max_age: 18
+- code: K02
+  audience: kids
+  tagline: No trip too big, no rider too small.
+  reference: PAW Patrol
+  min_age: 6
+  max_age: 9
+- code: K03
+  audience: kids
+  tagline: For real life? Bus time!
+  reference: Bluey
+  min_age: 6
+  max_age: 9
+- code: K04
+  audience: kids
+  tagline: Bibbidi-bobbidi-bus!
+  reference: Cinderella
+  min_age: 6
+  max_age: 18
+- code: K05
+  audience: kids
+  tagline: Ka-chow! Ride time!
+  reference: Cars
+  min_age: 6
+  max_age: 18
+- code: K06
+  audience: kids
+  tagline: Banana! The bus is here!
+  reference: Minions
+  min_age: 6
+  max_age: 18
+- code: K07
+  audience: kids
+  tagline: Hop on, hero!
+  reference: "—"
+  min_age: 6
+  max_age: 10
+- code: K08
+  audience: kids
+  tagline: Seatbelts are a superpower.
+  reference: "—"
+  min_age: 6
+  max_age: 10
+- code: K09
+  audience: kids
+  tagline: To school and beyond!
+  reference: Toy Story
+  min_age: 6
+  max_age: 18
+- code: K10
+  audience: kids
+  tagline: Hakuna matata. Buckle up!
+  reference: The Lion King
+  min_age: 6
+  max_age: 18
+- code: K11
+  audience: kids
+  tagline: Today, your Anywhere Door has wheels.
+  reference: Doraemon
+  min_age: 6
+  max_age: 18
+- code: K12
+  audience: kids
+  tagline: Ohana means nobody gets left behind.
+  reference: Lilo & Stitch
+  min_age: 6
+  max_age: 18
+- code: K13
+  audience: kids
+  tagline: Skadoosh! You're on your way.
+  reference: Kung Fu Panda
+  min_age: 6
+  max_age: 18
+- code: K14
+  audience: kids
+  tagline: You're welcome! Your bus is here.
+  reference: Moana
+  min_age: 6
+  max_age: 18
+- code: K15
+  audience: kids
+  tagline: Up, up and a-bus!
+  reference: Superman
+  min_age: 6
+  max_age: 18
+- code: K16
+  audience: kids
+  tagline: Cowabunga! The bus is here!
+  reference: Teenage Mutant Ninja Turtles
+  min_age: 6
+  max_age: 18
+- code: K17
+  audience: kids
+  tagline: Into the unknown! Just kidding, into school.
+  reference: Frozen II
+  min_age: 6
+  max_age: 18
+- code: K18
+  audience: kids
+  tagline: I'm ready! I'm ready!
+  reference: SpongeBob SquarePants
+  min_age: 6
+  max_age: 18
+- code: K19
+  audience: kids
+  tagline: Everything is awesome on the bus!
+  reference: The LEGO Movie
+  min_age: 6
+  max_age: 18
+- code: K20
+  audience: kids
+  tagline: Joy is riding with you today.
+  reference: Inside Out
+  min_age: 6
+  max_age: 14
+- code: K21
+  audience: kids
+  tagline: The bus is coming. Really!
+  reference: "— (signature, younger)"
+  min_age: 6
+  max_age: 12
+  signature: true
+- code: K22
+  audience: kids
+  tagline: Seatbelt on. Adventure on!
+  reference: "—"
+  min_age: 6
+  max_age: 12
+- code: K23
+  audience: kids
+  tagline: Just keep riding.
+  reference: Finding Nemo
+  min_age: 6
+  max_age: 18
+- code: K24
+  audience: kids
+  tagline: Bus, I choose you!
+  reference: Pokémon
+  min_age: 6
+  max_age: 18
+- code: K25
+  audience: kids
+  tagline: Let's-a go!
+  reference: Super Mario
+  min_age: 6
+  max_age: 18
+- code: K26
+  audience: kids
+  tagline: Your friendly neighbourhood bus.
+  reference: Spider-Man
+  min_age: 6
+  max_age: 18
+- code: K27
+  audience: kids
+  tagline: May the bus be with you!
+  reference: Star Wars
+  min_age: 6
+  max_age: 18
+- code: K28
+  audience: kids
+  tagline: Crafting your commute.
+  reference: Minecraft
+  min_age: 8
+  max_age: 18
+- code: K29
+  audience: kids
+  tagline: Gotta go fast. Safely.
+  reference: Sonic the Hedgehog
+  min_age: 8
+  max_age: 18
+- code: K30
+  audience: kids
+  tagline: I am Groot. (That means bus time!)
+  reference: Guardians of the Galaxy
+  min_age: 8
+  max_age: 18
+- code: K31
+  audience: kids
+  tagline: Accio bus!
+  reference: Harry Potter
+  min_age: 8
+  max_age: 18
+- code: K32
+  audience: kids
+  tagline: Mischief managed. School's out.
+  reference: Harry Potter
+  min_age: 9
+  max_age: 18
+- code: K33
+  audience: kids
+  tagline: No blue shells on this ride.
+  reference: Mario Kart
+  min_age: 8
+  max_age: 18
+- code: K34
+  audience: kids
+  tagline: 'Achievement unlocked: on time!'
+  reference: Video games
+  min_age: 8
+  max_age: 18
+- code: K35
+  audience: kids
+  tagline: Loading school… 99%.
+  reference: "—"
+  min_age: 8
+  max_age: 18
+- code: K36
+  audience: kids
+  tagline: Not sus. Just your bus.
+  reference: Among Us
+  min_age: 9
+  max_age: 18
+- code: K37
+  audience: kids
+  tagline: This is the way.
+  reference: The Mandalorian
+  min_age: 9
+  max_age: 18
+- code: K38
+  audience: kids
+  tagline: Respawning at school in 3… 2… 1…
+  reference: Video games
+  min_age: 9
+  max_age: 18
+- code: K39
+  audience: kids
+  tagline: Your bus has spawned.
+  reference: Video games
+  min_age: 9
+  max_age: 18
+- code: K40
+  audience: kids
+  tagline: 'Plot twist: you''re early.'
+  reference: "—"
+  min_age: 9
+  max_age: 18
+- code: K41
+  audience: kids
+  tagline: Seatbelt on. Main quest started.
+  reference: Video games
+  min_age: 9
+  max_age: 18
+- code: K42
+  audience: kids
+  tagline: Anyone can ride the bus.
+  reference: 'Spider-Man: Into the Spider-Verse'
+  min_age: 10
+  max_age: 18
+- code: K43
+  audience: kids
+  tagline: Believe it! Your bus is here.
+  reference: Naruto
+  min_age: 11
+  max_age: 18
+- code: K44
+  audience: kids
+  tagline: King of the bus stop.
+  reference: One Piece
+  min_age: 11
+  max_age: 18
+- code: K45
+  audience: kids
+  tagline: Plus Ultra commute.
+  reference: My Hero Academia
+  min_age: 11
+  max_age: 18
+- code: K46
+  audience: kids
+  tagline: Welcome to your on-time era.
+  reference: Taylor Swift
+  min_age: 11
+  max_age: 18
+- code: K47
+  audience: kids
+  tagline: 'Speedrun: home edition.'
+  reference: Video games
+  min_age: 11
+  max_age: 18
+- code: K48
+  audience: kids
+  tagline: GG, commute.
+  reference: Video games
+  min_age: 11
+  max_age: 18
+- code: K49
+  audience: kids
+  tagline: May the odds be ever in your favour. They are.
+  reference: The Hunger Games
+  min_age: 13
+  max_age: 18
+- code: K50
+  audience: kids
+  tagline: Friends don't lie. Your bus is coming.
+  reference: Stranger Things
+  min_age: 13
+  max_age: 18
+- code: K51
+  audience: kids
+  tagline: Set your heart ablaze. The bus has aircon.
+  reference: Demon Slayer
+  min_age: 13
+  max_age: 18
+- code: K52
+  audience: kids
+  tagline: The bus is coming. Really. No cap.
+  reference: "— (signature, teens)"
+  min_age: 13
+  max_age: 18
+  signature: true
+- code: K53
+  audience: kids
+  tagline: Main character energy. Bus included.
+  reference: "—"
+  min_age: 13
+  max_age: 18
+- code: K54
+  audience: kids
+  tagline: W ride.
+  reference: "—"
+  min_age: 13
+  max_age: 18
+- code: K55
+  audience: kids
+  tagline: Lowkey a smooth ride.
+  reference: "—"
+  min_age: 13
+  max_age: 18
+- code: K56
+  audience: kids
+  tagline: 'It''s giving: on time.'
+  reference: "—"
+  min_age: 13
+  max_age: 18
+- code: K57
+  audience: kids
+  tagline: Slay the commute.
+  reference: "—"
+  min_age: 13
+  max_age: 18
+- code: K58
+  audience: kids
+  tagline: This bus lives rent-free in your schedule.
+  reference: "—"
+  min_age: 13
+  max_age: 18
+- code: K59
+  audience: kids
+  tagline: Ride or ride.
+  reference: "—"
+  min_age: 13
+  max_age: 18
+- code: G00
+  audience: general
+  tagline: The bus is coming. Really.
+  reference: "— (signature)"
+  signature: true
+- code: G01
+  audience: general
+  tagline: I am inevitable. So is your bus.
+  reference: 'Avengers: Endgame'
+- code: G02
+  audience: general
+  tagline: Accio bus!
+  reference: Harry Potter
+- code: G03
+  audience: general
+  tagline: You shall pass.
+  reference: Lord of the Rings
+- code: G04
+  audience: general
+  tagline: Life finds a way. So does the bus.
+  reference: Jurassic Park
+- code: G05
+  audience: general
+  tagline: Bus, Forrest, bus!
+  reference: Forrest Gump
+- code: G06
+  audience: general
+  tagline: The truth is out there. So is your bus.
+  reference: The X-Files
+- code: G07
+  audience: general
+  tagline: Toto, I don't think we're waiting anymore.
+  reference: The Wizard of Oz
+- code: G08
+  audience: general
+  tagline: Your bus is in another castle. Kidding, it's right here.
+  reference: Super Mario
+- code: G09
+  audience: general
+  tagline: Hakuna matata. The bus is on time.
+  reference: The Lion King
+- code: G10
+  audience: general
+  tagline: Gotta catch it? Now you'll know when.
+  reference: Pokémon
+- code: G11
+  audience: general
+  tagline: Where we're going, you'll always know.
+  reference: Back to the Future
+- code: G12
+  audience: general
+  tagline: Don't play play. The bus is coming.
+  reference: Phua Chu Kang
+- code: G13
+  audience: general
+  tagline: May the bus be with you.
+  reference: Star Wars
+- code: G14
+  audience: general
+  tagline: Houston, we have a bus.
+  reference: Apollo 13
+- code: G15
+  audience: general
+  tagline: To infinity and the next stop.
+  reference: Toy Story
+- code: G16
+  audience: general
+  tagline: Just keep riding.
+  reference: Finding Nemo
+- code: G17
+  audience: general
+  tagline: Winter is coming. So is your bus.
+  reference: Game of Thrones
+- code: G18
+  audience: general
+  tagline: Keep calm and ride on.
+  reference: '"Keep Calm" poster'
+- code: G19
+  audience: general
+  tagline: Life moves pretty fast. So does your bus.
+  reference: Ferris Bueller's Day Off
+- code: G20
+  audience: general
+  tagline: Live long and ride on.
+  reference: Star Trek
+- code: G21
+  audience: general
+  tagline: This is the way.
+  reference: The Mandalorian
+- code: G22
+  audience: general
+  tagline: Hello there. Your bus is here.
+  reference: Star Wars
+- code: G23
+  audience: general
+  tagline: Bibbidi-bobbidi-bus.
+  reference: Cinderella
+- code: G24
+  audience: general
+  tagline: Keep your friends close and your bus closer.
+  reference: The Godfather Part II
+- code: G25
+  audience: general
+  tagline: Ohana means nobody gets left at the stop.
+  reference: Lilo & Stitch
+- code: G26
+  audience: general
+  tagline: Here's looking at you, rider.
+  reference: Casablanca
+- code: G27
+  audience: general
+  tagline: Avengers, assemble. At the bus stop.
+  reference: Avengers
+- code: G28
+  audience: general
+  tagline: You had me at "bus arriving."
+  reference: Jerry Maguire
+- code: G29
+  audience: general
+  tagline: Pivot! Your bus is around the corner.
+  reference: Friends
+- code: G30
+  audience: general
+  tagline: Mischief managed. Ride complete.
+  reference: Harry Potter
+- code: P00
+  audience: parent
+  tagline: They're on the bus. Really.
+  reference: "— (signature)"
+  signature: true
+- code: P01
+  audience: parent
+  tagline: Where they're going, you'll always know.
+  reference: Back to the Future
+- code: P02
+  audience: parent
+  tagline: Life finds a way. So does the bus.
+  reference: Jurassic Park
+- code: P03
+  audience: parent
+  tagline: With great buses comes great peace of mind.
+  reference: Spider-Man
+- code: P04
+  audience: parent
+  tagline: Hakuna matata. They're on board.
+  reference: The Lion King
+- code: P05
+  audience: parent
+  tagline: Let it go. They're on the bus.
+  reference: Frozen
+- code: P06
+  audience: parent
+  tagline: Platform 9¾ not required.
+  reference: Harry Potter
+- code: P07
+  audience: parent
+  tagline: Like an Anywhere Door, but with seatbelts.
+  reference: Doraemon
+- code: P08
+  audience: parent
+  tagline: Inconceivable? Nope. Right on time.
+  reference: The Princess Bride
+- code: P09
+  audience: parent
+  tagline: Don't play play. Safety first.
+  reference: Phua Chu Kang
+- code: P10
+  audience: parent
+  tagline: Toto, I think they're almost home.
+  reference: The Wizard of Oz
+- code: P11
+  audience: parent
+  tagline: You're gonna need a bigger… nope, this bus is just right.
+  reference: Jaws
+- code: P12
+  audience: parent
+  tagline: Accio bus!
+  reference: Harry Potter
+- code: P13
+  audience: parent
+  tagline: Houston, they've arrived.
+  reference: Apollo 13
+- code: P14
+  audience: parent
+  tagline: The eagle has landed. At school.
+  reference: Apollo 11
+- code: P15
+  audience: parent
+  tagline: May the bus be with you.
+  reference: Star Wars
+- code: P16
+  audience: parent
+  tagline: To school and beyond!
+  reference: Toy Story
+- code: P17
+  audience: parent
+  tagline: Just keep riding.
+  reference: Finding Nemo
+- code: P18
+  audience: parent
+  tagline: Live long and arrive on time.
+  reference: Star Trek
+- code: P19
+  audience: parent
+  tagline: Mischief managed. They're home.
+  reference: Harry Potter
+- code: P20
+  audience: parent
+  tagline: Elementary, my dear parent.
+  reference: Sherlock Holmes
+- code: P21
+  audience: parent
+  tagline: This is the way. To school.
+  reference: The Mandalorian
+- code: P22
+  audience: parent
+  tagline: Ohana means no child left at the stop.
+  reference: Lilo & Stitch
+- code: P23
+  audience: parent
+  tagline: Avengers, assemble. At the pickup point.
+  reference: Avengers
+- code: P24
+  audience: parent
+  tagline: Your little minion is on the way.
+  reference: Despicable Me
+- code: P25
+  audience: parent
+  tagline: Bibbidi-bobbidi-bus.
+  reference: Cinderella
+- code: P26
+  audience: parent
+  tagline: Hello there. They're on board.
+  reference: Star Wars
+- code: P27
+  audience: parent
+  tagline: Here's looking at you, kid. On the map.
+  reference: Casablanca
+- code: P28
+  audience: parent
+  tagline: Pivot! The bus is around the corner.
+  reference: Friends
+- code: P29
+  audience: parent
+  tagline: Keep calm and ride on.
+  reference: '"Keep Calm" poster'
+- code: P30
+  audience: parent
+  tagline: Under the sea? No, under five minutes away.
+  reference: The Little Mermaid
+- code: S00
+  audience: school_staff
+  tagline: The bus is booked. Really.
+  reference: "— (signature)"
+  signature: true
+- code: S01
+  audience: school_staff
+  tagline: I solemnly swear the bus is booked.
+  reference: Harry Potter
+- code: S02
+  audience: school_staff
+  tagline: One does not simply walk to the Science Centre.
+  reference: Lord of the Rings
+- code: S03
+  audience: school_staff
+  tagline: Field trip, assemble.
+  reference: Avengers
+- code: S04
+  audience: school_staff
+  tagline: Pivot! Plans changed. Bus didn't.
+  reference: Friends
+- code: S05
+  audience: school_staff
+  tagline: 'I am Groot. Translation: bus booked.'
+  reference: Guardians of the Galaxy
+- code: S06
+  audience: school_staff
+  tagline: Where we're going, we do need buses.
+  reference: Back to the Future
+- code: S07
+  audience: school_staff
+  tagline: Don't play play. Bus confirmed.
+  reference: Phua Chu Kang
+- code: S08
+  audience: school_staff
+  tagline: With great field trips comes a great bus.
+  reference: Spider-Man
+- code: S09
+  audience: school_staff
+  tagline: Hakuna matata. Bus booked.
+  reference: The Lion King
+- code: S10
+  audience: school_staff
+  tagline: Bus requested. Make it so.
+  reference: 'Star Trek: The Next Generation'
+- code: S11
+  audience: school_staff
+  tagline: Life finds a way. So does your excursion.
+  reference: Jurassic Park
+- code: S12
+  audience: school_staff
+  tagline: Platform 9¾ not required.
+  reference: Harry Potter
+- code: S13
+  audience: school_staff
+  tagline: Adventure is out there.
+  reference: Up
+- code: S14
+  audience: school_staff
+  tagline: 'Mission: Possible. Bus booked.'
+  reference: 'Mission: Impossible'
+- code: S15
+  audience: school_staff
+  tagline: To the excursion and beyond!
+  reference: Toy Story
+- code: S16
+  audience: school_staff
+  tagline: One small tap for you. One giant field trip for your class.
+  reference: Apollo 11
+- code: S17
+  audience: school_staff
+  tagline: If you book it, it will come.
+  reference: Field of Dreams
+- code: S18
+  audience: school_staff
+  tagline: Mischief managed. Bus booked.
+  reference: Harry Potter
+- code: S19
+  audience: school_staff
+  tagline: May the bus be with your class.
+  reference: Star Wars
+- code: S20
+  audience: school_staff
+  tagline: Houston, we have a bus.
+  reference: Apollo 13
+- code: S21
+  audience: school_staff
+  tagline: This is the way. To the excursion.
+  reference: The Mandalorian
+- code: S22
+  audience: school_staff
+  tagline: Ohana means no student left behind.
+  reference: Lilo & Stitch
+- code: S23
+  audience: school_staff
+  tagline: Bibbidi-bobbidi-booked.
+  reference: Cinderella
+- code: S24
+  audience: school_staff
+  tagline: Hello there. Your bus is booked.
+  reference: Star Wars
+- code: S25
+  audience: school_staff
+  tagline: Ten points to your class. Bus booked.
+  reference: Harry Potter
+- code: S26
+  audience: school_staff
+  tagline: Elementary, my dear teacher.
+  reference: Sherlock Holmes
+- code: S27
+  audience: school_staff
+  tagline: Show me the bus!
+  reference: Jerry Maguire
+- code: S28
+  audience: school_staff
+  tagline: Keep calm and book on.
+  reference: '"Keep Calm" poster'
+- code: S29
+  audience: school_staff
+  tagline: The excursion awakens.
+  reference: 'Star Wars: The Force Awakens'
+- code: S30
+  audience: school_staff
+  tagline: Don't worry, be booked.
+  reference: '"Don''t Worry, Be Happy"'
+- code: C00
+  audience: corporate
+  tagline: Your shuttle is coming. Really.
+  reference: "— (signature)"
+  signature: true
+- code: C01
+  audience: corporate
+  tagline: I feel the need. The need for a shuttle.
+  reference: Top Gun
+- code: C02
+  audience: corporate
+  tagline: Bears. Beets. Shuttles.
+  reference: The Office
+- code: C03
+  audience: corporate
+  tagline: Take the red pill. Or just take the shuttle.
+  reference: The Matrix
+- code: C04
+  audience: corporate
+  tagline: Pivot! Your shuttle's at the lobby.
+  reference: Friends
+- code: C05
+  audience: corporate
+  tagline: Thank you, next stop.
+  reference: Ariana Grande
+- code: C06
+  audience: corporate
+  tagline: Where we're going, we don't need traffic.
+  reference: Back to the Future
+- code: C07
+  audience: corporate
+  tagline: Your shuttle is in another castle. Kidding, it's here.
+  reference: Super Mario
+- code: C08
+  audience: corporate
+  tagline: Shuttle requested. Make it so.
+  reference: 'Star Trek: The Next Generation'
+- code: C09
+  audience: corporate
+  tagline: Don't play play. Shuttle's on time.
+  reference: Phua Chu Kang
+- code: C10
+  audience: corporate
+  tagline: Hakuna matata. Commute sorted.
+  reference: The Lion King
+- code: C11
+  audience: corporate
+  tagline: I am inevitable. So is your 6pm shuttle.
+  reference: 'Avengers: Endgame'
+- code: C12
+  audience: corporate
+  tagline: Crazy smooth commute.
+  reference: Crazy Rich Asians
+- code: C13
+  audience: corporate
+  tagline: I'll be back. At 6pm sharp.
+  reference: Terminator
+- code: C14
+  audience: corporate
+  tagline: Winter is coming. So is your shuttle.
+  reference: Game of Thrones
+- code: C15
+  audience: corporate
+  tagline: Beam me up? We'll send a shuttle.
+  reference: Star Trek
+- code: C16
+  audience: corporate
+  tagline: The name's Shuttle. Your Shuttle.
+  reference: James Bond
+- code: C17
+  audience: corporate
+  tagline: Keep calm and ride on.
+  reference: '"Keep Calm" poster'
+- code: C18
+  audience: corporate
+  tagline: Life moves pretty fast. So does your shuttle.
+  reference: Ferris Bueller's Day Off
+- code: C19
+  audience: corporate
+  tagline: Show me the shuttle!
+  reference: Jerry Maguire
+- code: C20
+  audience: corporate
+  tagline: To the office and beyond!
+  reference: Toy Story
+- code: C21
+  audience: corporate
+  tagline: This is the way. To the office.
+  reference: The Mandalorian
+- code: C22
+  audience: corporate
+  tagline: Hello there. Your shuttle's here.
+  reference: Star Wars
+- code: C23
+  audience: corporate
+  tagline: Bibbidi-bobbidi-commute.
+  reference: Cinderella
+- code: C24
+  audience: corporate
+  tagline: You had me at "shuttle's here."
+  reference: Jerry Maguire
+- code: C25
+  audience: corporate
+  tagline: Here's looking at you, 6:05pm shuttle.
+  reference: Casablanca
+- code: C26
+  audience: corporate
+  tagline: Houston, we have a shuttle.
+  reference: Apollo 13
+- code: C27
+  audience: corporate
+  tagline: Mischief managed. Day done.
+  reference: Harry Potter
+- code: C28
+  audience: corporate
+  tagline: We were on a break. Now we're on a shuttle.
+  reference: Friends
+- code: C29
+  audience: corporate
+  tagline: The commute awakens.
+  reference: 'Star Wars: The Force Awakens'
+- code: C30
+  audience: corporate
+  tagline: Keep your friends close and your shuttle closer.
+  reference: The Godfather Part II

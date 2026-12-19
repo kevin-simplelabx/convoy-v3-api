@@ -4,6 +4,16 @@
 # Goes through Trips::Save: the trip's own checks apply and its runs are synced.
 module Trips
   class MoveTime < ApplicationService
+    # Drops the This Date Only shifts (and their why, V5-A2) of these runs: each takes its trip's time again on the next Sync.
+    # Also used by Occurrences::Edit when Every Run From splits a trip (the runs from that date on).
+    def self.drop_shifts!(runs)
+      runs = runs.where("'shift_minutes' = ANY(overridden_fields)").to_a
+      runs.each do |occ|
+        occ.update!(shift_minutes: 0, overridden_fields: occ.overridden_fields - %w[shift_minutes], source_digest: nil)
+      end
+      OccurrenceTimeChange.clear(runs)
+    end
+
     def initialize(trip:, minutes:, user:, trip_run: nil)
       @trip = trip
       @minutes = minutes
@@ -41,11 +51,8 @@ module Trips
     end
 
     def drop_shifts!
-      runs = TripOccurrence.where(trip: @trip).where(starts_at: Time.current..).where("'shift_minutes' = ANY(overridden_fields)")
-      runs = runs.where(trip_run: @run) if @run
-      runs.each do |occ|
-        occ.update!(shift_minutes: 0, overridden_fields: occ.overridden_fields - %w[shift_minutes], source_digest: nil)
-      end
+      runs = TripOccurrence.where(trip: @trip).where(starts_at: Time.current..)
+      self.class.drop_shifts!(@run ? runs.where(trip_run: @run) : runs)
     end
   end
 end

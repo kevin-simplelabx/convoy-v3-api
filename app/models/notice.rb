@@ -7,15 +7,12 @@
 #  all_runs           :boolean          default(TRUE), not null
 #  app_sent_at        :datetime
 #  audience           :string           default("trip"), not null
-#  banner             :boolean          default(TRUE), not null
+#  audiences          :text             default([]), not null, is an Array
+#  channels           :text             default([]), not null, is an Array
 #  ended_at           :datetime
 #  ends_at            :datetime         not null
 #  message            :string(300)      not null
-#  push               :boolean          default(FALSE), not null
-#  sms                :boolean          default(FALSE), not null
 #  starts_at          :datetime         not null
-#  to_parents         :boolean          default(FALSE), not null
-#  to_riders          :boolean          default(TRUE), not null
 #  created_at         :datetime         not null
 #  updated_at         :datetime         not null
 #  company_id         :bigint           not null
@@ -27,6 +24,7 @@
 #
 # Indexes
 #
+#  index_notices_on_audiences                             (audiences) USING gin
 #  index_notices_on_company_id                            (company_id)
 #  index_notices_on_company_id_and_starts_at_and_ends_at  (company_id,starts_at,ends_at)
 #  index_notices_on_created_by_id                         (created_by_id)
@@ -43,13 +41,22 @@
 #  fk_rails_...  (school_id => schools.id)
 #  fk_rails_...  (trip_id => trips.id)
 #
-# A banner or message to a trip's riders and / or parents for a period (Send Notice from the trip drawer).
-# Delivered as an In-App Banner, Push or SMS; WhatsApp is not available yet. Push and SMS sends are recorded only.
+# A banner or message for a period (Send Notice from the trip drawer, Notices page) to a trip or a school's routes.
+# `audiences`: who it goes to; the keys a notice may use depend on what it is for (Notices::Audiences, V5-B3).
+# `channels`: In-App Banner, Push, SMS (WhatsApp is not available yet). The Convoy App delivers to riders / passengers,
+# parents (School Bus) and students; every other audience and every SMS is recorded only (notice_deliveries).
 class Notice < ApplicationRecord
   include TenantScoped
   audited
 
   MAX_MESSAGE = 300
+  AUDIENCES = %w[riders parents kids contact client school].freeze
+  CHANNELS = %w[banner push sms].freeze
+  # Audience keys in words (lists, the Notices page; prototype ntWho).
+  AUDIENCE_NAMES = { "riders" => "Riders", "parents" => "Parents", "kids" => "Students", "contact" => "Trip Contact", "client" => "Client",
+                     "school" => "School Staff" }.freeze
+
+  def self.human_audience(key) = AUDIENCE_NAMES.fetch(key.to_s, key.to_s)
   PLACEHOLDERS = /\{(min|time)\}/
 
   belongs_to :trip, optional: true
@@ -68,11 +75,16 @@ class Notice < ApplicationRecord
   validates :starts_at, :ends_at, presence: true
   validates :ends_at, comparison: { greater_than: :starts_at, message: "must be after the start" }, if: -> { starts_at && ends_at }
   validates :message, presence: true, length: { maximum: MAX_MESSAGE }
-  validate { errors.add(:base, "Pick who the notice is for") unless to_riders? || to_parents? }
-  validate { errors.add(:base, "Pick at least one delivery channel") unless banner? || push? || sms? }
+  validate { errors.add(:base, "Pick who the notice is for") if audiences.empty? }
+  validate { errors.add(:audiences, "has an unknown key") unless (audiences - AUDIENCES).empty? }
+  validate { errors.add(:base, "Pick at least one delivery channel") if channels.empty? }
+  validate { errors.add(:channels, "has an unknown channel") unless (channels - CHANNELS).empty? }
   validate { errors.add(:message, "still has #{message[PLACEHOLDERS]} to fill in") if message.to_s.match?(PLACEHOLDERS) }
 
   STATES = %w[active scheduled ended].freeze
+
+  scope :to_audience, ->(*keys) { where("notices.audiences && ARRAY[?]::text[]", keys.flatten.map(&:to_s)) }
+  scope :banners, -> { where("'banner' = ANY (notices.channels)") }
 
   scope :active_at, ->(t) { where(ended_at: nil).where("starts_at <= :t AND ends_at > :t", t:) }
   scope :scheduled_at, ->(t) { where(ended_at: nil).where("starts_at > ?", t) }
@@ -96,6 +108,19 @@ class Notice < ApplicationRecord
   }
 
   before_destroy :refuse_active, prepend: true
+
+  def audiences=(keys)
+    super(Array(keys).compact_blank.map(&:to_s).uniq)
+  end
+
+  def channels=(keys)
+    super(Array(keys).compact_blank.map(&:to_s).uniq)
+  end
+
+  def to?(audience) = audiences.include?(audience.to_s)
+  def banner? = channels.include?("banner")
+  def push? = channels.include?("push")
+  def sms? = channels.include?("sms")
 
   # scheduled | active | ended
   def state(now = Time.current)

@@ -136,6 +136,46 @@ RSpec.describe "Plan board" do
     expect(card(key(f[:t1]))).to include(vehicle_id: f[:pd1].id, today_only: false)
   end
 
+  it "splits the shared fixed costs over the own buses running a fixed trip; adds them to break-even, gross profit and goals; groups the breakdown" do
+    within_tenant(company) do
+      create(:trip, :weekdays, title: "Second Bus Run", start_time: "07:00", end_time: "08:00", price: 100, price_basis: "trip",
+                               vehicle_slots_attributes: [ { slot_no: 1, vehicle_id: f[:pd2].id } ])
+      pd5 = create(:vehicle, plate: "PD5005E", seats: 13)
+      create(:trip, title: "Charter", starts_on: Date.new(2026, 12, 21), start_time: "12:00", end_time: "13:00",
+                    vehicle_slots_attributes: [ { slot_no: 1, vehicle_id: pd5.id } ])
+    end
+    patch api_v1_fleet_plan_settings_path, params: { shared: [ { name: "Office rent", amount: 6000 }, { name: "", amount: 1000 }, { name: "", amount: "" }, { name: "Draft", amount: 0 } ] }, as: :json
+    expect(response).to have_http_status(:ok), json.inspect
+    expect(json.dig(:data, :shared).map { it.slice(:name, :amount) }).to eq([ { name: "Office rent", amount: "6000.0" }, { name: "Shared cost", amount: "1000.0" }, { name: "Draft", amount: "0.0" } ])
+    expect(json.dig(:data, :shared_total)).to eq("7000.0")
+
+    get api_v1_fleet_plan_board_path, params: { date:, one_off: "1" }
+    pd1 = column(f[:pd1])
+    shared = pd1.dig(:money, :shared)
+    expect(shared[:lines].map { it.slice(:name, :total, :split_over, :amount) })
+      .to eq([ { name: "Office rent", total: "6000.0", split_over: 2, amount: "3000.0" }, { name: "Shared cost", total: "1000.0", split_over: 2, amount: "500.0" } ])
+    expect(shared[:amount]).to eq("3500.0")
+    money = pd1[:money]
+    parts = money[:fixed][:total].to_d + money[:energy][:amount].to_d + money[:maintenance][:amount].to_d + money[:driver][:amount].to_d
+    expect(money[:break_even].to_d).to eq(parts + 3500)
+    expect(money[:gross_profit].to_d).to eq(money[:revenue].to_d - money[:break_even].to_d)
+
+    breakdown = money[:breakdown]
+    expect(breakdown[:direct][:lines].map { it[:key] }).to eq(%w[instalment insurance road_tax driver])
+    expect(breakdown[:shared][:lines].map { it[:label] }).to eq([ "Office rent", "Shared cost" ])
+    expect(breakdown[:variable][:lines].map { it[:key] }).to eq(%w[energy maintenance])
+    expect(breakdown[:variable][:lines].first).to include(label: "Fuel", km: money[:energy][:km])
+    expect(breakdown.slice(:direct, :shared, :variable).sum { it.last[:total].to_d }).to eq(money[:break_even].to_d)
+    expect(breakdown[:shared][:total]).to eq("3500.0")
+
+    expect(column(f[:pd2]).dig(:money, :shared, :amount)).to eq("3500.0")
+    one_off_only = json.dig(:data, :columns).find { it[:plate] == "PD5005E" }
+    expect(one_off_only).to include(idle: true)
+    expect(one_off_only[:money]).to include(shared: { lines: [], amount: "0.0" }, breakdown: nil, break_even: "0.0")
+    expect(column(f[:pc3])[:money]).to include(shared: nil, breakdown: nil, break_even: "0.0")
+    expect(json.dig(:data, :totals, :shared)).to eq("7000.0")
+  end
+
   it "ranks every bus for one card (Best Bus for This Trip)" do
     get api_v1_fleet_plan_board_fit_path, params: { date:, key: key(f[:t2]) }
     expect(response).to have_http_status(:ok), json.inspect

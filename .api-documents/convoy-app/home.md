@@ -163,7 +163,7 @@ One inbox per account across Family, staff and bookings. Every new alert is also
 Firebase Cloud Messaging, Android and iOS. Firebase project **`convoy-v3-transport-company`** (staging; the same project
 as the Driver app and the staging web app): register the app's Android packages and iOS bundle ids there and upload the
 APNs key (.p8) in its Cloud Messaging settings.
-Each new inbox alert (every kind of § 5) is pushed once to **every phone the account is signed in on** that registered a
+Each new inbox alert (every kind of § 5; a notice only when the office ticked **Push**) is pushed once to **every phone the account is signed in on** that registered a
 token ([auth § 11.1](auth.md#111-register-the-push-token-patch-appdevice)), unless **Notifications › Push** is off
 (`notify_push: false`, [account § 3](account.md#3-account-changes-patch-appprofile)). The alert is in the inbox either way.
 
@@ -195,7 +195,8 @@ in the app (withdrew a request, cancelled a booking) is not told about it. Each 
 | `school_late` | Bus SBA3546K running 6 min late · "New pick-up ETA 07:26 at …" | 5+ min late before the child's stop, again at each 5 more minutes (10, 15 …); morning and afternoon. Home banner until the run ends |
 | `school_bus_change` | Different bus for Ethan today · "Today PC7475L instead of SBA3546K. Pick-up time is the same." | not the route's regular bus that day, from 1 hour before the child's stop. Home banner |
 | `school_boarded` / `school_alighted` | Ethan Tan boarded / alighted | the driver or attendant ticks the child (morning: boarded at the stop, arrived at school; afternoon: boarded at school, dropped off at the stop) |
-| `school_notice` | Notice from SimpleDrive | a School Bus notice to parents comes into force (school, or the routes picked). Home banner until it ends |
+| `school_notice` | Notice from SimpleDrive | a School Bus notice to **Parents** comes into force (school, or the routes picked). Home banner until it ends |
+| `trip_notice` | Notice · <trip title> | a notice to **Passengers** on an Ad Hoc / Airport Transfer / Disposal trip the person booked comes into force (the accounts that get the booking's alerts); `target: booking`, `target_id` = the booking, `trip_id`. Home banner when the notice has the banner channel (V5-B3) |
 | `shuttle_notice` | Notice · <route> | a shuttle route notice to riders comes into force, for riders whose Alert Settings for the route are on with **Notices** ticked and a ticked timing covered; not while Pause Alerts is set. Home banner |
 | `shuttle_bus_change`, `bus_change_notice`, `shuttle_cancelled`, `shuttle_service_day` | see [shuttles § 8](shuttles.md#8-alerts-the-app-receives-inbox) | Home banner until the run / day ends. Shuttle alerts and notices only for a live employer (the same rule as `GET /app/shuttles`: not a client the office removed) |
 | `bill_issued` | Invoice INV-2026-0901 issued · "Term 4 · S$600.00 · due 17 Nov." | a Family bill is issued (Billing Contact) |

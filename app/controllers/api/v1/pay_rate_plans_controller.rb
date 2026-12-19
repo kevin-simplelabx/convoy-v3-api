@@ -20,6 +20,12 @@ module Api
         render_plan plan, status: :created
       end
 
+      # POST /pay/rate_plans/sample — the Standard sample plan (Use the Sample)
+      def sample
+        authorize PayRatePlan, :create?
+        render_plan Pay::Samples.add_rate_plan(company: current_company, user: current_user), status: :created
+      end
+
       def update
         plan = authorize find_plan
         render_plan PayRatePlans::Save.call(plan:, params: plan_params, user: current_user, lock: lock?, admin: policy(plan).admin?)

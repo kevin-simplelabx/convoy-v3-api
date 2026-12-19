@@ -3,6 +3,7 @@
 #   target_small, target_big, stretch_pct
 #   fixed  { "instalment" => { "small" => 3200, "big" => 0, "source" => "standard" | "records" }, ... }
 #   rates  { "diesel" => { "small" => { "energy" => 0.35, "maintenance" => 0.08 }, "big" => { ... } }, ... }
+#   shared [ { "name" =>, "amount" => } ] (the whole list, in order; a row with no name and no amount is dropped, a blank name = "Shared cost")
 #   depot  { "address" =>, "lat" =>, "lng" => } (an empty address clears the depot and its pin)
 module FleetPlan
   class SaveSettings < ApplicationService
@@ -16,6 +17,7 @@ module FleetPlan
         @setting.update!(@attributes.slice(:target_small, :target_big, :stretch_pct))
         fixed
         rates
+        shared
         depot
       end
       @setting.reload
@@ -37,6 +39,18 @@ module FleetPlan
         sizes = sizes.with_indifferent_access
         row.update!(%w[small big].product(%w[energy maintenance]).filter_map { |size, kind| [ :"#{size}_#{kind}", sizes[size][kind] ] if sizes[size]&.key?(kind) }.to_h)
       end
+    end
+
+    def shared
+      return unless @attributes.key?(:shared)
+
+      rows = Array(@attributes[:shared]).map { it.to_h.with_indifferent_access }
+                                        .reject { it[:name].to_s.strip.empty? && it[:amount].to_s.strip.empty? }
+      @setting.shared_costs.destroy_all
+      rows.each_with_index do |row, i|
+        @setting.shared_costs.create!(company_id: @setting.company_id, name: row[:name], amount: row[:amount].presence || 0, position: i)
+      end
+      @setting.shared_costs.reset
     end
 
     def depot

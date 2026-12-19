@@ -121,6 +121,17 @@ Each call changes the **original trip** through the normal trip save (validated,
 | `POST /dry_runs/:id/stops/:stop_id/use_note` | **Copy to Stop Note**: the driver's note is added on a new line to the original stop's driver note. `stop_id` = `stops[].stop_id`. A stop with no driver note (or one the driver recorded nothing for) is `422` "This stop has no note", code `invalid` |
 | `POST /dry_runs/:id/use_times` | School Run: every stop that has a driven time takes it, counted from the first pick-up (the first keeps its time); the trip's start / end follow its first / last stop. Other trips: `end_time` = start + `driven_minutes` (an Ad Hoc trip with stop times also moves its last stop's time) |
 
+### Check the times first (V5-B2)
+
+The dialog **Check the Stop Times** (School Run) / **Check the End Time** (other kinds) opens before `use_times`, and `use_times` saves what the admin typed. Nothing changes until it is sent.
+
+- Prefill from the record: per `stops[]` `current` (the original stop's time now; the first stop falls back to the trip's start; `null` = none), `driven` (as `arrived`) and `prefill` (the original's first stop time + the driven gaps; `null` when not driven). **−5 min / +5 min** and **Dry Run Times** are done on the FE. For other kinds `uses.end_time` = `{ start, current, prefill }` (start read only; `prefill` = start + `driven_minutes`); it is `null` for School Run / shuttle.
+- Body (all optional; no body = the driven times as before):
+  - School Run: `stop_times: [{ "stop_id": <stops[].stop_id>, "time": "HH:MM" }]` — **every** point, plain `HH:MM`, each the same or later than the one before (no past midnight). The trip's start / end become the first / last point. Error `422` code `stop_times`: "Every stop needs a time, and each stop must be the same or later than the one before."
+  - Other kinds: `end_time: "HH:MM"` — after the trip's start. Error `422` code `end_time`: "The end time must be after the start (HH:MM)."
+  - A shuttle still answers `422` `shuttle`.
+- `uses.times_used_at` is set after the call (show **Used**).
+
 Each photo and note can be used once. Undo on the Scheduler page takes a use back (it is a normal trip change); the dry run keeps
 saying Used / Copied.
 

@@ -13,7 +13,7 @@ Each front end must serve these paths. The hosts are server settings: `OS_WEB_UR
 | Front end | Path | Opens | Email |
 | --- | --- | --- | --- |
 | Convoy OS | `/reset-password?token=…` | Set a New Password: `POST /password/reset` with the token ([README § Signing in](README.md#signing-in-bearer-token)) | E8 |
-| Convoy OS | `/ops-control` | Ops Control | E12 |
+| Convoy OS | `/ops-control` | Ops Overview (was Ops Control) | E12 |
 | Convoy OS | `/bookings/:id` | The booking (Trips › Bookings) | E15 |
 | Client Portal | `/bookings/:id` | The booking (sign in first if needed) | E9, E14 |
 | Client Portal | `/bookings/:id?action=approve` / `?action=decline` | The booking with the Approve / Decline dialog open (Decline asks for the reason). Nothing is decided by opening the link | E10 |

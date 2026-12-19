@@ -10,4 +10,4 @@ Driver: {{driver}}
 Vehicle: {{vehicle}}
 Raised At: {{raised_at}}
 
-Open Ops Control: {{alert_url}}
+Open Ops Overview: {{alert_url}}

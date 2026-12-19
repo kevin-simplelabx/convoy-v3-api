@@ -12,7 +12,7 @@ RSpec.describe "Convoy Admin" do
     expect(json.dig(:error, :message)).to eq("Password needs at least 8 characters")
     post api_v1_companies_path, params: { company: { name: "Eastern Coaches" }, admin: { name: "Mr Goh", email: "goh@eastern.sg", password: "Eastern123!" } }, as: :json
     expect(response).to have_http_status(:created), json.inspect
-    expect(json[:data]).to include(name: "Eastern Coaches", code: "EC", admin: { name: "Mr Goh", email: "goh@eastern.sg" }, users_count: 1, is_current: false)
+    expect(json[:data]).to include(name: "Eastern Coaches", code: "EC", admin: { name: "Mr Goh", email: "goh@eastern.sg", mobile: nil }, users_count: 1, is_current: false)
     id = json.dig(:data, :id)
 
     patch api_v1_company_path(id), params: { company: { external_vehicle_cap: 25, school_run_enabled: false } }, as: :json
@@ -23,7 +23,7 @@ RSpec.describe "Convoy Admin" do
 
     patch api_v1_session_path, params: { company_id: company.id }, as: :json
     get api_v1_companies_path
-    expect(json[:data].find { |c| c[:name] == "SimpleDrive" }).to include(is_current: true, admin: { name: owner.name, email: "ops@simpledrive.sg" })
+    expect(json[:data].find { |c| c[:name] == "SimpleDrive" }).to include(is_current: true, admin: { name: owner.name, email: "ops@simpledrive.sg", mobile: nil })
   end
 
   it "keeps the message terms" do

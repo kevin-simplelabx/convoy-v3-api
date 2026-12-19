@@ -10,7 +10,8 @@
 #   Shuttles::Alerts (Phase 6) writes the shuttle change alerts the same way.
 # School Bus alerts go to every active adult of the Family; bills to the Billing Contact (decisions 2026-11-16). The account
 # that did the thing itself (a parent withdrawing, a booker cancelling) is not told. Every row has a dedupe key, so a writer
-# may run again without repeating an alert. Each new row is pushed to the account's phones (Push::AppAlerts).
+# may run again without repeating an alert. Each new row is pushed to the account's phones (Push::AppAlerts), unless the writer
+# says not to (a notice sent as an In-App Banner only).
 module ConvoyApp
   module Alerts
     # A School Bus rider linked to a Family: the child, the Family's adults (account ids) and Billing Contacts.
@@ -22,13 +23,14 @@ module ConvoyApp
     module_function
 
     # Inserts the rows (hashes with app_account_id, kind, title, body, dedupe_key and any of COLUMNS); returns how many were new.
-    def write(rows)
+    # push: false keeps them in the inbox only.
+    def write(rows, push: true)
       rows = rows.reject { it[:app_account_id].nil? }.uniq { [ it[:app_account_id], it[:dedupe_key] ] }
       return 0 if rows.empty?
 
       written = AppNotification.insert_all(rows.map { COLUMNS.merge(it) }, unique_by: %i[app_account_id dedupe_key], returning: %i[id app_account_id])
       Realtime.alerts_changed(written.rows.map(&:last))
-      Push.later("app", written.rows.map(&:first))
+      Push.later("app", written.rows.map(&:first)) if push
       written.length
     end
 

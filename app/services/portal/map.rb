@@ -148,7 +148,7 @@ module Portal
       events = o.stop_events.index_by(&:position)
       Occurrences::Stops.planned(o).map do |s|
         e = events[s[:position]]
-        { position: s[:position], name: s[:name], use: s[:use], planned_at: LiveMap.at_minute(o, s[:planned_minute]), lat: s[:lat]&.to_f, lng: s[:lng]&.to_f,
+        { position: s[:position], name: s[:name], use: s[:use], planned_at: LiveMap.at_minute(o, s[:planned_minute]), lat: s[:lat]&.to_f, lng: s[:lng]&.to_f, note: s[:rider_note],
           arrived_at: e&.arrived_at, departed_at: e&.departed_at, skipped: e&.skipped || false }
       end
     end

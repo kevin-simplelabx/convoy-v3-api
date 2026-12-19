@@ -23,7 +23,7 @@ RSpec.describe "Client Portal pages" do
       run.(8)
       run.(9)
       run.(18)
-      Notice.create!(company_id: company.id, audience: "trip", trip: shuttle, message: "No shuttle on Friday", starts_at: Time.zone.local(2026, 11, 1),
+      Notice.create!(company_id: company.id, audience: "trip", trip: shuttle, audiences: %w[riders], channels: %w[banner], message: "No shuttle on Friday", starts_at: Time.zone.local(2026, 11, 1),
                      ends_at: Time.zone.local(2026, 11, 8))
       inv = ->(number, site, total, due, paid = 0) do
         i = ClientInvoice.create!(company_id: company.id, client: google, client_site: site, kind: "invoice", status: "issued", number:,
@@ -71,6 +71,19 @@ RSpec.describe "Client Portal pages" do
     get api_v1_portal_shuttles_path, headers: as(portal_token(f[:sa_a])), as: :json
     expect(json[:data].map { it.dig(:site, :name) }).to eq([ "Tower A" ])
     expect(Portal::Shuttles.days_text([ 1, 3, 5 ])).to eq("Mon, Wed, Fri")
+  end
+
+  it "shows a shuttle stop's rider note and never its driver note (V5-F1)" do
+    within_tenant(company) do
+      trip = Trip.find_by!(title: "Tower A Shuttle")
+      trip.stops.destroy_all
+      trip.stops.create!(position: 0, name: "Tower A Lobby", driver_note: "Gate code 4412", rider_note: "Wait at the lobby")
+      trip.stops.create!(position: 1, name: "Depot", use: "do")
+      trip.runs.create!(direction: 1, position: 0, times: %w[07:30 08:00])
+    end
+    get api_v1_portal_shuttles_path, headers: as(portal_token(f[:admin])), as: :json
+    expect(json.dig(:data, 0, :routes, 0, :directions).flat_map { it[:stops] }.pluck(:note)).to include("Wait at the lobby")
+    expect(response.body).not_to include("Gate code 4412")
     expect(Portal::Shuttles.days_text([ 0, 1, 2, 3, 6 ])).to eq("Sun to Wed, Sat")
   end
 

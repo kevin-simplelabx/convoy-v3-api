@@ -18,13 +18,13 @@ with_company("SD") do
   wed += 1 until wed.wednesday?
   text = "Early Dismissal on #{wed.strftime('%a %-d %b')}. School ends 11:30; the afternoon bus leaves at 11:40."
   Notice.find_by(message: text) ||
-    Notices::Save.call(notice: Notice.new(audience: "school", school:, to_parents: true, to_riders: false, banner: true, push: true),
+    Notices::Save.call(notice: Notice.new(audience: "school", school:, audiences: %w[parents kids], channels: %w[banner push]),
                        attributes: { message: text }, user: admin, start: "now", period_minutes: 3 * 24 * 60)
 
   mbc = Trip.kept.find_by!(label: "seed-mbc-shuttle")
   shuttle_text = "Alexandra Road pick-up moves to the bus bay opposite Blk 1 from next Monday (road works)."
   Notice.find_by(message: shuttle_text) ||
-    Notices::Save.call(notice: Notice.new(audience: "trip", trip: mbc, to_riders: true, banner: true),
+    Notices::Save.call(notice: Notice.new(audience: "trip", trip: mbc, audiences: %w[riders], channels: %w[banner]),
                        attributes: { message: shuttle_text }, user: admin, start: "now", period_minutes: 2 * 24 * 60)
 
   family = Family.find_by!(school:, household_id: household.id)

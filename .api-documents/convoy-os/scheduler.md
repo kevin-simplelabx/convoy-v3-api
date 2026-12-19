@@ -26,6 +26,7 @@ All paths below start with `/api/v1`.
 16. [Public Trip Tracking page](#16-public-trip-tracking-page)
 17. [Values reference](#17-values-reference)
 18. [Live presence, held trips, instant refresh (V4-C3)](#18-live-presence-held-trips-instant-refresh-v4-c3)
+19. [Driver Time Off (V5-B1)](#19-driver-time-off-v5-b1)
 
 ---
 
@@ -34,7 +35,7 @@ All paths below start with `/api/v1`.
 ### `GET /scheduler`
 
 Everything the grid needs for a day (Day view) or a range (Week view): the vehicles (rows / lanes), the runs on them,
-the unassigned runs (bottom or right tray) and the workshop visits (purple blocks).
+the unassigned runs (bottom or right tray), the workshop visits (purple blocks) and the drivers' time off (striped amber blocks, § 19).
 
 | Param | Required | Description |
 | --- | --- | --- |
@@ -70,10 +71,12 @@ the unassigned runs (bottom or right tray) and the workshop visits (purple block
                        "operator_id": null, "pax": 0, "price": "76.19", "trip_value": "1.0", "operator_cost": null,
                        "status": "scheduled", "grid_status": "ok", "cancelled_at": null, "ended_at": null, "issue_reason": null, "issue_raised_at": null,
                        "recurring": true, "color": "#3267D6", "group_key": "g1", "pair_trip_id": null, "is_return": false,
-                       "replacement_id": null, "trip_assignment_id": null, "overridden_fields": [], "lock_version": 0 } ],
+                       "replacement_id": null, "trip_assignment_id": null, "overridden_fields": [], "lock_version": 0,
+                       "time_off": null } ],
     "unassigned": [ "same shape as occurrences, vehicle_id null" ],
     "maintenance": [ { "id": 1, "vehicle_id": 6, "plate": "PD1125G", "date": "2026-10-31", "start_time": "13:00", "end_time": "16:00",
-                       "kind": "service", "kind_name": "Service", "status": "scheduled", "workshop_name": "Ah Huat Motor Works" } ]
+                       "kind": "service", "kind_name": "Service", "status": "scheduled", "workshop_name": "Ah Huat Motor Works" } ],
+    "time_offs": [ "same shape as GET /driver_time_offs (§ 19), with blocks / overlaps / to_decide for the dates asked" ]
   },
   "meta": {
     "from": "2026-11-02", "to": "2026-11-02", "horizon": "2027-03-02",
@@ -103,6 +106,15 @@ How to draw it:
 - **Workshop visits** (`maintenance`) are not draggable; clicking one opens the maintenance dialog (section 11).
 - **Filter chips**: `meta.facets` gives the count for every chip (over the whole fleet). Hide size chips with 0.
 - **Unassigned tray arrows**: `meta.unassigned_before` / `unassigned_after` are the nearest dates with unassigned runs (or null).
+- **Time changed for one date** (V5-A2): `time_change` is set while the run is off its usual time (This Date Only,
+  `shift_minutes` ≠ 0), else `null`: `{ from, to, minutes, note, by, at, files_count }` (`from` = usual start, `to` = start now,
+  `by` / `at` = the latest change; `by` / `at` are `null` on a shift made before 19/12/2026). Draw the amber **update** icon on every card
+  variant; tooltip "Time changed for <date> only: `from` to `to`. Why: `note`" (no note: ". No reason given yet"; files:
+  " (N file(s) attached)"). The files themselves are only in the drawer (§ 5.2).
+- **Driver Time Off** (V5-B1, § 19): draw each `time_offs[].blocks[]` as a striped amber card on `vehicle_id`, `date`,
+  `start_time`–`end_time` (`24:00` = to midnight), orange ring when the block's `to_decide` > 0. Not draggable; click opens the
+  Driver Time Off dialog. A run with `time_off` set (`{ id, driver_name, kind, label, from, to }`, only while not kept) adds the
+  tooltip line "Driver `driver_name`: `label` at this time". Table view leaves the blocks out.
 - **Horizon**: there are no runs after `meta.horizon` (today + 120 days). Grey out those days and stop navigation there
   (see README, Runs). A range that goes past it simply returns the runs up to it.
 
@@ -243,12 +255,13 @@ What happens:
 
 ## 4. Empty slot menu
 
-Clicking an empty 15-minute slot on a vehicle offers:
+Clicking an empty 15-minute slot on a vehicle, or dragging across empty time (snapped to 15 minutes, Editing on), offers:
 
 | Item | Call |
 | --- | --- |
 | New Trip | Trip form (section 7) with `vehicle_slots_attributes: [{ slot_no: 1, vehicle_id }]`, `starts_on`, `start_time` prefilled |
-| Maintenance | `GET /maintenance_visits/new?vehicle_id=&date=&start_time=` (section 11; own buses only) |
+| Maintenance | `GET /maintenance_visits/new?vehicle_id=&date=&start_time=&end_time=` (section 11; own buses only) |
+| Driver Time Off | Dialog of § 19 (every bus row), prefilled on the FE: the bus's driver that day (`vehicles[].driver` for today, else the vehicle's default driver schedule), the date, start = the slot, end = start + 3 h (≤ 23:59), kind `medical`; a dragged range covering 00:00–12:00 → `leave_am`, 12:00–24:00 → `leave_pm`, the whole day → `leave_day` |
 | Inspection | Coming soon (no API) |
 
 ---
@@ -271,6 +284,9 @@ Drawer response = the run row plus:
     "standby": { "needed": true, "same": true, "at_first_point": true, "location": null, "address": null, "note": null, "lat": null, "lng": null,
                  "minutes": 15, "report_time": "13:45", "pickup_time": "14:00", "first_point": "St. Stephen's School",
                  "arrived_at": null, "left_at": null, "skipped_at": null },
+    "time_change": { "from": "13:40", "to": "12:55", "minutes": -45, "note": "Early dismissal for Sports Day", "by": "Rachel Tan",
+                     "at": "2026-12-19T10:02:00+08:00", "files_count": 1,
+                     "files": [ { "id": 3, "url": "/api/v1/downloads/<token>", "name": "sports-day-early-dismissal.pdf", "size": 1012, "content_type": "application/pdf" } ] },
     "cancelled_by": null, "issue_raised_by": null, "ended_by": null,
     "changes": [ { "at": "2026-11-01T09:12:00+08:00", "by": "Rachel Tan", "action": "update",
                    "changes": { "status": ["scheduled", "cancelled"] } } ]
@@ -294,6 +310,7 @@ Drawer response = the run row plus:
   `at_first_point` → "At the first pick-up point. Report by 13:45 (15 min before the pick-up)" (true also when the S pin is
   within 20 m of `first_point`); else "<location>, <address>. <note> | Report by 07:35 (10 min before)".
   `arrived_at` / `left_at` / `skipped_at`: what the driver recorded at a separate standby (Driver app). Never shown to clients.
+- `time_change` (V5-A2): as on the grid (section 1) plus `files` (signed links, 1 hour). `null` at the usual time. § 5.2 "Why the Time Changed".
 - `changes`: Changes to This Trip / history of this run.
 - `ended_at` (every run row) is when the run ended: the driver pressed End in the app, or someone used Force End Trip.
   `ended_by` (drawer) is the person who forced it (null when the driver ended it). Show "Ended by <ended_by> at HH:MM".
@@ -307,9 +324,12 @@ Drawer response = the run row plus:
 | More › Force End Trip | `PATCH /occurrences/:id/end` `{ lock_version }` | Show it on a run on the road (`grid_status: "live"`). The run ends now: `status: "completed"`, `grid_status: "done"`, `ended_at`, `ended_by`; the planned `ends_at` / `end_time` stay. No undo. `422`: "This run has not started", "This run has already ended", "This run has no bus", "This run is cancelled" |
 | Raise an Issue | `POST /occurrences/:id/issue` `{ reason }` | Only on a run that is done ("An issue can be raised on a completed run only"); holds the driver's pay. `422` "Driver pay for <Month YYYY> is confirmed. Reopen it in HR, Earnings first" once that month is confirmed; `422` "Say what the issue is" with no reason |
 | Clear Issue | `DELETE /occurrences/:id/issue` | |
-| Change the pick-up time: This Date Only | `PATCH /occurrences/:id/time` `{ scope: "today", start_time: "08:20", lock_version }` | Recurring trips, **shuttle runs and School Bus route runs** (a one-off trip shows Save, below). This run moves (`shift_minutes`, "Moved +20 min"); every stop moves by the same amount (`route_stops`, `route.stops`, the Driver app). The shuttle timetable / route plan times stay. The value `"today"` is kept: it means This Date Only |
+| Change the pick-up time: This Date Only | `PATCH /occurrences/:id/time` `{ scope: "today", start_time: "08:20", note, lock_version }` | Recurring trips, **shuttle runs and School Bus route runs** (a one-off trip shows Save, below). This run moves (`shift_minutes`, "Moved +20 min"); every stop moves by the same amount (`route_stops`, `route.stops`, the Driver app). The shuttle timetable / route plan times stay. The value `"today"` is kept: it means This Date Only. Changes on the same date add up and keep one `time_change` (V5-A2, below); optional `note` (≤ 500) saves the Why with the change, so the driver's notification carries it |
 | Change the pick-up time: Save (one-off trip) / Every Run From [date] | `PATCH /occurrences/:id/time` `{ scope: "from_here", start_time: "07:45", lock_version }` | **Scheduler trips only.** See "Save Time" below. Shuttle runs: `422` "A shuttle's timetable is changed in the trip form"; School Bus route runs: `422` "School route times are set in School Bus" |
-| Back to the usual time | `PATCH /occurrences/:id/time` `{ scope: "reset", lock_version }` | Back to the planned time (also the Undo of This Date Only). `422` "This run is at its usual time" when `shift_minutes` is 0 |
+| Back to the usual time | `PATCH /occurrences/:id/time` `{ scope: "reset", lock_version }` | Back to the planned time (also the Undo of This Date Only). `422` "This run is at its usual time" when `shift_minutes` is 0. Deletes the `time_change` with its note and files |
+| Why the Time Changed: save the note | `PATCH /occurrences/:id/time_note` `{ note }` | V5-A2. Blank clears it (`""`); ≤ 500 characters (`422`). No `lock_version` (the run itself does not change) |
+| Why the Time Changed: attach | `POST /occurrences/:id/time_files` (multipart `file`) → `201` | Image, PDF, `.doc`, `.docx`; up to 5 MB each (`422`); up to 5 per change (`422` "Up to 5 files per time change"). One file per call: the HTML takes up to 3 at a time, send them one by one |
+| Why the Time Changed: remove a file | `DELETE /occurrences/:id/time_files/:file_id` | Saves at once (no Save button) |
 | Change Vehicle | Same as a drop: `move_preview` then `move` (section 3) | |
 | Back to Regular Bus | `PATCH /occurrences/:id/regular_bus` | Drops a bus set by hand on this run |
 | Assign External Vehicle | `POST /vehicles/external` (section 13), then `move` to it | |
@@ -326,6 +346,17 @@ Drawer response = the run row plus:
 All of them answer with the drawer data of 5.1 (except tracking link, delete and the replacement calls). Every Run From is
 refused on School Bus route runs ("School route times are set in School Bus") and shuttle runs ("A shuttle's timetable is
 changed in the trip form").
+
+**Why the Time Changed (V5-A2).** Show the block in the drawer while `time_change` is set (This Date Only; Every Run From /
+Save never gets one). The note is optional but asked for: show the block open with "Why the Time Changed" while `note` is
+null. Editing (note, attach, remove) only in Scheduler edit mode and only when the time could be changed: the three calls
+answer the same `422`s as a time change ("This run is cancelled", "This run has started", "This run is part of a
+handover…") and "This run is at its usual time" when there is no shift; read-only drawers show the note and files only.
+The time change goes away (note and files deleted) with Back to the usual time, a This Date Only change back to the usual
+time, and an Every Run From / Save (it drops the This Date Only changes of every run it moves). The driver gets the bell line + push "Time changed: <day>"
+for every This Date Only change (any date in the horizon) with "Why: <note>" when the note was saved by then (send `note`
+with the `time` call to have it in the push); a back-to-usual change rings the old "Trip changed" (today / tomorrow only).
+All three answer the drawer data (§ 5.1).
 
 **When a time change is refused** (`422`, all three scopes): "This run is cancelled" (Restore it first), "This run has
 started" (its start time has passed, or the driver pressed Start), "This run is part of a handover. Remove the handover
@@ -345,7 +376,7 @@ completed by the clock (its end time passed) keeps its version. Leaving `lock_ve
 | Run | Result |
 | --- | --- |
 | A one-off trip, or the first run of a recurring trip (with no earlier time change) | The trip itself moves: its start and end and every stop time move by the same amount. The flight time stays. Any This Date Only shift on its runs is dropped, so the run shows the new time with `shift_minutes: 0` (no "Moved" label), and the trip form (`GET /trips/:id`) shows it too |
-| A later run of a recurring trip | The trip is split from this date: this run and the later ones move, earlier runs keep the old time (`GET /trips/:id` keeps the first time). There is one change per date: a second change on the same date replaces it, and a change back to the time before it removes it (so an Undo leaves nothing behind) |
+| A later run of a recurring trip | The trip is split from this date: this run and the later ones move, earlier runs keep the old time (`GET /trips/:id` keeps the first time). This Date Only changes from this date on are dropped with their why (as the prototype), so every run from here shows the new time; earlier runs keep theirs. There is one change per date: a second change on the same date replaces it, and a change back to the time before it removes it (so an Undo leaves nothing behind) |
 
 `422`: "Pick a different time", "This run has started", "Pick a time on the same day".
 
@@ -410,7 +441,7 @@ refresh the versions held by the stack, or Undo would overwrite a colleague's ch
 | Back to Regular Bus | drawer | `POST /occurrences/:id/move` `{ vehicle_id: <bus it had>, scope: "one", lock_version }` |
 | Time: This Date Only | drawer | `PATCH /occurrences/:id/time` `{ scope: "reset", lock_version }` when the run had no shift before, else `{ scope: "today", start_time: <old time>, lock_version }` |
 | Time: Every Run From / Save | drawer | `PATCH /occurrences/:id/time` `{ scope: "from_here", start_time: <old time>, lock_version }` |
-| Back to the usual time | drawer | `PATCH /occurrences/:id/time` `{ scope: "today", start_time: <old time>, lock_version }` |
+| Back to the usual time | drawer | `PATCH /occurrences/:id/time` `{ scope: "today", start_time: <old time>, lock_version }` (the note and files were deleted by the reset and don't come back) |
 | Cancel | drawer | `PATCH /occurrences/:id/restore` `{ lock_version }` |
 | Restore | drawer | `PATCH /occurrences/:id/cancel` `{ lock_version, by_client: <as before> }` |
 | Replace (drawer) | `meta.occurrence` | `DELETE /replacements/:id` `{ occurrence_id, lock_version }` |
@@ -519,7 +550,7 @@ Clicking a vehicle name opens the panel.
   "end_mode": "never", "ends_on": null, "occurrence_count": null, "repeat_text": "Every weekday",
   "skip_public_holidays": true, "calendar_id": 2, "pax": 0, "vehicles_count": 2, "vehicles_required_text": "2 x 23-seater",
   "stops": [ { "id": 14, "direction": 1, "position": 0, "name": "Labrador Park MRT Exit A", "use": "pu", "address": null,
-               "lat": "1.2722", "lng": "103.8026", "driver_note": "Exit A, across the road from the bus stop", "return_name": null,
+               "lat": "1.2722", "lng": "103.8026", "driver_note": "Park in the Exit A bus bay", "rider_note": "Exit A, across the road from the bus stop", "return_name": null,
                "street_view_url": null, "client_site_id": null, "scheduled_time": null, "photos": [], "students": [] } ],
   "route_vias": [ { "id": 1, "direction": 1, "from_position": 0, "position": 0, "lat": "1.27", "lng": "103.80" } ],
   "vehicle_requirements": [ { "id": 8, "vehicle_type_id": 5, "count": 2, "label": "2 x 23-seater" } ],
@@ -640,9 +671,9 @@ rest "Operator Budget Per Trip".
   "Set the cost" until pay is agreed (or the operator's own cost per trip, when set).
 
 **Ad Hoc / Charter: Set times at each stop (V4-B4).** Send `scheduled_time` ("HH:MM") on the outbound stops
-(`direction: 1`). With stop times, the pick-up's time **is** `start_time` and the drop-off's time **is** `end_time` (what you
-send for those is replaced). Stops in between may be left empty. No stop times = nothing changes. `422` (plain words):
-"Enter the time at the pick-up point, or clear the stop times", "Enter the time at the drop-off point, or clear the stop times",
+(`direction: 1`). With stop times, the pick-up's time **is** `start_time`; the drop-off's time, when it has one, **is** `end_time` (what you
+send for those is replaced). Without a drop-off time `end_time` is kept as sent (it must differ from the start). Stops in between may be left empty. No stop times = nothing changes. `422` (plain words):
+"Enter the time at the pick-up point, or clear the stop times",
 "The time at MBC (08:10) is before the time at Alexandra (08:30). Stop times must not go back", "Stop times must be within
 24 hours of the pick-up". Past midnight: a time 12 hours or more before the one above is the next day (23:40 → 00:20 ends
 00:20, `ends_next_day: true`). The return of a two-way trip has no stop times (the form shows none). Runs list each stop's own
@@ -655,7 +686,7 @@ time (`route_stops[].time`).
 
 | Key | Item fields |
 | --- | --- |
-| `stops_attributes` | `id, direction (1, or 2 = return stops), position (0..), name, return_name, use (pu / do / both / via), address, lat, lng, driver_note, street_view_url, client_site_id, scheduled_time, _destroy, photos_attributes [{ id, photo, position, _destroy }], students_attributes [{ id, position, name, class_name, parent_name, phone, phone2, phone2_name, note, _destroy }]` |
+| `stops_attributes` | `id, direction (1, or 2 = return stops), position (0..), name, return_name, use (pu / do / both / via), address, lat, lng, driver_note, rider_note, street_view_url, client_site_id, scheduled_time, _destroy, photos_attributes [{ id, photo, position, _destroy }], students_attributes [{ id, position, name, class_name, parent_name, phone, phone2, phone2_name, note, _destroy }]` |
 | `route_vias_attributes` | `id, direction, from_position (the stop before the pin), position, lat, lng, _destroy` |
 | `vehicle_requirements_attributes` | `id, vehicle_type_id, count, _destroy` |
 | `vehicle_slots_attributes` | `id, slot_no (1..vehicles_count), vehicle_id (empty = unassigned), price (when price_set each), _destroy` |
@@ -937,7 +968,7 @@ observed Monday for a Sunday holiday) is in [settings.md § 4](settings.md#4-cal
 
 | Action | Call |
 | --- | --- |
-| New visit (toolbar or empty slot) | `GET /maintenance_visits/new?vehicle_id=&date=&start_time=` → defaults (the bus's driver that day, 2 hours, GST 9 %, `tyre_positions`) |
+| New visit (toolbar or empty slot) | `GET /maintenance_visits/new?vehicle_id=&date=&start_time=&end_time=` → defaults (the bus's driver that day, `end_time` = the dragged range's end, else start + 2 hours, GST 9 %, `tyre_positions`) |
 | Open a visit (purple block) | `GET /maintenance_visits/:id` |
 | Plan the Visit (save) | `POST /maintenance_visits` (or `PATCH /maintenance_visits/:id`) |
 | Record the Work | `PATCH /maintenance_visits/:id` with `status: "completed"` + odometer and lines |
@@ -976,6 +1007,7 @@ Send Notice in the drawer opens it prefilled with the trip (or the school) and t
 | Action | Call |
 | --- | --- |
 | Templates | `GET /notice_templates` → `[{ id, name, message }]` (`{min}`, `{time}` to fill in) |
+| Send To options | `GET /notices/audiences?trip_id=` or `?school_id=` (§ 12.1) |
 | Send | `POST /notices` (body below) |
 | Lists (Active, Scheduled, Ended) | `GET /notices?state=active|scheduled|ended&trip_id=` (page and search: [trips.md § Notices](trips.md#2-notices-page)) |
 | Edit (scheduled only) | `PATCH /notices/:id` |
@@ -984,7 +1016,7 @@ Send Notice in the drawer opens it prefilled with the trip (or the school) and t
 | Delete (not active) | `DELETE /notices/:id` |
 
 ```json
-{ "notice": { "audience": "trip", "trip_id": 8, "to_riders": true, "to_parents": false, "banner": true, "push": true, "sms": false,
+{ "notice": { "audience": "trip", "trip_id": 8, "audiences": ["riders"], "channels": ["banner", "push"],
               "notice_template_id": 1, "message": "The bus is running about 10 minutes late because of heavy traffic." },
   "start": "now", "period_minutes": 15, "run_keys": ["d1r0"] }
 ```
@@ -997,8 +1029,41 @@ Send Notice in the drawer opens it prefilled with the trip (or the school) and t
   Chips = `label`; "All Routes" = `route_ids: ["all"]`; the audience line "N riders on M routes" adds up `riders_count`.
   An empty list = "No routes in use for this school". Schools for the picker: `GET /schools`.
 - `route_ids` must be routes of plans in use while the notice runs: else `422` "Pick routes in use at this school".
-- Refused: WhatsApp (`notice[whatsapp]`) "WhatsApp is not available yet"; `{min}` / `{time}` left in the message; no audience; no channel; end before start; editing an active or ended notice.
-- Push and SMS are recorded in `sent` (sending comes with the apps).
+- `audiences` (Send To, at least one): keys from § 12.1 for this trip / school. `channels` (at least one): `banner`, `push`, `sms`.
+- Refused: WhatsApp (`notice[whatsapp]`) "WhatsApp is not available yet"; `{min}` / `{time}` left in the message; no audience
+  ("Pick who the notice is for"); no channel ("Pick at least one delivery channel"); end before start; editing an active or ended
+  notice; and (§ 12.1) `422 audience_not_allowed`, `not_available_yet`, `dry_run`.
+- When it goes out (at once for Start Now, else when it starts) each push / SMS is recorded in `sent[]` per audience:
+  `{ channel, audience, delivered, recipients, at }`. `delivered: true` = the Convoy App sent it (push); `false` = recorded only
+  (SMS / WhatsApp gateways come later). `recipients`: app audiences = people it reached; recorded ones = phone numbers.
+
+### 12.1 Send To: who a notice can go to (V5-B3)
+
+`GET /notices/audiences?trip_id=8` (or `?school_id=3` for School Routes; neither = no trip picked yet)
+
+```json
+{ "data": { "group": "trip", "hint": "Who it can go to depends on the trip type (Ad Hoc / Charter)", "default": ["contact"],
+            "options": [
+              { "key": "contact", "label": "Trip Contact", "description": "The contact person on the trip, by SMS or WhatsApp", "delivery": "recorded", "available": true },
+              { "key": "riders", "label": "Passengers", "description": "Passengers who booked in the Convoy App", "delivery": "app", "available": true },
+              { "key": "client", "label": "Client Users", "description": "The client's users in the Client Portal, coming later", "delivery": "later", "available": false } ] } }
+```
+
+| `group` | What it is for | Options (`key` label · `delivery`) |
+| --- | --- | --- |
+| `school_routes` | School Bus routes (`audience: "school"`) | `parents` Parents · app; `kids` Students (child accounts) · app; `school` School Staff · later |
+| `shuttle` | Corporate Shuttle (a trip with a timetable) | `riders` Riders · app; `client` Client Users · later |
+| `school_run` | School Run | `parents` Parents on the Name List · recorded; `client` Main Contractor · recorded |
+| `trip` | Ad Hoc / Charter, Airport Transfer, Disposal | `contact` Trip Contact · recorded; `riders` Passengers · app; `client` Client Users · later |
+| `dry_run` | Dry Run trip | none (`hint` "A Dry Run trip can't have a notice") |
+| `null` | no trip yet | none (`hint` "Pick a trip first. Who a notice can go to depends on the trip type.") |
+
+- Draw the options as chips; `available: false` greyed and not pickable. Picking a trip ticks `default` (the first available).
+- `delivery`: `app` = the Convoy App delivers it (inbox, students on the child's bell; the phone is pushed only when the
+  `push` channel is ticked, so a Banner only notice is not pushed); `recorded` = stored and counted only.
+- The API checks the list on `POST` / `PATCH` / Duplicate: a key not offered → `422 audience_not_allowed`
+  ("Parents can't get a notice for a Corporate Shuttle", `details { audience, allowed }`); `available: false` → `422 not_available_yet`
+  ("Client Users is not available yet"); a Dry Run trip → `422 dry_run`.
 
 ---
 
@@ -1124,12 +1189,12 @@ Renew moves the policy to Past Policies and starts a new one with insurer, agent
 ```json
 { "data": { "company": "SimpleDrive", "trip_label": "TID103716-1", "title": "MBC Campus Shuttle", "kind": "Corporate Shuttle",
             "date": "2026-11-02", "start_time": "07:45", "end_time": "08:00", "starts_at": "...", "ends_at": "...",
-            "stops": [ { "name": "Labrador Park MRT Exit A", "time": "07:45", "use": "pu", "lat": 1.2722, "lng": 103.8026 } ],
+            "stops": [ { "name": "Labrador Park MRT Exit A", "time": "07:45", "use": "pu", "lat": 1.2722, "lng": 103.8026, "note": "Wait at Exit A" } ],
             "bus": { "plate": "PC8841T", "seats": 23, "picture": "coaster" }, "driver": "Siti",
             "state": "upcoming", "closes_at": "2026-11-03T08:00:00+08:00", "powered_by": "CONVOY" } }
 ```
 
-`state`: `upcoming`, `live`, `done`. The link closes 24 hours after the run ends (`410 "This tracking link has closed"`).
+`stops[].note` is the stop's rider note (V5-F1; the driver note is never on the page). `state`: `upcoming`, `live`, `done`. The link closes 24 hours after the run ends (`410 "This tracking link has closed"`).
 `picture` is the default illustration key (`assets/fleet/iso/sq/<picture>.png`).
 
 ---
@@ -1171,3 +1236,65 @@ Convoy OS opens one WebSocket for the Scheduler (page `scheduler`) — full guid
 - **Instant refresh**: after any Scheduler write by a colleague (move, time, cancel, restore, end, issue, replacement, assignment, trip save / delete, Plan Apply) you get `saved { keys, by }` → refetch `GET /scheduler`. If `keys` has the run you are dragging: "Name just moved this trip. Look again before moving it".
 - **Stale `lock_version`** (`409 code: "conflict"`) now carries `details { by, at }` (who changed the run last, from the audit) when a person did: "Sam Ong just moved this trip".
 - **Not built**: a colleague's card gliding across the grid while they drag, and live mouse pointers (the `hold` carries no position).
+
+---
+
+## 19. Driver Time Off (V5-B1)
+
+A period a driver is away. It follows the **driver**, not a bus: it shows on every bus the driver drives that day. Runs are
+never moved or blocked by it; runs on that bus at that time are **to decide** until the office marks **Keep** (the driver can
+still make it) or moves them (Open Trip). Any company user (Convoy Admin views only); the Editing switch is not needed.
+
+| Action | Call |
+| --- | --- |
+| Blocks on the grid | `GET /scheduler` → `time_offs` (§ 1) |
+| Open a block / a record | `GET /driver_time_offs/:id` (files + blocks / overlaps over its whole date range) |
+| Save (new) | `POST /driver_time_offs` → `201` |
+| Save (edit) | `PATCH /driver_time_offs/:id` → `200` |
+| Delete ("Delete this time off?") | `DELETE /driver_time_offs/:id` → `204` (hard delete; files and keeps go) |
+| Keep / Kept (saved at once) | `PUT /driver_time_offs/:id/keeps/:occurrence_id?date=YYYY-MM-DD` / `DELETE` the same → `200` with the record |
+| List (not drawn yet) | `GET /driver_time_offs?driver_id=&from=&to=` (paged, newest start first; with `from` + `to` ≤ 42 days each row has its blocks) |
+
+Save body (JSON, or **multipart** when files are added; files are saved with Save, like the prototype):
+
+```
+driver_time_off[driver_id]=12  driver_time_off[kind]=medical  driver_time_off[starts_on]=2026-12-21
+driver_time_off[ends_on]=      driver_time_off[start_time]=09:00  driver_time_off[end_time]=12:00
+driver_time_off[note]=Dental appointment   files[]=<file>  files[]=<file>   remove_file_ids[]=7
+```
+
+| Field | Rule |
+| --- | --- |
+| `driver_id` | Own driver, `active` ("Pick the driver" / "Pick an active driver"). Drivers offered: own, active (`GET /drivers?status=active`) |
+| `kind` | `medical` (Time Off · Medical Appointment, default), `personal` (Time Off · Personal Matters), `leave_am` (Leave · AM 00:00–12:00), `leave_pm` (Leave · PM 12:00–24:00), `leave_day` (Leave · Whole Day) |
+| `starts_on` | Required ("Pick the date"); label "Date", "From" for `leave_day` |
+| `ends_on` | Only `leave_day` (To, optional): empty or earlier → `starts_on`, no error. Other kinds: always `starts_on`. At most 366 days |
+| `start_time` / `end_time` | Only `medical` / `personal`: `HH:MM`, same day, end after start ("Enter a start and end time, end after start"). Leave kinds: ignored (fixed times) |
+| `note` | Optional, ≤ 500, trimmed (blank → `null`) |
+| `files[]` / `remove_file_ids[]` | Image or PDF, up to 5 per record, 5 MB each. `422 file_too_big` "{name} is over 5 MB", `422 too_many_files` "Up to 5 files per time off" |
+
+Response (`GET /driver_time_offs/:id`, save, keep):
+
+```json
+{ "data": { "id": 3, "kind": "medical", "group": "Time Off", "label": "Time Off · Medical Appointment",
+            "starts_on": "2026-12-21", "ends_on": "2026-12-21", "start_time": "07:30", "end_time": "09:30", "all_day": false,
+            "note": "Dental appointment at Bedok Polyclinic", "files_count": 1,
+            "driver": { "kind": "own", "id": 12, "name": "Eric Pang" }, "by": "Jenny Lim", "at": "2026-12-19T10:02:11+08:00",
+            "blocks": [ { "date": "2026-12-21", "vehicle_id": 1, "start_time": "07:30", "end_time": "09:30", "to_decide": 1 } ],
+            "overlaps": [ { "occurrence_id": 5120, "date": "2026-12-21", "vehicle_id": 1, "key": "t8|2026-12-21|1|1|1",
+                            "title": "MBC Campus Shuttle", "start_time": "07:45", "end_time": "08:30", "kept": false } ],
+            "to_decide": 1,
+            "files": [ { "id": 4, "name": "clinic-appointment-letter.pdf", "size": 8123, "content_type": "application/pdf", "url": "/api/v1/downloads/<token>" } ] } }
+```
+
+- **Where blocks go** (`blocks`, one per date × bus): the bus(es) of the driver's default driver schedule that day (a driver
+  switching buses during the day has the block on both) **plus** every replacement naming the driver as the new driver:
+  Driver Unavailable / Driver Away → the original bus; Vehicle Down, Crew Swap, Handover → the new bus. A driver with no bus
+  that day has no block (`blocks: []`) but the record is still in `time_offs`. `GET /scheduler` gives only the dates asked for.
+- **Overlaps**: every run on that bus, date and time, whoever drives it (School Bus route runs too), except cancelled runs.
+  `kept` = Keep was marked for that run. `to_decide` = overlaps not kept (per block and in total): ring + "N trip(s) to decide",
+  or "trips kept" when every overlap is kept.
+- **Dialog trips list** (a block was clicked): `overlaps` filtered by the block's `date` + `vehicle_id`. Keep / Kept toggles at
+  once (`PUT` / `DELETE …/keeps/:occurrence_id?date=`); a run that is not in the time off → `422 not_overlapping`. Open Trip =
+  select the run (`key`) on that date.
+- Keeps stay when the record is edited; a kept run that no longer overlaps is just not listed.

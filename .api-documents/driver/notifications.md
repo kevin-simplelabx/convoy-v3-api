@@ -143,7 +143,7 @@ Call it after sign-in and whenever Firebase gives a new token (`onTokenRefresh`)
 
 | Lines | Android | iOS (`aps.sound`) |
 | --- | --- | --- |
-| `run_assigned`, `run_changed`, `run_cancelled`, `run_removed`, and `notice` lines of an Acknowledge notice (`notice.kind = ack`) | `channel_id` **`trip_alerts`**, `sound` `alert_new_trip` | `alert_new_trip.caf` |
+| `run_assigned`, `run_changed`, `time_changed`, `run_cancelled`, `run_removed`, and `notice` lines of an Acknowledge notice (`notice.kind = ack`) | `channel_id` **`trip_alerts`**, `sound` `alert_new_trip` | `alert_new_trip.caf` |
 | every other kind (`run_unassigned`, `vehicle_switch`, `vehicle_assigned`, Open notices, `connection_request`, `welcome`) | `sound` `default` (no channel: the default one) | `default` |
 
 The app creates the Android channel `trip_alerts` with `res/raw/alert_new_trip` ("New trip or notice", two-note bell) and
@@ -179,7 +179,7 @@ not, as the app prefers.
 
 | Field | Values |
 | --- | --- |
-| `kind` | `run_assigned`, `run_changed` ("Trip changed"; "Trip back on"; "Bus change" = the office sent a Bus Change Notice about a run further ahead (V4-E1), `vehicle` = the new bus; "Passenger change" = a parent set today's afternoon Bus Not Required after their child asked, School Bus), `run_unassigned`, `run_cancelled`, `run_removed`, `vehicle_switch` (older lines), `vehicle_assigned`, `notice`, `connection_request`, `welcome` |
+| `kind` | `run_assigned`, `run_changed` ("Trip changed"; "Trip back on"; "Bus change" = the office sent a Bus Change Notice about a run further ahead (V4-E1), `vehicle` = the new bus; "Passenger change" = a parent set today's afternoon Bus Not Required after their child asked, School Bus), `time_changed` (V5-A2: the office moved one run for its date only, any date in the horizon; title "Time changed: Thu 24 Dec", body "<trip> now starts at 12:15 instead of 13:00." + " Why: <note>" when the office had saved one; `run` opens Trip Details), `run_unassigned`, `run_cancelled`, `run_removed`, `vehicle_switch` (older lines), `vehicle_assigned`, `notice`, `connection_request`, `welcome` |
 | `request.state` | `pending`, `accepted`, `declined`, `expired` |
 | `notice.kind` | `ack` (Acknowledge), `view` (Open) |
 
@@ -205,7 +205,7 @@ the first sign-in; the same bell data feeds both.
   a user: hide the line), **View Company Profile** (`GET /driver/companies/<request.key>`, [auth § 10.5](auth.md#105-company-profile-get-drivercompanieskey)),
   the grey box "By accepting, you'll be connected to <company> as a driver. You can disconnect at any time from your profile.
   You have **47h 58m** left to accept this request." (count down from `expires_at` on the phone), then **Decline** /
-  **Accept** ([auth § 10.2, § 10.3](auth.md#102-accept-an-invitation-post-drivercompaniesaccept)). `request.key` is the
+  **Accept** ([auth § 10.2, § 10.3](auth.md#102-accept-an-invitation-post-drivercompanieskeyaccept)). `request.key` is the
   membership key those two calls take.
 - **Expiry**: a request not answered within **48 hours** of `sent_at` is declined by the server (job every 5 minutes; an
   answer after `expires_at` is refused with `422` "has expired"). The line moves to Recent with `request.state: "expired"` and

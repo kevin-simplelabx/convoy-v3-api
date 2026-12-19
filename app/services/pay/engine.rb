@@ -3,15 +3,21 @@
 #
 # Fixed pay (basic, monthly pay, shift salary, the guarantee, the route retainer) and the monthly targets follow the
 # part of the month: a part of 10 of 30 days gets a third. Jobs are paid by the rate plan of the scheme at the
-# vehicle type of each job. Amounts are BigDecimal, rounded to cents at the end.
+# vehicle type of each job (its bus), unless a Pay Rate Override pays it `as` another type or at `min` (at least) another
+# type's rate. Amounts are BigDecimal, rounded to cents at the end.
 module Pay
   class Engine
     WDAYS = %w[sun mon tue wed thu fri sat].freeze
 
     # kind :trip (start, tv) or :hours (start, end; disposal and hourly trips). ref = what the line pays for (a run).
-    Job = Struct.new(:date, :kind, :start, :finish, :tv, :vehicle_type_id, :ref, :route, keyword_init: true)
+    # override: the Override in force on the job's date (Earnings), or nil.
+    Job = Struct.new(:date, :kind, :start, :finish, :tv, :vehicle_type_id, :ref, :route, :override, keyword_init: true)
 
-    Result = Struct.new(:from, :to, :scheme, :total, :parts, :rows, :days, :weeks, :job_pay, :trips, :hours, :penalty, keyword_init: true)
+    # A Pay Rate Override for the engine: mode "as" | "min", name = the vehicle type's name.
+    Override = Struct.new(:vehicle_type_id, :mode, :name, keyword_init: true)
+
+    # rate_from: { ref => { kind: "as" | "min", vehicle_type: { id, name } } } for jobs whose rate the override set.
+    Result = Struct.new(:from, :to, :scheme, :total, :parts, :rows, :days, :weeks, :job_pay, :trips, :hours, :penalty, :rate_from, keyword_init: true)
 
     # scheme: PayScheme (nil = no scheme: jobs earn nothing). jobs: [Job]. routes: [{ minutes:, start: }] the school routes
     # the driver is regular on; school_holidays: a Range of dates (simulator). rejected: jobs turned down in the month.
@@ -63,6 +69,7 @@ module Pay
       @days = {}
       @weeks = []
       @job_pay = Hash.new(0.to_d)
+      @rate_from = {}
       @w_start = @dates.first
     end
 
@@ -133,8 +140,8 @@ module Pay
       return retained_route(d, job) if job.route && @s.school_routes_pay? && !@route_days
 
       tv = [ job.tv.to_d, 0 ].max
-      r = rate(d, job.start, job.vehicle_type_id)
-      price = r[:per_trip]
+      r = rate(d, job.start, job, :per_trip)
+      price = r[:price]
       c = shift_on?(d, job.start) ? tv : [ tv, avail(d) ].min
       pay = tv - c
       core = price * pay
@@ -154,8 +161,10 @@ module Pay
       @day_count += tv
       count_trips(tv)
       @job_pay[job.ref] += amt if job.ref
+      note_rate_from(job, r[:from]) unless c >= tv
       detail = trip_detail(r[:name], tv, c, vol, pg, on_top)
-      [ amt, line(Clock.hm(job.start), "#{job.route ? 'School route | ' : ''}#{detail}", amt, c >= tv ? nil : "#{num(pay)} x #{money(price)}", ref: job.ref), tv ]
+      [ amt, line(Clock.hm(job.start), "#{job.route ? 'School route | ' : ''}#{detail}", amt, c >= tv ? nil : "#{num(pay)} x #{money(price)}",
+                  ref: job.ref, rate_from: c >= tv ? nil : r[:from]), tv ]
     end
 
     def trip_detail(period, tv, covered, vol, pg, on_top)
@@ -178,8 +187,10 @@ module Pay
 
     def hour_step(d, ev, on_top)
       step = (ev[:finish] - ev[:start]).to_d / 60
-      r = rate(d, ev[:start], ev[:job].vehicle_type_id)
-      price = @s.shift_based? && !@fb && @s.overtime_by_hourly_rate? ? @s.shift_overtime_hourly_rate : r[:per_hour]
+      # Shift-based overtime at its own hourly rate ignores the rate plan, so the override too.
+      overtime = @s.shift_based? && !@fb && @s.overtime_by_hourly_rate?
+      r = rate(d, ev[:start], ev[:job], :per_hour, override: overtime ? nil : ev[:job].override)
+      price = overtime ? @s.shift_overtime_hourly_rate : r[:price]
       c = 0.to_d
       if shift_on?(d, ev[:start] % 1440)
         c = step
@@ -199,13 +210,15 @@ module Pay
       @covered += c
       on_top ? @on_top += amt : @day_basis += core
       @job_pay[ev[:job].ref] += amt if ev[:job].ref
-      [ amt, { period: r[:name], rate: price, hours: step, covered: c, amount: amt, pg:, ref: ev[:job].ref } ]
+      note_rate_from(ev[:job], r[:from]) if pay.positive?
+      [ amt, { period: r[:name], rate: price, hours: step, covered: c, amount: amt, pg:, ref: ev[:job].ref, rate_from: r[:from] } ]
     end
 
     def flush(b, on_top)
       detail = [ "By the hour", b[:period], (b[:covered].positive? ? "#{num(b[:covered])} h included" : nil),
                  (b[:pg].positive? ? "+#{money(b[:pg])} after guarantee" : nil), (on_top ? "on top" : nil) ].compact.join(" | ")
-      line("#{Clock.hm(b[:start])} to #{Clock.hm(b[:finish])}", detail, b[:amount], "#{num(b[:hours] - b[:covered])} h x #{money(b[:rate])}", ref: b[:ref])
+      line("#{Clock.hm(b[:start])} to #{Clock.hm(b[:finish])}", detail, b[:amount], "#{num(b[:hours] - b[:covered])} h x #{money(b[:rate])}", ref: b[:ref],
+           rate_from: b[:rate_from])
     end
 
     def weekly_target(d, lines)
@@ -244,7 +257,7 @@ module Pay
       parts = { base: @base, route_pay: rt_pay, trip_pay: @trip_pay, hour_pay: @disp_pay, daily_volume: @d_inc, weekly_target: @w_inc,
                 monthly_target: @m_inc, after_guarantee: @pg_inc, top_up: }.transform_values { |v| v.round(2) }
       Result.new(from: @from, to: @to, scheme: @s, total: parts.values.sum, parts:, rows: rows(rt_pay, top_up), days: @days, weeks: @weeks,
-                 job_pay: @job_pay.transform_values { |v| v.round(2) }, trips: @trips, hours: @hours, penalty: @pen)
+                 job_pay: @job_pay.transform_values { |v| v.round(2) }, trips: @trips, hours: @hours, penalty: @pen, rate_from: @rate_from)
     end
 
     def rows(rt_pay, top_up)
@@ -286,16 +299,30 @@ module Pay
     def unpaid
       job_pay = @jobs.values.flatten.filter_map { |j| [ j.ref, 0.to_d ] if j.ref }.to_h
       Result.new(from: @from, to: @to, scheme: nil, total: 0.to_d, parts: {}, rows: [ row("No Pay Scheme", 0, text: "No pay scheme on these days, so jobs earn nothing") ],
-                 days: {}, weeks: [], job_pay:, trips: @jobs.values.flatten.sum { |j| j.tv.to_d }, hours: 0, penalty: false)
+                 days: {}, weeks: [], job_pay:, trips: @jobs.values.flatten.sum { |j| j.tv.to_d }, hours: 0, penalty: false, rate_from: {})
     end
 
     # ---- rules ------------------------------------------------------------------------------------------------------
 
-    def rate(d, minutes, type_id)
-      return { name: "No rate plan", per_trip: 0.to_d, per_hour: 0.to_d } unless @lookup && type_id
+    # { name:, price:, from: } for a job at a moment; key :per_trip or :per_hour. Without an override: the job's bus type.
+    # `as`: the override type's rate. `min`: the higher of the two in the same period (a tie stays the bus). `from` is
+    # set only when the override set the rate; the period name then ends with " | paid as Big Bus" / " | at least Coach".
+    def rate(d, minutes, job, key, override: job.override)
+      return { name: "No rate plan", price: 0.to_d, from: nil } unless @lookup && (job.vehicle_type_id || override)
 
-      r = @lookup.rate(d, minutes, type_id)
-      { name: r[:period]&.name || "No period", per_trip: r[:per_trip], per_hour: r[:per_hour] }
+      bus = job.vehicle_type_id ? @lookup.rate(d, minutes, job.vehicle_type_id) : { period: @lookup.period(d, minutes), key => 0.to_d }
+      name = bus[:period]&.name || "No period"
+      return { name:, price: bus[key], from: nil } unless override
+
+      own = @lookup.rate(d, minutes, override.vehicle_type_id)[key]
+      return { name:, price: bus[key], from: nil } if override.mode == "min" && own <= bus[key]
+
+      words = override.mode == "min" ? "at least" : "paid as"
+      { name: "#{name} | #{words} #{override.name}", price: own, from: { kind: override.mode, vehicle_type: { id: override.vehicle_type_id, name: override.name } } }
+    end
+
+    def note_rate_from(job, from)
+      @rate_from[job.ref] ||= from if job.ref && from
     end
 
     # Trips (or hours) of the day the fixed pay still covers.
@@ -380,7 +407,7 @@ module Pay
 
     # ---- output -----------------------------------------------------------------------------------------------------
 
-    def line(time, detail, amount, units = nil, ref: nil) = { time:, detail:, amount: amount.to_d.round(2), units:, ref: }
+    def line(time, detail, amount, units = nil, ref: nil, rate_from: nil) = { time:, detail:, amount: amount.to_d.round(2), units:, ref:, rate_from: }
 
     # key: the part of the pay the row adds to the total (rows without one only explain).
     def row(label, amount, text: nil, part: nil, units: nil, key: nil)

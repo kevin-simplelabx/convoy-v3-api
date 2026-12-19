@@ -12,7 +12,7 @@ with_company("SD") do
   school = School.find_by!(name: "St. Stephen's School")
   rider = FamilyRider.find_by!(dependant_id: ethan.id)
   am = SchoolRouteRider.joins(school_route: :plan).where(rid: rider.rid, school_plans: { school_id: school.id, session: "am" }).includes(:stop, :school_route).first
-  notice = Notice.where(school:, to_parents: true).order(:id).last
+  notice = Notice.where(school:).to_audience("kids").order(:id).last
   rows = []
   if notice
     rows << { kind: "notice", title: "Notice from #{school.company.name}", body: notice.message, notice_id: notice.id, target: "home",

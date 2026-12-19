@@ -1,7 +1,7 @@
 # Which period of a rate plan pays a moment, and its rate for a vehicle type (port of DriverPay.period).
 # A date is "ph" when it is a public holiday (then only PH periods match), else its weekday. A range past midnight
 # belongs to its start day: its early part matches when yesterday's label is in the period's days. Minutes past 1440
-# belong to the next day. Where periods overlap, the first with takes_priority wins, else the first in order.
+# belong to the next day. Where periods overlap, the plan's priority period wins, else the first in order.
 module Pay
   class RateLookup
     WDAYS = %w[sun mon tue wed thu fri sat].freeze
@@ -9,6 +9,7 @@ module Pay
     # holidays: a Set of public holiday dates.
     def initialize(plan, holidays: Set.new)
       @periods = plan.periods.to_a
+      @priority_id = plan.priority_period_id
       @holidays = holidays
     end
 
@@ -31,7 +32,7 @@ module Pay
           end
         end
       end
-      hits.find(&:takes_priority?) || hits.first
+      hits.find { |p| p.id == @priority_id } || hits.first
     end
 
     # { period:, per_trip:, per_hour: } for a vehicle type at a moment; missing rates are 0.

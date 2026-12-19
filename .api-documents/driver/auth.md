@@ -25,11 +25,17 @@ Conventions: [README.md](README.md). Paths start with `/api/v1`.
 
 | Field | Sent with | What |
 | --- | --- | --- |
-| `country` | code request and **every** sign-in | The region picked on Select your region: `SG`, `MY`, `TW`, `TH`, `HK`. Saved on the account at each sign-in (`account.country`). `422` "Pick your region" (`details.country`) otherwise. |
+| `country` | code request and **every** sign-in | The region picked on Select your region: `SG`, `MY`, `TW`, `TH`, `HK` (list: `GET /driver/regions`, § 1.1). Saved on the account at each sign-in (`account.country`). `422` "Pick your region" (`details.country`) when unknown; `422` `code: "region_closed"` ("Malaysia is not open yet") when Convoy Admin has not opened it, for the code request, every sign-in and sign-up. |
 | `phone` | code request, mobile sign-in | Always with `+` and the region's dial code (`"+65 9123 4567"`, spaces allowed). A number without `+` is refused: `422` "Enter a valid mobile number" (`details.phone`). |
 | `device_id` | every sign-in | A random id the app makes **once per install** and keeps in secure storage (Keychain / Keystore), up to 200 characters, e.g. a UUID. The server keeps only its SHA-256. It is how the server knows "a phone the account has not used before" (§ 4) and which phone a biometric key belongs to (§ 5). `422` (`details.device_id`) when missing. |
 | `device_name` | every sign-in (optional) | "Pixel 8", shown in Logged-in Devices. |
 | `platform` | every sign-in (optional) | `ios` or `android` (icon in Logged-in Devices). |
+
+### 1.1 Select Your Region list
+
+`GET /driver/regions` (no sign-in, public cache 30 s) → `{ data: [ { code, name, open, phone_prefix } ] }` in the order SG, TW, MY, TH, HK.
+`open: true` can be picked; `open: false` is greyed out with the **Coming soon** pill. Convoy Admin switches them (Convoy OS >
+Regions). If the saved region is closed later, Continue falls back to Singapore (the first open region). Ask again when the screen opens.
 
 Every 6-digit code (SMS or email) works **once, for 30 minutes, with 5 tries**; asking again stops the older one. At most 5
 codes an hour per mobile / email for each kind of code: `422` "Too many codes asked for. Try again in an hour".
@@ -69,6 +75,15 @@ again" (`details.code`); used / expired / replaced: "That code has expired. Send
 
 Send `Authorization: Bearer <token>` on every later call. The token lasts 30 days; after that, or after Log Out of All
 Other Devices / a password change on another phone / a password reset, calls answer `401` and the app goes back to Log in.
+
+### 2.3 Suspended by Convoy (V5-A4)
+
+Convoy Admin can suspend an account (Sign-ups). The driver is signed out of every phone at once (calls answer `401`, the
+WebSocket closes, biometric log-in is switched off) and **every sign-in** (code, email + password, biometric, new-device
+code) answers **`403`** `{ code: "suspended", message: "Your Convoy Driver account is suspended. Contact Convoy for help" }`.
+Sending a code still works (`POST /driver/session/code`): the refusal only comes after the code or password is correct, so
+nobody learns it from the number alone. The reason is not sent to the driver. There is no refusal screen in the prototype:
+show the message on the log-in screen. After Convoy lifts the suspension the driver signs in as usual.
 
 ## 3. Log in with email and password: `POST /driver/session/email`
 
@@ -246,7 +261,7 @@ Also the answer of every sign-in (with the token):
     { "key": "driver-20", "kind": "own", "status": "past", "company": { "id": 2, "name": "Comfort Charter Services", "...": "..." },
       "joined_at": "2023-01-10T00:00:00+08:00", "left_at": "2024-09-30T00:00:00+08:00" }
   ],
-  "shift": { "on": true, "changed_at": null },
+  "shift": { "on": true, "since": "2026-12-19T06:12:00+08:00" },
   "current": { "key": "driver-4", "...": "the picked membership, or null" }
 } }
 ```
@@ -263,7 +278,7 @@ Also the answer of every sign-in (with the token):
   `null` (show the initials).
 - `memberships`: active first, then pending (invitations), then past; by company name inside each. Declined invitations
   are not listed.
-- `shift`: On Shift / Off Shift of the **driver** (one flag, whatever company is picked; `changed_at` null until the first change). Show the switch from it, also after Switch Company or on a second phone ([gps § 5](gps.md#5-on-shift--off-shift-put-drivershift)).
+- `shift`: On Shift / Off Shift of the **driver** (one state, whatever company is picked; `since` = when it began, null with `on: true` until the first change). Show the switch from it, also after Switch Company or on a second phone ([gps § 5](gps.md#5-on-shift--off-shift-put-drivershift)).
 - `current: null` = no company picked (several active companies, or none): show the company picker, or the invitations.
 - `logo`: `{ url, thumb_url, name, size, content_type }` signed link (no header needed), or null.
 

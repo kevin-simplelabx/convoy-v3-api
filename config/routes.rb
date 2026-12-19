@@ -163,6 +163,7 @@ Rails.application.routes.draw do
         resource :shift, only: :update do
           post :still_here
         end
+        resources :shifts, only: :index
         resources :notifications, only: :index do
           post :read, on: :member
           post :read_all, on: :collection
@@ -337,6 +338,14 @@ Rails.application.routes.draw do
 
       # Convoy Admin
       resources :message_terms, only: %i[index create update destroy]
+      resources :regions, only: %i[index update], param: :code
+      # Convoy Admin > Sign-ups > Drivers (V5-A4)
+      resources :driver_accounts, only: %i[index show update destroy] do
+        member do
+          post :suspend
+          post :lift
+        end
+      end
       resources :app_releases, only: %i[index create update destroy]
       resources :partner_apps, only: %i[index create update destroy]
       get "leads", to: "company_leads#index"
@@ -602,11 +611,24 @@ Rails.application.routes.draw do
         end
       end
 
-      # Ops Control
+      # Ops Control (shown as Ops Overview; the path stays)
       scope "ops_control", controller: :ops_control, as: :ops_control do
         get "/", action: :index
         get "log", action: :log
+        get "runs/:id", action: :run, as: :run
         post "runs/:id/acknowledge", action: :acknowledge, as: :acknowledge
+      end
+
+      # Live Ops (V5-D1): views per client as tabs; the drawer's key is a run's Scheduler key (has "|")
+      resources :live_views, only: %i[index show create update destroy] do
+        collection do
+          put :prefs
+          get :clients
+        end
+        member do
+          get :board
+          get "runs/:key", action: :run, as: :run, constraints: { key: %r{[^/]+} }
+        end
       end
 
       # Onboarding (new company: menu tour + Get Started checklist)
@@ -642,6 +664,10 @@ Rails.application.routes.draw do
           get :compare, on: :member
         end
         patch "order", to: "fleet_plan_vehicle_goals#order", as: :order
+        # V5-C2: Unconfirmed Trips (board key "p|<id>"); Convert to Trip = trip_form, then POST /trips { fleet_plan_unconfirmed_trip_id }
+        resources :unconfirmed_trips, controller: :fleet_plan_unconfirmed_trips, only: %i[index show create update destroy] do
+          get :trip_form, on: :member
+        end
         resources :requests, controller: :fleet_plan_requests, only: :index do
           member do
             post :approve
@@ -735,6 +761,7 @@ Rails.application.routes.draw do
       # HR (driver pay)
       scope "pay", as: "pay" do
         resources :rate_plans, controller: :pay_rate_plans do
+          post :sample, on: :collection
           member do
             post :lock
             post :unlock
@@ -742,6 +769,7 @@ Rails.application.routes.draw do
           end
         end
         resources :schemes, controller: :pay_schemes do
+          post :sample, on: :collection
           member do
             post :lock
             post :unlock
@@ -771,9 +799,13 @@ Rails.application.routes.draw do
         post "points/:driver_id", to: "pay_points#create"
         resources :drivers, controller: :pay_drivers, only: %i[index show] do
           member do
-            post ":kind", action: :create_assignment, as: :assignments, constraints: { kind: /schemes|vehicle_types/ }
-            patch ":kind/:assignment_id", action: :update_assignment, as: :assignment, constraints: { kind: /schemes|vehicle_types/ }
-            delete ":kind/:assignment_id", action: :destroy_assignment, constraints: { kind: /schemes|vehicle_types/ }
+            post ":kind", action: :create_assignment, as: :assignments, constraints: { kind: /schemes/ }
+            patch ":kind/:assignment_id", action: :update_assignment, as: :assignment, constraints: { kind: /schemes/ }
+            delete ":kind/:assignment_id", action: :destroy_assignment, constraints: { kind: /schemes/ }
+            post "rate_overrides", action: :create_override, as: :rate_overrides
+            patch "rate_overrides/:override_id", action: :update_override, as: :rate_override
+            delete "rate_overrides/:override_id", action: :destroy_override
+            post "rate_overrides/:override_id/end_now", action: :end_override, as: :end_rate_override
           end
         end
       end
@@ -866,6 +898,7 @@ Rails.application.routes.draw do
       end
       resources :drivers, concerns: :invited do
         resources :parkings, controller: :driver_parkings, only: %i[index create]
+        resources :shifts, controller: :driver_shifts, only: :index
       end
       resources :operator_drivers, concerns: :invited do
         get :assign_preview, on: :collection
@@ -895,6 +928,9 @@ Rails.application.routes.draw do
       resources :external_vehicle_submissions, only: :index do
         patch :dismiss, on: :member
       end
+
+      # Trip form drafts (V5-F3)
+      resources :trip_drafts, only: %i[index show update destroy]
 
       # Trips
       resources :trips do
@@ -998,6 +1034,7 @@ Rails.application.routes.draw do
         patch :cancel, on: :member
       end
       resources :notices, only: %i[index show create update destroy] do
+        get :audiences, on: :collection
         member do
           patch :end_now
           post :duplicate
@@ -1013,6 +1050,10 @@ Rails.application.routes.draw do
       end
       # What's new for the Driver app (driver) and the Convoy App (consumer), no sign-in
       get "apps/:app/releases", to: "public/app_releases#index", as: :app_store_releases
+      # Convoy App splash tagline bank, no sign-in (before the namespace :convoy_app routes so it needs no token)
+      get "app/taglines", to: "public/app_taglines#index", as: :app_taglines
+      # Driver app region list (open / Coming soon), no sign-in
+      get "driver/regions", to: "public/driver_regions#index", as: :driver_regions
 
       # Trip History
       get "trip_history", to: "trip_history#index", as: :trip_history
@@ -1028,6 +1069,13 @@ Rails.application.routes.draw do
       resources :replacements, only: %i[index show create update destroy] do
         get :preview, on: :collection
       end
+      # Driver Time Off blocks (V5-B1)
+      resources :driver_time_offs, only: %i[index show create update destroy] do
+        member do
+          put "keeps/:occurrence_id", action: :keep, as: :keep
+          delete "keeps/:occurrence_id", action: :unkeep
+        end
+      end
       resources :occurrences, only: %i[index show] do
         get :list, on: :collection
         member do
@@ -1037,6 +1085,9 @@ Rails.application.routes.draw do
           post :issue
           delete :issue, action: :clear_issue
           patch :time
+          patch :time_note
+          post :time_files, action: :add_time_file
+          delete "time_files/:file_id", action: :remove_time_file, as: :time_file
           get :move_preview
           post :move
           patch :regular_bus

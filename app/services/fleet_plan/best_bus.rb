@@ -1,6 +1,7 @@
 # Best Bus for This Trip (V4-F2): every bus on the board ranked for one card by Rules.fit (Good fit, Fits by time, Tight,
 # Can't make it, Bus too small, Busy), with the gaps before and after on that bus and the extra empty km. The board's columns,
-# cards and roads, without the money. In a draft (draft:), the buses as the draft has them.
+# cards and roads, without the money. In a draft (draft:), the buses as the draft has them. An unconfirmed trip ("p|<id>") can be
+# ranked too (V5-C2; its gaps are unknown: no pins).
 #   FleetPlan::BestBus.call(date:, key:, show_sb_operator: false) → Hash, or raises ActiveRecord::RecordNotFound for a key not on the date
 module FleetPlan
   class BestBus < Board
@@ -14,8 +15,9 @@ module FleetPlan
 
     def call
       @items = Live.call(date: @date, money: false)
-      item = @items.find { it.key == @key && !it.one_off } or raise ActiveRecord::RecordNotFound
       place_draft!
+      @items += Unconfirmed.items(@date)
+      item = @items.find { it.key == @key && !it.one_off } or raise ActiveRecord::RecordNotFound
       columns!
       @homes = {}
       @roads = road_book
@@ -23,7 +25,7 @@ module FleetPlan
       by_vehicle = @by_vehicle.except(nil).transform_values { |l| l.reject(&:one_off).map { rule_item(it) } }
       ranked = Rules.fit(rule_item(item), by_vehicle, buses.map { { id: it.id, seats: it.seats } }, roads: @roads)
       best = ranked.find { it[:vehicle_id] != item.vehicle_id && BEST.include?(it[:verdict]) }
-      { key: item.key, date: @date, title: item.trip ? item.trip.title : item.route.title, start: item.start, end: item.finish,
+      { key: item.key, date: @date, title: item.title, start: item.start, end: item.finish,
         start_hm: hm(item.start), end_hm: hm(item.finish), vehicle_id: item.vehicle_id, seats_needed: seats_needed(item),
         buses: ranked.map { row(it, item, it.equal?(best)) } }
     end
@@ -41,7 +43,7 @@ module FleetPlan
 
     def neighbour(rule_item)
       other = @items.find { it.key == rule_item[:key] }
-      { key: other.key, title: other.trip ? other.trip.title : other.route.title, start_hm: hm(other.start), end_hm: hm(other.finish) }
+      { key: other.key, title: other.title, start_hm: hm(other.start), end_hm: hm(other.finish) }
     end
   end
 end

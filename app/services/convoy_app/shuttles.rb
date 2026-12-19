@@ -24,7 +24,7 @@ module ConvoyApp
       def id = link.id
       def domain = link.matched_email.to_s.split("@").last.to_s.downcase
 
-      def region = { id:, code: company.country, name: Country.find(company.country)&.name || company.country, by: company.name }
+      def region = { id:, code: company.country, name: Country.lookup(company.country)&.name || company.country, by: company.name }
 
       def json
         name = client.name

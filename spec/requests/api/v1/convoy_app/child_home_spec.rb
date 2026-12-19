@@ -197,7 +197,10 @@ RSpec.describe "Convoy App child Home, My Stops, Account, notifications" do
       set_run(occ(f[:pm_route]), vehicle_id: f[:spare].id)
       travel_to Time.zone.local(2026, 11, 3, 6, 0)
       within_tenant(company) do
-        Notice.create!(audience: "school", school: f[:school], to_parents: true, to_riders: false, message: "Heavy rain tomorrow morning.",
+        Notice.create!(audience: "school", school: f[:school], audiences: %w[kids], channels: %w[banner], message: "Heavy rain tomorrow morning.",
+                       starts_at: Time.current, ends_at: 1.day.from_now)
+        # Parents only (V5-B3): not on the child's bell.
+        Notice.create!(audience: "school", school: f[:school], audiences: %w[parents], channels: %w[banner], message: "Bills are out.",
                        starts_at: Time.current, ends_at: 1.day.from_now)
       end
       sweep

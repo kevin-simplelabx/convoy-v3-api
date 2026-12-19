@@ -58,6 +58,7 @@ class AppNotification < ApplicationRecord
     "shuttle_cancelled" => [ "event_busy", "danger", nil, nil ],
     "shuttle_service_day" => [ "event_note", "warning", nil, nil ],
     "shuttle_notice" => [ "campaign", "info", "notices", nil ],
+    "trip_notice" => [ "campaign", "info", "notices", nil ],
     "bus_change_notice" => [ "swap_horiz", "warning", nil, nil ],
     "school_started" => [ "directions_bus", "info", nil, "track_bus" ],
     "school_near" => [ "near_me", "info", nil, "track_bus" ],

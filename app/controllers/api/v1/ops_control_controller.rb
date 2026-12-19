@@ -1,5 +1,5 @@
-# Ops Control: the board of runs with a first pick-up in the next 2 hours (checked now, alerts kept in step), the Alert Log
-# of today, and Acknowledge on a run.
+# Ops Control (shown as Ops Overview): the board of runs with a first pick-up in the next 2 hours (checked now, alerts kept in step), the Alert Log
+# of today, the trip details drawer and Acknowledge on a run.
 module Api
   module V1
     class OpsControlController < BaseController
@@ -19,6 +19,14 @@ module Api
         alerts = OpsAlert.where(raised_at: Time.current.beginning_of_day..).order(raised_at: :desc).limit(LOG_LIMIT)
                          .includes(:acknowledged_by, occurrence: %i[vehicle client trip school_route]).to_a
         render json: { data: alerts.map { |a| log_row(a) }, meta: { count: alerts.size } }
+      end
+
+      # GET /ops_control/runs/:id — trip details drawer and Locate, for a run of today (or yesterday, past midnight).
+      def run
+        authorize :ops_control, :index?
+        today = Time.current.to_date
+        occ = policy_scope(TripOccurrence).where(date: (today - 1)..today).includes(*OpsControl::INCLUDES).find(params[:id])
+        render json: { data: OpsControl::RunDetail.call(occ), meta: { now: Time.current } }
       end
 
       # POST /ops_control/runs/:id/acknowledge

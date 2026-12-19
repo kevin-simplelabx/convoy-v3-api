@@ -6,7 +6,7 @@ module Api
       skip_after_action :verify_authorized
 
       def index
-        render json: { data: CountryBlueprint.render_as_hash(Country.all) }
+        render json: { data: CountryBlueprint.render_as_hash(Country.ordered) }
       end
     end
   end

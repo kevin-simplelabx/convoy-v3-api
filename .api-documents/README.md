@@ -23,7 +23,7 @@ Emails the API sends, and the front-end pages their links open: [emails.md](emai
 | Settings (rail footer icon `settings`): Company Settings, Users, Calendars, and the Profile dialog | [settings.md](convoy-os/settings.md) |
 | Clients (rail icon `corporate_fare`): Managed Clients, Client Users, and the Client Portal sign-in | [clients.md](convoy-os/clients.md) |
 | HR (rail icon `badge`): Drivers, Earnings, Pay Schemes, Rate Plans, Bonuses, Points, Rewards, Salary Simulator, Audit Log | [hr.md](convoy-os/hr.md) |
-| Convoy Admin (Convoy staff only): Transport Companies, Message Terms, Discover, Company Leads, App Releases | [convoy-admin.md](convoy-os/convoy-admin.md) |
+| Convoy Admin (Convoy staff only): Transport Companies, Message Terms, Discover, Company Leads, App Releases, Regions, Sign-ups (driver accounts, transport companies) | [convoy-admin.md](convoy-os/convoy-admin.md) |
 | Dashboard (rail icon `dashboard`): the Company Dashboard (widgets, layout per user) | [dashboard.md](convoy-os/dashboard.md) |
 | Onboarding (new company: menu tour + Get Started checklist on the Dashboard, sample pay) | [onboarding.md](convoy-os/onboarding.md) |
 | Reports (rail icon `insert_chart`): the Shuttle Report for clients | [reports.md](convoy-os/reports.md) |
@@ -37,7 +37,8 @@ Emails the API sends, and the front-end pages their links open: [emails.md](emai
 | Plan (Trips › Plan): Goals and Costs settings, goals of a bus, where a bus parks (driver parking, bus depot, company depot), the cost rules | [plan.md](convoy-os/plan.md) |
 | Dry Runs (Plan & Dispatch › Records): every dry run, what the driver collected, Use on the original trip, CSV / photos zip | [dry-runs.md](convoy-os/dry-runs.md) |
 | Bus Change Notices (Plan & Dispatch › Dispatch): notices about bus changes on fixed trips, Send / Don't Send, sent by Convoy 1 hour before | [bus-change-notices.md](convoy-os/bus-change-notices.md) |
-| Ops Control (rail icon `desktop_windows`): runs in the next 2 hours checked against rules, alerts, Acknowledge, Alert Log | [ops-control.md](convoy-os/ops-control.md) |
+| Ops Overview (was Ops Control; rail icon `desktop_windows`): runs in the next 2 hours checked against rules, trip status / device, trip details + Locate, alerts, Acknowledge, Alert Log | [ops-control.md](convoy-os/ops-control.md) |
+| Live Ops (Today › Right Now): views per client as tabs, filters, KPIs, map, run drawer | [live-ops.md](convoy-os/live-ops.md) |
 | Live Map (rail icon `map`): every bus now, its device, the run it is on, Trace and Replay | [live-map.md](convoy-os/live-map.md) |
 | Finance (rail icon `account_balance`): Client Invoices, Documents, Operator Payments, Vehicle Financials, Finance Settings | [finance.md](convoy-os/finance.md) |
 

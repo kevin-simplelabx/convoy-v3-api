@@ -18,6 +18,10 @@ class FleetPlanSettingBlueprint < ApplicationBlueprint
     end
   end
 
+  # Shared Fixed Costs: a month for the whole company, split equally over the own buses that run trips on the board day.
+  field(:shared) { |s| s.shared_costs.map { { id: it.id, name: it.name, amount: it.amount } } }
+  field(:shared_total) { |s| s.shared_costs.sum(0.to_d, &:amount) }
+
   # The company depot (`companies.depot_address`, also shown to drivers): a bus with no parking place of its own starts and ends its day here.
   field(:depot) do |s|
     c = s.company

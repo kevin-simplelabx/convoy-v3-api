@@ -7,7 +7,7 @@
 module ApiDocs
   class OpenApiBuilder
     DOCS = Rails.root.join(".api-documents")
-    MENUS = { "convoy-os/scheduler.md" => "Scheduler", "convoy-os/trips.md" => "Trips", "convoy-os/plan.md" => "Plan", "convoy-os/dry-runs.md" => "Dry Runs", "convoy-os/bus-change-notices.md" => "Bus Change Notices", "convoy-os/fleet.md" => "Fleet", "convoy-os/settings.md" => "Settings", "convoy-os/clients.md" => "Clients", "convoy-os/hr.md" => "HR", "convoy-os/finance.md" => "Finance", "convoy-os/reports.md" => "Reports", "convoy-os/live-map.md" => "Live Map", "convoy-os/ops-control.md" => "Ops Control", "convoy-os/school-bus-setup.md" => "School Bus", "convoy-os/school-bus-money.md" => "School Bus", "convoy-os/school-bus-stops.md" => "School Bus", "convoy-os/school-bus-routes.md" => "School Bus", "convoy-os/school-bus-parents.md" => "School Bus", "convoy-os/school-bus-finance.md" => "School Bus", "convoy-os/school-bus-live.md" => "School Bus", "convoy-os/dashboard.md" => "Dashboard", "convoy-os/onboarding.md" => "Dashboard", "convoy-os/convoy-admin.md" => "Convoy Admin",
+    MENUS = { "convoy-os/scheduler.md" => "Scheduler", "convoy-os/trips.md" => "Trips", "convoy-os/plan.md" => "Plan", "convoy-os/dry-runs.md" => "Dry Runs", "convoy-os/bus-change-notices.md" => "Bus Change Notices", "convoy-os/fleet.md" => "Fleet", "convoy-os/settings.md" => "Settings", "convoy-os/clients.md" => "Clients", "convoy-os/hr.md" => "HR", "convoy-os/finance.md" => "Finance", "convoy-os/reports.md" => "Reports", "convoy-os/live-map.md" => "Live Map", "convoy-os/ops-control.md" => "Ops Overview", "convoy-os/live-ops.md" => "Live Ops", "convoy-os/school-bus-setup.md" => "School Bus", "convoy-os/school-bus-money.md" => "School Bus", "convoy-os/school-bus-stops.md" => "School Bus", "convoy-os/school-bus-routes.md" => "School Bus", "convoy-os/school-bus-parents.md" => "School Bus", "convoy-os/school-bus-finance.md" => "School Bus", "convoy-os/school-bus-live.md" => "School Bus", "convoy-os/dashboard.md" => "Dashboard", "convoy-os/onboarding.md" => "Dashboard", "convoy-os/convoy-admin.md" => "Convoy Admin",
               "driver/auth.md" => "Driver App", "driver/profile.md" => "Driver App", "driver/runs.md" => "Driver App", "driver/driving.md" => "Driver App", "driver/gps.md" => "Driver App", "driver/disposal.md" => "Driver App", "driver/vehicle.md" => "Driver App", "driver/notifications.md" => "Driver App", "driver/earnings.md" => "Driver App",
               "convoy-app/auth.md" => "Convoy App", "convoy-app/account.md" => "Convoy App", "convoy-app/household.md" => "Convoy App", "convoy-app/child.md" => "Convoy App", "convoy-app/organisations.md" => "Convoy App", "convoy-app/school.md" => "Convoy App", "convoy-app/fees.md" => "Convoy App", "convoy-app/shuttles.md" => "Convoy App", "convoy-app/bookings.md" => "Convoy App", "convoy-app/home.md" => "Convoy App",
               "client-portal/auth.md" => "Client Portal", "client-portal/shell.md" => "Client Portal", "client-portal/settings.md" => "Client Portal", "client-portal/approval-flows.md" => "Client Portal", "client-portal/bookings.md" => "Client Portal", "client-portal/approvals.md" => "Client Portal", "client-portal/home.md" => "Client Portal",
@@ -15,8 +15,8 @@ module ApiDocs
     # Folder = the Convoy OS menu that owns the resource (.notes/data-ownership.md), not the doc that first names it.
     FOLDERS = {
       "Common" => %w[sessions cable_tickets downloads document_reads banks],
-      "Scheduler" => %w[scheduler occurrences replacements trip_assignments public/tracking],
-      "Trips" => %w[trips trip_attachments trip_run_groups trip_stop_photos route_lists trip_history notices notice_templates
+      "Scheduler" => %w[scheduler occurrences replacements driver_time_offs trip_assignments public/tracking],
+      "Trips" => %w[trips trip_attachments trip_drafts trip_run_groups trip_stop_photos route_lists trip_history notices notice_templates
                     bookings booking_trips booking_attachments booking_cancellations cancellation_policies client_cancellation_policies booking_notifications
                     rate_cards rate_card_assignments],
       "Fleet" => %w[vehicles vehicle_teams vehicle_log_cards vehicle_insurance_policies vehicle_insurance_documents
@@ -31,7 +31,8 @@ module ApiDocs
       "Bus Change Notices" => %w[bus_change_notices],
       "Reports" => %w[reports],
       "Live Map" => %w[live_map],
-      "Ops Control" => %w[ops_control],
+      "Ops Overview" => %w[ops_control],
+      "Live Ops" => %w[live_views],
       "School Bus" => %w[schools rider_datasets school_riders academic_years school_levels bus_sessions school_attendant_policies
                         fare_tables extra_charges school_policies school_payment_methods school_operator_pays
                         stops school_stops stop_photo_requests routing school_plans school_routes route_money rider_assignments
@@ -44,7 +45,7 @@ module ApiDocs
       "Convoy App" => %w[convoy_app/sessions convoy_app/profiles convoy_app/identities convoy_app/devices convoy_app/company_suggestions convoy_app/access_requests convoy_app/households convoy_app/household_dependants convoy_app/household_members convoy_app/household_invites convoy_app/household_links convoy_app/household_invitations convoy_app/household_guardians convoy_app/organisations convoy_app/school convoy_app/school_applications convoy_app/school_requests convoy_app/school_changes convoy_app/school_address_changes convoy_app/fees convoy_app/cca convoy_app/shuttles convoy_app/shuttle_usuals convoy_app/shuttle_routes convoy_app/shuttle_alerts convoy_app/bookings convoy_app/booking_actions convoy_app/booking_points convoy_app/home convoy_app/alerts convoy_app/cable_tickets],
       "Settings" => %w[users profiles companies countries country_requests calendars calendar_days public_holidays]
     }.flat_map { |folder, names| names.map { [ "api/v1/#{it}", folder ] } }.to_h.freeze
-    ORDER = %w[Common Dashboard Ops\ Control Live\ Map Scheduler Trips Plan Dry\ Runs Bus\ Change\ Notices School\ Bus Fleet Clients Reports Finance HR Settings Convoy\ Admin Client\ Portal Driver\ App Convoy\ App Other].freeze
+    ORDER = %w[Common Dashboard Ops\ Overview Live\ Ops Live\ Map Scheduler Trips Plan Dry\ Runs Bus\ Change\ Notices School\ Bus Fleet Clients Reports Finance HR Settings Convoy\ Admin Client\ Portal Driver\ App Convoy\ App Other].freeze
     MENTION = %r{`(GET|POST|PATCH|PUT|DELETE) (/[^`\s?]*)}
     PUBLIC = %w[api/v1/sessions#create api/v1/downloads#show api/v1/portal/sessions#lookup api/v1/portal/sessions#code
                 api/v1/portal/sessions#verify api/v1/portal/sessions#create api/v1/portal/passwords#create

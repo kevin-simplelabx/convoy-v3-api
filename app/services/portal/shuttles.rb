@@ -48,7 +48,7 @@ module Portal
       return if stops.empty? || runs.empty?
 
       { direction: dir, name: DIRECTIONS[dir],
-        stops: stops.map { { id: it.id, name: it.name, site: it.client_site && { id: it.client_site.id, name: it.client_site.name } } },
+        stops: stops.map { { id: it.id, name: it.name, note: it.rider_note, site: it.client_site && { id: it.client_site.id, name: it.client_site.name } } },
         runs: runs.map do |r|
           by_stop = r.times.to_h { [ it.trip_stop_id, it.time ] }
           { id: r.id, start_time: r.start_time_hm, end_time: r.end_time_hm, times: stops.map { Clock.hm(by_stop[it.id]) } }

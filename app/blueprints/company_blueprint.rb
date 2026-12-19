@@ -12,6 +12,8 @@ class CompanyBlueprint < ApplicationBlueprint
   # Company Settings page. Pass actor: (the signed-in user) for can_edit.
   view :settings do
     fields :country_set_at
+    # Business registration number (Company Profile; Convoy Admin sees it on Sign-ups), unique when set.
+    field :uen
     # Operations contacts drivers see in the Convoy Driver app (Contact Operations).
     fields :ops_phone, :ops_hours, :ops_whatsapp, :ops_email, :website, :depot_address
     # Pin of the depot address (Plan's company depot); empty = no pin, so Plan counts no distance to it.
@@ -39,7 +41,13 @@ class CompanyBlueprint < ApplicationBlueprint
     field(:verified) { |c| c.verified? }
     fields :verified_at, :school_run_enabled, :corporate_shuttle_enabled, :route_list_import_enabled, :external_vehicle_cap, :accepts_personal_bookings, :created_at
 
+    # The contact (Sign-ups): the company's Super Admin { name, email, mobile }.
     field(:admin) { |c, o| o.dig(:stats, c.id, :admin) }
+    # Sign-ups: new | using (first run ended, activated_at) | suspended; own vehicles kept; Driver accounts connected (pending + active).
+    field(:usage) { |c| c.usage }
+    field :activated_at
+    field(:fleet_size) { |c, o| o.dig(:stats, c.id, :fleet_size).to_i }
+    field(:drivers_connected) { |c, o| o.dig(:stats, c.id, :drivers_connected).to_i }
     field(:schools_count) { |c, o| o.dig(:stats, c.id, :schools).to_i }
     field(:users_count) { |c, o| o.dig(:stats, c.id, :users).to_i }
     field(:is_current) { |c, o| c.id == o[:current_id] }

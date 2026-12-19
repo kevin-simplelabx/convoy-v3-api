@@ -27,12 +27,26 @@ module DriverApp
     phone
   end
 
-  # The region picked before log-in (SG, MY, TW, TH, HK); 422 otherwise.
-  def country!(value)
-    country = value.to_s.strip.upcase
-    return country if DriverAccount::COUNTRIES.include?(country)
+  # Convoy suspended the account (Convoy Admin > Sign-ups): every sign-in is refused, 403 `suspended`. Checked only after
+  # the driver proved the mobile, so the answer tells nothing to someone who only knows the number.
+  def not_suspended!(account)
+    return unless account.suspended?
 
-    raise ApplicationService::Error.new("Pick your region", details: { country: [ "is not one of #{DriverAccount::COUNTRIES.join(', ')}" ] })
+    raise ApplicationService::Forbidden.new("Your Convoy Driver account is suspended. Contact Convoy for help", code: "suspended")
+  end
+
+  # The region picked before log-in or sign-up (a row of `regions`); 422 when unknown, 422 `region_closed` when Convoy
+  # Admin has not opened it (Coming soon).
+  def country!(value)
+    region = Country.lookup(value)
+    unless region
+      raise ApplicationService::Error.new("Pick your region", details: { country: [ "is not one of #{Country.codes.join(', ')}" ] })
+    end
+    unless region.open
+      raise ApplicationService::Error.new("#{region.name} is not open yet", code: "region_closed", details: { country: [ "is coming soon" ] })
+    end
+
+    region.code
   end
 
   # The sign-in device from request params (device_id, device_name, platform, country); 422 without a device id or region.

@@ -266,8 +266,8 @@ timing: 1 or more; **every vehicle is shown**), `occurrence_ids` (its runs, for 
   usual boarding stop on the usual timing), `bell`, `done` (grey strike-through), `next` (filled), `arrived_at`, `address`.
   On the evening direction pick-up and drop-off are already swapped.
 - **Stop picture (V3 H2, note `2026-12-07-app-shuttle-stop-photo.md`)**, the same data as the Driver app's stop viewer:
-  `note` = the stop description (Convoy OS Stop Details › Description for the Driver: "Drivers and riders both see this"; shown
-  under the stop name and in the viewer); `photos` = the stop photos (up to 3, signed download links; **the app shows
+  `note` = the stop's **rider note** (Convoy OS trip form › "Add a note for riders", max 500 characters; V5-F1: the driver note is
+  never sent to the app; shown under the stop name and in the viewer, `null` when none); `photos` = the stop photos (up to 3, signed download links; **the app shows
   `photos[0]`**, `thumb_url` for the 104 px picture); `street_view_url` = the Street View link (**Street View exists** when it is
   not `null`; the still comes from the Google Street View Static API at the stop's `lat` / `lng`, the button opens the link).
   Picture on the row: `photos[0]` labelled "Photo"; no photo but `street_view_url` → the placeholder `stop-no-photo.svg`

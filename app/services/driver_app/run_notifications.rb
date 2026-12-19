@@ -4,7 +4,8 @@
 #   a run that loses its driver     → run_unassigned (another driver took it) to the old one
 #   a new time or bus, same driver  → run_changed
 #   a run no longer planned         → run_removed
-# Office cancel / restore and a new bus from a time (vehicle switch) are class methods.
+# Office cancel / restore, a one-date time change (time_changed, any date in the horizon) and a new bus from a time
+# (vehicle switch) are class methods.
 module DriverApp
   class RunNotifications
     DRIVER = %i[driver_id operator_driver_id].freeze
@@ -59,6 +60,18 @@ module DriverApp
       DriverNotification.create!(company_id: occ.company_id, driver_id: occ.driver_id, operator_driver_id: occ.operator_driver_id,
                                  kind: restored ? "run_changed" : "run_cancelled", title: restored ? "Trip back on" : "Trip cancelled",
                                  body: "#{title_of(occ)} #{when_text(occ)} #{text}.", occurrence_id: occ.id, occurrence_date: occ.date)
+    end
+
+    # This Date Only (V5-A2): "Time changed: Thu 24 Dec" for any run in the horizon that has a driver, opening the run.
+    # The Why is the note saved at send time (a note added later is not in a push already sent).
+    def self.time_changed(occ, change)
+      return unless occ.driver_id || occ.operator_driver_id
+
+      why = change.note.present? ? " Why: #{change.note}" : ""
+      DriverNotification.create!(company_id: occ.company_id, driver_id: occ.driver_id, operator_driver_id: occ.operator_driver_id,
+                                 kind: "time_changed", title: "Time changed: #{occ.date.strftime('%a %-d %b')}",
+                                 body: "#{title_of(occ)} now starts at #{occ.start_time_hm} instead of #{Clock.hm(occ.start_time - occ.shift_minutes)}.#{why}",
+                                 occurrence_id: occ.id, occurrence_date: occ.date)
     end
 
     # A default driver entry that gives the driver a bus from today on (V4-A3). One line, also for a switch later today or

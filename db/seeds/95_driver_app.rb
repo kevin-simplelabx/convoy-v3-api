@@ -316,15 +316,32 @@ with_company("SD") do
   end
 end
 
-# On / Off Shift (V2 24/11): Eric Pang is on shift since a few days with one earlier break; Tony Tan (managed driver) is
-# off shift. Only history that is not there yet is added.
-[ [ "+6592104100", true, [ [ 3.days.ago.change(hour: 7), true ], [ 2.days.ago.change(hour: 19), false ], [ 1.day.ago.change(hour: 6, min: 40), true ] ] ],
-  [ "+6595807810", false, [ [ 2.days.ago.change(hour: 7), true ], [ 1.day.ago.change(hour: 18, min: 30), false ] ] ] ].each do |phone, on, changes|
-  account = DriverAccount.find_by(phone: PhoneNormalizer.call(phone)) or next
-  next if account.shift_events.exists?
+# Shift log (V5-A1, periods): Eric Pang worked the last five working days (one shift past midnight) and is off now; Tony
+# Tan (managed driver) is on shift since 06:12 today. Rebuilt only when the account has no seeded period yet (marked by
+# start_event_id "seed-…"), so a re-seed keeps what the app added.
+seed_shifts = lambda do |account, periods|
+  next if account.shifts.where("start_event_id LIKE 'seed-%'").exists?
 
-  changes.each { |at, state| account.shift_events.create!(on_shift: state, at:, source: "manual") }
-  account.update_columns(on_shift: on, shift_changed_at: changes.last.first) # rubocop:disable Rails/SkipsModelValidations
+  account.shifts.delete_all
+  periods.each_with_index do |(from, to), i|
+    account.shifts.create!(started_at: from, ended_at: to, start_source: "manual", end_source: to && "manual", start_event_id: "seed-#{account.id}-#{i}")
+  end
+end
+if (eric = DriverAccount.find_by(phone: PhoneNormalizer.call("+6592104100")))
+  days = (1..10).map { Date.current - it }.reject(&:sunday?).first(5).reverse
+  hours = [ [ "05:52", "14:40" ], [ "06:05", "13:55" ], [ "15:30", "01:10" ], [ "05:38", "14:12" ], [ "06:10", "15:05" ] ]
+  periods = days.zip(hours).map do |day, (from, to)|
+    start = Time.zone.parse("#{day} #{from}")
+    finish = Time.zone.parse("#{day} #{to}")
+    [ start, finish < start ? finish + 1.day : finish ]
+  end
+  periods.last[1] = [ periods.last[1], 5.minutes.ago ].min
+  seed_shifts.(eric, periods)
+end
+if (tony = DriverAccount.find_by(phone: PhoneNormalizer.call("+6595807810")))
+  since = Time.current.change(hour: 6, min: 12)
+  since -= 1.day if since > Time.current
+  seed_shifts.(tony, [ [ since - 1.day - 25.minutes, since - 1.day + 8.hours + 10.minutes ], [ since, nil ] ])
 end
 
 # Live Map, On Shift No Vehicle (V4-A4): Haziq Rahman (own driver, no default vehicle) is on shift since this morning with a
@@ -337,12 +354,10 @@ with_company("SD") do
   account.update!(name: account.name || haziq.name, phone_verified_at: account.phone_verified_at || Time.current)
   since = Time.current.change(hour: 7, min: 15)
   since -= 1.day if since > Time.current
-  unless account.shift_events.exists?
-    account.shift_events.create!(on_shift: true, at: since, source: "manual")
-    account.update_columns(on_shift: true, shift_changed_at: since) # rubocop:disable Rails/SkipsModelValidations
-  end
+  seed_shifts.(account, [ [ since, nil ] ])
   place = account.location || account.build_location
-  place.update!(lat: 1.2816, lng: 103.8636, gps_signal: "good", recorded_at: 1.minute.ago, still_here_at: nil, company_id: company.id)
+  place.update!(lat: 1.2816, lng: 103.8636, gps_signal: "good", recorded_at: 1.minute.ago, still_here_at: nil, company_id: company.id,
+                speed_kmh: 0, heading: nil, accuracy_m: 8, approximate: false, mock: false, device_status: "parked") # Live Map ring: Parked (V5-D2)
   jwt = account.jwts.find_by("jti LIKE 'seed-haziq-%'") ||
         account.jwts.create!(jti: "seed-haziq-#{SecureRandom.hex(4)}", exp: 27.days.from_now, name: "iPhone 15", last_used_at: Time.current)
   DriverDevice.find_or_initialize_by(driver_jwt: jwt).update!(driver_account: account, platform: "ios", push_token: "seed-haziq-push-token", model: "iPhone 15")

@@ -8,5 +8,7 @@ class InvitedDriverBlueprint < ApplicationBlueprint
   field(:photo) { |d| d.photo_info }
   field(:display) { |d| d.display_info }
   field(:kyc_shared) { |d| d.kyc_profile.present? }
+  # Convoy suspended the driver's app account (Suspended by Convoy): no sign-in, no new trips.
+  field(:account_suspended) { |d| d.account_suspended? }
   field(:last_vehicle) { |d| d.last_vehicle && { id: d.last_vehicle.id, plate: d.last_vehicle.plate } }
 end

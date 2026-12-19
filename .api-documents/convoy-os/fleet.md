@@ -310,6 +310,34 @@ history) and `POST` (the **Change** dialog). Where the driver keeps the bus over
 pick-up and home after the last drop-off. Full contract: [plan.md § 3.1](plan.md#31-driver-get--post-driversdriver_idparkings). The place is
 the driver's parking, not their residential address (that stays the driver's own, in `kyc.address`).
 
+**Shift Log** card (own drivers, after Parks the Bus At; V5-A1): `GET /drivers/:driver_id/shifts` — when the driver went On Shift and Off
+Shift in the Convoy Driver app ("Times the driver went On Shift and Off Shift in the Driver app. Location is only shared while On Shift.").
+
+```json
+{ "data": {
+  "now": { "on": true, "since": "2026-12-19T06:12:00+08:00" },
+  "days": [
+    { "date": "2026-12-19", "total_minutes": 98,
+      "periods": [ { "from": "2026-12-19T06:12:00+08:00", "to": null, "continues": false, "continued": false,
+                     "started_by": "trip_start", "ended_by": null, "trip": { "id": 812, "date": "2026-12-19", "trip_label": "TID000031" } } ] },
+    { "date": "2026-12-17", "total_minutes": 584,
+      "periods": [ { "from": "2026-12-17T00:00:00+08:00", "to": "2026-12-17T01:10:00+08:00", "continues": false, "continued": true,
+                     "started_by": null, "ended_by": "manual", "trip": null } ] }
+  ]
+} }
+```
+
+- Top line from `now`: `on` → "On shift since 06:12", else "Off shift since 14:40" (date prefix when `since` is not today). `since: null`
+  (never switched in the app, or the change was before the driver joined) → "No shift today". `now: null` and no days = the driver has no
+  Driver app account yet.
+- `days`: the **last 14 days that have periods**, newest first (scroll inside the card), each with its periods ("05:52 – 14:40", `to: null` =
+  "– now") and `total_minutes` ("8 h 48 min"). A shift past midnight is split: the first day ends at midnight (`continues: true`, show
+  "midnight"), the hours after it count on the next day (`continued: true`).
+- Only what falls inside this company's membership (joined … left) is shown; a period that began before joining starts at the joining time.
+- `started_by` / `ended_by`: `manual` (the switch) | `trip_start` | `disposal_start` | `reminder` (Go Off Shift from the Still Working reminder).
+  `trip` = the run that switched the shift on, only when it is this company's run.
+- Needs `vehicles` (as View Details). Times in the company's time zone.
+
 ### 2.5 Shown to Your Customers: `PATCH /drivers/:id/display`, `PATCH /operator_drivers/:id/display`
 
 Same on both pages; needs the `vehicles` permission (`403` otherwise).

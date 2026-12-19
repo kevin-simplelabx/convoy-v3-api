@@ -1,5 +1,5 @@
 # Live Map: the company's drivers who are On Shift but have no vehicle now and no run on the road (V4-A4), with the place
-# the Driver app last sent. One person has one shift flag and one place for every company they work for, so a row is shown
+# the Driver app last sent. One person has one shift state and one place for every company they work for, so a row is shown
 # only when all of this holds, and every check is made in bulk (no query per driver):
 #   - the record is the company's own, active (own driver or operator driver), and its person is on shift;
 #   - the place was reported under THIS company (driver_locations.company_id = the membership picked on the phone), so a
@@ -11,13 +11,17 @@
 class DriversWithoutVehicle
   WINDOW = 12.hours
   STALE_AFTER = 5.minutes
+  # On shift (DriverApp::Shift): an open period, or nothing in the log (the app starts On).
+  ON_SHIFT = "EXISTS (SELECT 1 FROM driver_shifts s WHERE s.driver_account_id = driver_accounts.id AND s.ended_at IS NULL) OR " \
+             "NOT EXISTS (SELECT 1 FROM driver_shifts s WHERE s.driver_account_id = driver_accounts.id)".freeze
 
   def initialize(company, now: Time.current)
     @company = company
     @now = now
   end
 
-  # [{ id, kind, name, phone, on_shift_since, device_model, lat, lng, recorded_at, stale }]
+  # [{ id, kind, name, phone, on_shift_since, device_model, lat, lng, recorded_at, stale, device_status, source, speed_kmh, heading,
+  #    accuracy_m }] — device_status moving / parked / weak / offline (V5-D2; offline = no position or "still here" for 20+ min)
   def rows
     members = candidates
     return [] if members.empty?
@@ -26,7 +30,7 @@ class DriversWithoutVehicle
     busy = on_the_road(ids)
     members = members.reject { busy.include?(it.driver_account_id) || has_vehicle?(it) }
     ids = members.map(&:driver_account_id)
-    since = DriverShiftEvent.where(driver_account_id: ids, on_shift: true).group(:driver_account_id).maximum(:at)
+    since = DriverShift.open.where(driver_account_id: ids).pluck(:driver_account_id, :started_at).to_h
     models = device_models(ids)
     members.map { row(it, since, models) }.sort_by { it[:name].downcase }
   end
@@ -38,7 +42,7 @@ class DriversWithoutVehicle
       [ Driver, OperatorDriver ].flat_map do |klass|
         klass.kept.active.where.not(driver_account_id: nil)
              .joins(driver_account: :location)
-             .where(driver_accounts: { on_shift: true }, driver_locations: { company_id: @company.id, recorded_at: (@now - WINDOW).. })
+             .where(driver_locations: { company_id: @company.id, recorded_at: (@now - WINDOW).. }).where(ON_SHIFT)
              .includes(driver_account: :location).to_a
       end
     end
@@ -73,8 +77,11 @@ class DriversWithoutVehicle
 
   def row(member, since, models)
     place = member.driver_account.location
+    status = place.device_status_now(@now)
     { id: member.id, kind: member.is_a?(OperatorDriver) ? "operator_driver" : "driver", name: member.name, phone: member.phone,
       on_shift_since: since[member.driver_account_id], device_model: models[member.driver_account_id],
-      lat: place.lat, lng: place.lng, recorded_at: place.recorded_at, stale: place.recorded_at < @now - STALE_AFTER }
+      lat: place.lat, lng: place.lng, recorded_at: place.recorded_at, stale: place.recorded_at < @now - STALE_AFTER,
+      device_status: status, source: "phone", speed_kmh: status == "offline" ? 0 : place.speed_kmh&.round,
+      heading: status == "moving" ? place.heading : nil, accuracy_m: place.accuracy_m&.round }
   end
 end

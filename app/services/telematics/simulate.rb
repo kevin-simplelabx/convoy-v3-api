@@ -8,6 +8,8 @@
 # 20 min every 3rd bus is on its way (started) while the others wait at the first pick-up, not started.
 # School Bus runs of today get the children's attendance (SchoolLive::Simulate).
 # A run the driver drives in the Driver app (it has driver_app_actions) is left to the app: no sample points, stops or start.
+# Device status ring (V5-D2): driving = Moving, standing at a stop = Idle, parked = Parked, the two offline = Offline; three
+# parked buses show the other colours: Idle (a tracker with the engine on), Weak GPS (poor accuracy), Alarm (a tracker's SOS).
 # Running it again redoes the runs in progress from their start, so it is safe to repeat.
 module Telematics
   class Simulate < ApplicationService
@@ -113,9 +115,12 @@ module Telematics
       ping(device, gps_lost ? upto : @now - 3.seconds, last[:lat], last[:lng], last[:speed_kmh], last[:heading], i)
     end
 
-    # Started early, driving to the first pick-up: a little further away the longer it is to the pick-up time.
+    # Started early, driving to the first pick-up: a little further away the longer it is to the pick-up time. A driver
+    # who tapped Arrive at Standby Location (seed 99zn) waits at the standby pin.
     def approach(occ, device, first, i)
       Occurrences::DriverProgress.call(occ, :start, at: @now - 4.minutes) unless occ.started_at
+      bay = occ.standby_arrived_at && occ.standby_left_at.nil? && occ.trip&.standby
+      return ping(device, @now - 3.seconds, bay.lat.to_f, bay.lng.to_f, 0, 0, i) if bay&.lat
       off = (((occ.starts_at - @now) / 1200.0).clamp(0.1, 1.5) * 0.02).round(5)
       ping(device, @now - 3.seconds, first[:lat].to_f + off, first[:lng].to_f + off, 35, 225, i)
     end
@@ -131,7 +136,14 @@ module Telematics
 
       spot = (done && Occurrences::Stops.planned(done).reverse.find { |s| s[:lat] }) || (nxt && Occurrences::Stops.planned(nxt).find { |s| s[:lat] })
       ll = spot ? [ spot[:lat].to_f, spot[:lng].to_f ] : [ DEPOT[0] + ((v.id % 7) * 0.012) - 0.04, DEPOT[1] + ((v.id % 5) * 0.02) - 0.05 ]
-      ping(device, @now - (5 + (i % 40)).seconds, ll[0], ll[1], 0, 0, i)
+      ping(device, @now - (5 + (i % 40)).seconds, ll[0], ll[1], 0, 0, i, **sample_status(device))
+    end
+
+    # The first parked buses that fit: Idle (tracker, engine on), Weak GPS (accuracy 180 m), Alarm (tracker SOS).
+    def sample_status(device)
+      @samples ||= [ { acc: true }, { accuracy_m: 180.0, gps_signal: "poor" }, { alarm_type: "sos" } ]
+      k = @samples.index { it.key?(:accuracy_m) || device.gps_tracker? }
+      k ? @samples.delete_at(k) : {}
     end
 
     def went_offline(device, i, k)
@@ -140,9 +152,9 @@ module Telematics
       ping(device, at, DEPOT[0] + (k * 0.03), DEPOT[1] - (k * 0.05), 0, 0, i)
     end
 
-    def ping(device, at, lat, lng, speed, heading, i)
+    def ping(device, at, lat, lng, speed, heading, i, **extra)
       Ping.call(device:, at:, lat:, lng:, speed_kmh: speed, heading:, battery_pct: 62 + ((i * 17) % 35),
-                gps_signal: %w[good good fair good poor][i % 5], gsm_bars: 2 + (i % 3))
+                **{ gps_signal: %w[good good fair good poor][i % 5], gsm_bars: 2 + (i % 3) }.merge(extra))
     end
 
     def lerp(a, b, f) = (a.to_f + ((b.to_f - a.to_f) * f)).round(6)

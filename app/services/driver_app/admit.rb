@@ -12,6 +12,7 @@ module DriverApp
     end
 
     def call
+      DriverApp.not_suspended!(@account)
       if !@trusted && NewDevice.needed?(@account, @device)
         { new_device: NewDevice.start(account: @account, method: @method, device: @device, ip: @ip) }
       else

@@ -153,6 +153,9 @@ class TripOccurrence < ApplicationRecord
                        inverse_of: :occurrence, dependent: :delete_all
   has_many :passenger_events, -> { order(:at, :id) }, class_name: "OccurrencePassengerEvent", foreign_key: %i[occurrence_id occurrence_date],
                                                      primary_key: %i[id date], inverse_of: :occurrence, dependent: :delete_all
+  # This Date Only: why the time changed (V5-A2); present only while shift_minutes is not 0.
+  has_one :time_change, class_name: "OccurrenceTimeChange", foreign_key: %i[occurrence_id occurrence_date], primary_key: %i[id date],
+                        inverse_of: :occurrence, dependent: :destroy
 
   # skipped: the calendar skips the date (public holiday, day off); kept for Trip History, never on the Scheduler.
   enum :status, { scheduled: "scheduled", cancelled: "cancelled", completed: "completed", removed: "removed", skipped: "skipped" },

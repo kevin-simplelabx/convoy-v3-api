@@ -9,7 +9,6 @@
 #  days             :string           default([]), not null, is an Array
 #  name             :string           not null
 #  position         :integer          default(0), not null
-#  takes_priority   :boolean          default(FALSE), not null
 #  created_at       :datetime         not null
 #  updated_at       :datetime         not null
 #  pay_rate_plan_id :bigint           not null
@@ -34,4 +33,7 @@ class PayRatePeriod < ApplicationRecord
 
   validates :name, presence: true
   validates :days, presence: { message: "must be picked" }
+
+  def takes_priority = id.present? && plan.priority_period_id == id
+  alias_method :takes_priority?, :takes_priority
 end

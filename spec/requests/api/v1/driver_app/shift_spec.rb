@@ -47,7 +47,7 @@ RSpec.describe "Driver app shift" do
                                              idle_minutes: 30, network_fix_seconds: 900, heartbeat_seconds: 300)
     expect(json.dig(:data, :shift_reminder)).to eq(after_trip_minutes: 30, next_trip_hours: 5, gaps_minutes: [ 30, 30, 120, 240 ], mute_minutes: 120)
     get api_v1_driver_app_session_path, headers: as(token)
-    expect(json.dig(:data, :shift)).to eq(on: true, changed_at: nil)
+    expect(json.dig(:data, :shift)).to eq(on: true, since: nil)
   end
 
   it "switches on and off, keeps the history, ignores the same state and an older change" do
@@ -56,7 +56,7 @@ RSpec.describe "Driver app shift" do
     expect(put_shift(token, false, at: (t + 1.minute).iso8601)[:data]).to include(on: false)
     expect(put_shift(token, true, at: (t - 5.minutes).iso8601)[:data]).to include(on: false) # a replay from before
     expect(put_shift(token, true, at: (t + 2.minutes).iso8601)[:data]).to include(on: true)
-    expect(account.reload.shift_events.order(:at).pluck(:on_shift, :source)).to eq([ [ false, "manual" ], [ true, "manual" ] ])
+    expect(account.reload.shifts.order(:id).pluck(:start_source, :end_source)).to eq([ [ nil, "manual" ], [ "manual", nil ] ]) # off first: no start
     get api_v1_driver_app_session_path, headers: as(token)
     expect(json.dig(:data, :shift)).to include(on: true)
 
@@ -67,13 +67,14 @@ RSpec.describe "Driver app shift" do
   it "puts the driver on shift when a trip starts and will not go off during it" do
     put_shift(token, false)
     start(token)
-    expect(account.reload.on_shift).to be(true)
-    expect(account.shift_events.order(:id).pluck(:on_shift, :source)).to eq([ [ false, "manual" ], [ true, "trip_start" ] ])
+    expect(DriverApp::Shift.on?(account)).to be(true)
+    expect(account.shifts.order(:id).pluck(:start_source, :end_source)).to eq([ [ nil, "manual" ], [ "trip_start", nil ] ])
+    expect(account.shifts.open.first).to have_attributes(start_occurrence_id: occ.id, start_occurrence_date: day, start_company_id: company.id)
 
     put_shift(token, false)
     expect(response).to have_http_status(:unprocessable_content)
     expect(json.dig(:error, :code)).to eq("on_a_trip")
-    expect(account.reload.on_shift).to be(true)
+    expect(DriverApp::Shift.on?(account)).to be(true)
 
     post complete_api_v1_driver_app_run_path(occ.id), params: { client_id: SecureRandom.uuid }, headers: as(token), as: :json
     expect(put_shift(token, false)[:data]).to include(on: false)
@@ -144,6 +145,6 @@ RSpec.describe "Driver app shift" do
     act.(:disposal_start, start_odometer: 10_000, gps_off: true)
     expect(response).to have_http_status(:ok), json.inspect
     expect(@dispo.reload.gps_off_at).to be_present
-    expect(account.reload.on_shift).to be(true)
+    expect(account.shifts.open.first).to have_attributes(start_source: "trip_start", start_occurrence_id: @dispo.id) # Start came first
   end
 end

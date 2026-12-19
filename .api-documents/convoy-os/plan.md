@@ -4,7 +4,7 @@
 `/fleet_plan`) plans the fixed routes of the fleet on the buses. V4-F1: what the **Goals and Costs** window saves, the goals of
 one bus, where a bus parks, and the cost rules (sections 1–4). V4-F2: the **Live board** for a day (cards, columns, gaps, legs,
 money, totals) and **Best Bus for This Trip** (sections 6–7). V4-F3: **drafts** (moves, driver changes, Live changed since this
-draft, Compare with Live), **Apply Draft** and **Approvals** (sections 8–10). V4-F4: **Version History** (Save Version, View, Compare with Live), the shared **bus order** and the **Notices** button (sections 11–13).
+draft, Compare with Live), **Apply Draft** and **Approvals** (sections 8–10). V4-F4: **Version History** (Save Version, View, Compare with Live), the shared **bus order** and the **Notices** button (sections 11–13). V5-C2: **Unconfirmed Trips** and **Convert to Trip** (section 15).
 
 Conventions are in [README.md](../README.md); paths start with `/api/v1`. Every company user reads; changing settings, goals
 and parking places follows the Scheduler (any company user, **no** `vehicles`, `finance` or `vehfin` permission needed: these
@@ -25,6 +25,7 @@ Amounts are decimal strings (`"3200.0"`).
 10. [Approvals](#10-approvals)
 11. [Version History](#11-version-history) · 12. [Bus order](#12-bus-order-patch-fleet_planorder--vehicle_ids-3-1-2-) · 13. [Notices button](#13-notices-button)
 14. [Live presence and held cards](#14-live-presence-and-held-cards-v4-c3)
+15. [Unconfirmed Trips: `/fleet_plan/unconfirmed_trips`](#15-unconfirmed-trips-v5-c2)
 
 ---
 
@@ -65,10 +66,14 @@ Send only what changed (JSON). Everything saves together or nothing does.
 { "target_small": 8000, "stretch_pct": 25,
   "fixed": { "instalment": { "big": 4500, "source": "records" }, "parking": { "small": 150 } },
   "rates": { "diesel": { "big": { "energy": 0.7 } }, "electric": { "small": { "maintenance": 0.06 } } },
+  "shared": [ { "name": "Office rent", "amount": 6000 }, { "name": "Software", "amount": 800 } ],
   "depot": { "address": "12 Tuas Avenue 8", "lat": 1.2994, "lng": 103.6358 } }
 ```
 
 - `fixed.<line>` takes any of `small`, `big`, `source`; `rates.<energy>.<small|big>` any of `energy`, `maintenance`.
+- `shared` (V5-C1, **Shared Fixed Costs**): the whole list in order, sent only when it changed (it replaces the saved list). A row with no
+  name and no amount is dropped; a blank name is saved as "Shared cost"; `amount` is a month, 0 or more (a row with a name and no amount is
+  kept but counts for nothing). `GET` returns `shared [{ id, name, amount }]` and `shared_total`; the **Shared a month** line = `shared_total`.
 - `depot`: an empty `address` clears the depot **and** its pin. A new address with no `lat` / `lng` has no pin (`pinned: false`; the
   FE shows "Pick a result from the list for a map pin, or distances are not counted"). A pin needs both `lat` and `lng`.
 - Response: the whole settings object as `GET`.
@@ -192,7 +197,10 @@ them except the goals bar (4.1), which the board needs while a card is dragged. 
   more (cost of the entries after the first ÷ km between the first and last odometer), else the **Per km** table for its energy type and size.
 - **Energy type** = the vehicle's `fuel_type` (`diesel`, `hybrid`, `electric`; `petrol` and not set cost as diesel). Not set and a log
   with charging and no fuel = electric. The prototype's `prop` `elec` = `fuel_type` `electric`.
-- Operator buses: break-even is 0 (their pay is agreed per run); they get a target but no fixed / driver / per-km costs.
+- **Shared fixed costs** (V5-C1, board only): each cost in Goals and Costs ÷ the number of own buses with at least one fixed (not
+  one-off) card on the board day (`split_over`); the bus's share (each line rounded to cents) is added to its break-even. An idle bus (only
+  one-off cards, or none) is outside the divisor and takes none. Costs with an amount of 0 count for nothing.
+- Operator buses: break-even is 0 (their pay is agreed per run); they get a target but no fixed / driver / per-km costs or shared share.
 
 ### 4.3 Fixed costs from records
 
@@ -333,6 +341,10 @@ its buses; other trips `run:0`) or `route:<school_route_id>`. Prototype keys `a|
 | `moved`, `live_vehicle` | In a draft (`draft_id`): the draft puts the card on another bus than Live has (orange outline); `live_vehicle { id, plate }` = Live's bus ("Back to Live's Bus"). `false` / `null` on Live |
 | `waiting` | A Plan change about this card waits for approval (§ 10): `{ request_id, kind: sb \| mgr, to_vehicle_id, draft_id }` ("Waiting for approval"); `null` otherwise. One-offs never |
 
+An **unconfirmed trip** card (V5-C2, [§ 15](#15-unconfirmed-trips-v5-c2)) has the same fields with `source: "unconfirmed"`, `kind: "unconfirmed"`,
+key `p|<id>`, plus `unconfirmed_trip_id`, `trip_kind` / `trip_kind_name` (the type typed in), `days`, `lock_version`. `from` / `to` are the
+typed text; `from_point` / `to_point` / `trip_km` / trip ids are `null`; `moved` is always `false`, `waiting` `null`.
+
 ### 6.3 Money a month (own buses: break-even; operator buses: operator pay)
 
 Each part is separate so the **Costs to count** ticks work in the browser:
@@ -346,12 +358,20 @@ Each part is separate so the **Costs to count** ticks work in the browser:
 - `energy` / `maintenance`: `km.plan_month` × the rate. `energy.source` `log` (the bus's own Fuel & Energy log) or `rate` (Goals and Costs table);
   `energy_type` diesel / hybrid / electric ("Charging" for electric).
 - `fixed`: section 4.2 (`parts[].source` standard / records / rental / own).
+- `shared` (own bus): `{ lines: [{ id, name, total, split_over, amount }], amount }`, e.g. "S$6,000 a month ÷ 2 buses" = `total` ÷ `split_over`;
+  `amount` = the lines added, **already inside `break_even`**. An idle own bus: `{ lines: [], amount: "0.0" }`; an operator bus: `null`.
+  The share is returned whatever the ticks are: with **Fixed** unticked the FE leaves it out (it belongs to the fixed side).
+- `breakdown` (own bus with cards, else `null`): the **How Break-even Adds Up** dialog in three groups, each `{ lines [{ key, label, amount, ... }], total }`:
+  `direct` = the fixed parts (`key` = the line, `source` as `fixed.parts`) + `driver` ("Driver pay and CPF", with the driver `name`);
+  `shared` = one line per cost (`key` `shared:<id>`, `total`, `split_over`); `variable` = `energy` ("Fuel" or "Charging", `km`, `rate`, `source`) +
+  `maintenance` ("Maintenance and tyres"). The three totals add up to `break_even` (both ticks on); `km` = plan km a month. An empty group:
+  show "None" (shared: "None set. Add them in Goals and Costs").
 - **Plan km a month** (`km`): `trips_month` (each card's trip km × its runs that month) + (`empty_day` between trips + `legs_day` to and from
   parking) × `working_days` (the most run days of the bus's cards).
 - Operator buses: `operator_pay` (sum of the cards' `operator_pay_month`; `null` when none is set), `operator_pay_unset` = cards with no pay;
   no fixed, driver or per-km costs, `break_even` 0. They still have a target.
 - Totals: `buses` (with fixed cards), `trips` (fixed cards shown), `unassigned`, `one_off`, sums of the bus columns (`revenue`, `target`,
-  `running`, `fixed`, `operator_pay`, `break_even`, `gross_profit`), `clashes`, `tight_gaps` (tight + can't make it), `straight_line_legs`
+  `running`, `fixed`, `shared`, `operator_pay`, `break_even`, `gross_profit`), `clashes`, `tight_gaps` (tight + can't make it), `straight_line_legs`
   and `unknown_legs` (for the "Road km: 3 straight line" chip).
 
 ### 6.4 Search
@@ -605,3 +625,45 @@ Subscribe to `WorkspaceChannel` with `page: "plan"` ([websocket.md § 7](../webs
 - **Held cards**: send `hold { key, draft_id }` when a card drag starts (every ~3 s), `release { key, draft_id }` on drop. Holds are per draft. A card moved in a draft that someone holds answers `409 held` (§ 8.3).
 - **Instant refresh**: `saved { page: "plan", draft_id, keys, by }` after any draft change (create, edit, delete, move, driver, review, Apply): refetch the draft's board. Apply also sends `saved` on the Scheduler page.
 - **Not built**: the card a colleague drags shown on the bus they are over, and live mouse pointers.
+
+---
+
+## 15. Unconfirmed Trips (V5-C2)
+
+A trip being discussed with a client but not confirmed (a quote), typed in with what is known and put on a bus (or Unassigned) to see how it
+would fit. **Company-wide**: the same unconfirmed trips show on Live **and every draft**, never on a saved version (§ 11) and never in Live
+changed since / Compare / Apply (§ 8–9). They never reach the Scheduler, drivers, riders or clients.
+
+| Field | Description |
+| --- | --- |
+| `title`, `client_name`, `client_id` | Title **or** client required ("Give it a name or a client"). The client is free text; `client_id` optionally links a Managed Client (its name is copied into `client_name` when that is blank). `title_shown` = title, else client, else "Unconfirmed trip" |
+| `kind` | `corporate_shuttle` (default; blank = default) \| `school_run` \| `ad_hoc` \| `airport_transfer` \| `disposal`; `kind_name` |
+| `start_time`, `end_time` | `"HH:MM"` in; out as `start_time_hm` / `end_time_hm` (+ minutes `start_time` / `end_time`). Both required, end after start, no past midnight |
+| `days` | Weekdays `0`–`6` (0 = Sunday). `[]` = **every day** (`every_day: true`), counted as 5 a week for the runs |
+| `from_text`, `to_text` | Text only (≤ 160), no map pins: no km, gaps next to it are unknown |
+| `seats`, `monthly_price` | Blank = 0. `runs_month` = days a week × 4.33, rounded |
+| `vehicle_id` | Any bus in use (own or operator), `null` = Unassigned; `vehicle { id, plate, seats, archived }` |
+| `note` | ≤ 500 |
+| `lock_version`, `created_by`, `key` | `key` = the card key on the board (`p|<id>`) |
+
+- **List** (the **Unconfirmed (n)** button): `GET /fleet_plan/unconfirmed_trips` → `data [...]` in the order they were added, `meta {}` (no paging).
+- **Add**: `POST /fleet_plan/unconfirmed_trips { title, client_name, client_id, kind, start_time, end_time, days, from_text, to_text, seats, monthly_price, vehicle_id, note }` → `201`.
+  `422` for the rules above, `"That bus is no longer in use"`, `"That client is not one of yours"`.
+- **Edit**: `PATCH /fleet_plan/unconfirmed_trips/:id { …, lock_version }` → `200` (stale `lock_version` → `409`). **Delete**: `DELETE …/:id` → `204` (ask first, as the prototype).
+- **Drag on the board** (Live or any draft, an applied draft too): `PATCH /fleet_plan/unconfirmed_trips/:id { vehicle_id }` (`null` = Unassigned). It changes the
+  unconfirmed trip at once for everyone; it is **not** a draft move and starts no draft. `PATCH /fleet_plan/drafts/:id/items/p|…` answers `422 unconfirmed_trip`.
+  The answer is the record: refetch the board. Best Bus works for it: `GET /fleet_plan/board/fit?key=p|<id>` (URL-encode the `|`).
+- **Undo / Redo** (FE history): replay the opposite call (the old `vehicle_id` / fields, a `POST` with the old fields after a delete — a new `id`).
+- **On the board**: a gold striped card (§ 6.2). It counts in the bus's `revenue` (`monthly_price` as typed), clashes, the bus being not idle and the
+  **shared-cost divisor** (§ 6.3); no km, no operator pay (an operator bus counts it in `operator_pay_unset`). `totals.trips` / `unassigned` leave it out;
+  `totals.unconfirmed` / `totals.unconfirmed_revenue` count it.
+- **Convert to Trip**: `GET /fleet_plan/unconfirmed_trips/:id/trip_form?date=<the Plan date>` → `data { fleet_plan_unconfirmed_trip_id, client_name, recurring, trip }`,
+  `trip` in the `POST /trips` shape: `kind`, `title`, `client_id` (the linked client, else a client with exactly that name, else `null`: let the user pick or add
+  `client_name`), `starts_on` = date, `start_time`, `end_time`, `days` (none typed → Mon–Fri; `[]` when not recurring), `pax` = seats, `notes`, `vehicles_count: 1`,
+  `stops_attributes` [from (pu), to (do)], `vehicle_slots_attributes` [the bus], `vehicle_requirements_attributes` (the bus's type by seats, else by `seats`, when one fits),
+  `price` + `price_basis: "month"` when a monthly price is set. `recurring` = Shuttle / School Run / more than one day. Open the trip form with it ("Fill in the rest,
+  then save. The unconfirmed trip is removed when the trip is saved"), then `POST /trips { trip, fleet_plan_unconfirmed_trip_id }`: the unconfirmed trip is deleted in
+  the same transaction (a refused trip keeps it; already gone is fine).
+- **Realtime**: every write (and a Convert) sends `saved { page: "plan", draft_id: null, keys: ["p|<id>"] }`: a `p|` key means refetch whatever board is shown (Live or a draft).
+- **Convoy Admin**: reads (list, board); writes and `trip_form` `403`.
+

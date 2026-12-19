@@ -5,7 +5,7 @@
 # Goes through Trips::Save, so it is audited, its run is synced and Undo is DELETE /trips/:id.
 module Trips
   class CreateDryRun < ApplicationService
-    COPIED = %w[name use address lat lng driver_note street_view_url].freeze
+    COPIED = %w[name use address lat lng driver_note rider_note street_view_url].freeze
 
     # params: date (default tomorrow), start_time (default the trip's), vehicle_id (nil = Unassigned Trips), goal,
     # photo_mode, due_at, note.

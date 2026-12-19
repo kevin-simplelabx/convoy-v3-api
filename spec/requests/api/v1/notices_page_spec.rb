@@ -17,7 +17,7 @@ RSpec.describe "Notices page" do
   end
 
   def notice(trip_id, message, start: "now", starts_at: nil, ends_at: nil)
-    post api_v1_notices_path, params: { notice: { trip_id:, to_riders: true, banner: true, message:, starts_at:, ends_at: },
+    post api_v1_notices_path, params: { notice: { trip_id:, audiences: %w[contact], channels: %w[banner], message:, starts_at:, ends_at: },
                                         start:, period_minutes: (30 if start == "now") }, as: :json
     expect(response).to have_http_status(:created), response.body
     json[:data]
@@ -75,7 +75,7 @@ RSpec.describe "Notices page" do
       expect(response).to have_http_status(:unprocessable_content)
 
       shuttle = trip("MBC Shuttle")
-      post api_v1_notices_path, params: { notice: { trip_id: shuttle, to_riders: true, banner: true, notice_template_id: second[:id], message: "Hi" },
+      post api_v1_notices_path, params: { notice: { trip_id: shuttle, audiences: %w[contact], channels: %w[banner], notice_template_id: second[:id], message: "Hi" },
                                           period_minutes: 15 }, as: :json
       delete api_v1_notice_template_path(second[:id])
       expect(response).to have_http_status(:no_content)

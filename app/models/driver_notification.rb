@@ -1,5 +1,5 @@
 # One line on the Driver app's bell for a driver at a company: a trip given to them (run_assigned), moved or put on
-# another bus (run_changed), given to another driver (run_unassigned), cancelled (run_cancelled), no longer planned
+# another bus (run_changed), moved for one date by the office (time_changed, V5-A2), given to another driver (run_unassigned), cancelled (run_cancelled), no longer planned
 # (run_removed), a bus to take over (vehicle_switch, older lines), a default vehicle set in Convoy OS (vehicle_assigned, first_vehicle = the driver's first), a notice from the office (notice), a connection request from a company (connection_request, on the
 # pending record; the text becomes the outcome once answered, see DriverApp::ConnectionRequests) or the Welcome at sign-up
 # (welcome: belongs to the driver account, no company). Unread until opened; an
@@ -45,7 +45,7 @@
 class DriverNotification < ApplicationRecord
   include TenantScoped
 
-  KINDS = %w[run_assigned run_changed run_unassigned run_cancelled run_removed vehicle_switch vehicle_assigned notice connection_request welcome].freeze
+  KINDS = %w[run_assigned run_changed run_unassigned run_cancelled run_removed time_changed vehicle_switch vehicle_assigned notice connection_request welcome].freeze
   # Shown whichever company is picked (even none): the driver's requests and Welcome.
   ACCOUNT_KINDS = %w[connection_request welcome].freeze
 

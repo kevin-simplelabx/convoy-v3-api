@@ -65,6 +65,14 @@ module FleetPlan
       { total: parts.sum(0.to_d) { it[:amount] }.round(2), own: false, parts: parts.map { it.merge(amount: it[:amount].round(2)) } }
     end
 
+    # A bus's share of the shared fixed costs (V5-C1): each cost a month ÷ the own buses running trips that day (`split_over`), a line
+    # rounded to cents, the bus's amount = the lines added. Only costs with an amount count; no bus to split over = no lines.
+    def shared_lines(config, split_over)
+      return [] unless split_over.to_i.positive?
+
+      config.shared.map { { id: it[:id], name: it[:name], total: it[:amount].to_d, split_over:, amount: (it[:amount].to_d / split_over).round(2) } }
+    end
+
     # ---- Board rules (V4-F2: logic/plan.js leg, tripKm, gap, day, fit). An item is { key:, start:, end: (minutes of the day),
     # from:, to: ([lat, lng] of its first pick-up / last drop-off, nil = not on the map), pax: }. `roads` answers legs like Roads
     # (FleetPlan::RoadBook on the board); a leg it cannot answer is the straight line at 30 km/h, flagged.

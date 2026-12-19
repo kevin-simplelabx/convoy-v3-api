@@ -8,6 +8,8 @@
 #  amount              :decimal(12, 2)   not null
 #  hours               :decimal(6, 2)
 #  occurrence_date     :date             not null
+#  rate_from_kind      :string
+#  rate_from_type      :string
 #  trip_label          :string
 #  trip_value          :decimal(10, 2)
 #  created_at          :datetime         not null

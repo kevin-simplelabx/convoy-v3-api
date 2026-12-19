@@ -38,7 +38,8 @@ module Api
       # POST /dry_runs/:id/stops/:stop_id/use_note
       def use_note = apply_use("note", params[:stop_id])
       # POST /dry_runs/:id/use_times
-      def use_times = apply_use("times")
+      # optional body: stop_times [{ stop_id, time }] (School Run) or end_time "HH:MM" (other kinds); none = the driven times
+      def use_times = apply_use("times", nil, stop_times: params[:stop_times]&.map { it.permit(:stop_id, :time) }, end_time: params[:end_time])
 
       private
 
@@ -46,9 +47,9 @@ module Api
       def record = DryRuns::Record.new(dry)
       def detail = DryRuns::Presenter.detail(dry)
 
-      def apply_use(action, id = nil)
+      def apply_use(action, id = nil, **times)
         authorize :dry_run, :use?
-        DryRuns::Use.call(dry: TripDryRun.find(params[:id]), user: current_user, action:, id:)
+        DryRuns::Use.call(dry: TripDryRun.find(params[:id]), user: current_user, action:, id:, **times)
         render json: { data: detail }
       end
     end

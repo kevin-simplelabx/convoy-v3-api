@@ -10,6 +10,7 @@ module DriverApp
     end
 
     def call
+      DriverApp.not_suspended!(@account)
       DriverJwt.transaction do
         phone = DriverPhone.remember!(@account, @device.id, name: @device.name, platform: @device.platform, country: @device.country)
         token, payload = Warden::JWTAuth::UserEncoder.new.call(@account, :driver_account, nil)

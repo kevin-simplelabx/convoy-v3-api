@@ -3,7 +3,7 @@
 module Pay
   class AuditLog < ApplicationService
     ITEMS = { "PayRatePlan" => "rate_plan", "PayScheme" => "pay_scheme", "PayBonus" => "campaign_bonus", "PayReward" => "reward",
-              "DriverPayScheme" => "driver_assignment", "DriverVehicleType" => "driver_assignment", "DriverPayMonth" => "driver_pay",
+              "DriverPayScheme" => "driver_assignment", "DriverPayRateOverride" => "driver_assignment", "DriverPayMonth" => "driver_pay",
               "DriverPointLot" => "points", "DriverPointDeduction" => "points", "Company" => "driver_app" }.freeze
     ITEM_LABELS = { "rate_plan" => "Rate Plan", "pay_scheme" => "Pay Scheme", "campaign_bonus" => "Bonus", "reward" => "Reward",
                     "driver_assignment" => "Driver", "driver_pay" => "Driver Pay", "points" => "Points", "driver_app" => "Driver App" }.freeze
@@ -47,7 +47,7 @@ module Pay
 
     def name_of(r)
       case r
-      when DriverPayScheme, DriverVehicleType, DriverPayMonth, DriverPointLot, DriverPointDeduction then r.driver&.name
+      when DriverPayScheme, DriverPayRateOverride, DriverPayMonth, DriverPointLot, DriverPointDeduction then r.driver&.name
       when PayReward then r.title
       else r.name
       end
@@ -75,8 +75,9 @@ module Pay
 
       c = a.audited_changes || {}
       case a.auditable_type
-      when "DriverPayScheme", "DriverVehicleType"
-        what = a.auditable_type == "DriverPayScheme" ? "scheme" : "vehicle type"
+      when "DriverPayRateOverride" then override_details(a, c)
+      when "DriverPayScheme"
+        what = "scheme"
         case a.action
         when "create" then "Assigned a #{what} from #{fmt(c['starts_on'])}"
         when "destroy" then "Removed the #{what} assignment from #{fmt(c['starts_on'])}"
@@ -87,6 +88,32 @@ module Pay
         return "Deleted" if a.action == "destroy"
 
         (c.keys - %w[updated_at locked_at locked_by_id]).map(&:humanize).join(", ").presence
+      end
+    end
+
+    # Pay Rate Override: "Added a pay rate override from 2 Dec 2026: Paid as Big Bus, Bus in the workshop", "Reason: Other",
+    # "Ended the override on 18 Dec 2026", "Removed the override from 2 Dec 2026".
+    def override_details(a, c)
+      val = ->(k) { v = c[k]; a.action == "update" && v.is_a?(Array) ? v.last : v }
+      type = ->(id) { id && VehicleType.find_by(id:)&.name }
+      head = ->(mode, type_id) { "#{mode == 'min' ? 'At least' : 'Paid as'} #{type.call(type_id)}" }
+      case a.action
+      when "create"
+        reason = DriverPayRateOverride::REASONS[val.call("reason")] || "No reason given"
+        "Added a pay rate override from #{fmt(val.call('starts_on'))}: #{head.call(val.call('mode'), val.call('vehicle_type_id'))}, #{reason}"
+      when "destroy" then "Removed the override from #{fmt(c['starts_on'])}"
+      else
+        c.except("set_by_id", "set_at", "updated_at").map do |k, (_from, to)|
+          case k
+          when "mode", "vehicle_type_id"
+            rec = a.auditable # the part that did not change is read from the override as it is now
+            "Override changed to #{head.call(c['mode']&.last || rec&.mode, c['vehicle_type_id']&.last || rec&.vehicle_type_id)}"
+          when "reason" then "Reason: #{DriverPayRateOverride::REASONS[to] || 'none'}"
+          when "note" then "Note: #{to.presence || 'cleared'}"
+          when "ends_on" then to ? "Ended the override on #{fmt(to)}" : "Cleared the end date"
+          else "#{k.humanize} changed to #{fmt(to) || 'none'}"
+          end
+        end.uniq.join(", ")
       end
     end
 

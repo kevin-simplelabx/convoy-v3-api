@@ -46,7 +46,15 @@ class PayEarningBlueprint < Blueprinter::Base
         trip_label: occ.trip_label, title: occ.school_route ? occ.school_route.title : occ.trip&.title, kind: occ.kind, plate: occ.vehicle&.plate,
         trip_value: r.hours ? nil : occ.trip_value, hours: r.hours, status: r.status,
         issue: occ.issue_raised_at && { reason: occ.issue_reason, at: occ.issue_raised_at },
-        amount: r.status == "completed" ? (frozen[occ.id]&.amount || o.result.job_pay[occ.id]) : nil }
+        amount: r.status == "completed" ? (frozen[occ.id]&.amount || o.result.job_pay[occ.id]) : nil,
+        rate_from: r.status == "completed" ? rate_from(o, frozen[occ.id], occ.id) : nil }
     end
+  end
+
+  # "paid as Big Bus" / "at least Coach" when a Pay Rate Override set the run's rate (a confirmed month: as frozen).
+  def self.rate_from(o, frozen, id)
+    return frozen.rate_from_kind && { kind: frozen.rate_from_kind, vehicle_type: { id: nil, name: frozen.rate_from_type } } if frozen
+
+    o.result.rate_from[id]
   end
 end

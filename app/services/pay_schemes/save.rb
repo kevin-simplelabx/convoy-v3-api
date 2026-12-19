@@ -23,6 +23,7 @@ module PaySchemes
 
     def call
       @scheme.ensure_unlocked!(admin: @admin) if @scheme.persisted?
+      raise Error.new("Add a rate plan first", code: "no_rate_plan") if @scheme.new_record? && !PayRatePlan.kept.exists?
       created = @scheme.new_record?
       PayScheme.transaction do
         @scheme.assign_attributes(@params.slice(*FIELDS, :shift_working_days))

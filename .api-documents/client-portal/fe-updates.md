@@ -4,6 +4,18 @@ Answers to the front-end's findings (API-ISSUES.md) about the Client Portal, and
 make. Newest first. Each row: the claim, the class, the answer and, for a BE bug, what changed.
 Class: **BE bug** (fixed), **Doc gap** (documented now), **FE answer** (works as designed), **Not valid**. **B** = breaking.
 
+## 19/12/2026 — Notices: audiences (V5-B3)
+
+Not breaking (new field). Docs: [notices.md](notices.md).
+
+- `GET /portal/notices` (and Home `notices`) rows gain `audiences` (who the office sent it to: riders, parents, kids, contact, client, school). `channels` keeps its shape.
+
+## 19/12/2026 — Stop notes for riders (V5-F1)
+
+Not breaking (new field). Docs: [shuttles.md](shuttles.md), [map.md](map.md).
+
+- `GET /portal/shuttles` `stops[].note` and `GET /portal/map/runs/:id` `stops[].note` (Bookings / Shuttles runs) = the stop's note for riders (`null` when none). Show it under the stop name. The driver's note is never sent.
+
 ## 09/12/2026 — API-ISSUES #45: trip `cancellation` is never `null`
 
 Doc: [bookings § 3](bookings.md). Not breaking.

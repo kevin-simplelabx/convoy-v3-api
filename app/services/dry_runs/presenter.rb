@@ -34,7 +34,7 @@ module DryRuns
 
     def stop(record, row)
       src = record.source_stop_of(row.stop)
-      { stop_id: row.stop.id, number: row.number, name: row.stop.name, address: row.stop.address,
+      { current: Clock.hm(record.current_min(row)), driven: Clock.hm(row.arrived_min), prefill: Clock.hm(record.prefill_times[row.stop.id]), stop_id: row.stop.id, number: row.number, name: row.stop.name, address: row.stop.address,
         planned: Clock.hm(row.planned_min), estimated: record.estimated?, arrived: Clock.hm(row.arrived_min), departed: Clock.hm(row.departed_min),
         skipped: row.skipped, diff_minutes: row.diff, diff_state: row.diff_state, leg_minutes: row.leg,
         photo_asked: row.stop.photo_asked, photo: photo(row.photo, src), miss_reason: row.result&.miss_reason,
@@ -50,10 +50,18 @@ module DryRuns
                                                                   can_use: source_stop.present? && photo.used_at.nil?)
     end
 
+    # Check the End Time (every kind but School Run and shuttle): the trip's start (read only), its end now and the one the dry run suggests.
+    def end_time(record, kind)
+      return nil unless kind == "end_time"
+
+      start = record.source.start_time
+      { start: Clock.hm(start), current: Clock.hm(record.source.end_time), prefill: record.driven_minutes && Clock.hm(start + record.driven_minutes) }
+    end
+
     # What the "use" buttons on the record may do. times_kind: school_run (every stop time) | end_time | shuttle (refused).
     def uses(record)
       kind = record.shuttle? ? "shuttle" : record.school_run? ? "school_run" : "end_time" if record.source
-      { source_gone: record.source.nil?, times_kind: kind, times_used_at: record.dry.times_used_at,
+      { source_gone: record.source.nil?, times_kind: kind, times_used_at: record.dry.times_used_at, end_time: end_time(record, kind),
         can_use_times: record.source.present? && !record.shuttle? && record.driven_minutes.present?,
         times_message: record.shuttle? && record.dry.done_at ? SHUTTLE_MESSAGE : nil }
     end

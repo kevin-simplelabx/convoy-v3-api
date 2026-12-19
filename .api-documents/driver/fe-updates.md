@@ -2,13 +2,69 @@
 
 Things the app does by itself (no server field or call) and changes the app has to act on. Newest first.
 
+## 20/12/2026 — GPS points: Approximate and mock location (V5-D2)
+
+Not breaking (new optional fields).
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `POST /driver/positions` points | + `approximate` (boolean: the driver allowed Approximate location only), `mock` (boolean: the OS flags a mock location) ([gps § 2](gps.md#2-send-positions-post-driverpositions)) | Send both on every point; `accuracy_m` is now stored too. Unknown speed / heading: `-1` or leave out |
+| 2 | Office Live Map | Shows Weak GPS for these points (or accuracy over 100 m) | Nothing to show in the app |
+
+## 19/12/2026 — Suspended by Convoy (V5-A4)
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | Every sign-in (code, email + password, biometric, new-device code) | A suspended account answers `403 code suspended` "Your Convoy Driver account is suspended. Contact Convoy for help" ([auth § 2.3](auth.md#23-suspended-by-convoy-v5-a4)) | Show the message on the log-in screen (no screen in the prototype) |
+| 2 | Signed-in phones | Suspending signs the driver out everywhere: calls answer `401`, the socket closes | As any `401`: back to Log in |
+
+## 19/12/2026 — Regions: open / Coming soon (V5-A3)
+
+Not breaking (new endpoints). `GET /countries` unchanged (`live` = `open`).
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | Select Your Region | New public `GET /driver/regions` → `[{ code, name, open, phone_prefix }]` ([auth § 1.1](auth.md#11-select-your-region-list)) | Grey out regions with `open: false` and the **Coming soon** pill; fall back to Singapore when the saved region is closed |
+| 2 | Log-in and sign-up | A closed region is refused: `422 code region_closed` on `POST /driver/session/code` and every sign-in | Show the error and send the driver back to Select Your Region |
+
+## 19/12/2026 — Time changed for one date: chip, banner, notification (V5-A2)
+
+Not breaking (new key, new bell kind).
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | run card + Trip Details | New `time_change { from, to, note, by, at } \| null` (This Date Only, that date only; no files in the app) | Amber chip **Time changed** "was `from`" on the Drive card and in Trip Details; amber banner with Starts at / Why (hidden when `note` is null) / Changed by (`by` null → "Your company") |
+| 2 | Bell + push | New kind `time_changed` ("Time changed: Thu 24 Dec", opens the run). A This Date Only change now sends this instead of `run_changed`, for **any date** in the horizon (was today / tomorrow only). A change back to the usual time still sends `run_changed` ("Trip changed", today / tomorrow) | Treat it like `run_changed` (trip alert sound, `run.open`) |
+
+Details: [runs § 1](runs.md) (also Trip Details § 4), [notifications](notifications.md).
+
+## 19/12/2026 — Shift log: since, Shift History (V5-A1)
+
+**Breaking:** `changed_at` is renamed `since` in `shift` (session) and in the `PUT /driver/shift` answer.
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `shift` in `GET /driver/session`, `PUT /driver/shift` answer | `{ on, changed_at }` → `{ on, since }` | Drive header "since 06:12" (+ date when not today) while On |
+| 2 | `PUT /driver/shift` | New optional `source` (`manual` \| `reminder` = Go Off Shift on the Still Working reminder) and `event_id` (unique per change; a repeat changes nothing) | Send each change at once, queue offline in order with its `event_id`; Practice Mode sends nothing |
+| 3 | New `GET /driver/shifts?from&to` | Days with periods (`from`, `to` / null, `continues` / `continued` past midnight, `started_by` / `ended_by`) + `total_minutes` | Account > Shift History page + the Account row "Today X h Y min". A shift past midnight shows "– midnight" and its hours after midnight on the next day |
+
+Details: [gps § 5](gps.md#5-on-shift--off-shift-put-drivershift), [gps § 8](gps.md#8-shift-history-get-drivershifts), [auth](auth.md).
+
+## 19/12/2026 — Main contractor's own app (V5-F2)
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | run `partner_app` (list, Trip Details) | Also built from the app the office typed on the trip: `{ name, android_package, ios_app_id, ios_url_scheme: null }` (`name` may be null) | Hide Open when both `android_package` and `ios_app_id` are null; iOS opens the App Store page (no scheme) |
+
+Details: [driving.md § 12](driving.md).
+
 ## 16/12/2026 — API-ISSUES #47, #48 (v6 notes of 14/12)
 
 Both are built. **On staging (`e82664b`, data wiped and re-seeded 16/12/2026)**: sample accounts as before.
 
 | # | Issue | Answer | Doc |
 | --- | --- | --- | --- |
-| 47 | Dry runs | Done (V4-D2). Differences from the guess in #47: the run has `kind: "dry_run"` + a `dry_run` block (`goal`, `asked_stop_ids`, `due_at`, `note`, `briefed_at`), not `dry {…}`; Got It = `POST /driver/runs/:id/dry/briefed`; the photo's multipart field is `photo` (not `image`); `POST …/dry/done` takes `{ client_id, done_at, photos_expected, notes_expected }`, completes the run itself and answers `complete: false` until everything queued has arrived (keep "Sending…" and retry); Trip Details has `dry_run_stops` to resume after a restart | "Dry runs (V4-D2)" below, [driving § 15](driving.md#15-dry-runs-post-driverrunsiddrybriefed--dryphotos--dryphotos--drydone-put-drystopsstop_id) |
+| 47 | Dry runs | Done (V4-D2). Differences from the guess in #47: the run has `kind: "dry_run"` + a `dry_run` block (`goal`, `asked_stop_ids`, `due_at`, `note`, `briefed_at`), not `dry {…}`; Got It = `POST /driver/runs/:id/dry/briefed`; the photo's multipart field is `photo` (not `image`); `POST …/dry/done` takes `{ client_id, done_at, photos_expected, notes_expected }`, completes the run itself and answers `complete: false` until everything queued has arrived (keep "Sending…" and retry); Trip Details has `dry_run_stops` to resume after a restart | "Dry runs (V4-D2)" below, [driving § 15](driving.md#15-dry-runs-post-driverrunsiddrybriefed--dryphotos--drydone-put-driverrunsiddrystopsstop_id) |
 | 48 | Vehicle assigned: push and sheet | Done (V4-A3): bell kind `vehicle_assigned` ("Vehicle assigned: PD3318K") + push; the bell's `vehicle` has `make`, `model`, `first` (first = "Your vehicle is ready", else "New vehicle assigned"), the from date is in `body`; Later keeps Take Over in `switches` / `meta.vehicle_switches` until done. An open app gets `notifications_changed` on `DriverChannel` | "Vehicle assigned notice and Take Over (V4-A3)" below, [vehicle § 5](vehicle.md#5-a-vehicle-assigned-in-convoy-os) |
 
 ## 16/12/2026 — Bus Change Notices (V4-E1)
@@ -22,11 +78,11 @@ Not breaking (no new kind). On staging (`e82664b`, data wiped and re-seeded 16/1
 
 ## 15/12/2026 — Dry runs (V4-D2)
 
-Not breaking for existing screens: the run card and Trip Details get a new `kind: "dry_run"` and a `dry_run` block (`null` on every other run); Trip Details gets `dry_run_stops`. On staging (`e82664b`, data wiped and re-seeded 16/12/2026). Full contract: [driving § 15](driving.md#15-dry-runs-post-driverrunsiddrybriefed--dryphotos--dryphotos--drydone-put-drystopsstop_id).
+Not breaking for existing screens: the run card and Trip Details get a new `kind: "dry_run"` and a `dry_run` block (`null` on every other run); Trip Details gets `dry_run_stops`. On staging (`e82664b`, data wiped and re-seeded 16/12/2026). Full contract: [driving § 15](driving.md#15-dry-runs-post-driverrunsiddrybriefed--dryphotos--drydone-put-driverrunsiddrystopsstop_id).
 
 | # | What to change | Doc |
 | --- | --- | --- |
-| 1 | **Dry Run card, tag and Trip Details card** from `kind` / `dry_run` (`goal`, `asked_stop_ids`, `due_at`, `note`). No passengers: `expected_pax` 0, `requires` null | [driving § 15](driving.md#15-dry-runs-post-driverrunsiddrybriefed--dryphotos--dryphotos--drydone-put-drystopsstop_id) |
+| 1 | **Dry Run card, tag and Trip Details card** from `kind` / `dry_run` (`goal`, `asked_stop_ids`, `due_at`, `note`). No passengers: `expected_pax` 0, `requires` null | [driving § 15](driving.md#15-dry-runs-post-driverrunsiddrybriefed--dryphotos--drydone-put-driverrunsiddrystopsstop_id) |
 | 2 | **Briefing** "Got It, Start the Dry Run" → `POST /driver/runs/:id/dry/briefed` (show it when `dry_run.briefed_at` is null) | same |
 | 3 | **Stop photo** (Take Stop Photo / Retake) → `POST …/dry/photos` multipart `stop_id`, `taken_at`, `photo`; retake replaces; **note** and **Leave Without Photo reason** → `PUT …/dry/stops/:stop_id` `{ note }` or `{ miss: nosafe \| blocked \| other }`. Save on the phone first and retry until 2xx | same |
 | 4 | **Send to the Office** → `POST …/dry/done` `{ client_id, done_at, photos_expected, notes_expected }`; it also completes the run (no separate `complete`). Keep "Sending…" and retrying while the answer has `complete: false` | same |
@@ -188,7 +244,7 @@ or from his child session's `pass_key`.
 
 **Live on staging** (`694a253`, checked 01/12). New screen, no breaking change.
 
-- **My Earnings** (Account › Company): `GET /driver/earnings?month=` ([earnings § 2](earnings.md#2-the-month-get-driverearningsmonth)):
+- **My Earnings** (Account › Company): `GET /driver/earnings?month=` ([earnings § 2](earnings.md#2-the-month-get-driverearningsmonth2026-11)):
   `months` for the switcher, the card (`total`, `status`, `parts`, `deductions`, `held`), Trips this month by day. Replace
   the prototype's `earnData` sample; the pay rules have no meal allowance, so the lines are the API `parts`
   (basic, trip pay, school route pay, hourly pay, incentives, guarantee top-up, bonuses).
@@ -201,7 +257,7 @@ or from his child session's `pass_key`.
 
 | Breaking | Change | Doc |
 | --- | --- | --- |
-| no (new) | `GET /driver/earnings?month=` | [earnings § 2–3](earnings.md#2-the-month-get-driverearningsmonth) |
+| no (new) | `GET /driver/earnings?month=` | [earnings § 2–3](earnings.md#2-the-month-get-driverearningsmonth2026-11) |
 | no (new) | `earnings { visible, scope, own }` in `GET /driver/config` | [earnings § 1](earnings.md#1-when-to-show-the-row-get-driverconfig) |
 
 ## 30/11/2026 — Connection requests and Company Profile (V2 24/11: tasks A12, A13)

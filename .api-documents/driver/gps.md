@@ -14,6 +14,7 @@ Conventions: [README.md](README.md). Paths start with `/api/v1`. Needs a picked 
 5. [On Shift / Off Shift: `PUT /driver/shift`](#5-on-shift--off-shift-put-drivershift)
 6. [Still here: `POST /driver/shift/still_here`](#6-still-here-post-drivershiftstill_here)
 7. [Started without GPS](#7-started-without-gps)
+8. [Shift History: `GET /driver/shifts`](#8-shift-history-get-drivershifts)
 
 ---
 
@@ -63,7 +64,7 @@ Read on sign-in and after Switch Company:
 
 ## 2. Send positions: `POST /driver/positions`
 
-`{ points: [ { at, lat, lng, speed_kmh, heading, accuracy_m, battery_pct, gsm_bars } ] }` → `{ recorded, run_id, vehicle, arrived }`.
+`{ points: [ { at, lat, lng, speed_kmh, heading, accuracy_m, approximate, mock, battery_pct, gsm_bars } ] }` → `{ recorded, run_id, vehicle, arrived }`.
 
 ```json
 { "data": { "recorded": 12, "run_id": 812, "vehicle": { "id": 7, "plate": "PD997M" }, "arrived": [0], "shift": true } }
@@ -74,7 +75,13 @@ Read on sign-in and after Switch Company:
   back on the map.
 - `at` ISO 8601 (required), `lat` / `lng` (required), `speed_kmh`, `heading` (degrees), `accuracy_m` (the phone's
   accuracy: shown to the office as GPS Good / Fair / Poor), `battery_pct`, `gsm_bars` (0–4). Points older than 48 hours
-  are dropped; times in the future count as now.
+  are dropped; times in the future count as now. Send `-1` or leave out `speed_kmh` / `heading` when the phone does not know them.
+- `approximate` (boolean): the driver allowed **Approximate** location only (iOS reduced accuracy / Android coarse);
+  `mock` (boolean): the OS flags the fix as a mock location (Android `isMock` / `isFromMockProvider`, iOS
+  `sourceInformation.isSimulatedBySoftware`). Leave them out or `false` otherwise.
+- The office's Live Map ring (device status) comes from these points: Moving at 2 km/h or more (or about 25 m moved when the
+  phone gives no speed), Idle when stopped on a trip, Parked when stopped with no trip, **Weak GPS** when `accuracy_m` is over
+  100 m, `approximate` or `mock`. A GPS tracker on the same bus wins over the phone while it reports.
 - Off shift (and no trip on the road) nothing is stored: `recorded: 0`, `shift: false`. `shift` in every answer is the driver's flag.
   On shift with no trip the newest point is kept as the driver's latest place under the company picked on the phone (one place, no history).
   A driver on shift with **no vehicle** is shown to that company in Convoy OS Live Map (On Shift, No Vehicle; V4-A4): the app must keep sending
@@ -108,18 +115,29 @@ This fills an arrival the driver did not send (the phone in a pocket, the app cl
 
 ## 5. On Shift / Off Shift: `PUT /driver/shift`
 
-The switch on the Drive tab. **One flag for the driver** (not per company): it survives a reinstall or a second phone
-(`shift` in `GET /driver/session`). `{ on: true | false, at }` → `{ data: { on, changed_at } }`.
+The switch on the Drive tab. **One state for the driver** (not per company): it survives a reinstall or a second phone
+(`shift` in `GET /driver/session`). The server keeps it as **periods** (On … Off), read back in [§ 8](#8-shift-history-get-drivershifts) and by the office.
 
-- Flip at once in the app and send it; `at` is when the switch was flipped on the phone (an older `at` than the last change is
-  ignored and the answer shows the real state, so an offline replay never undoes a newer change). The same state again changes nothing.
+`{ on: true | false, at, source?, event_id? }` → `{ data: { on, since } }`
+
+| Field | |
+| --- | --- |
+| `on` | required |
+| `at` | when it changed on the phone (ISO 8601; later than now = now) |
+| `source` | `manual` (the switch, default) or `reminder` (**Go Off Shift** on the "Still working?" reminder). Trip / disposal starts are recorded by the server |
+| `event_id` | a unique id the phone gives each change (≤ 64 chars). Send every change at once; **queue it while offline and send in order** with the same `event_id`: a repeat changes nothing |
+
+- Answer `since`: when the current state began (On: the period's start; Off: the last end). `since: null` with `on: true` = never
+  switched in the app (the app starts On; that start is not logged). Header line "since 06:12" (date too when not today) from it.
+- An `at` older than the last change is ignored and the answer shows the real state, so an offline replay never undoes a newer change.
+  The same state again changes nothing.
 - `422` code `on_a_trip` "You cannot go Off Shift while a trip is under way": a trip is started and not ended at **any** company
   the driver works for. Show the "You're on a trip" sheet and keep the switch on.
 - Starting a trip or a disposal puts the driver On Shift by itself ([driving § 2](driving.md#2-start-the-trip-post-driverrunsidstart),
   [disposal § 2](disposal.md#2-start-the-disposal-post-driverrunsiddisposal_start)); show the "You'll go On Shift" dialog before. After the trip the
   driver stays on shift until they switch off.
-- Off shift the app sends no position and `POST /driver/positions` stores none. Convoy OS shows no shift for now; the server keeps
-  the changes with their time for later.
+- Off shift the app sends no position and `POST /driver/positions` stores none. Practice Mode sends nothing.
+- Convoy OS sees the periods from the day the driver joined that company (Fleet > Drivers > Shift Log, Ops Overview).
 
 ## 6. Still here: `POST /driver/shift/still_here`
 
@@ -133,3 +151,30 @@ At Start (and Start Disposal) with the phone's GPS off the app shows "GPS is off
 one sends `gps_off: true` with the start action ([driving § 2](driving.md#2-start-the-trip-post-driverrunsidstart)); ask once per trip. The
 server stores `gps_off_at` on the run (run list, Trip Details, Trip History), Ops Control raises the alert `gps_off` "Started without GPS at 07:48"
 and Trip History writes the same line. If GPS comes back during the trip, tracking goes on as normal.
+
+## 8. Shift History: `GET /driver/shifts`
+
+Account > **Shift History** (and the Account row "Today X h Y min"). `?from=&to=` (dates, default the last 14 days ending today, 62 days at most;
+`from` after `to` = 422). Days in the picked company's time zone.
+
+```json
+{ "data": {
+  "now": { "on": true, "since": "2026-12-19T06:12:00+08:00" },
+  "days": [
+    { "date": "2026-12-19", "total_minutes": 98,
+      "periods": [ { "from": "2026-12-19T06:12:00+08:00", "to": null, "continues": false, "continued": false, "started_by": "manual", "ended_by": null } ] },
+    { "date": "2026-12-17", "total_minutes": 584,
+      "periods": [ { "from": "2026-12-17T00:00:00+08:00", "to": "2026-12-17T01:10:00+08:00", "continues": false, "continued": true, "started_by": null, "ended_by": "manual" },
+                   { "from": "2026-12-17T05:38:00+08:00", "to": "2026-12-17T14:12:00+08:00", "continues": false, "continued": false, "started_by": "manual", "ended_by": "manual" } ] },
+    { "date": "2026-12-16", "total_minutes": 510,
+      "periods": [ { "from": "2026-12-16T15:30:00+08:00", "to": "2026-12-17T00:00:00+08:00", "continues": true, "continued": false, "started_by": "manual", "ended_by": null } ] }
+  ]
+} }
+```
+
+- Only days with periods, newest first; periods oldest first. `to: null` = still on ("06:12 – now"; counted to now in `total_minutes`).
+- A shift past midnight is **split**: `continues: true` on the first day (`to` = that midnight, show "midnight"), and the hours after
+  midnight count on the next day (`continued: true`, from 00:00). (The prototype dropped them; the API keeps the real hours.)
+- `started_by` / `ended_by`: `manual` | `trip_start` | `disposal_start` | `reminder`, on the piece that holds that start / end, else null.
+- Row text: "05:52 – 14:40"; total "8 h 48 min" from `total_minutes`. The Account row shows today's total only when today has a period.
+

@@ -2,6 +2,36 @@
 
 Changes to calls the app already uses. Newest first.
 
+## 20/12/2026 — Notices pushed only when the office ticks Push
+
+Not breaking. Doc: [home.md § 4.1](home.md#41-push-notifications).
+
+- A notice (`school_notice`, `shuttle_notice`, `trip_notice`, child bell `notice`) is still written to the inbox / bell and shown as a banner, but the phone is pushed only when the notice has the **Push** channel. Before: every notice was pushed.
+
+## 19/12/2026 — Notices to Passengers and Students (V5-B3)
+
+Not breaking (new alert kind). Docs: [home.md § 5](home.md#5-which-alerts-are-written-and-when), [child.md](child.md).
+
+- New inbox kind `trip_notice` ("Notice · <trip>", filter group Notices, icon `campaign`): a notice the company sent to the Passengers of a trip the person booked; tap opens the booking (`target: booking`). Home banner as other notices.
+- The child's bell `notice` now comes only when the office ticks **Students** (before: every School Bus notice to parents).
+
+## 19/12/2026 — Splash taglines from the server (V5-G1)
+
+New, nothing breaks. Doc: [auth § 10.1, § 10.4](auth.md#101-app-start-get-appsession).
+
+| # | What to change | Doc |
+| --- | --- | --- |
+| 1 | Replace the bundled `data/taglines.js` with `GET /app/taglines` (public, no token): active lines `{ code, audience, tagline, min_age, max_age, signature }` in bank order. Keep the list on the phone and revalidate with `ETag` / `If-None-Match`. Picking (shuffle bag, signature on first launch, kids by age) stays in the app | [auth § 10.4](auth.md#104-splash-taglines-get-apptaglines-public) |
+| 2 | The session (`GET /app/session` and every log-in answer) has `splash_audiences`: some of `parent`, `corporate`, `school_staff`, or `["general"]`. Use it instead of the prototype's persona mapping. A person can have more than one | [auth § 10.1](auth.md#101-app-start-get-appsession) |
+
+## 19/12/2026 — Shuttle stop note is the rider note (V5-F1)
+
+Not breaking (same field name). Doc: [shuttles.md](shuttles.md).
+
+| # | What to change | Doc |
+| --- | --- | --- |
+| 1 | Route page `stops[].note` (and the closed-day `stops[].note`) now carries the stop's **rider note** (Convoy OS: "For Riders", max 500 characters) instead of the driver note, which riders never get. `null` when the office wrote none. Show it as before under the stop name and in the stop viewer | [shuttles.md](shuttles.md) |
+
 ## 16/12/2026 — Bus Change Notices from the office (V4-E1)
 
 Not breaking (one new alert kind). On staging (`e82664b`, data wiped and re-seeded 16/12/2026). Doc: [shuttles.md § 8](shuttles.md#8-alerts-the-app-receives-inbox).

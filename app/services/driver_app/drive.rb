@@ -252,6 +252,7 @@ module DriverApp
       feedback(@params[:feedback] || "Force ended: #{reason}")
       @occ.update_columns(ended_at: @at, status: "completed", overridden_fields: @occ.overridden_fields | [ "status" ], # rubocop:disable Rails/SkipsModelValidations
                           driver_end: "forced", driver_end_reason: reason, end_on_board: on_board, updated_at: Time.current, **next_version)
+      Companies::Activate.call(@occ.company_id, at: @at)
     end
 
     def skip
@@ -329,7 +330,7 @@ module DriverApp
 
     # Starting a trip puts the driver On Shift; Continue Without GPS marks the run (the first time is kept).
     def went_on_shift(source)
-      Shift.set(account: @account, on: true, at: @at, source:)
+      Shift.set(account: @account, on: true, at: @at, source:, company: @occ.company, occurrence: @occ)
       return unless ActiveModel::Type::Boolean.new.cast(@params[:gps_off])
 
       @occ.update_columns(gps_off_at: @occ.gps_off_at || @at) # rubocop:disable Rails/SkipsModelValidations

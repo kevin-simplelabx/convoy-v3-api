@@ -16,6 +16,7 @@ module ErrorHandling
     rescue_from ActionController::ParameterMissing, with: ->(e) { render_error(:bad_request, e.message) }
     rescue_from Pundit::NotAuthorizedError, with: :render_forbidden
     rescue_from ApplicationService::Error, with: ->(e) { render_error(:unprocessable_content, e.message, code: e.code || "invalid", details: e.details) }
+    rescue_from ApplicationService::Forbidden, with: ->(e) { render_error(:forbidden, e.message, code: e.code, details: e.details) }
     rescue_from ActsAsTenant::Errors::NoTenantSet, with: -> { render_error(:unprocessable_content, "Pick a company first") }
     rescue_from Routing::Client::Unavailable, with: :render_routing_unavailable
     rescue_from Geo::OneMap::Unavailable, with: :render_geo_unavailable

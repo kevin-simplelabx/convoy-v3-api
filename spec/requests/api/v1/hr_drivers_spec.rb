@@ -1,6 +1,6 @@
 require "rails_helper"
 
-# HR > Drivers: the scheme and vehicle type in force today, dated assignments that never overlap, rate warnings.
+# HR > Drivers: the scheme in force today, the bus type, dated assignments that never overlap, rate warnings.
 RSpec.describe "HR drivers" do
   let(:company) { create(:company) }
   let!(:data) do
@@ -49,12 +49,29 @@ RSpec.describe "HR drivers" do
     patch assignment_api_v1_pay_driver_path(eric, kind: "schemes", assignment_id: id), params: { assignment: { ends_on: "2026-10-01" } }, as: :json
     expect(json.dig(:error, :details, :ends_on)).to eq([ "Ends on is before the start date" ])
 
-    assign("vehicle_types", vehicle_type_id: data[:coach].id, starts_on: "2026-11-02")
-    expect(json[:data]).to include(vehicle_type: { id: data[:coach].id, name: "Coach" },
+    # Pay as Coach (no Coach rate in Standard) warns; the old vehicle_types kind is gone (Pay Rate Override, V5-E1).
+    post rate_overrides_api_v1_pay_driver_path(eric), params: { rate_override: { vehicle_type_id: data[:coach].id, mode: "as", reason: "relief" } }, as: :json
+    expect(json[:data]).to include(vehicle_type: { id: data[:van].id, name: "Van" },
                                    warning: "Rate plan Standard of Monthly has no rates for Coach, so these jobs are paid S$0")
-    expect(json.dig(:data, :vehicle_types, 0, :warning)).to start_with("Rate plan Standard")
+    post "/api/v1/pay/drivers/#{eric.id}/vehicle_types", params: { assignment: { vehicle_type_id: data[:van].id } }, as: :json
+    expect(response).to have_http_status(:not_found)
+  end
 
-    delete assignment_api_v1_pay_driver_path(eric, kind: "vehicle_types", assignment_id: json.dig(:data, :vehicle_types, 0, :id))
-    expect(json.dig(:data, :vehicle_types)).to eq([])
+  it "refuses a start date another assignment already uses" do
+    assign("schemes", pay_scheme_id: data[:monthly].id, starts_on: "2026-11-02")
+    expect(response).to have_http_status(:created)
+
+    assign("schemes", pay_scheme_id: data[:basic].id, starts_on: "2026-11-02")
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(json[:error]).to include(code: "same_start", message: "Another assignment already starts on 2 Nov 2026. Only one can apply on a day")
+
+    assign("schemes", pay_scheme_id: data[:basic].id, starts_on: "2026-11-10")
+    first_id = json.dig(:data, :pay_schemes, 0, :id)
+    patch assignment_api_v1_pay_driver_path(eric, kind: "schemes", assignment_id: json.dig(:data, :pay_schemes, 1, :id)),
+          params: { assignment: { starts_on: "2026-11-02" } }, as: :json
+    expect(json.dig(:error, :code)).to eq("same_start")
+
+    patch assignment_api_v1_pay_driver_path(eric, kind: "schemes", assignment_id: first_id), params: { assignment: { starts_on: "2026-11-02" } }, as: :json
+    expect(response).to have_http_status(:ok) # its own date is not a clash
   end
 end

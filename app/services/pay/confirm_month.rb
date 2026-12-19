@@ -68,7 +68,8 @@ module Pay
       out.runs.select { |r| r.status == "completed" }.each do |r|
         o = r.occurrence
         record.runs.create!(occurrence_id: o.id, occurrence_date: o.date, trip_label: o.trip_label, trip_value: r.hours ? nil : o.trip_value,
-                            hours: r.hours, amount: out.result.job_pay[o.id] || 0)
+                            hours: r.hours, amount: out.result.job_pay[o.id] || 0, rate_from_kind: out.result.rate_from.dig(o.id, :kind),
+                            rate_from_type: out.result.rate_from.dig(o.id, :vehicle_type, :name))
       end
     end
   end

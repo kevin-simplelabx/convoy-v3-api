@@ -12,7 +12,7 @@ with_company("SD") do
 
   monday = Date.current.next_occurring(:monday)
   Notices::Save.call(notice: Notice.new, user: User.find_by!(email: "ops@simpledrive.sg"), start: "at", run_keys: %w[d1r0 d1r1],
-                     attributes: { trip_id: shuttle.id, to_riders: true, banner: true, push: true,
+                     attributes: { trip_id: shuttle.id, audiences: %w[riders], channels: %w[banner push],
                                    starts_at: Time.zone.local(monday.year, monday.month, monday.day, 7, 0),
                                    ends_at: Time.zone.local(monday.year, monday.month, monday.day, 9, 0),
                                    notice_template_id: NoticeTemplate.find_by!(name: "Route Change").id, message: "" })
@@ -31,7 +31,7 @@ with_company("SD") do
     next if Notice.exists?(trip: shuttle, message:)
 
     notice = Notices::Save.call(notice: Notice.new, user: ops, start: "at", run_keys: %w[all],
-                                attributes: { trip_id: shuttle.id, to_riders: true, banner: true, starts_at:, ends_at:, message: })
+                                attributes: { trip_id: shuttle.id, audiences: %w[riders], channels: %w[banner], starts_at:, ends_at:, message: })
     notice.update!(ended_at: ends_at - 1.hour, ended_by:) if ended_by
   end
 end

@@ -260,11 +260,15 @@ Account › Account Details › Log-in card › Password: **Set** (`login.passwo
 
 ### 10.1 App start: `GET /app/session`
 
-→ `{ "data": { "account": { ... } } }`: the same `account` as § 2.2, **without** `token`. `401` = signed out;
+→ `{ "data": { "account": { ... }, "splash_audiences": [...] } }`: the same `account` as § 2.2, **without** `token`. `401` = signed out;
 `profile_complete: false` = Your Name; `needs_identity: true` = the banner in [account § 2](account.md#2-the-account-get-appprofile).
 
 - `login`: `password_set`, `personal_mobile`, `personal_email`, `work_only` (Log-in card, Secure-your-account card).
 - `this_phone`: `biometric` (Face ID on for this phone), `sign_in_method` (`code`, `password`, `biometric`).
+
+`splash_audiences` (also on every log-in answer that returns the session) = which tagline pools the person belongs to,
+for the logged-in splash: any of `parent` (a Family with a child), `corporate` (an accepted staff shuttle link of a
+company), `school_staff` (an accepted link of a school); `["general"]` when none. Pick the line on the phone, see § 10.4.
 
 ### 10.2 Sign Out: `DELETE /app/session`
 
@@ -275,6 +279,19 @@ Account › Account Details › Log-in card › Password: **Set** (`login.passwo
 Log In › **Child Sign-In** (top right) is not an account log-in: the child's phone scans a parent's Child Login QR and gets
 a **child token** (`cvc_…`) that works only on `/app/child/*` (and parent tokens do not work there). No expiry, no Sign
 Out for the child. Everything: [child.md](child.md); parent side: [household § 10](household.md#10-child-login).
+
+### 10.4 Splash taglines: `GET /app/taglines` (public)
+
+No token. → `{ "data": [ { code, audience, tagline, min_age, max_age, signature } ], "meta": { count } }`: every **active**
+line of the bank (183 seeded: `kids` 59, `general` / `parent` / `school_staff` / `corporate` 31 each) in bank order. `audience`
+is `kids | general | parent | school_staff | corporate`; `min_age` / `max_age` only on `kids`; `signature` = the audience's
+first-launch "…Really." line (K21, K52, G00, P00, S00, C00). Not translated. The internal pop-culture `reference` is never sent.
+Sends an `ETag` (+ `Cache-Control: public, max-age=300`): keep the list on the phone and revalidate with `If-None-Match` (`304`).
+
+Picking stays on the phone (as in the prototype): kids mode → `kids` lines whose age range holds the child's age; otherwise
+the lines of the `splash_audiences` (without `general`) plus the first `max(3, 25 %)` `general` lines (all `general` when the
+person has no other audience); a shuffle bag per audience set; the first launch for that set shows its `signature` line;
+no lines → "The bus is coming. Really." Throttled 60 per minute per IP.
 
 ## 11. Several phones and the push token
 

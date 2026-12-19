@@ -1,6 +1,7 @@
 # HR > Earnings: a driver's month from the Scheduler. Every run the driver drives on an own bus is listed with a pay
-# status; only completed runs with no issue raised are paid (Pay::Month on the driver's schemes, vehicle types and
-# public holidays). Disposal runs and trips priced by the hour are paid by the hour. School route runs under a route
+# status; only completed runs with no issue raised are paid (Pay::Month on the driver's schemes, Pay Rate Overrides and
+# public holidays). Each run is paid by the type of its bus (by seats) unless an override changes the rate. Disposal
+# runs and trips priced by the hour are paid by the hour. School route runs under a route
 # retainer count as trips and are paid by the retainer (one per route the driver drove that month).
 module Pay
   class DriverMonth < ApplicationService
@@ -45,9 +46,9 @@ module Pay
                     .includes(:vehicle, :trip, school_route: { plan: :school }).chronological.map do |occ|
         hourly = occ.kind == "disposal" || occ.trip&.trip_value_by_hours?
         hours = hourly ? quarter_hours(occ) : nil
-        type_id = terms.vehicle_type_id_on(occ.date) || VehicleType.for_seats(types, occ.vehicle&.seats)&.id
         job = Engine::Job.new(date: occ.date, kind: hourly ? :hours : :trip, start: occ.start_time, finish: hourly ? occ.start_time + (hours * 60).to_i : nil,
-                              tv: occ.trip_value, vehicle_type_id: type_id, ref: occ.id, route: occ.school_route_id.present?)
+                              tv: occ.trip_value, vehicle_type_id: VehicleType.for_seats(types, occ.vehicle&.seats)&.id, ref: occ.id,
+                              route: occ.school_route_id.present?, override: terms.engine_override_on(occ.date))
         Run.new(occurrence: occ, status: self.class.status(occ, @now), job:, hours:)
       end
     end

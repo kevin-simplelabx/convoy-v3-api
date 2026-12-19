@@ -16,7 +16,7 @@ let markers glide between reports on the front end.
 
 ## Contents
 
-1. [The board](#1-the-board) (+ [On Shift, No Vehicle](#11-on-shift-no-vehicle-drivers_without_vehicle))
+1. [The board](#1-the-board) (+ [On Shift, No Vehicle](#11-on-shift-no-vehicle-drivers_without_vehicle), [Device status ring](#12-device-status-ring-device_status))
 2. [One bus](#2-one-bus)
 3. [Trace and Replay](#3-trace-and-replay)
 4. [Front-end only](#4-front-end-only)
@@ -33,9 +33,11 @@ let markers glide between reports on the front end.
       "team": { "id": 1, "name": "East", "color": "#008C95" },
       "driver": { "name": "Tan Wei Ming", "phone": "+65 9123 4471" },
       "state": "on_trip", "online": true, "on_map": true,
-      "position": { "lat": 1.2801, "lng": 103.8102, "speed_kmh": 38, "heading": 90, "recorded_at": "2026-11-02T08:19:55+08:00" },
+      "device_status": "moving", "alarm_type": null,
+      "position": { "lat": 1.2801, "lng": 103.8102, "speed_kmh": 38, "heading": 90, "accuracy_m": null,
+                    "recorded_at": "2026-11-02T08:19:55+08:00" },
       "last_reported_at": "2026-11-02T08:19:55+08:00", "road": null,
-      "device": { "kind": "gps_tracker", "name": "OTW GPS T-8 tracker" },
+      "device": { "kind": "gps_tracker", "name": "OTW GPS T-8 tracker", "source": "tracker" },
       "run": { "id": 492, "trip_label": "TID103716-3", "title": "MBC Campus Shuttle", "client": "Google Asia Pacific", "school": null,
                "date": "2026-11-02", "key": "t8|2026-11-02|2|1|1", "kind": "corporate_shuttle", "kind_name": "Corporate Shuttle",
                "trip_id": 8, "school_route_id": null,
@@ -48,7 +50,8 @@ let markers glide between reports on the front end.
                     "starts_at": "2026-11-02T08:45:00+08:00" },
       "last_run": null } ],
   "meta": { "counts": { "on_trip": 6, "available": 5, "offline": 2 }, "now": "2026-11-02T08:20:00+08:00",
-            "teams": [ { "id": 1, "name": "East", "color": "#008C95" } ], "offline_after_minutes": 15 } }
+            "teams": [ { "id": 1, "name": "East", "color": "#008C95" } ], "offline_after_minutes": 10,
+            "map_cut_hours": 72 } }
 ```
 
 - Every kept bus is listed (own, managed and external), sorted by plate. `q` matches the plate or the driver's name;
@@ -60,8 +63,14 @@ let markers glide between reports on the front end.
   - `offline`: no report for that long, or no device at all.
   
   A bus on a trip whose device went quiet keeps `on_trip` with `online: false`.
-- An offline bus stays on the map at its last position (grey marker), however long ago that was. `on_map: false` only
-  when the bus has never reported (`position: null`); the row shows "Not on map". `position` is the last report. `speed_kmh` is 0 when offline.
+- An offline bus stays on the map at its last position (grey marker) for `meta.map_cut_hours` (72). After that, or when
+  the bus has never reported (`position: null`), `on_map: false`: the bus stays in the list ("Not on map") but is not drawn.
+  `position` is still the last report (use it for "Offline since …"). `speed_kmh` is 0 when offline.
+- `operator`: `{ id, name }` of the managed / external operator that owns the bus, `null` for an own bus (`ownership: "own"`).
+  The **All / Own / Managed** filter uses `ownership`; Managed groups the list by `operator.name`. Filtering is on the FE.
+- **Hide offline 48h+** is a FE filter: hide rows with `state: "offline"` and `last_reported_at` over 48 hours ago (and
+  drivers with no vehicle whose `recorded_at` is that old). It hides no-vehicle drivers under Managed too (they are own drivers).
+  The KPI chips follow the FE filters: count the rows you show (`meta.counts` is unfiltered).
 - `driver`: the run's driver, or the bus's default driver today.
 - Row text:
   - **On a trip:** `run.client | run.title | to Point {next_stop.number} of {run.points}`. The right side shows
@@ -86,18 +95,46 @@ let markers glide between reports on the front end.
 { "data": [ ... ], "meta": { ... },
   "drivers_without_vehicle": [
     { "id": 9, "kind": "driver", "name": "Haziq Rahman", "phone": "+6590077811", "on_shift_since": "2026-11-02T07:15:00+08:00",
-      "device_model": "iPhone 15", "lat": 1.2816, "lng": 103.8636, "recorded_at": "2026-11-02T08:19:00+08:00", "stale": false } ] }
+      "device_model": "iPhone 15", "lat": 1.2816, "lng": 103.8636, "recorded_at": "2026-11-02T08:19:00+08:00", "stale": false,
+      "device_status": "parked", "source": "phone", "speed_kmh": 0, "heading": null, "accuracy_m": 8 } ] }
 ```
 
 - `kind` is `driver` (own) or `operator_driver` (managed). `id` is that record's id; `name` / `phone` are the company's own record.
-- `on_shift_since`: when the driver last went On Shift. `device_model`: the phone ("iPhone 15"); `null` until the app sends it.
+- `on_shift_since`: when the driver went On Shift (start of the open shift period; `null` when never switched in the app, which starts On). `device_model`: the phone ("iPhone 15"); `null` until the app sends it.
 - Times are ISO 8601 in the company's time zone and may carry milliseconds (`2026-11-02T07:15:00.000+08:00`); parse them, do not compare text.
 - `stale: true` when `recorded_at` is more than 5 minutes ago (grey marker; show "n min ago" instead of "GPS live").
+- `device_status` (§ 1.2): `moving` / `parked` / `weak` from the phone (a driver here is never on a trip, so never `idle`);
+  `offline` when neither a position nor a "still here" came for **20 minutes** (not 10: an idle phone with the GPS chip off
+  sends a fix / "still here" only every 15 minutes). `heading` only when moving; `speed_kmh` 0 when offline.
 - Listed only when all of these hold: the driver works for this company (active), is On Shift, has **no vehicle now** (no default-driver entry
   in force; a managed driver has no bus), has **no run on the road** at any company, and the app sent a position in the last 12 hours
   **while working for this company**. A driver who works for two companies is shown only at the company picked in the app; Switch Company
   in the app takes them off the old company's map. Not listed: off shift, no position, an older position, another company's drivers.
 - `q` filters the list too (name or phone). `state` and `team_id` do not (they are about buses); the list is not paged, sorted by name. Poll with the board. Clicking a row = move the map to `lat` / `lng`. A driver who is given a bus, or starts a trip, leaves the list.
+
+### 1.2 Device status ring: `device_status`
+
+Each marker has an outer ring in the colour of `device_status` (the same six as the GPS trackers; colours are fixed on the FE:
+Moving green, Parked blue, Idle cyan, Alarm red pulsing, Weak GPS yellow dashed, Offline grey with the disc faded). The trip
+state (`state`: On Trip / Available / Offline) is a different thing and stays in the Fleet panel.
+
+| `device_status` | When (worked out by the server when the position arrives) |
+| --- | --- |
+| `moving` | 2 km/h or faster; a phone that sends no speed: about 25 m moved since its fix before (and more than the fix's accuracy) |
+| `idle` | Stopped, engine on: a tracker's ignition on; without ignition (phones), stopped while on a trip |
+| `parked` | Stopped, engine off: a tracker's ignition off; without ignition, stopped and not on a trip |
+| `alarm` | A GPS tracker sent an alarm; `alarm_type` = `sos` / `overspeed` / `vibration` / `power_cut` / `other`. The phone sends none yet |
+| `weak` | No valid fix: accuracy worse than 100 m, Approximate location only, a mock location, a tracker with no fix (0,0) |
+| `offline` | Nothing received for `meta.offline_after_minutes` (10), or never; worked out when you read |
+
+- `position.heading` is given only when `moving` (else `null`): draw the arrow on the ring (round to 15° if you like).
+- `alarm_type` is `null` unless `device_status` is `alarm`.
+- `device.source` is `tracker` (GPS tracker) or `phone` (Convoy Driver app). When a bus has both, the **tracker wins**: the
+  phone's position is used only after the tracker has been quiet for 10 minutes. Device text: `device.name`, and "GPS tracker
+  reporting every 10 s" (`tracker`) / "Driver app sharing in the background" (`phone`).
+- `position.accuracy_m`: the phone's accuracy in metres (rounded; `null` from a tracker).
+- A tracker point at 0,0 does not move the bus: the last place stays and the ring shows Weak GPS.
+- Drivers with no vehicle (§ 1.1) have `device_status` too (`moving` / `parked` / `weak` / `offline`; Offline after 20 minutes).
 
 ## 2. One bus
 
@@ -105,7 +142,7 @@ let markers glide between reports on the front end.
 returns the same row plus:
 
 ```json
-{ "device": { "id": 4, "kind": "gps_tracker", "name": "OTW GPS T-8 tracker", "sharing_enabled": true,
+{ "device": { "id": 4, "kind": "gps_tracker", "name": "OTW GPS T-8 tracker", "source": "tracker", "sharing_enabled": true,
               "report_interval_seconds": 10, "battery_pct": 78, "gps_signal": "good", "gsm_bars": 2 },
   "run": { "…": "as in the board",
            "on_board": 6, "eta_last": "2026-11-02T08:32:00+08:00",

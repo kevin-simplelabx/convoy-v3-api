@@ -56,7 +56,7 @@ assigned yet. Ask <company>" (`bus: null`). `booking` → **Open Booking <number
 
 ## 2. `GET /portal/map/runs/:id` — the trip card
 
-- Bookings / Shuttles: the run fields plus `stops [{ position, name, use, planned_at, lat, lng, arrived_at, departed_at, skipped }]`.
+- Bookings / Shuttles: the run fields plus `stops [{ position, name, use, planned_at, lat, lng, note, arrived_at, departed_at, skipped }]` (`note` = the rider note, V5-F1).
 - School Bus: the [School Live Ops run detail](../convoy-os/school-bus-live.md) — bus, crew (driver, bus attendant), the
   next stop, counts (total, on board, waiting, at school / dropped off, absent, Bus Not Required) and each stop with its
   **`students`** and their status (Convoy OS calls the same list `riders`). The run row's fields are merged in: `id`,

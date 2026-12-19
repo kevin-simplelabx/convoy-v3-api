@@ -44,10 +44,17 @@ cards, [vehicle.md § 2](vehicle.md#2-the-switch-vehicle-card-on-drive)). A card
   "client": { "name": "St. Stephen's School", "via": null },
   "status": "scheduled", "status_label": "Scheduled", "seen": false, "started_at": null, "ended_at": null, "gps_off_at": null, "early_min": null, "late_min": null, "driver_end": null,
   "points_count": 4, "first_point": "Blk 123 Tampines St 11", "last_point": "St. Stephen's School",
-  "standby": null, "expected_pax": 13, "requires": "attendance", "contractor": null, "vehicle": { "id": 7, "plate": "PD997M" }, "replaced_by": null, "dry_run": null }
+  "standby": null, "expected_pax": 13, "requires": "attendance", "contractor": null, "vehicle": { "id": 7, "plate": "PD997M" }, "replaced_by": null, "dry_run": null,
+  "time_change": { "from": "07:15", "to": "06:30", "note": "Early dismissal for Sports Day", "by": "Rachel Tan", "at": "2026-11-02T10:02:00+08:00" } }
 ```
 
-- `dry_run`: `null`, or on a Dry Run (`kind: "dry_run"`) `{ goal, goal_name, asked_stop_ids, due_at, note, briefed_at, done_at, results_updated_at }`; `client.name` can be `null` there ([driving § 15](driving.md#15-dry-runs-post-driverrunsiddrybriefed--dryphotos--dryphotos--drydone-put-drystopsstop_id)).
+- `time_change` (V5-A2): the office moved **this run only** (This Date Only), else `null`. `from` = usual start, `to` = start
+  now (= `start_time`), `note` = the office's Why (null: hide the Why line), `by` = the office user (null: "Your company"), `at`
+  = the latest change. Only on the changed date (the next run of the trip has its own, usually `null`). Drive card: amber
+  chip **Time changed** "was `from`"; Trip Details: amber banner "Time changed for this trip", "Starts at `to`, not `from`.
+  All stops move by the same time.", **Why** `note`, **Changed by** `by`. Every stop time already includes the change.
+
+- `dry_run`: `null`, or on a Dry Run (`kind: "dry_run"`) `{ goal, goal_name, asked_stop_ids, due_at, note, briefed_at, done_at, results_updated_at }`; `client.name` can be `null` there ([driving § 15](driving.md#15-dry-runs-post-driverrunsiddrybriefed--dryphotos--drydone-put-driverrunsiddrystopsstop_id)).
 - `seen: false` → the New badge (until Trip Details is opened, § 5; it comes back when the run's time, bus or driver changes).
 - `client.via`: on a sub-contracted trip, the main contractor ("Google Asia Pacific · via ABC Transport").
 - `standby`: the standby this run needs, or null (none on the trip, a shuttle run not ticked for it, a way back without
@@ -242,7 +249,7 @@ Send when Trip Details opens → the card with `seen: true`.
 
 | Field | Values |
 | --- | --- |
-| `kind` / `kind_label` | `school` School Bus, `school_run` School Run, `shuttle` Shuttle, `disposal` Disposal, `airport` Airport Transfer, `adhoc` Ad Hoc, `dry_run` Dry Run ([driving § 15](driving.md#15-dry-runs-post-driverrunsiddrybriefed--dryphotos--dryphotos--drydone-put-drystopsstop_id)) |
+| `kind` / `kind_label` | `school` School Bus, `school_run` School Run, `shuttle` Shuttle, `disposal` Disposal, `airport` Airport Transfer, `adhoc` Ad Hoc, `dry_run` Dry Run ([driving § 15](driving.md#15-dry-runs-post-driverrunsiddrybriefed--dryphotos--drydone-put-driverrunsiddrystopsstop_id)) |
 | `status` / `status_label` | `scheduled` Scheduled, `on_the_way` On the Way (started, first point not left yet), `started` Started, `ended` Ended, `skipped` Skipped (the driver skipped the trip), `replaced` Replaced, `cancelled` Cancelled |
 | `direction` | `To School`, `To Home` (School Bus, School Run), `Outbound`, `Return` (shuttle, ad hoc return), `One Way`, `Arrival`, `Departure`, `As Directed` |
 | `requires` | `attendance`, `count`, null (Ad Hoc / Charter, Airport, Disposal) |

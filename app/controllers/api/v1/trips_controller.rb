@@ -17,12 +17,16 @@ module Api
         render_data authorize(kept.includes(*FULL).find(params[:id])), TripBlueprint, view: :full
       end
 
-      # POST { trip: {...}, return_trip: {...} } — return_trip makes a two-way Ad Hoc / Charter trip.
+      # POST { trip: {...}, return_trip: {...}, trip_draft_id, fleet_plan_unconfirmed_trip_id } — trip_draft_id (V5-F3): that draft is
+      # deleted with the create; fleet_plan_unconfirmed_trip_id (V5-C2, Convert to Trip): that Plan unconfirmed trip too.
+      # return_trip makes a two-way Ad Hoc / Charter trip.
       def create
         trip = authorize Trip.new
         ensure_school_run_on! if trip_params[:kind] == "school_run"
         ensure_corporate_shuttle_on! if trip_params[:kind] == "corporate_shuttle"
-        result = Trips::Save.call(trip:, attributes: trip_params, return_attributes: return_params, user: current_user, save_contact:)
+        result = Trips::Save.call(trip:, attributes: trip_params, return_attributes: return_params, user: current_user, save_contact:,
+                                   trip_draft_id: params[:trip_draft_id], unconfirmed_trip_id: params[:fleet_plan_unconfirmed_trip_id])
+        announce_saved_unconfirmed(params[:fleet_plan_unconfirmed_trip_id])
         render json: {
           data: TripBlueprint.render_as_hash(present(reload(result.trip)), view: :full),
           meta: { return_trip: result.return_trip && TripBlueprint.render_as_hash(present(reload(result.return_trip)), view: :full),
@@ -82,6 +86,13 @@ module Api
       end
 
       private
+
+      # Convert to Trip (V5-C2): the Plan boards drop the unconfirmed trip's card.
+      def announce_saved_unconfirmed(id)
+        return if id.blank?
+
+        Realtime.workspace_saved(company_id: current_company.id, page: "plan", user: current_user, keys: [ FleetPlan::Unconfirmed.key_for(id.to_i) ])
+      end
 
       # School Run is a paid add-on: 403 when Convoy Admin has it off for the company.
       def ensure_school_run_on!

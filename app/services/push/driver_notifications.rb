@@ -4,7 +4,7 @@
 # Acknowledge notice play the app's "New trip or notice" sound (API-ISSUES #46).
 module Push
   class DriverNotifications < ApplicationService
-    ALERT_KINDS = %w[run_assigned run_changed run_cancelled run_removed].freeze
+    ALERT_KINDS = %w[run_assigned run_changed time_changed run_cancelled run_removed].freeze
 
     def initialize(ids:)
       @ids = ids

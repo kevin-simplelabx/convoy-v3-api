@@ -53,6 +53,23 @@ RSpec.describe "Plan settings, goals, parking and depots" do
       expect(fixed("instalment")).to include(big: "4500.0")
     end
 
+    it "keep the shared fixed costs as an ordered list: replaced as a whole, blank rows dropped, a negative amount refused" do
+      get api_v1_fleet_plan_settings_path
+      expect(json[:data]).to include(shared: [], shared_total: "0.0")
+      patch api_v1_fleet_plan_settings_path, params: { shared: [ { name: "Office rent", amount: 6000 }, { name: "Software", amount: 800 } ] }, as: :json
+      expect(json.dig(:data, :shared).map { it[:name] }).to eq([ "Office rent", "Software" ])
+      patch api_v1_fleet_plan_settings_path, params: { target_small: 8000 }, as: :json
+      expect(json.dig(:data, :shared).size).to eq(2)
+      patch api_v1_fleet_plan_settings_path, params: { shared: [ { name: "Ops staff", amount: 9000 }, { name: " ", amount: "" } ] }, as: :json
+      expect(json.dig(:data, :shared).map { it.slice(:name, :amount) }).to eq([ { name: "Ops staff", amount: "9000.0" } ])
+      patch api_v1_fleet_plan_settings_path, params: { shared: [ { name: "Bad", amount: -5 } ] }, as: :json
+      expect(response).to have_http_status(:unprocessable_content)
+      get api_v1_fleet_plan_settings_path
+      expect(json.dig(:data, :shared).map { it[:name] }).to eq([ "Ops staff" ])
+      patch api_v1_fleet_plan_settings_path, params: { shared: [] }, as: :json
+      expect(json.dig(:data, :shared)).to eq([])
+    end
+
     it "refuse a negative figure, an unknown line or energy, and Standard-only lines taking records, changing nothing" do
       patch api_v1_fleet_plan_settings_path, params: { target_small: 9000, stretch_pct: -1 }, as: :json
       expect(response).to have_http_status(:unprocessable_content)

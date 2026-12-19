@@ -16,7 +16,7 @@ with_company("SD") do
       price_per: "route", price_basis: "month", route_tags: "Campus, Staff", head_count: true,
       trip_value: 1, trip_value_return: 1, calendar_id: Calendar.kept.find_by!(name: "Google Office Calendar").id,
       stops_attributes: [
-        { position: 0, name: "Labrador Park MRT Exit A", use: "pu", lat: 1.2722, lng: 103.8026, driver_note: "Exit A, across the road from the bus stop" },
+        { position: 0, name: "Labrador Park MRT Exit A", use: "pu", lat: 1.2722, lng: 103.8026, driver_note: "Park in the Exit A bus bay", rider_note: "Exit A, across the road from the bus stop" },
         { position: 1, name: "Alexandra Road (Opp Blk 1)", use: "both", lat: 1.2779, lng: 103.8009 },
         { position: 2, name: "Mapletree Business City", use: "do", lat: 1.2747, lng: 103.7993, client_site_id: mbc.id }
       ],

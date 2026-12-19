@@ -199,7 +199,7 @@ RSpec.describe "Convoy App home, alerts and live tracking" do
 
     it "copies a school notice to the Family once, keeps it on Home until it ends, and drops it from Home when dismissed" do
       notice = within_tenant(company) do
-        Notice.create!(audience: "school", school: f[:school], to_parents: true, to_riders: false, message: "Early dismissal on Wed 4 Nov. School ends 11:30.",
+        Notice.create!(audience: "school", school: f[:school], audiences: %w[parents kids], channels: %w[banner], message: "Early dismissal on Wed 4 Nov. School ends 11:30.",
                        starts_at: Time.current, ends_at: 2.days.from_now)
       end
       sweep

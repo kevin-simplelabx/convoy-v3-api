@@ -88,14 +88,14 @@ RSpec.describe "Maintenance, notices, tracking links and stop photos" do
       get api_v1_notice_templates_path
       expect(json[:data]).to eq([]) # templates are seeded per company
 
-      post api_v1_notices_path, params: { notice: { trip_id: @trip[:id], to_riders: true, banner: true, push: true, message: "Running {min} minutes late" },
+      post api_v1_notices_path, params: { notice: { trip_id: @trip[:id], audiences: %w[riders], channels: %w[banner push], message: "Running {min} minutes late" },
                                           period_minutes: 15 }, as: :json
       expect(json.dig(:error, :message)).to eq("Message still has {min} to fill in")
 
-      post api_v1_notices_path, params: { notice: { trip_id: @trip[:id], whatsapp: true, banner: true, message: "Hi" } }, as: :json
+      post api_v1_notices_path, params: { notice: { trip_id: @trip[:id], whatsapp: true, channels: %w[banner], message: "Hi" } }, as: :json
       expect(json.dig(:error, :message)).to eq("WhatsApp is not available yet")
 
-      post api_v1_notices_path, params: { notice: { trip_id: @trip[:id], to_riders: true, banner: true, push: true, message: "Running 10 minutes late" },
+      post api_v1_notices_path, params: { notice: { trip_id: @trip[:id], audiences: %w[riders], channels: %w[banner push], message: "Running 10 minutes late" },
                                           period_minutes: 15, run_keys: [ "all" ] }, as: :json
       notice = json[:data]
       expect(notice).to include(state: "active", run_keys: [ "all" ])
@@ -134,6 +134,20 @@ RSpec.describe "Maintenance, notices, tracking links and stop photos" do
       travel_to Time.zone.local(2026, 11, 4, 9, 1)
       get api_v1_public_tracking_path(token)
       expect(response).to have_http_status(:gone)
+    end
+
+    it "shows the stop's rider note and never its driver note (V5-F1)" do
+      occ = run_on("2026-11-03")
+      within_tenant(company) do
+        stop = TripOccurrence.find(occ[:id]).trip.stops.order(:position).first
+        stop.update!(driver_note: "Gate code 4412", rider_note: "Wait at the lobby")
+      end
+      post tracking_link_api_v1_occurrence_path(occ[:id]), as: :json
+      token = json.dig(:data, :token)
+      delete api_v1_session_path
+      get api_v1_public_tracking_path(token)
+      expect(json.dig(:data, :stops).pluck(:note)).to eq([ "Wait at the lobby", nil ])
+      expect(response.body).not_to include("Gate code 4412")
     end
 
     it "shows the company's Display Name for the driver, else the first name (V3 G4)" do

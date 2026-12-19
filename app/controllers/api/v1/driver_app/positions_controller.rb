@@ -6,9 +6,9 @@ module Api
       class PositionsController < BaseController
         before_action :require_membership!
 
-        # POST /driver/positions { points: [{ at, lat, lng, speed_kmh, heading, accuracy_m, battery_pct, gsm_bars }] }
+        # POST /driver/positions { points: [{ at, lat, lng, speed_kmh, heading, accuracy_m, approximate, mock, battery_pct, gsm_bars }] }
         def create
-          points = params.permit(points: %i[at lat lng speed_kmh heading accuracy_m battery_pct gsm_bars passengers_count])[:points]
+          points = params.permit(points: %i[at lat lng speed_kmh heading accuracy_m approximate mock battery_pct gsm_bars passengers_count])[:points]
           raise ActionController::ParameterMissing, :points if points.nil?
 
           render json: { data: ::DriverApp::RecordPositions.call(jwt: current_driver_jwt, member: current_membership, points: points.map(&:to_h)) }

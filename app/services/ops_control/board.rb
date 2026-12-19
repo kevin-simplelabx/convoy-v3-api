@@ -12,6 +12,7 @@ module OpsControl
       @checks = checks
       @now = now
       @alerts = OpsAlert.open.where(occurrence_id: checks.map { it.occ.id }).includes(:acknowledged_by).group_by(&:occurrence_id)
+      @shifts = DriverApp::Shift.states(checks.map { account_id(it.occ) })
     end
 
     def call(tab: "needs_action", client_id: nil, q: nil, sort: "asc")
@@ -20,6 +21,29 @@ module OpsControl
       list = list.select { |c| matches?(c, q.to_s.strip.downcase) } if q.present?
       shown = list.select(&TABS[tab]).sort_by { |c| [ c.first_pickup_at.to_i * (sort == "desc" ? -1 : 1), -c.severity, c.occ.trip_label ] }
       { kpis:, banner:, tab:, counts: TABS.transform_values { |f| list.count(&f) }, clients:, rows: shown.map { |c| row(c) } }
+    end
+
+    # One run's row (the board, and the head of the trip details drawer).
+    def row(c)
+      o = c.occ
+      open = @alerts[o.id] || []
+      held = open.index_by { |a| [ a.kind, a.severity ] }
+      acked = open.select(&:acknowledged_at).max_by(&:acknowledged_at)
+      {
+        id: o.id, key: o.decorate.key, date: o.date, trip_label: o.trip_label, title: o.decorate.title, client: o.client&.slice(:id, :name),
+        route: c.route_text, school: c.school?, vehicle_id: o.vehicle_id, plate: o.vehicle&.plate, driver: driver_with_shift(o),
+        first_pickup_at: c.first_pickup_at, ends_at: o.ends_at, timeline_from: c.first_pickup_at - START[0].minutes,
+        state: c.state, severity: c.severity, arrived_at: c.arrived_at, started_at: o.started_at, early_min: o.early_min, late_min: o.late_min,
+        trip_status: c.status.trip, device: c.status.device, app: c.app, gps: c.gps,
+        eta: { at: c.eta_at, late_minutes: c.arrived? ? nil : c.eta_late_minutes },
+        alerts: c.hits.map do |h|
+          a = held[[ h.kind, h.severity ]]
+          { id: a&.id, kind: h.kind, severity: h.severity, message: h.message, raised_at: a&.raised_at, acknowledged_at: a&.acknowledged_at,
+            acknowledged_by: a&.acknowledged_by&.name, escalated: a&.escalated_at.present? }
+        end,
+        can_acknowledge: open.any? { it.acknowledged_at.nil? },
+        acknowledged: acked && open.none? { it.acknowledged_at.nil? } ? { at: acked.acknowledged_at, by: acked.acknowledged_by&.name } : nil
+      }
     end
 
     private
@@ -31,27 +55,10 @@ module OpsControl
 
     def driver(o) = o.decorate.driver_info&.slice(:name, :phone)
 
-    def row(c)
-      o = c.occ
-      open = @alerts[o.id] || []
-      held = open.index_by { |a| [ a.kind, a.severity ] }
-      acked = open.select(&:acknowledged_at).max_by(&:acknowledged_at)
-      {
-        id: o.id, key: o.decorate.key, date: o.date, trip_label: o.trip_label, title: o.decorate.title, client: o.client&.slice(:id, :name),
-        route: c.route_text, vehicle_id: o.vehicle_id, plate: o.vehicle&.plate, driver: driver(o),
-        first_pickup_at: c.first_pickup_at, ends_at: o.ends_at, timeline_from: c.first_pickup_at - START[0].minutes,
-        state: c.state, severity: c.severity, arrived_at: c.arrived_at, started_at: o.started_at, early_min: o.early_min, late_min: o.late_min,
-        app: c.app, gps: c.gps,
-        eta: { at: c.eta_at, late_minutes: c.arrived? ? nil : c.eta_late_minutes },
-        alerts: c.hits.map do |h|
-          a = held[[ h.kind, h.severity ]]
-          { id: a&.id, kind: h.kind, severity: h.severity, message: h.message, raised_at: a&.raised_at, acknowledged_at: a&.acknowledged_at,
-            acknowledged_by: a&.acknowledged_by&.name, escalated: a&.escalated_at.present? }
-        end,
-        can_acknowledge: open.any? { it.acknowledged_at.nil? },
-        acknowledged: acked && open.none? { it.acknowledged_at.nil? } ? { at: acked.acknowledged_at, by: acked.acknowledged_by&.name } : nil
-      }
-    end
+    def account_id(o) = (o.driver || o.operator_driver)&.driver_account_id
+
+    # The row's driver with their shift (V5-A1): { on, since } of the person's Driver app, null without an account.
+    def driver_with_shift(o) = driver(o)&.merge(shift: @shifts[account_id(o)])
 
     def kpis
       ahead = @now + AHEAD

@@ -5,6 +5,7 @@
 #
 #  id                        :bigint           not null, primary key
 #  accepts_personal_bookings :boolean          default(FALSE), not null
+#  activated_at              :timestamptz
 #  business_units_enabled    :boolean          default(FALSE), not null
 #  code                      :string(6)        not null
 #  corporate_shuttle_enabled :boolean          default(TRUE), not null
@@ -39,6 +40,7 @@
 #  time_format               :string           default("24"), not null
 #  timezone                  :string           default("Asia/Singapore"), not null
 #  tour_done_at              :datetime
+#  uen                       :string(20)
 #  verified_at               :datetime
 #  website                   :string
 #  created_at                :datetime         not null
@@ -49,16 +51,17 @@
 #
 #  index_companies_on_code               (code) UNIQUE
 #  index_companies_on_country_set_by_id  (country_set_by_id)
+#  index_companies_on_uen                (uen) UNIQUE WHERE (uen IS NOT NULL)
 #
 # Foreign Keys
 #
+#  fk_rails_...  (country => regions.code)
 #  fk_rails_...  (country_set_by_id => users.id)
 #
 # A transport company: the tenant. Every company-owned record belongs to one.
 class Company < ApplicationRecord
   DATE_FORMATS = %w[dmy mdy ymd dmon].freeze
   TIME_FORMATS = %w[24 12].freeze
-  COUNTRIES = Country.codes.freeze
 
   mount_uploader :logo, ImageUploader
 
@@ -85,11 +88,17 @@ class Company < ApplicationRecord
   enum :pay_visibility, { live: "live", confirmed: "confirmed", off: "off" }, prefix: :pay, validate: true
 
   normalizes :code, with: ->(v) { v.to_s.strip.upcase }
+  # Business registration number (Convoy Admin and Company Profile), unique when set. Singapore formats are checked; other
+  # regions only for letters and digits.
+  normalizes :uen, with: ->(v) { Uen.normalize(v)&.delete(" ") }
 
   validates :name, presence: true
   validates :code, presence: true, uniqueness: true, format: { with: /\A[A-Z0-9]{2,6}\z/ }
   validates :short_name, length: { maximum: 12 }
-  validates :country, inclusion: { in: COUNTRIES }
+  validates :uen, uniqueness: { message: "is used by another company" }, allow_nil: true
+  validates :uen, format: { with: Uen::FORMAT, message: Uen::MESSAGE }, if: -> { uen && country == "SG" }
+  validates :uen, format: { with: /\A[A-Z0-9-]{4,20}\z/, message: "can have letters, digits and - only" }, if: -> { uen && country != "SG" }
+  validates :country, inclusion: { in: ->(_) { Country.codes } }
   validates :country, inclusion: { in: ->(_) { Country.live_codes }, message: "is not open yet" }, if: :will_save_change_to_country?
   validates :date_format, inclusion: { in: DATE_FORMATS }
   validates :time_format, inclusion: { in: TIME_FORMATS }
@@ -119,10 +128,29 @@ class Company < ApplicationRecord
     self.verified_at = ActiveModel::Type::Boolean.new.cast(value) ? (verified_at || Time.current) : nil
   end
 
+  # Convoy Admin > Sign-ups: suspended, using (its first run has ended: activated_at) or new.
+  def usage
+    if suspended? then "suspended"
+    elsif activated_at then "using"
+    else "new"
+    end
+  end
+
+  # Convoy Admin search: name, code, UEN, ops email, or the name / email of the company's owner (the contact).
+  def self.search(text)
+    q = text.to_s.strip
+    return all if q.blank?
+
+    like = "%#{sanitize_sql_like(q)}%"
+    where("companies.name ILIKE :like OR companies.code ILIKE :like OR companies.uen ILIKE :like OR companies.ops_email ILIKE :like " \
+          "OR EXISTS (SELECT 1 FROM users u WHERE u.company_id = companies.id AND u.owner AND u.discarded_at IS NULL " \
+          "AND (u.name ILIKE :like OR u.email ILIKE :like))", like:)
+  end
+
   # Country: picked once, then locked (a change is a CompanyCountryRequest Convoy approves).
   def country_locked? = country_set_at.present?
 
-  def self.ransackable_attributes(_auth = nil) = %w[name code country status]
+  def self.ransackable_attributes(_auth = nil) = %w[name code country status uen]
 
   DATE_PATTERNS = { "dmy" => "%d/%m/%Y", "mdy" => "%m/%d/%Y", "ymd" => "%Y-%m-%d", "dmon" => "%-d %b %Y" }.freeze
 

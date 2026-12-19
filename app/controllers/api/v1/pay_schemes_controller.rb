@@ -17,6 +17,12 @@ module Api
         render_scheme PaySchemes::Save.call(scheme: PayScheme.new, params: scheme_params, user: current_user, lock: lock?), status: :created
       end
 
+      # POST /pay/schemes/sample — the Basic + Trips sample scheme (adds the sample rate plan first when there is none)
+      def sample
+        authorize PayScheme, :create?
+        render_scheme Pay::Samples.add_scheme(company: current_company, user: current_user), status: :created
+      end
+
       def update
         scheme = authorize find_scheme
         render_scheme PaySchemes::Save.call(scheme:, params: scheme_params, user: current_user, lock: lock?, admin: policy(scheme).admin?)

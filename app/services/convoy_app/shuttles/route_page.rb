@@ -41,9 +41,9 @@ module ConvoyApp
           no_fixed_bus: trip.no_fixed_bus, pinned:, directions: Shuttles.direction_list(trip), usual: usual.trip_id == trip.id }
       end
 
-      # H2: the stop picture row and viewer: the stop's photos (the app shows photos[0]), its Street View link, the description
-      # drivers and riders both see (Stop Details › Description for the Driver).
-      def self.stop_media(stop) = { note: stop.driver_note.presence, photos: stop.photos.map { it.decorate.file_info(:photo, versions: [ :thumb ]) }, street_view_url: stop.street_view_url }
+      # H2: the stop picture row and viewer: the stop's photos (the app shows photos[0]), its Street View link and the stop's
+      # rider note. V5-F1: `driver_note` is for the Driver app and Convoy OS only, never sent to riders.
+      def self.stop_media(stop) = { note: stop.rider_note, photos: stop.photos.map { it.decorate.file_info(:photo, versions: [ :thumb ]) }, street_view_url: stop.street_view_url }
 
       private
 

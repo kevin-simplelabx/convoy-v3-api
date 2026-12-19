@@ -21,7 +21,7 @@ Conventions: [README.md](README.md). Paths start with `/api/v1`. The trip and it
 12. [Main contractor app](#12-main-contractor-app-post-driverrunsidapp_choice)
 13. [Errors and reasons](#13-errors-and-reasons)
 14. [Standby area](#14-standby-area-post-driverrunsidstandby_arrive--standby_leave--standby_skip)
-15. [Dry runs](#15-dry-runs-post-driverrunsiddrybriefed--dryphotos--dryphotos--drydone-put-drystopsstop_id)
+15. [Dry runs](#15-dry-runs-post-driverrunsiddrybriefed--dryphotos--drydone-put-driverrunsiddrystopsstop_id)
 
 ---
 
@@ -256,8 +256,8 @@ continue using {name} and return to Convoy Driver App when the trip is completed
   {name}. Stops and counts recorded there." unless `feedback` is sent.
 - **Continue on {name}** uses the run's `partner_app` ([runs § 1](runs.md#1-drive-the-days-runs-get-driverruns), also in Trip Details): open the app if it is
   installed, else its store page. Android: an intent with `android_package` (store: Play Store `market://details?id=<android_package>`). iOS: `ios_url_scheme`
-  when it is not null (`canOpenURL`), else the App Store page `https://apps.apple.com/app/id<ios_app_id>`. `partner_app` is null when the office did not pick an app: keep
-  the button as today, without opening anything.
+  when it is not null (`canOpenURL`), else the App Store page `https://apps.apple.com/app/id<ios_app_id>`. `partner_app` is the listed app or the one the office typed on the trip (`ios_url_scheme` is then always null, `name` may be null); it is null when the office did not pick an app: keep
+  the button as today, without opening anything. Hide Open when both `android_package` and `ios_app_id` are null.
 - The answer has `contractor.choice` and `chosen_at`. The choice is saved on the server: after a restart, a run with
   `choice: "contractor"` reopens the "I have completed my trip on {name}" dialog instead of asking again. It can be
   changed (stay ↔ contractor) until the run ends.

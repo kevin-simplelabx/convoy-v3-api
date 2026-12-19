@@ -4,7 +4,7 @@
 # A production host (not staging, StagingOnlyEnv.production_host?) loads only the platform reference data: the sample
 # companies, users and trips (public passwords in CLAUDE.md) never reach it. Its first Convoy Admin comes from
 # `bin/rails users:create_convoy_admin`.
-reference = %w[01_vehicle_types 02_seed_helpers 03_message_terms 04_banks 04a_directory_schools 05_ura_subzones]
+reference = %w[00_0_regions 01_vehicle_types 02_seed_helpers 03_message_terms 04_banks 04a_directory_schools 05_ura_subzones]
 files = Dir[Rails.root.join("db/seeds/*.rb")].sort
 files = files.select { |f| File.basename(f, ".rb") == ENV["SEED"] } if ENV["SEED"].present?
 files = files.select { |f| reference.include?(File.basename(f, ".rb")) } if StagingOnlyEnv.production_host?

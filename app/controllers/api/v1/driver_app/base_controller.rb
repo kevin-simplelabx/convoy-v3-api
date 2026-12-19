@@ -14,7 +14,8 @@ module Api
         private
 
         def authenticate_driver!
-          raise ErrorHandling::Unauthenticated unless current_driver_jwt
+          # A suspended account's sign-ins are removed when Convoy suspends it; this catches one made at that moment.
+          raise ErrorHandling::Unauthenticated unless current_driver_jwt && !current_account.suspended?
         end
 
         def current_driver_jwt

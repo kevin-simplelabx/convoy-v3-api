@@ -49,8 +49,9 @@ module FleetPlan
   end
 
   # The numbers the rules need, with no database behind them (specs build it directly). fixed: { line => { small:, big:, source: } },
-  # rates: { energy => { small: { energy:, maintenance: }, big: { ... } } }.
-  Config = Data.define(:target_small, :target_big, :stretch_pct, :fixed, :rates) do
+  # rates: { energy => { small: { energy:, maintenance: }, big: { ... } } }, shared: [ { id:, name:, amount: } ] (a month, amount > 0).
+  Config = Data.define(:target_small, :target_big, :stretch_pct, :fixed, :rates, :shared) do
+    def initialize(shared: [], **rest) = super
     def self.default
       new(target_small: TARGET_SMALL, target_big: TARGET_BIG, stretch_pct: STRETCH_PCT,
           fixed: FIXED_DEFAULTS.transform_values { it.merge(source: "standard") }, rates: RATE_DEFAULTS)

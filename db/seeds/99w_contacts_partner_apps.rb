@@ -29,6 +29,9 @@ with_company("SD") do
       eastern.sites.find_or_create_by!(name: "Mapletree Business City") { |s| s.assign_attributes(client_end_customer: mapletree, address: "10 Pasir Panjang Road, Singapore 117438", lat: 1.2747, lng: 103.7993) }
     end
     app = PartnerApp.find_by!(name: "Eastern Coaches Driver")
-    Trip.kept.where(client: eastern, require_contractor_app: true, partner_app_id: nil).update_all(partner_app_id: app.id) # no run field depends on it: nothing to sync
+    # V5-F2: the NYP trip uses the contractor's own app typed on the trip (no listed Partner App); the other trips use the listed one.
+    Trip.kept.where(client: eastern, require_contractor_app: true, subcontracted: true, label: "seed-driver-contractor", contractor_app_name: nil)
+        .update_all(partner_app_id: nil, contractor_app_name: "Eastern Coaches Driver", contractor_app_android: "sg.easterncoaches.driver", contractor_app_ios: "1590012345")
+    Trip.kept.where(client: eastern, require_contractor_app: true, partner_app_id: nil, contractor_app_name: nil).update_all(partner_app_id: app.id) # no run field depends on it: nothing to sync
   end
 end

@@ -1,8 +1,12 @@
 # Live Map: every bus now — on a trip, available or offline — from the last report of its device, the run it is on and
 # what was recorded at the stops so far.
 module LiveMap
-  # No report for this long = Offline (the bus stays on the map at its last position).
-  OFFLINE_AFTER = 15.minutes
+  # No report for this long = Offline (trip state and device status; the bus stays on the map at its last position, V5-D2).
+  OFFLINE_AFTER = 10.minutes
+  # Offline longer than this: the last position is no longer drawn on the map (`on_map: false`); the bus stays in the list.
+  MAP_CUT = 72.hours
+  # Drivers on shift with no vehicle: Offline after this (the idle phone sends a fix / "still here" only every 15 minutes).
+  NO_VEHICLE_OFFLINE_AFTER = 20.minutes
   # ETA to the next point: straight line at this speed (until a routing engine gives road times).
   ETA_SPEED_KMH = 30
   # Runs of these statuses are not driven.

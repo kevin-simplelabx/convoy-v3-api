@@ -13,9 +13,11 @@ module FleetPlan
     # row: the generator's row on the date. today_only: the stored run is on another bus that day (today_vehicle_id, nil = none).
     # month: { revenue:, runs:, run_days:, operator_pay: (nil = not set) } or nil (one-off, or money off).
     # In a draft (DraftState#place!): vehicle_id = the draft's bus, live_vehicle_id = Live's, moved = they differ.
+    # unconfirmed: a FleetPlanUnconfirmedTrip (source "unconfirmed", V5-C2, FleetPlan::Unconfirmed; no trip, route or stops).
     Item = Struct.new(:key, :source, :one_off, :trip, :run, :route, :row, :vehicle_id, :today_only, :today_vehicle_id, :month,
-                      :live_vehicle_id, :moved, keyword_init: true) do
+                      :live_vehicle_id, :moved, :unconfirmed, keyword_init: true) do
       def school_route? = source == "route"
+      def unconfirmed? = source == "unconfirmed"
       def slot_no = row.slot_no
       def start = row.start_time
       def finish = row.end_time
@@ -24,15 +26,16 @@ module FleetPlan
       # in the afternoon (as Occurrences::Stops gives the Driver app).
       def points = stops.map { it.lat && it.lng ? [ it.lat.to_f, it.lng.to_f ] : nil }
 
-      def stop_names = stops.map(&:name)
+      def stop_names = unconfirmed ? [ unconfirmed.from_text, unconfirmed.to_text ] : stops.map(&:name)
 
-      def title = route ? route.title : trip.title
-      def kind = trip ? trip.kind : "school_bus"
-      def kind_name = trip ? trip.kind_name : "School Bus"
+      def title = unconfirmed ? unconfirmed.display_title : route ? route.title : trip.title
+      def kind = unconfirmed ? "unconfirmed" : trip ? trip.kind : "school_bus"
+      def kind_name = unconfirmed ? "Unconfirmed" : trip ? trip.kind_name : "School Bus"
       def seats_needed = route ? route.riders_count : row.pax
 
       def stops
-        @stops ||= if route.nil? then trip.stops_in(run&.direction || 1)
+        @stops ||= if unconfirmed then []
+        elsif route.nil? then trip.stops_in(run&.direction || 1)
         elsif route.plan.session == "am" then [ *route.stops.sort_by(&:position), route.plan.school ]
         else [ route.plan.school, *route.stops.sort_by(&:position) ]
         end

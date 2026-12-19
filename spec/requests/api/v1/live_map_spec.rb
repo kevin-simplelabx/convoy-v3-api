@@ -1,7 +1,7 @@
 require "rails_helper"
 
 # Live Map: every bus now from its device's last report — on a trip (point reached, next point, ETA), available, offline
-# (still on the map at its last position) — one bus with its device and stops, the runs of a day and a run's GPS track.
+# (still on the map at its last position for 72 h) — one bus with its device and stops, the runs of a day and a run's GPS track.
 RSpec.describe "Live Map" do
   let(:company) { create(:company) }
   let(:now) { Time.zone.local(2026, 11, 2, 8, 20) }
@@ -48,7 +48,8 @@ RSpec.describe "Live Map" do
     rows = json[:data].index_by { |r| r[:plate] }
     bus = rows["SBA3546A"]
     expect(bus).to include(state: "on_trip", online: true, on_map: true, driver: { name: "Tan Wei Ming", phone: "+65 9123 4471" },
-                           team: { id: data[:east].id, name: "East", color: "#008C95" }, device: { kind: "gps_tracker", name: "OTW GPS T-8 tracker" })
+                           team: { id: data[:east].id, name: "East", color: "#008C95" }, device: { kind: "gps_tracker", name: "OTW GPS T-8 tracker", source: "tracker" },
+                           device_status: "moving", operator: nil)
     expect(bus[:position]).to include(lat: 1.28, lng: 103.81, speed_kmh: 38)
     expect(bus[:run]).to include(trip_label: "TID000001", title: "MBC Shuttle", points: 3, points_done: 1)
     expect(bus[:run][:next_stop]).to include(number: 2, name: "Labrador MRT", at_stop: false)
@@ -56,7 +57,7 @@ RSpec.describe "Live Map" do
     expect(rows["SLK4418D"]).to include(state: "available", run: nil)
     expect(rows["SLK4418D"][:next_run]).to include(trip_label: "TID000002")
     expect(rows["SLK0004A"]).to include(state: "offline", online: false, on_map: true)
-    expect(rows["SLK7731E"]).to include(state: "offline", on_map: true)
+    expect(rows["SLK7731E"]).to include(state: "offline", device_status: "offline", on_map: false) # offline over 72 h: off the map
     expect(rows["PD9999Z"]).to include(state: "offline", on_map: false, position: nil, device: nil)
 
     get api_v1_live_map_path, params: { state: "offline", q: "slk" }

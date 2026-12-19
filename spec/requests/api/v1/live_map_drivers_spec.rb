@@ -12,8 +12,7 @@ RSpec.describe "Live Map drivers without a vehicle" do
   def member_in(co, name, phone, on: true, place: 1.minute.ago, under: co)
     member = within_tenant(co) { create(:driver, name:, phone:) }
     account = DriverAccount.for_phone!(phone).tap(&:link_memberships!)
-    account.shift_events.create!(on_shift: true, at: now - 2.hours, source: "manual") if on
-    account.update_columns(on_shift: on, shift_changed_at: now - 2.hours) # rubocop:disable Rails/SkipsModelValidations
+    account.shifts.create!(started_at: now - 2.hours, ended_at: on ? nil : now - 1.hour, start_source: "manual")
     account.create_location!(lat: 1.30, lng: 103.85, gps_signal: "good", recorded_at: place, company_id: under.id) if place
     [ member, account ]
   end
@@ -77,7 +76,7 @@ RSpec.describe "Live Map drivers without a vehicle" do
     within_tenant(company) { create(:driver, name: "Both Ways", phone: "+6590077844") }
     within_tenant(other) { create(:driver, name: "Both Ways", phone: "+6590077844") }
     account = DriverAccount.for_phone!("+6590077844").tap(&:link_memberships!)
-    account.update_columns(on_shift: true, shift_changed_at: now - 1.hour) # rubocop:disable Rails/SkipsModelValidations
+    account.shifts.create!(started_at: now - 1.hour, start_source: "manual")
     account.create_location!(lat: 1.3, lng: 103.8, recorded_at: 1.minute.ago, company_id: other.id)
     expect(drivers).to eq([]) # working at Eastern Coaches
     account.location.update!(company_id: company.id)

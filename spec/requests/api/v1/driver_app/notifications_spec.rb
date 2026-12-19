@@ -57,7 +57,7 @@ RSpec.describe "Driver app notifications" do
       [ "vehicle_assigned", "From 06:30 tomorrow. Take it over before your first trip: walk around it, check it and take the photos the app asks for." ],
       [ "run_changed", "Google Shuttle today, 08:30 is back on." ],
       [ "run_cancelled", "Google Shuttle today, 08:30 was cancelled." ],
-      [ "run_changed", "Google Shuttle on today, 08:30 now starts at 08:30." ]
+      [ "time_changed", "Google Shuttle now starts at 08:30 instead of 08:00." ] # This Date Only (V5-A2)
     ])
     expect(lines(kumar)).to include([ "run_unassigned", "Google Shuttle on tomorrow, 08:00 is now driven by another driver." ])
     siti = driver_token("98765432")

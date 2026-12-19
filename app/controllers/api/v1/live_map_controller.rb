@@ -15,7 +15,8 @@ module Api
         if q.present?
           rows = rows.select { |r| r[:plate].downcase.include?(q) || r.dig(:driver, :name).to_s.downcase.include?(q) }
         end
-        render json: { data: rows, drivers_without_vehicle: without_vehicle(q), meta: { counts:, now: Time.current, teams:, offline_after_minutes: LiveMap::OFFLINE_AFTER.in_minutes.to_i } }
+        meta = { counts:, now: Time.current, teams:, offline_after_minutes: LiveMap::OFFLINE_AFTER.in_minutes.to_i, map_cut_hours: LiveMap::MAP_CUT.in_hours.to_i }
+        render json: { data: rows, drivers_without_vehicle: without_vehicle(q), meta: }
       end
 
       # GET /live_map/vehicles/:id

@@ -14,6 +14,19 @@ class TripOccurrenceDecorator < ApplicationDecorator
   def preferred(person, wanted) = wanted ? { preferred_name: person.preferred_name } : {}
   private :preferred
 
+  # This Date Only (V5-A2): { from (usual time), to, minutes, note, by, at, files_count }, + files [{ id, name, size,
+  # content_type, url }] with files: true (the drawer); nil at the usual time. A shift made before V5-A2 has no row: by / at nil.
+  def time_change_info(files: false)
+    return if shift_minutes.zero?
+
+    change = object.time_change
+    info = { from: Clock.hm(start_time - shift_minutes), to: start_time_hm, minutes: shift_minutes, note: change&.note,
+             by: change&.changed_by&.name, at: change&.changed_at, files_count: change&.files_count.to_i }
+    return info unless files
+
+    info.merge(files: (change&.files || []).map { { id: it.id }.merge(it.decorate.file_info(:file)) })
+  end
+
   # The driver as the company's customers see them (Client Portal, Convoy App, tracking link): Display Name, else the first name,
   # and the Display Photo, else the photo the driver shared: { name, phone, photo }, never the id, the full name or another
   # company's Display Name. Typed names (replacement, external) have no Display Name, so their first name shows.

@@ -16,10 +16,10 @@ module DriverApp
       run = Runs.on_the_road(@member)
       vehicle = run&.vehicle || Vehicles.current(@member)&.dig(:vehicle)
       touch_session(nil)
-      shift = @jwt.driver_account.on_shift || run.present?
+      shift = run.present? || Shift.on?(@jwt.driver_account)
       return { recorded: 0, run_id: run&.id, vehicle: nil, arrived: [], shift: } if !shift || points.empty?
 
-      Shift.remember(@jwt.driver_account, points.max_by { it[:at] }, company: @member.company) unless run # on a trip the trace has it
+      Shift.remember(@jwt.driver_account, points.last, prev: points[-2], company: @member.company) unless run # on a trip the trace has it
       return { recorded: 0, run_id: run&.id, vehicle: nil, arrived: [], shift: } if vehicle.nil?
 
       device = device_for(vehicle)
@@ -40,12 +40,22 @@ module DriverApp
         at = Time.zone.iso8601(p[:at].to_s)
         next if at < now - Gps::MAX_AGE
 
-        { at: [ at, now ].min, lat: Float(p[:lat]), lng: Float(p[:lng]), speed_kmh: p[:speed_kmh]&.to_f, heading: p[:heading]&.to_f,
-          battery_pct: p[:battery_pct]&.to_i, gps_signal: Gps.signal(p[:accuracy_m]&.to_f), gsm_bars: p[:gsm_bars]&.to_i }
-      end
+        accuracy = p[:accuracy_m].presence&.to_f
+        { at: [ at, now ].min, lat: Float(p[:lat]), lng: Float(p[:lng]), speed_kmh: known(p[:speed_kmh]), heading: known(p[:heading]),
+          battery_pct: p[:battery_pct]&.to_i, gps_signal: Gps.signal(accuracy), gsm_bars: p[:gsm_bars]&.to_i, accuracy_m: accuracy,
+          approximate: flag(p[:approximate]), mock: flag(p[:mock]) }
+      end.sort_by { it[:at] }
     rescue ArgumentError, TypeError
       raise ApplicationService::Error.new("Each point needs at (ISO 8601), lat and lng", details: { points: [ "are not valid" ] })
     end
+
+    # Phones send -1 for an unknown speed / heading.
+    def known(value)
+      v = value.presence&.to_f
+      v unless v&.negative?
+    end
+
+    def flag(value) = ActiveModel::Type::Boolean.new.cast(value) == true
 
     # The phone as a tracking device at the company (one per driver account), fitted to the bus it reports for.
     def device_for(vehicle)

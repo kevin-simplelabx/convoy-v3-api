@@ -17,6 +17,7 @@ module FleetPlan
 
         driver = @driver_id && Driver.find(@driver_id)
         raise Error, "Pick an active driver" if driver && !driver.active?
+        raise Error, "#{driver.name} #{AssignableDriverValidator::MESSAGE}" if driver&.account_suspended?
 
         FleetPlanDraft.transaction do
           Drafts.lock!(@draft, @lock_version)

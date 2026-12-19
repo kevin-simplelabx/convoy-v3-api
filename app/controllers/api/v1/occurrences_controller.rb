@@ -86,17 +86,27 @@ module Api
       def regular_bus = act(:move?) { |e| e.reset_vehicle! }
 
       # PATCH /occurrences/:id/time { start_time, scope: today (This Date Only) | from_here (Every Run From, trips only) | reset, lock_version }
+      #   today also takes note (Why the Time Changed, optional).
       def time
         act(:time?) do |e|
           ensure_not_held!([ @occ.decorate.key ])
           case params.require(:scope)
-          when "today" then e.shift_today!(params.require(:start_time))
+          when "today" then e.shift_today!(params.require(:start_time), note: params[:note])
           when "from_here" then e.change_from_here!(params.require(:start_time))
           when "reset" then e.reset_time!
           else raise ActionController::BadRequest, "scope must be today, from_here or reset"
           end
         end
       end
+
+      # PATCH /occurrences/:id/time_note { note } — Why the Time Changed (This Date Only); blank clears it.
+      def time_note = act(:time?) { |e| e.time_note!(params.fetch(:note)) }
+
+      # POST /occurrences/:id/time_files (multipart: file) — a file with the time change (image, PDF, Word; up to 5, 5 MB each).
+      def add_time_file = act(:time?, status: :created) { |e| e.add_time_file!(params.require(:file)) }
+
+      # DELETE /occurrences/:id/time_files/:file_id
+      def remove_time_file = act(:time?) { |e| e.remove_time_file!(params[:file_id]) }
 
       private
 
@@ -118,11 +128,11 @@ module Api
         @occ = policy_scope(TripOccurrence).includes(*OccurrenceWindow::INCLUDES, :cancelled_by, :issue_raised_by, :ended_by).find(params[:id])
       end
 
-      def act(query)
+      def act(query, status: :ok)
         authorize @occ, query
         yield Occurrences::Edit.new(@occ, current_user, lock_version: params[:lock_version])
         @saved_keys = [ @occ.decorate.key ]
-        render_drawer @occ.reload
+        render_drawer @occ.reload, status:
       end
 
       # The drawer shows the whole trip: load it with everything it needs.

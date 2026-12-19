@@ -83,6 +83,10 @@ module InvitedDriver
 
   def phone_display = Phonelib.parse(phone).then { |p| p.valid? ? p.international : phone }
 
+  # Convoy suspended the person's Driver account (Sign-ups): the company sees it on the driver and cannot give them new
+  # work. Load driver_account to avoid N+1.
+  def account_suspended? = driver_account&.suspended? || false
+
   # The request ran out without an answer: declined by the clock (the company sees Expired).
   def expired? = declined? && expired_at.present?
 

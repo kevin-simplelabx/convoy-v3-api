@@ -10,16 +10,19 @@ module Trips
                      vehicles_count requestor_name requestor_email requestor_phone guest_is_requestor guest_name guest_phone notes
                      business_unit project booking_ref price price_per price_set price_basis trip_value trip_value_mode
                      trip_value_rounding operator_cost operator_cost_basis operator_cancel_rule subcontracted client_end_customer_id service_for
-                     contractor_contact_name contractor_contact_phone require_contractor_app partner_app_id].freeze
+                     contractor_contact_name contractor_contact_phone require_contractor_app partner_app_id
+                     contractor_app_name contractor_app_android contractor_app_ios].freeze
     # Way back stops within this distance of a stop on the way there keep it one two-way trip for billing.
     TWO_WAY_METRES = 200
 
-    def initialize(trip:, attributes:, user:, return_attributes: nil, save_contact: nil)
+    def initialize(trip:, attributes:, user:, return_attributes: nil, save_contact: nil, trip_draft_id: nil, unconfirmed_trip_id: nil)
       @trip = trip
       @attributes = attributes
       @return_attributes = return_attributes.presence
       @user = user
       @save_contact = save_contact.presence
+      @trip_draft_id = trip_draft_id.presence
+      @unconfirmed_trip_id = unconfirmed_trip_id.presence
     end
 
     def call
@@ -38,6 +41,10 @@ module Trips
         check_standby_runs!
         return_trip = create_return! if creating && @return_attributes
         Occurrences::Sync.call(trips: [ @trip, return_trip ].compact)
+        # V5-F3: the draft this trip was made from goes with it (the user's own only; already gone is fine)
+        TripDraft.where(id: @trip_draft_id, user_id: @user.id).delete_all if creating && @trip_draft_id
+        # V5-C2: Convert to Trip, the Plan unconfirmed trip it came from goes with it (the company's; already gone is fine)
+        FleetPlanUnconfirmedTrip.where(id: @unconfirmed_trip_id).destroy_all if creating && @unconfirmed_trip_id
         contact = SaveContact.call(trip: @trip, kind: @save_contact[:kind]) if @save_contact
         Result.new(@trip, return_trip, contact)
       end

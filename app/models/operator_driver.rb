@@ -62,11 +62,13 @@ class OperatorDriver < ApplicationRecord
 
   belongs_to :operator, inverse_of: :drivers
   has_many :app_sessions, class_name: "DriverAppSession", dependent: :delete_all
+  has_many :time_offs, class_name: "DriverTimeOff", dependent: :destroy
   belongs_to :vehicle, optional: true
 
   validates :vehicle_id, uniqueness: true, allow_nil: true
   validate :vehicle_of_operator, if: :vehicle
   validate :only_active_on_bus, if: :vehicle
+  validate(if: -> { vehicle_id && will_save_change_to_vehicle_id? && account_suspended? }) { errors.add(:base, "#{name} #{AssignableDriverValidator::MESSAGE}") }
 
   before_validation { self.vehicle = nil if !active? || (persisted? && operator_id_changed? && vehicle&.operator_id != operator_id) }
   # Runs on the bus it left and the bus it joined take their new driver.

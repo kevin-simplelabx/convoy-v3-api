@@ -4,6 +4,208 @@ Changes to existing Convoy OS endpoints made while building other apps (Convoy D
 on (renamed, removed or changed fields and endpoints). New optional fields are not listed here; they are in the menu
 documents. Newest first. Each item: what changed, before → after, and what the front-end has to do.
 
+## 20/12/2026 — Every Run From drops later one-date changes; Banner only notices are not pushed
+
+Not breaking (no field changes). Docs: [scheduler.md § 5.2 Save Time](scheduler.md#52-drawer-actions), [§ 12.1](scheduler.md#121-send-to-who-a-notice-can-go-to-v5-b3).
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `PATCH /occurrences/:id/time` `scope: "from_here"` on a later run (trip split) | Only the clicked run's This Date Only change was dropped; later runs kept theirs on top of the new time → every This Date Only change from that date on is dropped with its why and files (as the prototype `schTmMove`) | Reload the grid after the call (as today); a confirm line such as "One-date changes from this date are replaced" is optional |
+| 2 | Notices `channels` | Every app audience was pushed, even on a Banner only notice → the phone is pushed only with `push`; the inbox row / Home banner come as before | Channel explainers can stay as the prototype's |
+
+## 20/12/2026 — Live Ops: views per client as tabs (V5-D1)
+
+New page, not breaking. Guide: [live-ops.md](live-ops.md).
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | Saved Live Views | `cfg.lviews` + a menu item per view → `GET/POST/PATCH/DELETE /live_views` (one Live Ops page, views as tabs); view = one client + name + `share` | Build the page on these; drop `cfg.lviews`, `lwSeed`, `lv_<id>` menu items (old links open that tab) |
+| 2 | Tab order / last tab | `localStorage convoy.lvops.v1` → `PUT /live_views/prefs { view_ids, last_view_id }`; `GET /live_views` comes in that order with `meta.last_view_id` | Save on drag / tab pick |
+| 3 | Board | `lwTrips` / `lwVals` in the browser → `GET /live_views/:id/board` (filters with options, KPIs, attention, counts, rows of the tab, map lines + buses) | Filters stay in page state and go as query params |
+| 4 | Statuses | Clock only → also the driver's Start / End (started early = Running; still going past its end = Running until ended) | Read `status` |
+| 5 | Edit / delete | Q10b: anyone who can see the view (`can_edit`); a Convoy Admin reads only. `lock_version` on PATCH / DELETE (409) | Hide Edit / Delete when `can_edit` is false |
+| 6 | Map | Buses by timetable → `source: "gps"` when the bus reported in the last 10 min, else `"timetable"` | Show the timetable note only for timetable buses |
+
+## 20/12/2026 — Ops Overview: trip status, device, trip details, Locate, rename (V5-D3)
+
+Not breaking (new fields + one new endpoint; old fields kept). Guide: [ops-control.md § 1.1, § 1.2](ops-control.md#11-trip-status-and-device-v5-d3).
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | Menu, page title, Dashboard links, explainers | "Ops Control" → **"Ops Overview"** (Today › Right Now). `GET /dashboard` widget `link` label now "Ops Overview"; the `alerts` widget title stays "Open Ops Control Alerts" (as the prototype). E12 email button "Open Ops Overview". **API paths stay `/ops_control`**, page id `opsctl` | Rename labels; no path change |
+| 2 | `GET /ops_control` rows | + `trip_status { step, point_no, stop_name, distance_m, eta_at, points_done, points_total, report_by, picking_up, first_pickup_at, app_open, ended_at, on_contractor_app }`, + `device { status, urgent, source, last_seen_at, last_fix_at, moving }`, + `school` | Draw the **Trip Status** and **Device** columns from these (replaces the prototype's `tripSt` / `devSt` simulation). `app` / `gps` are unchanged (still drawn) |
+| 3 | At Standby Area | Prototype: school trips within 0.9 km of Point 1 → API: the driver tapped Arrive at Standby Location on a trip with a separate standby (school runs have no standby) | Nothing: read `step` |
+| 4 | New `GET /ops_control/runs/:id` | Trip details drawer + Locate: the row + `vehicle`, `progress`, `stops[]` (lat / lng, planned, done, current / next + about, students counts), `students` totals, `position` (+ `gps_lost_minutes`, `google_maps_url`). Today / yesterday's runs only (else 404) | Open on row click and Locate; refetch while open. Counts only: names stay in School Live Ops |
+
+## 20/12/2026 — Live Map: managed operator, device status ring (V5-D2)
+
+**Breaking** (`operator` is an object; offline after 10 minutes). Guide: [live-map.md § 1, § 1.2](live-map.md#12-device-status-ring-device_status).
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `GET /live_map` rows | `operator: "Island Coaches"` → `operator: { id, name }` (`null` for own buses) | All / Own / Managed filter from `ownership`; Managed groups by `operator.name` |
+| 2 | `GET /live_map` rows | + `device_status` (`moving` `parked` `idle` `weak` `alarm` `offline`), `alarm_type`, `position.accuracy_m`, `device.source` (`tracker` / `phone`) | Draw the status ring from `device_status` (fixed colours, legend bottom left); replaces the prototype's `devOf` guess |
+| 3 | `GET /live_map` rows | `position.heading` → only when `device_status` is `moving` (else `null`) | Heading arrow on the ring only when present |
+| 4 | `GET /live_map` | `meta.offline_after_minutes` 15 → **10** (state `offline` and ring Offline) | Read it from `meta`; legend "Offline = 10+ min" |
+| 5 | `GET /live_map` rows | `on_map` was false only with no report → also false when offline over `meta.map_cut_hours` (72) | Keep the row in the list ("Not on map"), do not draw it |
+| 6 | `GET /live_map` `drivers_without_vehicle[]` | + `device_status` (`moving` / `parked` / `weak` / `offline`; Offline after **20** min with no position or "still here"), `source`, `speed_kmh`, `heading`, `accuracy_m` | Ring on the teal driver marker; legend: Offline = 10+ min for buses, 20+ min for drivers with no vehicle |
+| 7 | Filters | Hide offline 48h+, No-vehicle drivers, KPI counts following the filters | FE only (from `state`, `last_reported_at`, `recorded_at`); `meta.counts` stays unfiltered |
+
+## 20/12/2026 — Plan: Unconfirmed Trips and Convert to Trip (V5-C2)
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | New `GET / POST /fleet_plan/unconfirmed_trips`, `GET / PATCH / DELETE …/:id`, `GET …/:id/trip_form` | Prototype `plan.pen` (in the browser config) → a table, company-wide | Build the **Unconfirmed (n)** list and the New / Edit dialog on these; times as `"HH:MM"`, `days` 0–6 (0 = Sunday, `[]` = every day). Drop `plan.pen`, `by` / `at` (`created_by`, `created_at` from the API) |
+| 2 | `GET /fleet_plan/board` cards | New cards `source: "unconfirmed"`, `kind: "unconfirmed"`, key `p|<id>` (+ `unconfirmed_trip_id`, `trip_kind`, `days`, `lock_version`), on Live and drafts; `totals.unconfirmed`, `totals.unconfirmed_revenue` (left out of `totals.trips`) | Draw the gold striped "Unconfirmed · <type>" card from `source`. Their money, clashes and the shared-cost divisor come from the server |
+| 3 | Dragging a `p|` card | Was `pnPenMove` in the browser → `PATCH /fleet_plan/unconfirmed_trips/:id { vehicle_id }` (not the draft move; `422 unconfirmed_trip` there) | Route `p|` keys to this call on Live and in any draft (no draft is started); refetch the board. Undo / Redo replay the opposite call |
+| 4 | `POST /trips` | New optional `fleet_plan_unconfirmed_trip_id` | Convert to Trip: open the trip form from `trip_form`, send the id with the create; the server deletes the unconfirmed trip in the same transaction (replaces `_penId` / `pnPenDone`) |
+
+Details: [plan.md § 15](plan.md#15-unconfirmed-trips-v5-c2).
+
+## 19/12/2026 — Notices: who it goes to depends on the trip type (V5-B3)
+
+**Breaking** (notice fields renamed). Guide: [scheduler.md § 12 / 12.1](scheduler.md#121-send-to-who-a-notice-can-go-to-v5-b3), [trips.md § Notices page](trips.md#2-notices-page).
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `POST / PATCH /notices` body, notice JSON | `to_riders`, `to_parents` → `audiences: [...]` (riders parents kids contact client school); `banner`, `push`, `sms` → `channels: [...]` (banner push sms). JSON adds `audience_names` (in words) | Send the prototype's `who` as `audiences` and the ticked channels as `channels`; read the same keys back |
+| 2 | New `GET /notices/audiences?trip_id= \| school_id=` | Options per trip kind (`group`, `hint`, `options [{ key, label, description, delivery, available }]`, `default`) | Build the Send To card from it instead of `ntTos`; until a trip is picked show `hint`; picking a trip ticks `default`. A Dry Run trip has no options: leave Dry Runs out of the trip picker |
+| 3 | Save / Duplicate | New `422` codes: `audience_not_allowed` (`details { audience, allowed }`), `not_available_yet`, `dry_run` | Show `message`. A new notice must not start with `['riders']` for a School Run: use `default` |
+| 4 | `sent[]` | `{ channel, recipients, at }` → `{ channel, audience, delivered, recipients, at }`, one row per audience × push / SMS, written when the notice goes out (a scheduled notice has `sent: []` until it starts) | Sent line per row; `delivered: false` = "recorded" (no gateway yet) |
+| 5 | Delivery (Q7) | Students (child accounts) and Riders / Passengers get the notice in the Convoy App; School Bus parents as before; Trip Contact, Main Contractor and Name List parents are recorded only; Client Users / School Staff refused (later) | Nothing; the `delivery` field of each option says which |
+
+## 19/12/2026 — Driver Time Off blocks in the Scheduler (V5-B1)
+
+Not breaking (new endpoints, new fields). Guide: [scheduler.md § 19](scheduler.md#19-driver-time-off-v5-b1).
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `GET /scheduler` | + `data.time_offs [{ …, blocks [{ date, vehicle_id, start_time, end_time, to_decide }], overlaps [{ occurrence_id, date, vehicle_id, key, title, start_time, end_time, kept }], to_decide }]` | Draw striped amber blocks per `blocks[]` (not in Table view); orange ring when the block's `to_decide` > 0; sub line "N trip(s) to decide" / "trips kept". Click → dialog with `GET /driver_time_offs/:id` |
+| 2 | `GET /scheduler` runs | + `occurrences[].time_off { id, driver_name, kind, label, from, to }` (null when none or kept) | Tooltip line "Driver {driver_name}: {label} at this time" |
+| 3 | New `/driver_time_offs` | `POST` / `PATCH` (multipart with `files[]`, `remove_file_ids[]`), `GET :id`, `DELETE`, `PUT / DELETE …/:id/keeps/:occurrence_id?date=` | Store the dialog on the server instead of `cfg.drvOff`; files are uploads, not data URLs. Keep saves at once. Errors: `invalid` (prototype messages "Pick the driver", "Pick the date", "Enter a start and end time, end after start"), `file_too_big`, `too_many_files`, `not_overlapping` |
+| 4 | Kinds | prototype `med pers lvAm lvPm lvDay` → `medical personal leave_am leave_pm leave_day` | Map the keys. Leave kinds have fixed times (the API ignores sent times); only `leave_day` keeps `ends_on` |
+| 5 | Placement | prototype `offBuses` → server | The API places blocks (default schedule incl. a switch during the day, plus replacements naming the driver); the FE no longer computes them |
+| 6 | `GET /maintenance_visits/new` | + `end_time` param (default start + 2 h) | Send the dragged range's end |
+
+## 19/12/2026 — Convoy Admin Sign-ups (V5-A4)
+
+Not breaking (new endpoints, new fields).
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | Convoy Admin > Sign-ups > Drivers | New `GET /driver_accounts` (search, connections, tab counts), `PATCH /driver_accounts/:id`, `POST …/suspend { reason }`, `POST …/lift`, `DELETE …` (204). Details: [convoy-admin § 10.1](convoy-admin.md#101-drivers) | Build the Drivers tab, Edit / Suspend dialogs, Delete confirm |
+| 2 | `GET /companies` (Convoy Admin) | New `uen`, `usage` new \| using \| suspended, `activated_at`, `fleet_size`, `drivers_connected`; `admin` gains `mobile`; plain `?q=text` search and `?sort=newest` | Build the Transport Companies tab ([§ 10.2](convoy-admin.md#102-transport-companies)) |
+| 3 | Company Settings (`GET / PATCH /companies/:id`) | New `uen` (editable with the Users permission; unique; SG format checked) | Add a UEN field under Company Name ([settings § 3.1](settings.md#31-open-and-save)) |
+| 4 | Drivers / Operator Drivers rows, Driver Details | New `account_suspended` (Convoy suspended the driver's app account) | Show **Suspended by Convoy**; keep them out of driver pickers |
+| 5 | Default driver, Replacement driver, operator driver on a bus, Plan draft Change driver | A suspended driver is refused: `422` "… is suspended by Convoy and cannot be given trips" | Show the message (pickers should already hide them, #4) |
+
+## 19/12/2026 — Regions: open / Coming soon (V5-A3)
+
+Not breaking (new endpoints). `GET /countries` unchanged (`live` = `open`).
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | Convoy Admin > Regions | New `GET /regions` (counts, last change) and `PATCH /regions/:code { open }`; `422 last_open` when closing the only open region. Details: [convoy-admin § 9](convoy-admin.md#9-regions) | Build the Regions page (Open switch per region, counts, "Last changed by X on date") |
+
+## 19/12/2026 — Time changed for one date: why, attachments, marker (V5-A2)
+
+Not breaking (new key, new optional param, new endpoints).
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | Run rows (`GET /scheduler`, `GET /occurrences`, list, move answers) | New `time_change { from, to, minutes, note, by, at, files_count } \| null` (only while This Date Only is in force) | Amber **update** icon on every card variant + tooltip "Time changed for <date> only: from to to. Why: …" / ". No reason given yet" / "(N files attached)" |
+| 2 | Drawer (`GET /occurrences/:id` and every action) | `time_change` also has `files [{ id, url, name, size, content_type }]` | **Why the Time Changed** block: note + Save ("Reason saved"), files list (view = `url`, remove), Attach a document or photo |
+| 3 | `PATCH /occurrences/:id/time` `scope: "today"` | New optional `note` | Optional: send the note typed before the change so the driver's push has "Why" |
+| 4 | New `PATCH /occurrences/:id/time_note { note }`, `POST /occurrences/:id/time_files` (multipart `file`, `201`), `DELETE /occurrences/:id/time_files/:file_id` | Answer the drawer. Image / PDF / .doc / .docx, ≤ 5 MB, ≤ 5 files; one file per call. Same `422`s as a time change + "This run is at its usual time" | Send picked files one by one; check 5 MB on the phone too ("{name} is over 5 MB") |
+| 5 | Reset / Undo / Every Run From | The note and files are deleted with the shift; Undo of Back to the usual time does not bring them back | — |
+| 6 | Driver app | Bell kind `time_changed` replaces `run_changed` for a This Date Only change, any date in the horizon | — |
+| 7 | Every Run From on a later run that already had a This Date Only shift | **Fix:** the trip now lands on the time picked (it used to land `2 × shift` off, e.g. 08:20 (+20) → 08:30 gave 07:50) | — |
+
+Details: [scheduler.md § 1, § 5.1, § 5.2, § 5.7](scheduler.md).
+
+## 19/12/2026 — Driver Shift Log (V5-A1)
+
+Not breaking (new endpoint, new key).
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | New `GET /drivers/:driver_id/shifts` | `{ now { on, since } \| null, days [{ date, periods [{ from, to, continues, continued, started_by, ended_by, trip }], total_minutes }] }`, last 14 days with periods, inside the membership only | Build the **Shift Log** card on Fleet > Drivers > View Details (after Parks the Bus At); no sample days |
+| 2 | `GET /ops_control` `rows[].driver` | New `shift { on, since } \| null` | "On shift since 06:36" (green) / "Off shift" (grey) under the driver's name, in the row and the trip details drawer |
+| 3 | `GET /live_map` `drivers_without_vehicle[].on_shift_since` | Same meaning, now from the open shift period; may be `null` (never switched in the app) | Show "On shift" without a time when null |
+
+Details: [fleet.md § 2.4](fleet.md), [ops-control.md § 1](ops-control.md), [live-map.md § 1.1](live-map.md).
+
+## 19/12/2026 — HR > Drivers: Pay Rate Override replaces Vehicle Types (V5-E1)
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `POST/PATCH/DELETE /pay/drivers/:id/vehicle_types…` | **Removed** (`404`). Old rows were copied in as overrides (`mode: as`, `legacy: true`, no reason) | Drop the Vehicle Types card and its calls |
+| 2 | New `POST /pay/drivers/:id/rate_overrides`, `PATCH / DELETE …/rate_overrides/:override_id`, `POST …/:override_id/end_now` | `{ rate_override: { vehicle_type_id, mode as \| min, reason shop \| swap \| relief \| grade \| other, note, starts_on, ends_on } }`; each returns the driver. **`reason` is required** (Other needs `note`): the prototype adds the row first and asks the reason after; ask both in the Add Override dialog and post once. `starts_on` left out = `next_override_start`. End Now = `ends_on` max(start, yesterday); `422 already_ended` | Build the **Pay Rate Override** card (intro, three examples, rows, End Now while `can_end_now`) |
+| 3 | `GET /pay/drivers/:id` (and every change) | `vehicle_types [...]` → `rate_overrides [{ id, mode, vehicle_type, reason, reason_label, note, legacy, needs_reason, starts_on, ends_on, tag, can_end_now, set_by, set_at, missing_rate, warning }]` (newest first) + `next_override_start` | Red line while `needs_reason` (legacy rows); orange `warning` |
+| 4 | `GET /pay/drivers` row | `vehicle_type` = the type of **today's bus** (was the assigned type); new `override_today { id, mode, vehicle_type } \| null`; `warning` is for the type that pays today | Sub line unchanged |
+| 5 | `GET /pay/earnings/:driver_id` `runs[]` | New `rate_from { kind as \| min, vehicle_type { id, name } } \| null` (only when the override set the rate; frozen on Confirm) | Add " \| paid as <name>" / " \| at least <name>" to the trip line |
+| 6 | Pay engine | Each run is paid by **its own bus** type (was: the driver's assigned type for every run) | — |
+
+Details: [hr.md § 3.1, § 5, § 9](hr.md).
+
+## 19/12/2026 — Plan: Shared Fixed Costs and the break-even breakdown (V5-C1)
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `GET / PATCH /fleet_plan/settings` | New `shared [{ id, name, amount }]` (a month, whole list in order) + `shared_total`. `PATCH { shared: [...] }` replaces the list: rows with no name and no amount are dropped, a blank name becomes "Shared cost", a negative amount is `422` | Build the **Shared Fixed Costs** card in Goals and Costs; send the whole list. Drop the `plan.set.shared` / `id` keys of the prototype |
+| 2 | `GET /fleet_plan/board` column `money` | New `shared { lines [{ id, name, total, split_over, amount }], amount }` (own bus: `amount` 0 and no lines when idle; `null` on an operator bus), new `breakdown { direct, shared, variable, km }` (each `{ lines, total }`; `null` on an idle or operator bus). `break_even`, `gross_profit` and `goals` now include the shared share. New `totals.shared` | Show the share in the **How Break-even Adds Up** dialog from `breakdown`. With "Costs to count": Fixed ticked adds `shared.amount` (the share is returned even with Fixed off, add it back only when ticked); the old break-even re-add in the browser must include it |
+
+Details: [plan.md § 1 and § 4.2](plan.md).
+
+## 19/12/2026 — Trip form drafts on the server (V5-F3)
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | New endpoints `GET /trip_drafts`, `GET/PUT/DELETE /trip_drafts/:id` | Drafts lived in `localStorage` `convoy.tripDrafts.v1` → on the server, per user + company, never expire. Limits: form ≤ 200 KB, 50 drafts per user. The client makes the uuid | Replace `nfDrafts` / `nfDraftPut` / `nfDraftDel`: `PUT` 0.7 s after a change (new draft only when something is worth keeping), list for the "You have a trip you did not finish" strip (no `form`), `GET :id` on Continue, `DELETE` after the confirm. Drop the localStorage key |
+| 2 | `POST /trips` | New optional `trip_draft_id` | Send the form's draft id when creating the trip; the server deletes the draft in the same transaction |
+
+Details: [trips.md § Trip form drafts](trips.md).
+
+## 19/12/2026 — Main contractor's own app on the trip (V5-F2)
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `POST/PATCH /trips`, trip JSON | New `contractor_app_name` (≤ 80), `contractor_app_android` (package `a.b.c`), `contractor_app_ios` (App Store id, 6+ digits, a leading `id` is dropped). All optional, blank = `null`. Kept only with `require_contractor_app: true` **and** `subcontracted: true`, else saved `null`. When any is set `partner_app_id` is saved `null` and `partner_app` is `null`. Wrong format = `422` on that field | Send the typed app (Other app) instead of `partner_app_id`; keep parsing pasted store links in the form |
+
+Details: [trips.md § Which App](trips.md).
+
+## 19/12/2026 — Stop notes: a note for the driver and a note for riders (V5-F1)
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `POST/PATCH /trips` `stops_attributes[]`, trip JSON `stops[]` (every kind, also School Run) | One note `driver_note` → also `rider_note` (text, trimmed, empty = `null`, **max 500**; `422` on `stops.rider_note` when longer). No backfill: old stops have `rider_note: null` | Trip form: **Add a note for the driver** → `driver_note` ("Driver:" line), **Add a note for riders** → `rider_note` ("Riders:" line). Drop the Description field in Stop Details. Limit the riders box to 500 characters |
+| 2 | Convoy App shuttle route page `stops[].note` (also on the closed-day list), public tracking link `stops[]`, Client Portal Shuttles `stops[]`, Portal Map run `stops[]` | The App's `note` carried the **driver** note → it carries the **rider** note; the tracking link and Portal now send `note` (rider note) too. `driver_note` is never in a rider / parent payload | Nothing in Convoy OS. Existing stops whose old note was meant for riders must be copied into the riders note by the office (no backfill) |
+| 3 | Bookings approval, Dry Run | A booking point's note is still copied to `driver_note`; Create Dry Run now copies `rider_note` as well | Nothing |
+
+Details: [trips.md](trips.md), [scheduler.md § 16](scheduler.md#16-public-trip-tracking-page).
+
+## 19/12/2026 — Driver pay: samples, one Takes Priority period, rules (V5-E2)
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `POST /pay/rate_plans/sample`, `POST /pay/schemes/sample` | New (`hr`, no body, **201**, plan / scheme as in the detail view) | Wire **Use the Sample** / **Use the Sample Rate Plan** to them instead of building the sample in the browser. Names `Standard (Sample N)` / `Basic + Trips (Sample N)` when taken; the scheme sample adds the plan first when there is none and is the default only when none exists. [hr.md § 1.1, § 2](hr.md) |
+| 2 | `POST /pay/schemes` | A company with no rate plan got `422` details `rate_plan` "must be picked" → `422` code `no_rate_plan`, message "Add a rate plan first" | Show the orange "make a rate plan first" banner for this code |
+| 3 | `POST/PATCH /pay/drivers/:id/schemes` (and `/vehicle_types`) | A start date already used → `422` details `starts_on` "already has an assignment" → `422` code `same_start`, message "Another assignment already starts on 2 Nov 2026. Only one can apply on a day" | Show the message; new assignments should start today or the day after the latest one |
+| 4 | `GET/POST/PATCH /pay/rate_plans` | `periods[].takes_priority` could be true on several periods → at most one per plan; new `priority_period_id` on the plan (detail). Two flagged → `422` code `one_priority` | Turning Takes Priority on for a period turns it off for the others (with the short message). Send `takes_priority` per period as before; `priority_period_id` is read-only |
+
+## 19/12/2026 — Dry run: use edited times (V5-B2)
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `POST /dry_runs/:id/use_times` | No body (driven times only) → optional `stop_times [{ stop_id, time }]` (School Run: every point, plain `HH:MM`, non-decreasing; trip start / end = first / last point) or `end_time` (other kinds, after the start). Without them the call works as before. `422` codes `stop_times` / `end_time` carry the prototype messages | Send the dialog's values on **Use These Times**; show the message on `422` |
+| 2 | `GET /dry_runs/:id` | New per stop `current`, `driven`, `prefill` ("HH:MM" or null); new `uses.end_time { start, current, prefill }` (end-time kinds only) | Fill the Check the Stop Times / Check the End Time dialog from them; `uses.times_used_at` shows Used. Details: [dry-runs.md § 3](dry-runs.md#3-use-on-the-original-trip) |
+
+## 19/12/2026 — Ad Hoc: a pick-up time is enough (V5-F4)
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `POST/PATCH /trips` Ad Hoc / Charter with `stops_attributes[].scheduled_time` | A time at the pick-up also needed a time at the drop-off (`422` "Enter the time at the drop-off point…") → only the pick-up time is needed; `start_time` = pick-up time, `end_time` = the drop-off's time when it has one, else the `end_time` you send. Order is still checked on the times given; end must differ from start | Stop sending a drop-off time when the user left it empty; send `end_time` (start + route estimate). Remove the drop-off message from the form |
+
 ## 18/12/2026 — OneMap search goes through the API (no more 401)
 
 OneMap's search now needs a token, so the calls the browser made straight to `onemap.gov.sg/api/common/elastic/search`

@@ -13,4 +13,7 @@ class ApplicationService
       @details = details
     end
   end
+
+  # The same, refused as 403 (the person may not do this at all, e.g. a suspended Driver account signing in).
+  class Forbidden < Error; end
 end

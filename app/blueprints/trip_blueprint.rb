@@ -15,7 +15,7 @@ class TripBlueprint < ApplicationBlueprint
            :meet_and_greet, :signboard_name, :meet_and_greet_fee, :price_per, :price_set, :price_basis, :hourly_rate,
            :trip_value, :trip_value_mode, :trip_value_rounding, :operator_cost, :operator_cost_basis, :operator_cancel_rule, :subcontracted,
            :client_end_customer_id, :service_for, :contractor_contact_name, :contractor_contact_phone,
-           :require_contractor_app, :partner_app_id, :return_billing, :vehicles_required_text, :created_at, :updated_at,
+           :require_contractor_app, :partner_app_id, :contractor_app_name, :contractor_app_android, :contractor_app_ios, :return_billing, :vehicles_required_text, :created_at, :updated_at,
            :shuttle_return, :shuttle_separate_return, :price_by, :trip_value_per, :trip_value_return, :route_tags, :route_label, :route_color,
            :approved_riders_only, :seat_reservation, :head_count, :no_fixed_bus, :operator_cancel_rule, :session,
            :paid_months_mode, :unpaid_months, :unpaid_month_share, :charge_no_school_days, :school_time_estimated,

@@ -177,6 +177,16 @@ class Rack::Attack
     req.ip if req.path.match?(%r{\A/api/v1/apps/[^/]+/releases})
   end
 
+  # Convoy App splash taglines (public, cached): 60 per minute per IP
+  throttle("app_taglines/ip", limit: 60, period: 60) do |req|
+    req.ip if req.path == "/api/v1/app/taglines"
+  end
+
+  # Driver app region list (public, cached): 60 per minute per IP
+  throttle("driver_regions/ip", limit: 60, period: 60) do |req|
+    req.ip if req.path == "/api/v1/driver/regions"
+  end
+
   # Staff Access confirmation page (public, token in the URL): 30 per 10 minutes per IP, so links can't be guessed
   throttle("domain_confirmations/ip", limit: 30, period: 600) do |req|
     req.ip if req.path.start_with?("/domain_confirmations/")

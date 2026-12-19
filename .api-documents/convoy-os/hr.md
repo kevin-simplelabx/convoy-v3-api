@@ -40,6 +40,7 @@ Each has `locked`, `locked_at`, `locked_by { id, name }`; buttons: `POST …/:id
 | Lock / Unlock | `POST /pay/rate_plans/:id/lock`, `POST /pay/rate_plans/:id/unlock` |
 | Delete Plan | `DELETE /pay/rate_plans/:id` (confirm "Delete <name>?") |
 | Coverage card | `GET /pay/rate_plans/:id/coverage` |
+| Use the Sample (empty page banner) | `POST /pay/rate_plans/sample` → **201** `{ data: <plan> }` |
 
 List row: `{ id, name, description, periods_count, used_by: ["Basic + Trips"], locked, locked_at, locked_by }`.
 Sub line: "<n> periods | Used by <n> schemes" or "Not used yet".
@@ -59,7 +60,12 @@ Sub line: "<n> periods | Used by <n> schemes" or "Not used yet".
 ```
 
 - The whole plan is sent each time and replaces what was saved (periods are recreated, so their ids change).
-- `days`: `mon` … `sun`, `ph` (public holiday). `takes_priority` = **Takes Priority**.
+- `days`: `mon` … `sun`, `ph` (public holiday). `takes_priority` = **Takes Priority**: **one period per plan**. The plan stores it as
+  `priority_period_id` (in the response next to `periods`; each period still shows `takes_priority` true / false). Where periods overlap
+  the priority period wins, else the first in order. The FE turns the others off when one is ticked; sending two → `422` code `one_priority`.
+- **Use the Sample** (Rate Plans empty page, Pay Schemes "Use the Sample Rate Plan"): `POST /pay/rate_plans/sample` (no body, `hr`) adds the
+  Standard plan (Off Peak / Peak / Night / Weekend and PH on priority, a rate per enabled vehicle type) and returns it (**201**, detail view).
+  Name is `Standard`, or `Standard (Sample N)` (N = plans + 1) when the name is taken. `422` "Add a vehicle type first".
 - A range whose end is before its start runs past midnight (`ends_next_day: true` in the response: "Ends the next day").
   `23:59` as the end means the end of the day.
 - Rates: one per vehicle type of the plan; empty = S$0 (allowed, Coverage warns).
@@ -91,6 +97,13 @@ Peak, Coach …". The rule for which period pays is in [§ 9](#9-how-pay-is-work
 | Lock / Unlock | `POST /pay/schemes/:id/lock`, `POST /pay/schemes/:id/unlock` |
 | Delete Scheme | `DELETE /pay/schemes/:id` |
 | Open Rate Plan | `GET /pay/rate_plans/:id` (`rate_plan.id`) |
+| Use the Sample (empty page banner) | `POST /pay/schemes/sample` → **201** `{ data: <scheme> }` |
+
+- `POST /pay/schemes` with no rate plan in the company → `422` code `no_rate_plan`, "Add a rate plan first" (FE: orange banner with Open Rate Plans /
+  Use the Sample Rate Plan).
+- **Use the Sample** adds Basic + Trips (S$500 basic, 1 trip a day included, S$2,200 guarantee, incentives, rejection penalty) on the **first**
+  rate plan (`POST /pay/rate_plans/sample` is done for you when there is none). It is the default only when the company has no default.
+  Name `Basic + Trips`, or `Basic + Trips (Sample N)` (N = schemes + 1) when taken. Locked: no.
 
 ### 2.1 Fields (save body = response)
 
@@ -122,8 +135,9 @@ Schedules (`basic_covered_schedule`, `monthly_schedule`): `mon-fri` (Mon to Fri)
 
 ## 3. Drivers
 
-Own drivers (active), with the pay scheme and vehicle type used to work out their pay. Operator drivers are paid by
-their operator and are not listed.
+Own drivers (active), with the pay scheme used to work out their pay and their **Pay Rate Overrides**. Each trip (and
+each disposal hour) is paid at the rate of the vehicle type of the bus that ran it (by seats); an override keeps the
+driver on a set rate for a period, with a reason. Operator drivers are paid by their operator and are not listed.
 
 | Action | Call |
 | --- | --- |
@@ -132,19 +146,21 @@ their operator and are not listed.
 | Assign Scheme | `POST /pay/drivers/:id/schemes { assignment: { pay_scheme_id, starts_on, ends_on } }` |
 | Change a scheme row (scheme, start, end) | `PATCH /pay/drivers/:id/schemes/:assignment_id { assignment: {...} }` |
 | Remove a scheme row (confirm "Remove this assignment?") | `DELETE /pay/drivers/:id/schemes/:assignment_id` |
-| Assign Vehicle Type / change / remove | Same on `/pay/drivers/:id/vehicle_types` with `vehicle_type_id` |
+| Add Override / change / End Now / remove | `/pay/drivers/:id/rate_overrides` (§ 3.1) |
 
-Row: `{ id, name, phone, photo, age, vehicle { id, plate }, vehicle_type { id, name }, scheme_today { id, name } | null, warning }`.
+Row: `{ id, name, phone, photo, age, vehicle { id, plate }, vehicle_type { id, name }, scheme_today { id, name } | null, override_today { id, mode, vehicle_type { id, name } } | null, warning }`.
+`vehicle_type` = the type of today's bus (by seats; `null` with no bus). `warning` is for the type that pays today's jobs
+(the override's type when it pays `as`, else the bus's).
 Sub line: "<plate | No vehicle> | <scheme_today.name | No pay scheme>"; "Age <age>" (from the driver's KYC, `null` when not shared).
 Each change saves at once and returns the driver.
 
-Assignment calls (`:kind` is `schemes` or `vehicle_types`; any other value is `404`). They need the `finance` permission (`403` otherwise;
-a Convoy Admin can only read). Body `{ "assignment": { "<pay_scheme_id | vehicle_type_id>", "starts_on", "ends_on" } }`
-(`pay_scheme_id` for `schemes`, `vehicle_type_id` for `vehicle_types`; `ends_on` may be empty = open; a missing `assignment` is `400`).
+Scheme assignment calls (`:kind` is `schemes`; any other value, including the old `vehicle_types`, is `404`). They need the `hr` permission (`403` otherwise;
+a Convoy Admin can only read). Body `{ "assignment": { "pay_scheme_id", "starts_on", "ends_on" } }`
+(`ends_on` may be empty = open; a missing `assignment` is `400`).
 
 | Call | Result |
 | --- | --- |
-| `POST /pay/drivers/:id/:kind` | **201** `{ data: <driver> }` (the detail row below, with the new row in `pay_schemes` / `vehicle_types`). Earlier rows that are open or overlap now end the day before this one starts |
+| `POST /pay/drivers/:id/:kind` | **201** `{ data: <driver> }` (the detail row below, with the new row in `pay_schemes`). Earlier rows that are open or overlap now end the day before this one starts |
 | `PATCH /pay/drivers/:id/:kind/:assignment_id` | **200** `{ data: <driver> }`; any of the three fields; rows are re-cut as on create. `404` when the row belongs to another driver |
 | `DELETE /pay/drivers/:id/:kind/:assignment_id` | **200** `{ data: <driver> }` (not 204). The row is deleted; the other rows are **not** re-cut, so the day(s) it covered stay without a scheme / type (the earlier row keeps its `ends_on`) |
 
@@ -152,14 +168,56 @@ a Convoy Admin can only read). Body `{ "assignment": { "<pay_scheme_id | vehicle
 
 Driver (`GET /pay/drivers/:id` and every change) adds:
 - `pay_schemes [{ id, pay_scheme { id, name }, starts_on, ends_on, tag }]`, `tag` = `upcoming` / `current` / `ended`.
-- `vehicle_types [{ id, vehicle_type { id, name }, starts_on, ends_on, tag, warning }]`.
+- `rate_overrides [...]` (§ 3.1), newest start first; `next_override_start` (the date Add Override uses).
 - `min_start` (start dates can go back up to 1 month: "Start dates can go back up to 1 month, to <date>").
 - `default_scheme { id, name }`: no scheme rows → "No scheme assigned yet, so <name> is paid on the default scheme, <default>".
 
 Rules: rows never overlap — a new row ends the one before it on the day before (`ends_on` is set for you). A driver with
-scheme rows that don't cover a date has **no scheme** that day (paid S$0 → "No pay scheme today"). Without vehicle type
-rows, each job is paid at the type of its bus (by seats). `warning`: "Rate plan <plan> of <scheme> has no rates for <type>,
-so these jobs are paid S$0". `422` (`details`): `starts_on`: "can go back up to 1 month, to 2 Oct 2026" / "already has an assignment"; `ends_on`: "is before the start date".
+scheme rows that don't cover a date has **no scheme** that day (paid S$0 → "No pay scheme today"). Without an override,
+each job is paid at the type of its bus (by seats). `warning`: "Rate plan <plan> of <scheme> has no rates for <type>,
+so these jobs are paid S$0". `422` (`details`): `starts_on`: "can go back up to 1 month, to 2 Oct 2026"; `ends_on`: "is before the start date".
+`422` code `same_start` (create or change a start date): "Another assignment already starts on 2 Nov 2026. Only one can apply on a day" (one row per driver per start date, schemes and overrides alike; a row's own date is not a clash). FE: new assignments start today, or the day after the latest one.
+
+### 3.1 Pay Rate Override
+
+Empty: "No override. <name>'s trips are paid by the bus that runs each one (usually <plate>, <vehicle_type.name>)".
+
+| Action | Call |
+| --- | --- |
+| Add Override | `POST /pay/drivers/:id/rate_overrides { rate_override: { vehicle_type_id, mode, reason, note, starts_on, ends_on } }` → **201** `{ data: <driver> }` |
+| Change How / Rate of / Reason / Note / dates | `PATCH /pay/drivers/:id/rate_overrides/:override_id { rate_override: { any of the fields } }` → **200** `{ data: <driver> }` |
+| End Now (shown while `can_end_now`) | `POST /pay/drivers/:id/rate_overrides/:override_id/end_now` → **200** `{ data: <driver> }` |
+| Remove (confirm "Remove this assignment?") | `DELETE /pay/drivers/:id/rate_overrides/:override_id` → **200** `{ data: <driver> }` |
+
+- `mode`: `as` = **Pay as this rate** (every trip / disposal hour at that type's rate, whatever bus runs it); `min` = **At least
+  this rate** (the bus on the job, but never below that type's rate: the two rates are compared in the same rate plan
+  period, trip and hourly rates alike; a tie pays the bus). Default `as`.
+- `reason` (**required**): `shop` Bus in the workshop · `swap` Bus swapped by the office · `relief` Relief or standby driver ·
+  `grade` Agreed pay grade · `other` Other. `note` (≤ 500) is required for `other`, optional otherwise.
+  **The prototype saves the row before a reason is picked; the API does not** — ask How, Rate of and Reason (and the note
+  for Other) in the Add Override dialog, then post once.
+- `starts_on` left out = `next_override_start` (today, or the day after the latest start when that is today or later).
+  Same rules as schemes: back to 1 month, end ≥ start, one start per day (`same_start`), a new row ends the one before it.
+- **End Now**: `ends_on = max(starts_on, yesterday)` — an override that starts today or later still applies on its start
+  day. `422` code `already_ended` when its end is before today.
+- Shift-based schemes with overtime at a fixed hourly rate ignore the override for disposal hours.
+
+Override row:
+```json
+{ "id": 7, "mode": "as", "vehicle_type": { "id": 3, "name": "Coach" }, "reason": "shop", "reason_label": "Bus in the workshop",
+  "note": "PD997M is in for repair", "legacy": false, "needs_reason": false, "starts_on": "2026-12-16", "ends_on": "2026-12-22",
+  "tag": "current", "can_end_now": true, "set_by": "Wei Ling Tan", "set_at": "2026-12-19T09:00:00+08:00",
+  "missing_rate": null, "warning": null }
+```
+- Head: "Paid as <type> rate" / "At least <type> rate"; when: "<starts_on> to <ends_on>" or "<starts_on> onwards"; reason line:
+  `reason_label` (+ ": <note>"), or "No reason given" when `reason` is null; "Set by <set_by> on <set_at>" (set by the last change).
+- `legacy: true` = a row from the old Vehicle Types card (`as`, no reason). It stays valid without a reason;
+  `needs_reason` is true then (or for Other with no note): show the red line "Pick a reason so others know why <name> has this rate"
+  / "Add a note to explain the reason". Once a reason is set it can only be changed, not cleared.
+- `missing_rate { plan { id, name }, scheme { id, name }, vehicle_type { id, name } }` when the scheme in force on the override's
+  start has a rate plan with no rates for its type; `warning` = "Rate plan <plan> of <scheme> has no rates for <type>, so these jobs are paid S$0" (orange).
+- `422` (`details`): `reason`: "Reason must be picked so others know why the driver has this rate"; `note`: "Note is needed for Other";
+  `mode`: "Mode must be as or min"; plus the date messages above.
 
 ## 4. Salary Simulator
 
@@ -241,7 +299,7 @@ Driver (`GET /pay/earnings/:driver_id`, and the answer of Confirm / Reopen) adds
 | `counts` | `{ completed, issue, cancelled, upcoming, running }` (KPIs) |
 | `can_confirm`, `why` | `why`: "The month can be confirmed from 1 Dec 2026", "No pay scheme assigned. Pick one in Drivers", "1 trip has an issue raised. Clear them first" |
 | `breakdown` | Per part of the month: `{ from, to, scheme, rows, amounts, weeks }` (same rows as the simulator; a confirmed month: the frozen rows) |
-| `runs` | `[{ id, date, start_time, end_time, trip_id, trip_label, title, kind, plate, trip_value, hours, status, issue { reason, at }, amount }]` (`title`: the trip's title or the school route) |
+| `runs` | `[{ id, date, start_time, end_time, trip_id, trip_label, title, kind, plate, trip_value, hours, status, issue { reason, at }, amount, rate_from }]` (`title`: the trip's title or the school route). `rate_from { kind as \| min, vehicle_type { id, name } }` on a completed run whose rate a Pay Rate Override set (`as` always; `min` only when the override rate was higher), else `null`: add " \| paid as <name>" / " \| at least <name>" to the line. A confirmed month keeps it as frozen (`vehicle_type.id` is `null` there) |
 
 Run `status`: `completed` (Completed), `issue` (Issue Raised: pay held), `running`, `upcoming`, `cancelled`. `amount` = what the
 run earned (completed runs only). `hours` is set for runs paid by the hour (disposal, or trips priced by the hour), to the
@@ -396,6 +454,9 @@ assignments, points and confirmed months, newest first (the latest 500 changes).
                        "driver_assignment": "Driver", "driver_pay": "Driver Pay", "points": "Points", "driver_app": "Driver App" } } }
 ```
 
+- Pay Rate Override entries (`item` `driver_assignment`): "Added a pay rate override from 16 Dec 2026: Paid as Coach, Bus in the workshop",
+  "Override changed to At least Coach", "Reason: Relief or standby driver", "Note: …", "Ended the override on 18 Dec 2026",
+  "Removed the override from 16 Dec 2026".
 - Filters: `q` (user, name or details), `action_type` (one of `meta.actions`; labels Created, Updated, Deleted, Locked, Unlocked,
   Awarded, Deducted, Confirmed, Reopened), `item` (a key of `meta.items`).
 - Columns: When (`at`, local date and HH:MM) | Who | Action (chip) | Item (`item_label` + `name`) | Details.
@@ -415,7 +476,8 @@ otherwise the first in the list. No period → S$0.
 **Which runs are paid (Earnings).** Runs the driver drives on an own bus in the month. Completed (ended, or past their end
 time) and with no issue raised → paid; issue → held; cancelled, skipped, upcoming → nothing. Hourly runs (disposal, or trips
 priced by the hour) are paid by the hour at the rate plan's per-hour rate; others by trip value × per-trip rate. The vehicle
-type is the driver's assigned type that day, else the type of the run's bus (by seats). School route runs under a route
+type is the type of the run's bus (by seats: the same seats, else the smallest bigger type); a Pay Rate Override in force
+that day pays `as` its type, or at `min` the higher of the two rates (§ 3.1). The Salary Simulator still takes one type. School route runs under a route
 retainer count as trips and are paid by the retainer (one per route driven in the month, by its length band).
 
 **The scheme rules** follow the prototype: included trips (basic / monthly minimum / shift), on-top days, guarantee top-up,

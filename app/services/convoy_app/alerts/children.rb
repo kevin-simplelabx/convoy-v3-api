@@ -14,14 +14,14 @@ module ConvoyApp
 
       module_function
 
-      # Inserts the rows (dependant_id, kind, title, body, dedupe_key + COLUMNS); returns how many were new.
-      def write(rows)
+      # Inserts the rows (dependant_id, kind, title, body, dedupe_key + COLUMNS); returns how many were new. push: false = bell only.
+      def write(rows, push: true)
         rows = rows.uniq { [ it[:dependant_id], it[:dedupe_key] ] }
         return 0 if rows.empty?
 
         written = ChildNotification.insert_all(rows.map { COLUMNS.merge(it) }, unique_by: %i[dependant_id dedupe_key], returning: %i[id dependant_id])
         Realtime.child_notifications_changed(written.rows.map(&:last))
-        Push.later("child", written.rows.map(&:first))
+        Push.later("child", written.rows.map(&:first)) if push
         written.length
       end
 
@@ -52,7 +52,7 @@ module ConvoyApp
         write(kids.select { on.include?(it.dependant.id) }.map do |kid|
           { dependant_id: kid.dependant.id, company_id: company.id, notice_id: notice.id, kind: "notice", title: "Notice from #{company.name}",
             body: notice.message, target: "home", dedupe_key: "notice:#{notice.id}" }
-        end)
+        end, push: notice.push?)
       end
 
       # The open Ask My Parent requests this entry answers (same school, rider, day; covers the afternoon) → answered + "said OK".

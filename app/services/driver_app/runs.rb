@@ -11,7 +11,7 @@ module DriverApp
                     "airport" => "Airport Transfer", "adhoc" => "Ad Hoc", "dry_run" => "Dry Run" }.freeze
     STATUS_LABELS = { "scheduled" => "Scheduled", "on_the_way" => "On the Way", "started" => "Started", "ended" => "Ended",
                       "replaced" => "Replaced", "skipped" => "Skipped", "cancelled" => "Cancelled" }.freeze
-    INCLUDES = [ :client, :vehicle, :original_vehicle, :driver, :operator_driver, :stop_events, :replacement, { trip_run: :times },
+    INCLUDES = [ :client, :vehicle, :original_vehicle, :driver, :operator_driver, :stop_events, :replacement, { trip_run: :times }, { time_change: :changed_by },
                  { trip: [ :client, :partner_app, :dry_run, { stops: :photos }, :route_vias, :standby ] }, { school_route: [ { stops: [ :riders, :stop_point, { stop: :points } ] }, { plan: :school } ] } ].freeze
 
     DETAIL_INCLUDES = [ *INCLUDES, :passenger_marks, :driver_report, { disposal: %i[runs extensions] },
@@ -55,6 +55,15 @@ module DriverApp
     def on_the_road(member, on: Date.current)
       scope(member).where(date: (on - 1)..on, ended_at: nil).where.not(started_at: nil).where.not(status: "cancelled")
                    .includes(INCLUDES).order(:started_at).to_a.reverse.find { mine?(it, member) }
+    end
+
+    # This Date Only (V5-A2): the amber Time changed chip and banner, on the changed date only (the shift is the run's own).
+    # by: the office user (nil → "Your company"); no files in the app.
+    def time_change(occ)
+      return if occ.shift_minutes.zero?
+
+      change = occ.time_change
+      { from: Clock.hm(occ.start_time - occ.shift_minutes), to: occ.start_time_hm, note: change&.note, by: change&.changed_by&.name, at: change&.changed_at }
     end
 
     def mine?(occ, member) = (member.is_a?(OperatorDriver) ? occ.operator_driver_id : occ.driver_id) == member.id
@@ -101,8 +110,13 @@ module DriverApp
     # The app the driver opens for a run the main contractor wants in its own app: { name, android_package, ios_app_id,
     # ios_url_scheme } (open it if installed, else the store page), or nil.
     def partner_app(occ)
-      app = occ.trip&.require_contractor_app ? occ.trip.partner_app : nil
-      app && app.slice(:name, :android_package, :ios_app_id, :ios_url_scheme).symbolize_keys
+      trip = occ.trip
+      return unless trip&.require_contractor_app
+      if trip.own_contractor_app?
+        { name: trip.contractor_app_name, android_package: trip.contractor_app_android, ios_app_id: trip.contractor_app_ios, ios_url_scheme: nil }
+      else
+        trip.partner_app&.slice(:name, :android_package, :ios_app_id, :ios_url_scheme)&.symbolize_keys
+      end
     end
 
     def contractor_app?(occ) = !!contractor(occ)&.dig(:requires_app)

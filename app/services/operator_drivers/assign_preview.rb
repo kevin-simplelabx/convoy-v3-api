@@ -39,6 +39,7 @@ module OperatorDrivers
     def check!
       raise Error, "#{@vehicle.plate} is not a bus of #{@driver.operator.name}" if @vehicle.operator_id != @driver.operator_id
       raise Error, "#{@driver.name} has not accepted the invite yet" unless @driver.active?
+      raise Error, "#{@driver.name} #{AssignableDriverValidator::MESSAGE}" if @driver.account_suspended?
     end
 
     def result(effects, swap, changed, driver_id = nil, vehicle_id = nil)

@@ -132,6 +132,7 @@ Open: `GET /companies/:id`. Save: `PATCH /companies/:id`. Use the company id fro
 | `can_edit` | `false` → show the "View only. Users with the Users permission can change company settings" banner and disable the inputs |
 | `name` | Company Name > Full Name (read only: set when Convoy opens the account) |
 | `short_name` | Short Name (max 12) |
+| `uen` | Business registration number (V5-A4), or `null`. Upper case, spaces dropped; Singapore companies: `53012345A`, `201912345K`, `T09LL1234A` forms (`422` "UEN looks wrong. Examples: …"); other regions: letters, digits and `-` (4–20). Unique: `422` "UEN is used by another company". Convoy Admin sees it on Sign-ups. No card in the prototype's Company Settings yet: put it under Company Name |
 | `logo` | `{ url, thumb_url }` or `null` |
 | `theme_color` | `#RRGGBB` or `null` (the default theme) |
 | `timezone` | IANA name, for example `Asia/Singapore` |
@@ -149,7 +150,7 @@ Save sends only what changed (Save Changes / Discard are front end):
 
 ```
 PATCH /companies/:id   (multipart when a logo is sent)
-company[short_name], company[theme_color], company[timezone], company[date_format], company[time_format],
+company[short_name], company[uen], company[theme_color], company[timezone], company[date_format], company[time_format],
 company[business_units_enabled], company[logo] (PNG, JPG, SVG, WebP), company[remove_logo]=true,
 company[country] (only while country_locked is false),
 company[ops_phone], company[ops_hours], company[ops_whatsapp], company[ops_email], company[depot_address], company[depot_lat], company[depot_lng],

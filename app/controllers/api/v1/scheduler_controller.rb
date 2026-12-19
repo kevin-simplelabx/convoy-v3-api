@@ -15,13 +15,17 @@ module Api
         search = VehicleSearch.new(policy_scope(Vehicle).kept, params)
         runs = OccurrenceWindow.new(from:, to:).all
         visits = policy_scope(MaintenanceVisit).on_grid.between(from, to).includes(:vehicle, :driver, :workshop, :lines, :invoices)
+        time_offs = policy_scope(DriverTimeOff).overlapping(from, to).includes(:driver, :operator_driver, :created_by).order(:starts_on, :id).to_a
+        placement = DriverTimeOffBlocks.new(time_offs, from:, to:, runs:)
         render json: {
           data: {
             vehicles: VehicleBlueprint.render_as_hash(search.call.decorate),
-            occurrences: TripOccurrenceBlueprint.render_as_hash(runs.select(&:vehicle_id).map(&:decorate)),
+            occurrences: TripOccurrenceBlueprint.render_as_hash(runs.select(&:vehicle_id).map(&:decorate), time_offs: placement.unkept_by_run),
             unassigned: TripOccurrenceBlueprint.render_as_hash(runs.reject(&:vehicle_id).map(&:decorate)),
             # Workshop visits as purple blocks on the bus (not draggable; click opens the maintenance dialog)
-            maintenance: MaintenanceVisitBlueprint.render_as_hash(visits.decorate)
+            maintenance: MaintenanceVisitBlueprint.render_as_hash(visits.decorate),
+            # Driver Time Off (V5-B1): striped amber blocks on every bus the driver drives that day; ring when to_decide > 0
+            time_offs: DriverTimeOffBlueprint.render_as_hash(time_offs, placement:)
           },
           meta: { from:, to:, horizon: Occurrences::Sync.horizon, facets: search.facets, **unassigned_nav(from, to) }
         }

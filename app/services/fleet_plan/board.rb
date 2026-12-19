@@ -5,6 +5,10 @@
 # (show_sb_operator: also those that only run School Bus routes; how many are hidden is in `hidden_sb_operator_count`).
 # Roads: one Roads.matrix over the cards' first pick-ups / last drop-offs and the parking places, one Roads.legs for the legs
 # inside trips (trip km).
+# Shared fixed costs (V5-C1): each cost a month ÷ the own buses with at least one fixed (not one-off) card that day, added to each
+# running own bus's break-even; `breakdown` lists the lines in three groups (direct, shared, variable) that add up to it.
+# Unconfirmed trips (V5-C2, FleetPlan::Unconfirmed) are added after the draft is placed: on Live and every draft alike, key
+# "p|<id>", `kind` unconfirmed; they count in the bus's money, clashes and the shared-cost divisor (no km: no pins).
 # A draft (draft:) is shown on its date: each item on the draft's bus (`moved`, `live_vehicle`), the draft's default drivers (a
 # driver taken from another bus leaves it with none) and `draft` (counts incl. Live changed since the draft). Cards carry
 # `waiting` when a Plan request about them is pending.
@@ -24,6 +28,7 @@ module FleetPlan
       @config = FleetPlanSetting.current.config
       @items = Live.call(date: @date, one_off: @one_off)
       place_draft!
+      @items += Unconfirmed.items(@date)
       columns!
       @drivers = drivers
       @homes = Home.many(@own_buses, @date, drivers: @drivers)
@@ -82,6 +87,7 @@ module FleetPlan
       @columns = [ nil, *@own_buses, *shown_ops ]
       @shown_ids = @columns.compact.to_set(&:id)
       @by_vehicle = @items.select { shown?(it) }.group_by(&:vehicle_id)
+      @shared_over = @own_buses.count { |b| @by_vehicle[b.id]&.any? { !it.one_off } }
     end
 
     def shown?(item) = item.vehicle_id.nil? || @shown_ids.include?(item.vehicle_id)
@@ -149,15 +155,40 @@ module FleetPlan
       elsif vehicle.own? then own_costs(vehicle, km)
       else operator_costs(real)
       end
-      break_even = vehicle.own? ? %i[fixed driver energy maintenance].sum(0.to_d) { parts.dig(it, it == :fixed ? :total : :amount).to_d } : 0.to_d
+      shared = shared_json(vehicle, real)
+      break_even = vehicle.own? ? %i[fixed driver energy maintenance].sum(0.to_d) { parts.dig(it, it == :fixed ? :total : :amount).to_d } + shared.to_h[:amount].to_d : 0.to_d
       running = %i[driver energy maintenance].sum(0.to_d) { parts.dig(it, :amount).to_d }
       gross = if real.empty? then nil
       elsif vehicle.own? then revenue - break_even
       else parts[:operator_pay] && revenue - parts[:operator_pay]
       end
       { km:, money: { revenue:, target:, stretch:, driver: nil, energy: nil, maintenance: nil, fixed: nil, operator_pay: nil, operator_pay_unset: 0,
-                      **parts, running: running.round(2), break_even: break_even.round(2), gross_profit: gross&.round(2),
+                      **parts, shared:, running: running.round(2), break_even: break_even.round(2), gross_profit: gross&.round(2),
+                      breakdown: breakdown(vehicle, real, parts, shared, km),
                       goals: Rules.goals(revenue, break_even, target, stretch) } }
+    end
+
+    # An own bus's share of the shared costs: { lines: [{ id, name, total, split_over, amount }], amount }. An idle bus is outside the
+    # divisor and takes none; an operator bus has no figure (nil).
+    def shared_json(vehicle, real)
+      return unless vehicle.own?
+
+      lines = real.empty? ? [] : Rules.shared_lines(@config, @shared_over)
+      { lines:, amount: lines.sum(0.to_d) { it[:amount] } }
+    end
+
+    # The break-even in three groups (the (?) dialog): direct = fixed lines + driver pay and CPF, shared, variable = energy +
+    # maintenance. Each group's total; they add up to `break_even`. Nil for an idle or operator bus.
+    def breakdown(vehicle, real, parts, shared, km)
+      return unless vehicle.own? && real.any?
+
+      direct = parts[:fixed][:parts].map { { key: it[:line], label: it[:label], amount: it[:amount], source: it[:source] } }
+      direct << { key: "driver", label: "Driver pay and CPF", amount: parts[:driver][:amount], source: "pay_scheme", name: parts[:driver][:name] } if parts[:driver]
+      energy = parts[:energy]
+      variable = [ { key: "energy", label: energy[:energy_type] == "electric" ? "Charging" : "Fuel", amount: energy[:amount], km: energy[:km], rate: energy[:rate], source: energy[:source] },
+                   { key: "maintenance", label: "Maintenance and tyres", amount: parts[:maintenance][:amount], km: parts[:maintenance][:km], rate: parts[:maintenance][:rate] } ]
+      groups = { direct:, shared: shared[:lines].map { { key: "shared:#{it[:id]}", label: it[:name], amount: it[:amount], total: it[:total], split_over: it[:split_over] } }, variable: }
+      groups.transform_values { |lines| { lines:, total: lines.sum(0.to_d) { it[:amount].to_d }.round(2) } }.merge(km: km[:plan_month])
     end
 
     # Plan km a month: each trip's km x its runs that month, plus (empty km between trips + the legs to and from parking) on
@@ -210,6 +241,8 @@ module FleetPlan
     # ---- cards
 
     def card(item)
+      return unconfirmed_card(item) if item.unconfirmed?
+
       v = item.vehicle_id && @vehicles[item.vehicle_id]
       need = seats_needed(item)
       trip = item.trip
@@ -236,9 +269,28 @@ module FleetPlan
       }
     end
 
+    # The same fields as a trip's card (nil where an unconfirmed trip has nothing): text from / to, no pins, never moved or waiting.
+    def unconfirmed_card(item)
+      p = item.unconfirmed
+      v = item.vehicle_id && @vehicles[item.vehicle_id]
+      {
+        key: item.key, source: item.source, one_off: false, kind: "unconfirmed", kind_name: "Unconfirmed", trip_kind: p.kind, trip_kind_name: p.kind_name,
+        unconfirmed_trip_id: p.id, trip_id: nil, trip_run_id: nil, run_key: nil, slot_no: nil, school_route_id: nil,
+        title: p.display_title, trip_label: nil, start: item.start, end: item.finish, start_hm: hm(item.start), end_hm: hm(item.finish),
+        vehicle_id: item.vehicle_id, today_only: false, today_vehicle: nil,
+        revenue_month: item.month[:revenue], runs_month: item.month[:runs], run_days_month: item.month[:run_days], operator_pay_month: nil, price: nil,
+        pax: p.seats, seats_needed: p.seats, seats_over: !!(v&.seats && p.seats > v.seats),
+        route_label: nil, route_color: nil, route_text_color: nil, client: p.client_name, main_contractor: nil, from: p.from_text, to: p.to_text,
+        from_point: nil, to_point: nil, attendant: nil, remarks: p.note&.lines&.first&.strip.presence,
+        trip_km: nil, trip_km_straight_line_legs: nil, clash: @clash_keys.include?(item.key), moved: false, live_vehicle: nil, waiting: nil,
+        days: p.days, lock_version: p.lock_version
+      }
+    end
+
     def seats_needed(item) = item.route ? item.route.riders_count : item.row.pax
 
     def client_name(item)
+      return item.unconfirmed.client_name if item.unconfirmed?
       return item.route.school.name if item.route
 
       t = item.trip
@@ -257,11 +309,13 @@ module FleetPlan
 
     def totals(cols, cards)
       buses = cols.reject { it[:unassigned] || it[:idle] }
-      fixed = cards.reject { it[:one_off] }
+      fixed = cards.reject { it[:one_off] || it[:source] == "unconfirmed" }
+      unconfirmed = cards.select { it[:source] == "unconfirmed" }
       sum = ->(k) { buses.sum(0.to_d) { it[:money][k].to_d }.round(2) }
-      { buses: buses.size, trips: fixed.size, unassigned: fixed.count { it[:vehicle_id].nil? }, one_off: cards.size - fixed.size,
+      { buses: buses.size, trips: fixed.size, unassigned: fixed.count { it[:vehicle_id].nil? }, one_off: cards.count { it[:one_off] },
+        unconfirmed: unconfirmed.size, unconfirmed_revenue: unconfirmed.sum(0.to_d) { it[:revenue_month].to_d }.round(2),
         revenue: sum.(:revenue), target: sum.(:target), running: sum.(:running),
-        fixed: buses.sum(0.to_d) { it[:money][:fixed]&.dig(:total).to_d }.round(2), operator_pay: sum.(:operator_pay),
+        fixed: buses.sum(0.to_d) { it[:money][:fixed]&.dig(:total).to_d }.round(2), shared: buses.sum(0.to_d) { it[:money][:shared]&.dig(:amount).to_d }.round(2), operator_pay: sum.(:operator_pay),
         break_even: sum.(:break_even), gross_profit: buses.sum(0.to_d) { it[:money][:gross_profit].to_d }.round(2),
         clashes: buses.sum { it[:clashes].size }, tight_gaps: buses.sum { |c| c[:gaps].count { %w[tight cant].include?(it[:verdict]) } },
         straight_line_legs: buses.sum { it[:km][:straight_line_legs] }, unknown_legs: buses.sum { it[:km][:unknown_legs] } }

@@ -20,6 +20,38 @@ RSpec.describe "HR rate plans" do
 
   before { sign_in_as(finance) }
 
+  it "keeps one Takes Priority period on the plan and refuses two" do
+    post api_v1_pay_rate_plans_path, params: body, as: :json
+    plan = json[:data]
+    expect(plan[:periods].map { |p| p[:takes_priority] }).to eq([ false, false, true ])
+    expect(plan[:priority_period_id]).to eq(plan[:periods].last[:id])
+
+    two = body[:rate_plan][:periods].map { |p| p.merge(takes_priority: true) }
+    patch api_v1_pay_rate_plan_path(plan[:id]), params: body(periods: two), as: :json
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(json[:error]).to include(code: "one_priority", message: "Only one period can take priority")
+
+    moved = body[:rate_plan][:periods].each_with_index.map { |p, i| p.merge(takes_priority: i.zero?) }
+    patch api_v1_pay_rate_plan_path(plan[:id]), params: body(periods: moved), as: :json
+    expect(json[:data][:periods].map { |p| p[:takes_priority] }).to eq([ true, false, false ])
+
+    patch api_v1_pay_rate_plan_path(plan[:id]), params: body(periods: moved.map { |p| p.except(:takes_priority) }), as: :json
+    expect(json[:data]).to include(priority_period_id: nil)
+  end
+
+  it "lets the priority period win where periods overlap, else the first in order" do
+    van = types[:van].id
+    overlap = [ { name: "A", days: %w[mon], ranges: [ { start_time: "08:00", end_time: "12:00" } ], rates: [ { vehicle_type_id: van, per_trip: 10 } ] },
+                { name: "B", days: %w[mon], ranges: [ { start_time: "08:00", end_time: "12:00" } ], rates: [ { vehicle_type_id: van, per_trip: 20 } ] } ]
+    mon = Date.new(2026, 11, 2)
+    rate = lambda do |periods|
+      post api_v1_pay_rate_plans_path, params: body(name: "P#{periods.hash}", periods:), as: :json
+      within_tenant(company) { Pay::RateLookup.new(PayRatePlan.find(json.dig(:data, :id))).rate(mon, 9 * 60, van)[:per_trip] }
+    end
+    expect(rate.call(overlap)).to eq(10)
+    expect(rate.call([ overlap.first, overlap.last.merge(takes_priority: true) ])).to eq(20)
+  end
+
   it "saves a plan, finds the rate of a moment and shows coverage" do
     post api_v1_pay_rate_plans_path, params: body(periods: []), as: :json
     expect(json.dig(:error, :message)).to eq("Add at least one period")

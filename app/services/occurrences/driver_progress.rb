@@ -19,6 +19,7 @@ module Occurrences
         @occ.update!(started_at: @at, **punctuality) unless @occ.started_at
       else
         @occ.update!(started_at: @occ.started_at || @at, ended_at: @at)
+        Companies::Activate.call(@occ.company_id, at: @at)
       end
       @occ
     end

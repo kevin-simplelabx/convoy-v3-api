@@ -104,11 +104,11 @@ Order: Active and Scheduled, soonest start first; Ended, latest end first.
   "data": [
     { "id": 4, "state": "scheduled", "audience": "trip", "trip_id": 8, "trip_title": "MBC Campus Shuttle", "client_name": "MBC",
       "service_for": null, "school_id": null, "school_name": null, "all_runs": false, "run_keys": ["d1r0", "d1r1"],
-      "run_times": ["07:30", "08:00"], "route_ids": null, "to_riders": true, "to_parents": false,
-      "banner": true, "push": true, "sms": false, "starts_at": "2026-11-09T07:00:00.000+08:00", "ends_at": "2026-11-09T09:00:00.000+08:00",
+      "run_times": ["07:30", "08:00"], "route_ids": null, "audiences": ["riders"], "audience_names": ["Riders"],
+      "channels": ["banner", "push"], "starts_at": "2026-11-09T07:00:00.000+08:00", "ends_at": "2026-11-09T09:00:00.000+08:00",
       "notice_template_id": 3, "message": "The bus will take a different route today because of a road closure.",
       "ended_at": null, "ended_by": null, "created_at": "2026-10-30T10:12:00.000+08:00", "created_by": "Ops Admin",
-      "sent": [ { "channel": "push", "recipients": 42, "at": "2026-10-30T10:12:00.000+08:00" } ] }
+      "sent": [ { "channel": "push", "audience": "riders", "delivered": true, "recipients": 42, "at": "2026-11-09T07:00:00.000+08:00" } ] }
   ],
   "meta": { "page": 1, "limit": 50, "count": 1, "pages": 1, "counts": { "active": 1, "scheduled": 1, "ended": 1 } }
 }
@@ -118,11 +118,11 @@ Order: Active and Scheduled, soonest start first; Ended, latest end first.
 | --- | --- |
 | Message | `message` |
 | Audience | trip: `client_name` (or `service_for`) \| `trip_title` \| `run_times` joined (empty = "All timings"); school: `school_name` \| "All routes" or N routes (`route_ids`) |
-| To | `to_riders` → Riders, `to_parents` → Parents |
-| Channel icons | `banner`, `push`, `sms` |
+| To | `audience_names` joined ("Parents, Students"); keys in `audiences` (riders parents kids contact client school) |
+| Channel icons | `channels` (`banner`, `push`, `sms`) |
 | Window | `starts_at` to `ends_at` |
 | By | `created_by`, `created_at` |
-| Sent | each `sent[]`: "`recipients` push / SMS sent `at`" |
+| Sent | each `sent[]`: "`recipients` push / SMS sent `at`" (per audience; `delivered: false` = recorded only) |
 | Status badge | `state`: `active` Active (success), `scheduled` Scheduled (info), `ended` Ended (neutral) |
 
 `meta.counts` are the tab numbers (the search applies, the tab does not).
@@ -1085,6 +1085,12 @@ the contact's own errors (bad phone, bad email). The trip is saved in the same t
 The trip has `partner_app_id`, and the full view has `partner_app: { id, name, android_package, ios_app_id, ios_url_scheme, active }` or `null`. The Driver app gets it:
 [driver/runs.md](../driver/runs.md#1-drive-the-days-runs-get-driverruns).
 
+**The contractor's own app (V5-F2).** Instead of a listed app the form can send `contractor_app_name` (≤ 80), `contractor_app_android` (package `a.b.c`) and
+`contractor_app_ios` (App Store id, 6+ digits; a leading `id` is dropped). All three are optional and nothing is required; blank = `null`. The server keeps them only
+with `require_contractor_app: true` **and** `subcontracted: true`, else it saves `null`. When any is set `partner_app_id` is saved as `null` (typed values win), and
+`partner_app` in the full view is `null`. Wrong formats = `422` on `contractor_app_android` / `contractor_app_ios`. The FE pulls the ids out of a pasted store link
+(Android `?id=`, iOS `id\d{6,}`).
+
 **Customer site.** "Add as a Site of [customer]": `POST /clients/:client_id/sites { client_site: { name, address, lat, lng, client_end_customer_id } }`
 ([clients.md § 2.1](clients.md#21-sites)).
 
@@ -1094,8 +1100,11 @@ Trip form (`POST /trips`, `PATCH /trips/:id`); field details in [scheduler.md §
 
 - **Corporate Shuttle has one label.** `route_label` is required (`422` "Enter the Route Label"); it is the sign on the bus and the trip
   name when Trip Name is empty. No Trip Label and no Passengers field (`pax` saved as `0`). Trips search (`q`) also finds a shuttle by its Route Label.
+- **Two notes per stop (V5-F1).** `stops_attributes[].driver_note` ("Add a note for the driver": where to park, a gate code; Driver app and
+  Convoy OS only) and `rider_note` ("Add a note for riders": where to wait; trimmed, max 500, `422` over that). Riders and parents get
+  only `rider_note` (Convoy App route page `stops[].note`, public tracking link, Client Portal Shuttles and Map). Every trip kind. No backfill.
 - **Ad Hoc / Charter: Set times at each stop.** `stops_attributes[].scheduled_time` on the outbound stops: the pick-up's time is the start,
-  the drop-off's time the end, and times must not go back (plain-word `422`s listed in scheduler.md).
+  the drop-off's time (optional) the end (else `end_time` as sent), and times must not go back (plain-word `422`s listed in scheduler.md).
 - **Cost card.** "If Your Own Bus Runs It: Driver Pay" = `trip_value*`; "If You Subcontract It: Operator Budget" = `operator_cost` +
   `operator_cost_basis` (shuttle `run` / `day` / `month`; Disposal with hourly rate `hour`; the rest `trip`). The budget is never paid by
   itself: per run / hour / trip budgets still become a run's `operator_cost` on an operator's bus; per day / month budgets only pre-fill
@@ -1116,3 +1125,46 @@ the `dry_run` block in [scheduler.md § 5.8](scheduler.md#58-create-dry-run-v4-d
 - **Bookings, Client Invoices, Invoice Log, Operator Payments, HR pay, Reports, Vehicle Financials, Dashboard revenue /
   on-time**: dry runs never appear (not paid, no client price).
 
+
+## Trip form drafts (V5-F3)
+
+New Trip saves what the user has typed on the server (per user and company), so a draft follows them to another browser. Editing a saved trip makes no draft. Prototype: `logic/mixins/trip-form.js` (`nfDrafts`, `nfDraftTick`, `nfDraftVals`).
+
+**When to save:** 0.7 s after each change, once the form has something worth keeping (a stop name, title, customer, notes or price above 0). The client makes the draft id (a uuid, e.g. `crypto.randomUUID()`) the first time and keeps it for the whole form. After that every change is a `PUT` with the same id, even if the form is emptied again (the draft stays until deleted or its trip is created).
+
+### Save — `PUT /trip_drafts/:id`
+
+```json
+{ "draft": { "form": { "kind": "Ad Hoc / Charter", "title": "Airport run", "customer": "Google", "date": "2026-12-24", "pts": ["Changi T3", "", "Sentosa"], "price": 0 } } }
+```
+
+`form` is the form snapshot: **any JSON up to 200 KB**; the server only reads these keys to fill the strip: `pts` (stop names), `title`, `customer`, `kind`, `date` (`YYYY-MM-DD`), plus `notes` / `price` for "worth keeping". Send the rest as the form needs it back (without `review`).
+
+`201` the first time, `200` after: `{ data: { id, title, client_name, kind, stops_count, first_stops, trip_date, first_saved_at, updated_at, form } }`. `first_stops` = the first two non-empty stop names; `stops_count` counts non-empty stops; `first_saved_at` never changes (the "draft for N days" age; orange from 7 days), `updated_at` = last save ("Saved 5 min ago").
+
+| Status | `error.code` | When |
+| --- | --- | --- |
+| 422 | `empty_draft` | A new draft with nothing worth keeping |
+| 422 | `form_too_big` | `form` over 200 KB |
+| 422 | `too_many_drafts` | 50 drafts already (delete one first) |
+| 422 | `id_taken` | The id belongs to someone else's draft |
+| 404 | | The id is not a uuid |
+| 403 | | Convoy Admin (view only, has no drafts) |
+
+### List — `GET /trip_drafts`
+
+Own drafts, newest saved first, **without `form`** (strip rows only): `{ data: [ { id, title, client_name, kind, stops_count, first_stops, trip_date, first_saved_at, updated_at } ], meta }`. Row title = `title || client_name || kind || "New trip"`; sub line = `kind · N stops: first_stops[0] > first_stops[1] ... · trip_date`.
+
+### Continue — `GET /trip_drafts/:id`
+
+Same row **with `form`**. 404 for another user's draft.
+
+### Delete — `DELETE /trip_drafts/:id`
+
+`204`. Ask the user first (the prototype does). **Start Fresh** only hides the strip on the screen; it deletes nothing.
+
+### Create the trip — `POST /trips`
+
+Send `trip_draft_id` beside `trip`: `{ "trip": {...}, "trip_draft_id": "<uuid>" }`. The draft is deleted in the same transaction as the trip, so a refused trip (422) keeps it. A draft that is not the user's, or is already gone, is ignored. The FE should stop autosaving once the create was sent.
+
+**Convert to Trip from Plan (V5-C2):** the form comes from `GET /fleet_plan/unconfirmed_trips/:id/trip_form` ([plan.md § 15](plan.md#15-unconfirmed-trips-v5-c2)); send `fleet_plan_unconfirmed_trip_id` beside `trip` and the Plan unconfirmed trip is deleted in the same transaction (a refused trip keeps it; already gone is fine).

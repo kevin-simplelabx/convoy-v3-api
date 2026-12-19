@@ -20,7 +20,6 @@
 #  last_sign_in_at       :datetime
 #  name                  :string
 #  nationality           :string
-#  on_shift              :boolean          default(TRUE), not null
 #  password_set_at       :datetime
 #  phone                 :string           not null
 #  phone_verified_at     :datetime
@@ -28,17 +27,26 @@
 #  postal_code           :string
 #  preferred_name        :string
 #  residential_status    :string
-#  shift_changed_at      :timestamptz
 #  singpass_fields       :string           default([]), not null, is an Array
 #  singpass_verified_at  :datetime
+#  suspended_at          :timestamptz
+#  suspended_reason      :string(300)
 #  created_at            :datetime         not null
 #  updated_at            :datetime         not null
+#  suspended_by_id       :bigint
 #
 # Indexes
 #
+#  index_driver_accounts_on_created_at_and_id   (created_at,id)
 #  index_driver_accounts_on_deletion_requested  (deletion_requested_at) WHERE (deletion_requested_at IS NOT NULL)
 #  index_driver_accounts_on_email               (email) UNIQUE WHERE (email IS NOT NULL)
 #  index_driver_accounts_on_phone               (phone) UNIQUE
+#  index_driver_accounts_on_suspended_by_id     (suspended_by_id) WHERE (suspended_by_id IS NOT NULL)
+#
+# Foreign Keys
+#
+#  fk_rails_...  (country => regions.code)
+#  fk_rails_...  (suspended_by_id => users.id) ON DELETE => nullify
 #
 class DriverAccount < ApplicationRecord
   # Residential status options of the app (the first is its default).
@@ -50,26 +58,27 @@ class DriverAccount < ApplicationRecord
   PREFERRED_NAME_MAX = 20
   PROFILE_FIELDS = %w[name preferred_name date_of_birth nationality residential_status id_number address postal_code].freeze
   # Regions the app offers before log-in (sent with every sign-in, kept as the account's market).
-  COUNTRIES = %w[SG MY TW TH HK].freeze
   # Password rules of the Driver app (V2): 8+ characters with a lower case, an upper case, a number and a special character.
   PASSWORD_RULES = { /[a-z]/ => "a lower case letter", /[A-Z]/ => "an upper case letter", /\d/ => "a number",
                      /[^A-Za-z0-9]/ => "a special character" }.freeze
 
   devise :database_authenticatable, :jwt_authenticatable, jwt_revocation_strategy: Devise::JWT::RevocationStrategies::Null
 
-  audited except: %i[encrypted_password id_number last_sign_in_at on_shift shift_changed_at]
+  audited except: %i[encrypted_password id_number last_sign_in_at]
 
   mount_uploader :photo, ImageUploader
   encrypts :id_number
 
   scope :due_for_deletion, -> { where(deletion_requested_at: ..DELETION_GRACE.ago) }
 
+  # Convoy Admin > Sign-ups: Convoy suspended the account (reason required): no sign-in, no new trips (V5-A4).
+  belongs_to :suspended_by, class_name: "User", optional: true
   has_many :drivers, dependent: :nullify
   has_many :operator_drivers, dependent: :nullify
   has_many :jwts, class_name: "DriverJwt", dependent: :delete_all
   has_many :phones, class_name: "DriverPhone", dependent: :delete_all
   has_many :devices, class_name: "DriverDevice", dependent: :delete_all
-  has_many :shift_events, class_name: "DriverShiftEvent", dependent: :delete_all
+  has_many :shifts, class_name: "DriverShift", dependent: :delete_all
   has_one :location, class_name: "DriverLocation", dependent: :delete
   has_many :licences, -> { order(:created_at, :id) }, class_name: "DriverLicence", dependent: :destroy, inverse_of: :driver_account
 
@@ -82,7 +91,8 @@ class DriverAccount < ApplicationRecord
   validates :email, uniqueness: true, format: { with: URI::MailTo::EMAIL_REGEXP }, allow_nil: true
   validates :password, length: { within: Devise.password_length, message: "needs at least 8 characters" }, confirmation: true, allow_nil: true
   validate :password_rules
-  validates :country, inclusion: { in: COUNTRIES }, allow_nil: true
+  validates :country, inclusion: { in: ->(_) { Country.codes } }, allow_nil: true
+  validates :suspended_reason, length: { maximum: 300 }
   validates :residential_status, inclusion: { in: RESIDENTIAL_STATUSES }, allow_nil: true
   validates :postal_code, format: { with: /\A\d{6}\z/, message: "must be 6 digits" }, allow_blank: true
   validate :date_of_birth_in_past
@@ -140,6 +150,8 @@ class DriverAccount < ApplicationRecord
 
   def deletion_scheduled? = deletion_requested_at.present?
 
+  def suspended? = suspended_at.present?
+
   # The day the profile is removed unless the driver signs in before.
   def deletion_on = deletion_requested_at && (deletion_requested_at + DELETION_GRACE).to_date
 
@@ -168,6 +180,21 @@ class DriverAccount < ApplicationRecord
 
   # Active company records: the companies that see this profile (their copy is kept after the driver leaves).
   def active_memberships(with: []) = memberships(with:).select(&:active?)
+
+  # Convoy Admin search: name, mobile (digits, spaces ignored), email or the name of a connected company (any record not
+  # declined or deleted).
+  def self.search(text)
+    q = text.to_s.strip
+    return all if q.blank?
+
+    like = "%#{sanitize_sql_like(q)}%"
+    digits = q.delete("^0-9")
+    company = ->(table) { "EXISTS (SELECT 1 FROM #{table} m JOIN companies c ON c.id = m.company_id WHERE m.driver_account_id = driver_accounts.id " \
+                          "AND m.discarded_at IS NULL AND m.status IN ('pending', 'active', 'past') AND c.name ILIKE :like)" }
+    where([ "driver_accounts.name ILIKE :like OR driver_accounts.email ILIKE :like",
+            ("driver_accounts.phone LIKE :digits" if digits.size >= 3), company.("drivers"), company.("operator_drivers") ].compact.join(" OR "),
+          like:, digits: "%#{digits}%")
+  end
 
   # The account for a mobile number, created on first sign-in.
   def self.for_phone!(phone)

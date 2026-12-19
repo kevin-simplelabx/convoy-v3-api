@@ -10,6 +10,9 @@
 #  business_unit            :string
 #  charge_no_school_days    :boolean          default(TRUE), not null
 #  color                    :string
+#  contractor_app_android   :string
+#  contractor_app_ios       :string
+#  contractor_app_name      :string
 #  contractor_contact_name  :string
 #  contractor_contact_phone :string
 #  days                     :integer          default([]), not null, is an Array
@@ -256,7 +259,12 @@ class Trip < ApplicationRecord
   validates :trip_value, numericality: { greater_than_or_equal_to: 0 }
   validates :wait_minutes, numericality: { greater_than: 0, message: "must be entered for an arrival" }, if: -> { airport_transfer? && arrival? }
   validates :airport_direction, presence: true, if: :airport_transfer?
-  before_validation { self.partner_app = nil unless require_contractor_app }
+  normalizes :contractor_app_name, :contractor_app_android, with: ->(v) { v.to_s.strip.presence }
+  normalizes :contractor_app_ios, with: ->(v) { v.to_s.strip.delete_prefix("id").presence }
+  before_validation :keep_contractor_app_only_when_required
+  validates :contractor_app_name, length: { maximum: 80 }
+  validates :contractor_app_android, format: { with: PartnerApp::PACKAGE_FORMAT, message: "looks wrong, e.g. com.grab.driver" }, allow_nil: true
+  validates :contractor_app_ios, format: { with: /\A\d{6,}\z/, message: "is the number in the App Store link, e.g. 1234567890" }, allow_nil: true
   validate :partner_app_active, if: -> { partner_app_id_changed? && partner_app }
   validate :end_differs_from_start
   validate :recurrence_complete
@@ -346,6 +354,9 @@ class Trip < ApplicationRecord
 
     operator_budget_per_hour? ? (operator_cost * minutes / 60).round(2) : operator_cost
   end
+
+  # V5-F2: the main contractor's own app was typed on the trip (not a listed Partner App).
+  def own_contractor_app? = [ contractor_app_name, contractor_app_android, contractor_app_ios ].any?(&:present?)
 
   private
 
@@ -450,14 +461,15 @@ class Trip < ApplicationRecord
     self.pax = [ count, pax.to_i ].max if count.positive?
   end
 
-  # Ad Hoc / Charter "Set times at each stop": the pick-up's time is the start and the drop-off's time the end. Without
-  # stop times nothing changes. Checked in stop_times_in_order.
+  # Ad Hoc / Charter "Set times at each stop": the pick-up's time is the start and the drop-off's time (when it has one)
+  # the end; without a drop-off time the end stays as sent in end_time. Without stop times nothing changes. Checked in
+  # stop_times_in_order.
   def ad_hoc_stop_times
     timed = timed_stops
-    return if timed.empty? || timed.first[0] != outbound_in_order.first || timed.last[0] != outbound_in_order.last
+    return if timed.empty? || timed.first[0] != outbound_in_order.first
 
     self.start_time = timed.first[1]
-    self.end_time = timed.last[1]
+    self.end_time = timed.last[1] if timed.last[0] == outbound_in_order.last && timed.size > 1
   end
 
   def stop_times_in_order
@@ -465,7 +477,6 @@ class Trip < ApplicationRecord
     return if timed.empty?
 
     errors.add(:base, "Enter the time at the pick-up point, or clear the stop times") if timed.first[0] != outbound_in_order.first
-    errors.add(:base, "Enter the time at the drop-off point, or clear the stop times") if timed.last[0] != outbound_in_order.last
     timed.each_cons(2) do |(a, at), (b, bt)|
       next if bt >= at
 
@@ -499,6 +510,14 @@ class Trip < ApplicationRecord
     errors.add(:days, "has a weekday that does not exist") if days.any? { |d| WEEKDAYS.exclude?(d) }
     errors.add(:ends_on, "must be on or after the first date") if ends_date? && (ends_on.nil? || ends_on < starts_on)
     errors.add(:occurrence_count, "must be at least 1") if ends_count? && occurrence_count.to_i < 1
+  end
+
+  # V5-F2: the listed Partner App needs Require Main Contractor App; the typed own app also needs a sub-contracted trip.
+  # Typed values win: partner_app_id is cleared when any is set.
+  def keep_contractor_app_only_when_required
+    self.partner_app = nil unless require_contractor_app
+    self.contractor_app_name = self.contractor_app_android = self.contractor_app_ios = nil unless require_contractor_app && subcontracted?
+    self.partner_app = nil if own_contractor_app?
   end
 
   def partner_app_active

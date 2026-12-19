@@ -10,7 +10,7 @@ module Api
       end
 
       # PATCH /fleet_plan/settings { target_small, target_big, stretch_pct, fixed: { line: { small, big, source } },
-      #   rates: { energy: { small: { energy, maintenance }, big: { ... } } }, depot: { address, lat, lng } } — only what is sent changes.
+      #   rates: { energy: { small: { energy, maintenance }, big: { ... } } }, shared: [{ name, amount }], depot: { address, lat, lng } } — only what is sent changes.
       def update
         authorize FleetPlanSetting
         setting = FleetPlan::SaveSettings.call(setting: FleetPlanSetting.current, attributes: settings_params)
@@ -20,7 +20,7 @@ module Api
       private
 
       def settings_params
-        params.permit(:target_small, :target_big, :stretch_pct, fixed: {}, rates: {}, depot: %i[address lat lng])
+        params.permit(:target_small, :target_big, :stretch_pct, fixed: {}, rates: {}, shared: %i[name amount], depot: %i[address lat lng])
       end
     end
   end

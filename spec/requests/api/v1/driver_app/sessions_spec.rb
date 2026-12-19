@@ -32,11 +32,12 @@ RSpec.describe "Driver app sign-in" do
     expect(json.dig(:error, :message)).to eq("Pick your region")
     post code_api_v1_driver_app_session_path, params: { phone: "+65 9123 4567" }, as: :json # API-ISSUES #36: 422, not a 400
     expect(response).to have_http_status(:unprocessable_content)
-    expect(json[:error]).to include(message: "Pick your region", details: { country: [ "is not one of SG, MY, TW, TH, HK" ] })
+    expect(json[:error]).to include(message: "Pick your region", details: { country: [ "is not one of SG, TW, MY, TH, HK" ] })
 
     post code_api_v1_driver_app_session_path, params: { phone: "+65 9123 4567", country: "SG" }, as: :json
     expect(json[:data]).to eq(phone: "+6591234567", phone_display: "+65 9123 4567", new_account: true, expires_in: 1800)
 
+    Country.find("MY").update!(open: true)
     sign_in_params = { phone: "+65 9123 4567", code: "123456", device_name: "Pixel 8", device_id: "pixel-1", platform: "android", country: "MY" }
     post api_v1_driver_app_session_path, params: sign_in_params.merge(code: "000000"), as: :json
     expect(json.dig(:error, :message)).to eq("That code is not right. Check the SMS and try again")

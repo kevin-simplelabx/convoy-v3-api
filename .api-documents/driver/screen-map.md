@@ -7,7 +7,8 @@ carry `{ client_id, at }` ([driving.md § 1](driving.md#1-how-every-action-works
 
 | Screen / button | Call | Doc |
 | --- | --- | --- |
-| Select your region → Continue | app only; send the region as `country` with the code request and every sign-in | [auth § 1](auth.md#1-region-phone-and-the-sign-in-device) |
+| Select your region → Continue (closed regions "Coming soon", not pickable) | `GET /driver/regions` (public); send the region as `country` with the code request and every sign-in (`422 region_closed` for a closed one) | [auth § 1.1](auth.md#11-select-your-region-list) |
+| Sign-in refused: Suspended by Convoy | any sign-in → `403 suspended`; a signed-in token of a suspended account → `401` | [auth § 2.3](auth.md#23-suspended-by-convoy-v5-a4) |
 | Log in (phone) → Continue; Create an account → Join as a driver → Continue; Resend OTP | `POST /driver/session/code` | [auth § 2.1](auth.md#21-send-otp-post-driversessioncode) |
 | OTP boxes (code `123456` for now) | `POST /driver/session` (session, or `next: "new_device"`) | [auth § 2.2](auth.md#22-sign-in-with-the-code-post-driversession) |
 | Use email address instead → Continue | `POST /driver/session/email` | [auth § 3](auth.md#3-log-in-with-email-and-password-post-driversessionemail) |
@@ -28,6 +29,8 @@ carry `{ client_id, at }` ([driving.md § 1](driving.md#1-how-every-action-works
 | Header plate | `GET /driver/vehicle` → `current.plate` | [vehicle § 1](vehicle.md#1-my-vehicle-today-get-drivervehicle) |
 | Bell with red dot | `GET /driver/notifications` → `meta.unread` | [notifications § 1](notifications.md#1-the-bell-get-drivernotifications) |
 | Switch Vehicle card | `GET /driver/runs` → `meta.vehicle_switches` | [vehicle § 2](vehicle.md#2-the-switch-vehicle-card-on-drive) |
+| On Shift / Off Shift switch, "since …" | `PUT /driver/shift { on, at, source, event_id }`; parked heartbeat `POST /driver/shift/still_here` | [gps § 5](gps.md#5-on-shift--off-shift-put-drivershift), [§ 6](gps.md#6-still-here-post-drivershiftstill_here) |
+| Card chip **Time changed** "was …" | run `time_change` | [runs § 1](runs.md#1-drive-the-days-runs-get-driverruns) |
 | Floating on-going trip (every tab) | `GET /driver/runs/on_going` | [runs § 3](runs.md#3-the-on-going-trip-get-driverrunson_going) |
 | GPS strip (location off), Internet / GPS dots | app only (phone permissions) | — |
 
@@ -43,6 +46,7 @@ carry `{ client_id, at }` ([driving.md § 1](driving.md#1-how-every-action-works
 | Screen / button | Call | Doc |
 | --- | --- | --- |
 | Open a trip (clears New) | `GET /driver/runs/:id`, `POST /driver/runs/:id/seen` | [runs § 4–5](runs.md#4-trip-details-get-driverrunsid) |
+| Amber banner "Time changed for this trip" (from, to, why) | `time_change` of `GET /driver/runs/:id` | [runs § 1](runs.md#1-drive-the-days-runs-get-driverruns) |
 | Client, route, tiles, Trip Value, airport, disposal, Day n of N, notes, attachments, standby | `GET /driver/runs/:id` | [runs § 4](runs.md#4-trip-details-get-driverrunsid) |
 | Arrive at Standby Location / Go to Point 1 / Skip Standby | `POST /driver/runs/:id/standby_arrive` · `standby_leave` · `standby_skip` | [driving § 14](driving.md#14-standby-area-post-driverrunsidstandby_arrive--standby_leave--standby_skip) |
 | Map pins, road route, waypoints, stop stepper, recorded times / counts | `points` | [runs § 4](runs.md#4-trip-details-get-driverrunsid) |
@@ -50,7 +54,7 @@ carry `{ client_id, at }` ([driving.md § 1](driving.md#1-how-every-action-works
 | Before You Go (children not riding, skipped points) | `before_you_go` | [runs § 4](runs.md#4-trip-details-get-driverrunsid) |
 | Swipe to start (On the Way) | `POST /driver/runs/:id/start` | [driving § 2](driving.md#2-start-the-trip-post-driverrunsidstart) |
 | Edit Route (not riding today, skip a point) | `PATCH /driver/runs/:id/route` | [driving § 8](driving.md#8-edit-route-patch-driverrunsidroute) |
-| Main contractor app: Continue on {name} / Stay on Convoy Driver App (after Start), "I have completed my trip on {name}" | `contractor` (`requires_app`, `choice`); `POST /driver/runs/:id/app_choice`, then `POST /driver/runs/:id/complete` with `on_contractor_app: true` | [runs § 1](runs.md#1-drive-the-days-runs-get-driverruns), [driving § 12](driving.md#12-main-contractor-app-post-driverrunsidapp_choice) |
+| Main contractor app (listed, or the contractor's own app typed in the trip form; Open hidden when no store id): Continue on {name} / Stay on Convoy Driver App (after Start), "I have completed my trip on {name}" | `contractor` (`requires_app`, `choice`); `POST /driver/runs/:id/app_choice`, then `POST /driver/runs/:id/complete` with `on_contractor_app: true` | [runs § 1](runs.md#1-drive-the-days-runs-get-driverruns), [driving § 12](driving.md#12-main-contractor-app-post-driverrunsidapp_choice) |
 
 ## On Route
 
@@ -91,6 +95,7 @@ carry `{ client_id, at }` ([driving.md § 1](driving.md#1-how-every-action-works
 | Screen / button | Call | Doc |
 | --- | --- | --- |
 | List, unread dot | `GET /driver/notifications` | [notifications § 1](notifications.md#1-the-bell-get-drivernotifications) |
+| "Time changed: <day>" line / push (opens the run) | kind `time_changed` | [notifications § 1](notifications.md#1-the-bell-get-drivernotifications) |
 | Tap a line / Mark all read | `POST /driver/notifications/:id/read` / `read_all` | [notifications § 2](notifications.md#2-mark-as-read) |
 | Notice detail (text, picture, link) | `GET /driver/notices/:id` | [notifications § 3](notifications.md#3-open-a-notice-get-drivernoticesid) |
 | Acknowledge | `POST /driver/notices/:id/acknowledge` | [notifications § 4](notifications.md#4-acknowledge-a-notice-post-drivernoticesidacknowledge) |
@@ -102,7 +107,7 @@ carry `{ client_id, at }` ([driving.md § 1](driving.md#1-how-every-action-works
 | Screen / button | Call | Doc |
 | --- | --- | --- |
 | Company › My Earnings row (shown when `earnings.visible`; hint "This month" when `earnings.own`) | `GET /driver/config` | [earnings § 1](earnings.md#1-when-to-show-the-row-get-driverconfig) |
-| My Earnings: month switcher, card, parts, on hold note, Trips this month | `GET /driver/earnings?month=` | [earnings § 2](earnings.md#2-the-month-get-driverearningsmonth) |
+| My Earnings: month switcher, card, parts, on hold note, Trips this month | `GET /driver/earnings?month=` | [earnings § 2](earnings.md#2-the-month-get-driverearningsmonth2026-11) |
 | My Earnings › Download Statement (PDF) (earlier months; printed by the app) | `statement` of `GET /driver/earnings?month=` | [earnings § 3](earnings.md#3-statement-earlier-months) |
 | Profile card, Career Metrics (This Company / All Time) | `GET /driver/profile` | [profile § 1](profile.md#1-the-profile-get-driverprofile) |
 | Personal Details, Complete My Profile (name, DOB, nationality, address, photo, NRIC once) | `PATCH /driver/profile` | [profile § 2](profile.md#2-personal-details-patch-driverprofile) |
@@ -118,6 +123,7 @@ carry `{ client_id, at }` ([driving.md § 1](driving.md#1-how-every-action-works
 | Transport Company, Contact Operations, Company Links | `GET /driver/company` | [profile § 5](profile.md#5-transport-company-get-drivercompany) |
 | Switch Company | `PATCH /driver/session` | [auth § 9.1](auth.md#91-switch-company-patch-driversession) |
 | Disconnect from … | `POST /driver/companies/:key/disconnect` | [auth § 10.4](auth.md#104-disconnect-from-a-company-post-drivercompanieskeydisconnect) |
+| Shift History (days, periods, totals) | `GET /driver/shifts?from=&to=` (≤ 62 days) | [gps § 8](gps.md#8-shift-history-get-drivershifts) |
 | Employment History | `GET /driver/companies` | [auth § 10.1](auth.md#101-list-companies-get-drivercompanies) |
 | My Vehicle Today, Vehicle History | `GET /driver/vehicle`, `GET /driver/vehicle/history` | [vehicle § 1, 4](vehicle.md#1-my-vehicle-today-get-drivervehicle) |
 | App Language, Appearance, Larger Text, Date / Time Format | app only (defaults: `GET /driver/config`) | [gps § 1](gps.md#1-app-settings-get-driverconfig) |

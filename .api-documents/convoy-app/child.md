@@ -304,7 +304,7 @@ morning / afternoon** (no CCA bus in child mode). The server picks the leg; the 
 | `late` | "Your bus is running 6 min late" · "New pick-up time about 07:26." | 5+ min late before the child's stop, again at each 5 more minutes; morning ("pick-up") and afternoon ("drop-off") | Bus Changes |
 | `change_today` | "Bus change today" · "Today a different bus: look for PC7475L, not SBA3546K. Same route, same driver." | a different bus or a relief driver on today's leg, from 1 hour before the child's stop | Bus Changes |
 | `coming_up` | "Coming up: this afternoon" · "You will take a different bus: PC7475L. Instead of SBA3546K. Same PM 1 and driver." | the transport company changed the bus or driver of the child's next leg (the Home Coming up card) | Bus Changes |
-| `notice` | "Notice from SimpleDrive" · the notice text | a School Bus notice for the child's school / route | always |
+| `notice` | "Notice from SimpleDrive" · the notice text | a School Bus notice to **Students** (Send To ticks Students; V5-B3) for the child's school / route | always |
 | `parent_ok` | "Rachel said OK" · "No afternoon bus for you today. Rachel told the bus." / "Your parent said OK" · "No afternoon bus for you today. The bus company has been told." | a Bus Not Required entry for the afternoon the child asked about appeared (§ 13) | always |
 
 Never: fees, Family, bookings, shuttles, Discover, other children. Nothing is sent for a leg with Bus Not Required.

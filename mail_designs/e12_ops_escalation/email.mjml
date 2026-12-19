@@ -32,7 +32,7 @@
     </mj-section>
     <mj-section>
       <mj-column>
-        <mj-button href="{{alert_url}}" padding="8px 0 24px 0">Open Ops Control</mj-button>
+        <mj-button href="{{alert_url}}" padding="8px 0 24px 0">Open Ops Overview</mj-button>
       </mj-column>
     </mj-section>
     <mj-include path="../layout/footer.mjml" />

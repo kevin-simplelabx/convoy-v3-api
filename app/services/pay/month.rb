@@ -2,7 +2,7 @@
 # Pay::Engine on each part, then adds them up. One scheme for the whole month gives one part.
 module Pay
   class Month < ApplicationService
-    Result = Struct.new(:month, :total, :parts, :job_pay, :trips, keyword_init: true)
+    Result = Struct.new(:month, :total, :parts, :job_pay, :trips, :rate_from, keyword_init: true)
 
     def initialize(month:, schemes:, jobs:, holidays: nil, routes: [], school_holidays: nil, rejected: 0, from: nil, to: nil, route_days: true)
       @month = month.beginning_of_month
@@ -23,7 +23,7 @@ module Pay
                    routes: @routes, school_holidays: @school_holidays, rejected: @rejected, route_days: @route_days).call
       end
       Result.new(month: @month, total: parts.sum(0.to_d, &:total), parts:, job_pay: parts.map(&:job_pay).reduce({}, :merge),
-                 trips: parts.sum(0.to_d, &:trips))
+                 trips: parts.sum(0.to_d, &:trips), rate_from: parts.map(&:rate_from).reduce({}, :merge))
     end
 
     private

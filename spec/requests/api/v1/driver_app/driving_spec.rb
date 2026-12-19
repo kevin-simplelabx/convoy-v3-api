@@ -412,6 +412,34 @@ RSpec.describe "Driver app driving" do
     expect(response).to have_http_status(:unauthorized)
   end
 
+  it "builds partner_app from the trip's own contractor app (V5-F2) and keeps it only on a sub-contracted trip that requires the app" do
+    eastern = within_tenant(company) { create(:client, name: "Eastern Coaches", kind: :transport_company) }
+    listed = PartnerApp.create!(name: "Eastern Driver", android_package: "sg.eastern.driver", ios_app_id: "1590012345")
+    own = { contractor_app_name: " Eastern Own ", contractor_app_android: "sg.eastern.own", contractor_app_ios: "id7654321" }
+    sub = create_trip(client: eastern, require_contractor_app: true, partner_app_id: listed.id, **own)
+    trip = within_tenant(company) { sub.trip.reload }
+    expect(trip).to have_attributes(partner_app_id: nil, contractor_app_name: "Eastern Own", contractor_app_ios: "7654321")
+
+    travel_to Time.zone.local(2026, 11, 3, 7, 30)
+    act(driver_token("91234567"), sub, :start)
+    expect(json.dig(:data, :partner_app)).to eq(name: "Eastern Own", android_package: "sg.eastern.own", ios_app_id: "7654321", ios_url_scheme: nil)
+
+    within_tenant(company) do
+      trip.assign_attributes(require_contractor_app: false)
+      trip.valid?
+      expect(trip).to have_attributes(contractor_app_name: nil, contractor_app_android: nil, contractor_app_ios: nil)
+
+      plain = build(:trip, client: create(:client), subcontracted: false, require_contractor_app: true, **own)
+      plain.valid?
+      expect(plain.contractor_app_android).to be_nil
+
+      bad = Trip.find(sub.trip_id)
+      bad.assign_attributes(require_contractor_app: true, contractor_app_android: "nodots", contractor_app_ios: "12345")
+      expect(bad).not_to be_valid
+      expect(bad.errors.attribute_names).to include(:contractor_app_android, :contractor_app_ios)
+    end
+  end
+
   it "records the main contractor's app choice after Start and completes a run driven in that app, as Ops Control and Trip History show" do
     eastern = within_tenant(company) { create(:client, name: "Eastern Coaches", kind: :transport_company) }
     app = PartnerApp.create!(name: "Eastern Driver", android_package: "sg.eastern.driver", ios_app_id: "1590012345", ios_url_scheme: "easterndriver://")

@@ -12,11 +12,11 @@ module Dashboard
 
     # key => [section, title, icon, page, link label, [cols, rows], permissions (any of; nil = everyone)]
     WIDGETS = {
-      "otp" => [ "ops", "On-Time Starts", "schedule", "opsctl", "Ops Control", [ 4, 2 ], nil ],
-      "late" => [ "ops", "Late Starts and Missed Pick-ups", "running_with_errors", "opsctl", "Ops Control", [ 2, 2 ], nil ],
+      "otp" => [ "ops", "On-Time Starts", "schedule", "opsctl", "Ops Overview", [ 4, 2 ], nil ],
+      "late" => [ "ops", "Late Starts and Missed Pick-ups", "running_with_errors", "opsctl", "Ops Overview", [ 2, 2 ], nil ],
       "today" => [ "ops", "Trips", "assignment", "trips", "Trips", [ 2, 2 ], nil ],
       "unas" => [ "ops", "Unassigned Trips", "assignment_late", "scheduler", "Scheduler", [ 2, 2 ], nil ],
-      "alerts" => [ "ops", "Open Ops Control Alerts", "notification_important", "opsctl", "Ops Control", [ 2, 2 ], nil ],
+      "alerts" => [ "ops", "Open Ops Control Alerts", "notification_important", "opsctl", "Ops Overview", [ 2, 2 ], nil ],
       "compl" => [ "ops", "Complaints and Incidents", "report", "triphist", "Trip History", [ 2, 1 ], nil ],
       "util" => [ "fleet", "Fleet Utilisation", "speed", "vehicles", "Vehicles", [ 4, 2 ], nil ],
       "off" => [ "fleet", "Vehicles Off the Road", "car_repair", "vehicles", "Vehicles", [ 2, 2 ], nil ],

@@ -91,16 +91,32 @@ RSpec.describe "Trip form fixes (V4-B4)" do
       expect(json[:data]).to include(start_time: "23:40", end_time: "00:20", ends_next_day: true)
     end
 
-    it "refuses times that go back, or a pick-up / drop-off with no time, in plain words" do
+    it "allows a pick-up time with no drop-off time: the end stays from end_time" do
+      save(ad_hoc(start_time: "07:00", end_time: "09:30", stops_attributes: stops("08:15", nil, nil)))
+      expect(response).to have_http_status(:created), json.inspect
+      expect(json[:data]).to include(start_time: "08:15", end_time: "09:30")
+
+      save(ad_hoc(start_time: "07:00", end_time: "09:30", stops_attributes: stops("08:15", "08:40", nil)))
+      expect(response).to have_http_status(:created), json.inspect
+      expect(json[:data]).to include(start_time: "08:15", end_time: "09:30")
+    end
+
+    it "still checks the order of the times given and that the end differs from the start" do
+      save(ad_hoc(end_time: "09:30", stops_attributes: stops("08:15", "08:00", nil)))
+      expect(response).to have_http_status(:unprocessable_content)
+
+      save(ad_hoc(end_time: "08:15", stops_attributes: stops("08:15", nil, nil)))
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(json.dig(:error, :message)).to include("must be different from the start time")
+    end
+
+    it "refuses times that go back, or a pick-up with no time, in plain words" do
       save(ad_hoc(stops_attributes: stops("08:00", "08:30", "08:10")))
       expect(response).to have_http_status(:unprocessable_content)
       expect(json.dig(:error, :message)).to include("The time at MBC (08:10) is before the time at Alexandra (08:30). Stop times must not go back")
 
       save(ad_hoc(stops_attributes: stops(nil, "08:30", "09:00")))
       expect(json.dig(:error, :message)).to include("Enter the time at the pick-up point, or clear the stop times")
-
-      save(ad_hoc(stops_attributes: stops("08:00", "08:30", nil)))
-      expect(json.dig(:error, :message)).to include("Enter the time at the drop-off point, or clear the stop times")
     end
   end
 
@@ -155,6 +171,28 @@ RSpec.describe "Trip form fixes (V4-B4)" do
       save(shuttle(operator_cost: 100, operator_cost_basis: "hour"))
       expect(response).to have_http_status(:unprocessable_content)
       expect(json.dig(:error, :message)).to include("for a shuttle is per run, per day or per month")
+    end
+  end
+
+  describe "Main contractor's own app (V5-F2)" do
+    let(:contractor) { within_tenant(company) { create(:client, name: "Eastern Coaches", kind: :transport_company) } }
+    let(:own) { { require_contractor_app: true, contractor_app_name: " Eastern Own ", contractor_app_android: "sg.eastern.own", contractor_app_ios: "id7654321" } }
+
+    it "saves the typed app on a sub-contracted trip that requires it, with the formats checked" do
+      save(ad_hoc(client_id: contractor.id, **own))
+      expect(json[:data]).to include(subcontracted: true, partner_app_id: nil, contractor_app_name: "Eastern Own", contractor_app_android: "sg.eastern.own", contractor_app_ios: "7654321")
+
+      save(ad_hoc(client_id: contractor.id, **own, contractor_app_android: "nodots", contractor_app_ios: "12345"))
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(json.dig(:error, :details).keys).to include(:contractor_app_android, :contractor_app_ios)
+    end
+
+    it "drops the typed app when the trip does not require it or is not sub-contracted" do
+      save(ad_hoc(client_id: contractor.id, **own, require_contractor_app: false))
+      expect(json[:data]).to include(contractor_app_name: nil, contractor_app_android: nil, contractor_app_ios: nil)
+
+      save(ad_hoc(**own))
+      expect(json[:data]).to include(subcontracted: false, contractor_app_name: nil, contractor_app_ios: nil)
     end
   end
 end

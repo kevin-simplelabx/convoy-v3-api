@@ -1,5 +1,6 @@
-# Live Map board: every bus (own and operator) with its state, last position, device, driver and the run it is on (point
-# reached, next point and ETA), or its next / last run today. `detail` adds the device's health and the run's stops.
+# Live Map board: every bus (own and operator) with its state, last position, device status (ring, V5-D2), device, driver and
+# the run it is on (point reached, next point and ETA), or its next / last run today. `detail` adds the device's health and the
+# run's stops. A bus offline over MAP_CUT stays in the list with `on_map: false`.
 module LiveMap
   class Board
     STATES = %w[on_trip available offline].freeze
@@ -17,7 +18,7 @@ module LiveMap
       lp = vehicle.live_position
       device = lp&.tracking_device || vehicle.tracking_devices.min_by(&:id)
       r[:device] = device && {
-        id: device.id, kind: device.kind, name: device.name, sharing_enabled: device.sharing_enabled,
+        id: device.id, kind: device.kind, name: device.name, source: r.dig(:device, :source), sharing_enabled: device.sharing_enabled,
         report_interval_seconds: device.report_interval_seconds,
         battery_pct: lp&.battery_pct, gps_signal: r[:online] ? lp&.gps_signal : "none", gsm_bars: r[:online] ? lp&.gsm_bars : 0
       }
@@ -34,13 +35,17 @@ module LiveMap
       runs = (@runs[v.id] || []).select { |o| o.date == @now.to_date || o.ends_at > @now.beginning_of_day }
       occ = LiveMap.run_now(runs, @now)
       state = if occ then "on_trip" elsif online then "available" else "offline" end
+      status = lp ? lp.device_status_now(@now) : "offline"
+      device = lp&.tracking_device || v.tracking_devices.min_by(&:id)
       {
-        id: v.id, plate: v.plate, make: v.make, model: v.model, seats: v.seats, ownership: v.ownership, operator: v.operator&.name,
+        id: v.id, plate: v.plate, make: v.make, model: v.model, seats: v.seats, ownership: v.ownership, operator: v.operator&.slice(:id, :name),
         team: v.vehicle_team&.slice(:id, :name, :color), driver: driver(v, occ),
-        state:, online:, on_map: lp.present?,
-        position: lp && { lat: lp.lat, lng: lp.lng, speed_kmh: online ? lp.speed_kmh&.round : 0, heading: lp.heading, recorded_at: lp.recorded_at },
+        state:, online:, on_map: lp.present? && lp.recorded_at > @now - MAP_CUT,
+        device_status: status, alarm_type: status == "alarm" ? lp.alarm_type : nil,
+        position: lp && { lat: lp.lat, lng: lp.lng, speed_kmh: online ? lp.speed_kmh&.round : 0, heading: status == "moving" ? lp.heading : nil,
+                          accuracy_m: lp.accuracy_m&.round, recorded_at: lp.recorded_at },
         last_reported_at: lp&.recorded_at, road: nil,
-        device: (lp&.tracking_device || v.tracking_devices.min_by(&:id))&.slice(:kind, :name),
+        device: device && { kind: device.kind, name: device.name, source: lp&.source || LiveMap::DeviceStatus.source(device) },
         run: occ && run_row(occ, lp),
         next_run: (n = runs.find { |o| o != occ && o.starts_at > @now }) && brief(n).merge(starts_at: n.starts_at),
         last_run: occ ? nil : (l = runs.reverse.find { |o| (o.ended_at || o.ends_at) <= @now }) && brief(l).merge(ended_at: l.ended_at || l.ends_at)

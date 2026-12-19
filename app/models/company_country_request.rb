@@ -62,7 +62,7 @@ class CompanyCountryRequest < ApplicationRecord
   private
 
   def not_the_same
-    errors.add(:to_country, "is where the company is already (#{Country.find(to_country)&.name})") if to_country.present? && to_country == from_country
+    errors.add(:to_country, "is where the company is already (#{Country.lookup(to_country)&.name})") if to_country.present? && to_country == from_country
   end
 
   def one_pending

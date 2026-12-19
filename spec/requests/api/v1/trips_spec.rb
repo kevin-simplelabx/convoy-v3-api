@@ -24,6 +24,20 @@ RSpec.describe "Trips" do
 
   before { sign_in_as(user) }
 
+  describe "stop notes (V5-F1)" do
+    it "saves a driver note and a rider note per stop, trims the rider note, and refuses more than 500 characters" do
+      attrs = base.merge(stops_attributes: [ { position: 0, name: "MBC", use: "pu", driver_note: "Gate code 4412", rider_note: "  Wait at the lobby  " },
+                                             { position: 1, name: "Sentosa", use: "do", rider_note: "   " } ])
+      post api_v1_trips_path, params: { trip: attrs }, as: :json
+      expect(response).to have_http_status(:created), json.inspect
+      expect(json.dig(:data, :stops).map { it.slice(:driver_note, :rider_note) }).to eq([ { driver_note: "Gate code 4412", rider_note: "Wait at the lobby" },
+                                                                                          { driver_note: nil, rider_note: nil } ])
+
+      post api_v1_trips_path, params: { trip: attrs.merge(stops_attributes: [ { position: 0, name: "MBC", use: "pu", rider_note: "x" * 501 }, attrs[:stops_attributes].last ]) }, as: :json
+      expect(response).to have_http_status(:unprocessable_content)
+    end
+  end
+
   describe "Corporate Shuttle add-on" do
     let(:shuttle_attrs) do
       base.merge(kind: "corporate_shuttle", route_label: "OS", days: [ 1, 2, 3, 4, 5 ], end_mode: "never", vehicle_slots_attributes: nil,

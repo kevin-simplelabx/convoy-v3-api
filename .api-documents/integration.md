@@ -33,7 +33,7 @@ The API docs in this folder are the source of truth. Do not invent endpoints, pa
 | `school-bus-parents.md` | School Bus: Families, Registration, Bus Service Requests (Route Fit, first invoice, plan versions), alerts, CCA Rides | When `screen-map.md` links to it |
 | `school-bus-finance.md` | School Bus: Family Bills, Collections, Documents, statements, school operator pay runs; Finance › School Bus Collections | When `screen-map.md` links to it |
 | `school-bus-live.md` | School Bus: School Dashboard (Operations, Finance), Live Ops (session, one run) | When `screen-map.md` links to it |
-| `ops-control.md` | Ops Control: board, rules, Acknowledge, Alert Log | When `screen-map.md` links to it |
+| `ops-control.md` | Ops Overview (was Ops Control): board, trip status / device, trip details + Locate, rules, Acknowledge, Alert Log | When `screen-map.md` links to it |
 | `live-map.md` | Live Map: board, one bus, Trace, Replay | When `screen-map.md` links to it |
 | `geo.md` | Geo: postal code and place search (the OneMap token stays on the server) | When a screen looks up a postal code or a place name |
 | `finance.md` | Finance: client invoices, documents, operator payments, vehicle financials, finance settings | When `screen-map.md` links to it |
@@ -188,7 +188,7 @@ page always opens the School Dashboard, so Route Costs live on the School Dashbo
 | `plans`, `feas` | School Bus: Route Plans, Feasibility Studies | `/routing/settings`, `/schools/:id/routing_runs`, `/schools/:id/plans`, `/plans/:id`, `/routes/:id`, `/feasibility_studies` | [screen-map](convoy-os/screen-map.md#school-bus-schools--year-setup) |
 | `families`, `reg`, `applications`, `cca` | School Bus: Families, Registration, Bus Service Requests, CCA Rides | `/schools/:id/families`, `/families/:id`, `/academic_years/:id/registration`, `/schools/:id/bus_requests`, `/bus_requests/:id`, `/bus_requests/alerts`, `/schools/:id/cca_rides` | [screen-map](convoy-os/screen-map.md#school-bus-schools--year-setup) |
 | `library`, `assign` | School Bus: Stop Library, Stop Assignment | `/stops`, `/schools/:id/stops`, `/schools/:id/stop_assignment`, `/stop_photo_requests` | [screen-map](convoy-os/screen-map.md#school-bus-schools--year-setup) |
-| `opsctl` | Ops Control | `/ops_control`, `/ops_control/log`, `/ops_control/runs/:id/acknowledge` | [screen-map](convoy-os/screen-map.md#ops-control) |
+| `opsctl` | Ops Overview | `/ops_control`, `/ops_control/log`, `/ops_control/runs/:id`, `/ops_control/runs/:id/acknowledge` | [screen-map](convoy-os/screen-map.md#ops-overview) |
 | `livemap` | Live Map | `/live_map`, `/live_map/vehicles/:id`, `/live_map/runs/:id/track` | [screen-map](convoy-os/screen-map.md#live-map) |
 | `cinv`, `cfdocs`, `cfpay`, `vehfin`, `finset` | Finance pages | `/finance/...` | [screen-map](convoy-os/screen-map.md#finance) |
 | `cfcol` | Finance › School Bus Collections | `/finance/school_collections` | [school-bus-finance § 6](convoy-os/school-bus-finance.md#6-company-finance-pages) |

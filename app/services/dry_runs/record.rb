@@ -33,6 +33,23 @@ module DryRuns
     def shuttle? = source&.corporate_shuttle? || false
     def school_run? = source&.school_run? || false
 
+    # Time the original trip's stop has now (minutes; the first stop falls back to the trip's start), nil with no original stop.
+    def current_min(row)
+      found = source_stop_of(row.stop)
+      found && (found.scheduled_time || (row.equal?(stops.first) ? source.start_time : nil))
+    end
+
+    # What "Use These Times" fills in: the original's first stop time plus the driven gaps (by dry run stop id). Empty until the
+    # first stop is driven; a stop that was not driven is left out.
+    def prefill_times
+      driven = stops.select { it.arrived_min && source_stop_of(it) }
+      first = driven.first
+      return {} unless source && first
+
+      base = source_stop_of(first).scheduled_time || source.start_time
+      driven.to_h { [ it.stop.id, base + (it.arrived_min - first.arrived_min) ] }
+    end
+
     # A stop the original trip still has (the one it was copied from).
     def source_stop_of(stop)
       found = stop.source_stop

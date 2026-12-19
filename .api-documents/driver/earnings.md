@@ -8,7 +8,7 @@ Drivers in the Driver App**). The statement of an earlier month is data: the app
 itself (no PDF from the server).
 
 1. [When to show the row](#1-when-to-show-the-row-get-driverconfig)
-2. [The month](#2-the-month-get-driverearningsmonth)
+2. [The month](#2-the-month-get-driverearningsmonth2026-11)
 3. [Statement](#3-statement-earlier-months)
 4. [Errors](#4-errors)
 

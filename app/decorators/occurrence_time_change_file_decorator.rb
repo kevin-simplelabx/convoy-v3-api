@@ -1,0 +1,2 @@
+class OccurrenceTimeChangeFileDecorator < ApplicationDecorator
+end
