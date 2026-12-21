@@ -4,6 +4,22 @@ Changes to existing Convoy OS endpoints made while building other apps (Convoy D
 on (renamed, removed or changed fields and endpoints). New optional fields are not listed here; they are in the menu
 documents. Newest first. Each item: what changed, before → after, and what the front-end has to do.
 
+## 21/12/2026 — API-ISSUES #50: v8 notes are built
+
+`#50` was written against `a921dba`; all six parts are in `5eea223` (V6-A1 … V6-E3, the 21/12 sections below). Not on staging
+until the next deploy. Where the API differs from the note:
+
+| # | #50 part | Answer | Front-end |
+| --- | --- | --- | --- |
+| 1 | Status: Off Shift / Location Off on Live Map rows | Built ([V6-B2](#21122026--live-map-off-shift-and-location-off-v6-b2)): `device_status` `off_shift` / `location_off`, `location_off { reason, since }`, `off_shift_since`. `reason` is `perm` \| `svc` \| `signal` \| `app`; `bg` and `saver` are **not** Location Off, they show only in the vehicle's `device.driver_report` | Why / What to Do from `reason`; troubleshooting lines from `driver_report` |
+| 2 | Parent: POST / DELETE "on the trip" | On the **occurrence**: `POST` / `DELETE /occurrences/:id/parent_link` (one link per trip × slot), drawer `parent_link`; public page `link_type: series`, `410` when off, `429` with `retry_after` ([V6-D1](#21122026--school-run-parent-tracking-link-v6-d1)) | Call from the drawer; `422 not_series` for a one-off run |
+| 3 | Vehicle: `vt`; types `min`, `vip`, `body` | Named `vehicle_type_id` (+ `vehicle_type`, `vehicle_type_suggested`); types `min_seats`, `vip`, `body_seats`, `seats_text`, `short` ([V6-A3](#21122026--vehicle-type-on-each-bus-v6-a3)) | Use these names. The type is **editable** on the vehicle form, not read only |
+| 4 | Reader: attach without filling (`fill: false`) | No flag: attaching **never** fills now and `meta.filled` is gone ([V6-A1](#21122026--log-card-make--model-tidied-nothing-filled-on-upload-v6-a1), [V6-A2](#21122026--insurance-nothing-filled-when-a-file-is-added-v6-a2)). Make / model tidied on the server; insurance `result` already has `chassis_number` and `plate` | Review table, then `PATCH` the ticked values; drop `vhCase` |
+| 5 | Plan: three bands, records first, `team` | Built ([V6-E1](#21122026--plan-goals-and-costs-three-bus-sizes-records-first-v6-e1), [V6-E2](#21122026--plan-board-fields-for-the-filters-v6-e2)); old keys `small` / `big` / `source` / `small_max_seats` removed (no aliases); energy `source` `log` → `records`, `rate` → `standard` | Switch to `s` / `m` / `b`, `use_records`, `reason`; Team filter from `columns[].team` |
+| 6 | Pay: `by` / `at`, lock past rows and starts over a month back | Named `set_by` / `set_at` (+ `can_edit`); ended rows `422 ended`; start back at most 1 month ([V6-C1](#21122026--pay-scheme-assignments--pay-rate-overrides-who-set-them-ended-rows-locked-v6-c1)) | Use these names; Edit / Delete only while `can_edit` |
+
+The Driver app side of part 1 is driver `fe-updates.md` 21/12 (API-ISSUES #50).
+
 ## 21/12/2026 — Empty pages: `meta.total` on Notices and Bus Change Notices (V6-E3)
 
 New field only; nothing removed. Docs: [trips.md § Notices](trips.md#2-notices-page), [bus-change-notices.md § 2](bus-change-notices.md).

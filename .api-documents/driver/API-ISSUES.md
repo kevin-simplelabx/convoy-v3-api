@@ -4,10 +4,8 @@ Mismatches between the Driver app API on staging (https://convoy-api-staging.con
 (convoy-v3-api/.api-documents/driver/). Each endpoint is called on staging before it is wired; the scrubbed answers are
 kept as test fixtures in test/fixtures/. The backend answers in fe-updates.md.
 
-Last re-checked 2026-12-09 (afternoon) against convoy-v3-api aad7722: #46 (push sound) answered and documented
-(notifications.md § 5.3), #45 (live flight status) postponed by the backend until a paid flight-status plan is bought.
-**Open: 2** (#47, #48: v6 design notes of 14/12 waiting on API, logged 15/12; convoy-v3-api still at 964e796). The next
-issue is #49 (#42–#44 were dropped 03/12).
+Last re-checked 2026-12-21 against convoy-v3-api a921dba (08f7291 "Update API for v18-12-2026" on staging). **Open: 0.**
+#45 (live flight status) stays postponed by the backend. #49 (v7 notes) is answered and built (21/12); #50 lists what the v8 note waits for. The next issue is #51 (#42–#44 were dropped 03/12).
 #22–#34 (design changes 24–29/11) are answered and live on staging; the app work they need is under
 [Breaking now](#breaking-now-the-api-of-0112-already-on-staging). App-side gaps (the API has it, the app doesn't use it
 yet) and features of the old app are under [Gaps](#gaps-app-side-2611). What is still to do, in one list:
@@ -24,33 +22,60 @@ New issues go here, newest on top, in the integration.md § 9 format:
     Doc says: <doc>.md § x — what the doc says, and what the app does meanwhile
     ```
 
-## 48. Vehicle assigned: push and sheet (15/12, waiting on API)
+## 50. Waiting on API: v8 driver status (21/12)
+
+The v8 prototype (`ConvoyTransportSystemHtmlv8/changes/2026-12-19-driver-report-shift-and-location.md`) has the app
+report shift and location problems at once. convoy-v3-api origin/v3 is still e4aa2b8: no endpoint yet.
+
 ```
-Endpoint: none yet. Change note 2026-12-14-driver-vehicle-assigned-notice.md (v6 prototype, handoff 14/12)
-Asks:     when Convoy OS sets the driver as a vehicle's Default Driver, a push and a bell line
-          ("Vehicle assigned: PD3318K") with a kind the app can open as a sheet: plate, model, company, from date,
-          first vehicle or not ("Your vehicle is ready" / "New vehicle assigned"). Take Over Now opens the handover
-          inspection; Later keeps Take Over on Drive (the assignment in the driver's data already drives that).
-          Also a live update (runs_changed or a new frame) so an open app shows it without a refresh.
-App:      not built. Strings are in the prototype's driver-i18n.js ("Vehicle assigned: {p}", "Your vehicle is
-          ready", "New vehicle assigned", "{co} assigned you this vehicle from {d}.").
+Wanted:  POST /drivers/me/status { shift: bool, loc: ok|perm|bg|svc|signal|saver, perm: { loc: off|approx|precise,
+         always, batt, notif }, at }  (on every change, then every 5 min while On Shift; Off Shift once)
+Server:  loc 'app' when an On Shift phone sends nothing for 3 min but its push channel is alive; Offline stays 10 min.
+         Convoy OS Live Map shows Off Shift / Location Off (+ Why, What to Do) from the latest message.
+App:     built (services/driver_status.dart, notifiers/driver_status_notifier.dart, driverStatusProvider); the message
+         is logged ("driver_status:") and kept in prefs driver_status_pending until DriverStatusNotifier.endpointLive
+         is set.
 ```
 
-## 47. Dry runs (15/12, waiting on API)
+## 49. v7 design notes (18/12): answered 19–20/12, built 21/12
+
+convoy-v3-api 08f7291 (driver/fe-updates.md, 19–20/12) answered all three; also on staging. Built:
+
 ```
-Endpoint: none yet. Change notes 2026-12-14-driver-dry-run.md ("How dry run results reach Convoy OS") and
-          2026-12-14-os-dry-run-trip.md (v6 prototype, handoff 14/12)
-Asks:     on the run: route type 'dry_run' and dry {goal learn|time, asked [stop ids], due 'YYYY-MM-DDTHH:MM' | null,
-          note, of}; no passengers, price or client.
-          briefed_at once, when the driver taps Got It (the note names the field but no call)
-          POST /driver/runs/:id/dry/photos   multipart stop_id, taken_at, image (Retake replaces the stop's photo)
-          PUT  /driver/runs/:id/dry/stops/:stop_id {note} ("" clears) or {miss: nosafe|blocked|other}
-          POST /driver/runs/:id/dry/done {done_at} after complete; answers once every queued photo, note and time
-          has arrived (the app shows "Sending..." in Finished until then)
-          (The note writes /trips/{tripId}/dry/...; the app's runs live under /driver/runs, so these paths are a
-          guess for the backend to name.)
-App:      not built (no mock data in the app). Arrive / leave / skip times already go as trip events. Photos and
-          notes would ride the offline queue like attendance; camera only, no gallery.
+Time change   run time_change {from, to, note, by, at}; bell kind time_changed. Amber chip on the Drive card and Trip
+              Details, banner with Why / Changed by (TripTagsWidget, TimeChangeBanner).
+Shift log     Breaking: shift.changed_at is now since (read from both, so a cached session still works). PUT /driver/shift
+              takes source (manual | reminder) and event_id; offline changes wait in order (prefs shift_pending is a list)
+              and replay with the same event_id. GET /driver/shifts: Account › Shift History (row: "Today X h Y min"; page:
+              each day's periods "06:12 – now", "21:30 – midnight", and the total). lat / lng / trip_id are not taken:
+              the server records trip and disposal starts itself.
+Regions       GET /driver/regions (public): openRegionsProvider, read on each Select your region, kept in prefs
+              open_regions; 422 region_closed on sign-in sends the driver back to Select your region.
+Also          403 suspended on sign-in shows the server's message (no change needed); GPS points send approximate and
+              mock (V5-D2); partner_app from an app typed on the trip already works (name may be null, no iOS scheme).
+```
+
+### Old request (18/12)
+
+
+The v7 prototype (`ConvoyTransportSystemHtmlv7/changes/`, notes of 17–18/12) needs data the API does not send yet
+(convoy-v3-api origin/v3 e4aa2b8 adds only the geo proxy). The UI parts that need no new data are built.
+
+```
+Time change for one date (note 2026-12-17-driver-time-change-warning)
+  Wanted:  route.time_change { from, to, note, by, at } on the run for that date; bell kind time_change
+           ("Time changed: <date>", opens the trip)
+  App:     not built (amber Time changed chip "was 13:00", Trip Details banner with Why / Changed by)
+
+Shift log (note 2026-12-18-driver-shift-log, os-driver-shift-log)
+  Wanted:  each change recorded with lat / lng / trip_id (POST /driver/shift { on, at, lat?, lng?, trip_id? }, or the
+           same fields on PUT /driver/shift), and a read of the driver's history (days, periods, totals)
+  App:     "since 06:12" under the switch is built from session.shift.changed_at (14bc4dd); the Account › Shift
+           History row and page wait for the history read
+
+Regions open for sign-up (note 2026-12-17-driver-region-coming-soon)
+  Wanted:  the platform's open regions, readable before sign-in (Convoy Admin › Regions)
+  App:     openRegionsProvider is SG only until then (adf1aa1); closed regions show Coming soon
 ```
 
 ## Left to do (02/12)
@@ -214,3 +239,5 @@ All checked on staging. Numbers are kept so `API-ISSUES #N` references in old co
 | 41 | Before You Go | `not_riding[].position` live 03/12 (Siti's 1841: Tan Wei Ling at 0); not in the docs yet. App: matches by position, by name only without it (03/12) |
 | 45 | Runs | Live flight status `airport.live { eta, status, late, landed }`: postponed 09/12 (no free flight-status plan allows commercial use; waits for a paid one, backend backlog; same shape when built). App: the On Route flight card shows the planned flight, "Lands …" and the wait; the live chip and "Est. landing" appear once `airport.live` is sent |
 | 46 | Notifications | Push sound live 09/12 (aad7722, notifications.md § 5.3): `run_assigned`, `run_changed`, `run_cancelled`, `run_removed` and Acknowledge notices carry Android `channel_id` `trip_alerts` + `sound` `alert_new_trip` and APNs `alert_new_trip.caf`; other kinds keep `default`. App: channel and files ship (0cb302f); in front the bell rings only for pushes with that sound (push.dart `_alerting`, 09/12) |
+| 47 | Dry runs | Answered 16/12 (V4-D2, driving.md § 15): `kind: "dry_run"` + `dry_run` block, `/driver/runs/:id/dry/briefed`, `dry/photos`, `PUT dry/stops/:stopId`, `dry/done`. App: built (cda29a6), checked on iOS and Android against throwaway staging dry runs |
+| 48 | Vehicle assigned | Answered 16/12 (V4-A3, vehicle.md § 5): bell kind `vehicle_assigned` + push. App: sheet once per line, Take Over Now opens Switch Vehicle (16/12) |

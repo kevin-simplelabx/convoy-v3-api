@@ -2,6 +2,22 @@
 
 Things the app does by itself (no server field or call) and changes the app has to act on. Newest first.
 
+## 21/12/2026 — API-ISSUES #50: driver status (v8 note) is built
+
+`#50` was written against `a921dba`; the status message is in `5eea223` (V6-B1, section below). Not on staging until the next
+deploy. It differs from the note in four places:
+
+| # | #50 note | Answer | Front-end |
+| --- | --- | --- | --- |
+| 1 | `POST /drivers/me/status` | `POST /driver/status` (every Driver app path is singular `/driver`) ([gps § 6](gps.md#6-status-message-post-driverstatus)) | Change the URL; turn `DriverStatusNotifier.endpointLive` on once staging has it |
+| 2 | Every 5 min while On Shift | Every **2 min**: `gps.status_seconds` (120) in `GET /driver/config` | Read the timer from the config |
+| 3 | Not in the note | `POST /driver/shift/still_here` and `gps.network_fix_seconds` are **removed** (404) | Delete the Still here timer and the 15-minute network fix |
+| 4 | Not in the note | iOS parked mode cancels the location stream, so iOS suspends the app and the 2-minute message stops: the office sees Location Off after 3 min, Offline after 10 | Keep a wake-up (significant change / region monitoring / low-power stream) while On Shift |
+| 5 | Server marks `app` when silent 3 min with a live push token; Offline 10 min | Built as asked (V6-B2, Convoy OS Live Map) | Nothing in the app |
+
+Body, answer (`{ recorded, shift }`) and the 422s are as in gps § 6. The rows of the old-app table in API-ISSUES (forced update,
+passenger count on GPS points, road ETA) are not planned and need no API.
+
 ## 21/12/2026 — Status message replaces Still here (V6-B1)
 
 **Breaking for the parked-phone code:** `POST /driver/shift/still_here` and `gps.network_fix_seconds` are removed (nothing is released yet).
