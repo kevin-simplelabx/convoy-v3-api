@@ -143,4 +143,26 @@ RSpec.describe Roads do
       expect(m[:min][0][1]).to eq(described_class.legs([ [ a, b ] ]).first[:min])
     end
   end
+
+  describe ".geometry" do
+    it "asks /route through every point for the full road line (V6-D1)" do
+      stubs.get(%r{/route/v1/driving/}) do |env|
+        calls << env.url.to_s
+        [ 200, {}, { code: "Ok", routes: [ { distance: 9000, duration: 900, geometry: "_p~iF~ps|U_ulLnnqC" } ] }.to_json ]
+      end
+      expect(described_class.geometry([ a, b, b, c ])).to eq("_p~iF~ps|U_ulLnnqC")
+      expect(calls.first).to include("103.8,1.3;103.85,1.35;103.9,1.4").and include("overview=full")
+      expect(RoadLeg.count).to eq(0)
+    end
+
+    it "gives no line (never a straight one) when OSRM fails, finds no road or there is one point" do
+      stubs.get(%r{/route/}) { [ 400, {}, { code: "NoRoute" }.to_json ] }
+      expect(described_class.geometry([ a, b ])).to be_nil
+      expect(described_class.geometry([ a ])).to be_nil
+      stubs.instance_variable_get(:@stack).clear
+      stubs.get(%r{/route/}) { [ 500, {}, "{}" ] }
+      expect(described_class.geometry([ a, c ])).to be_nil
+      expect(described_class.down_until).to be > Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    end
+  end
 end

@@ -11,6 +11,7 @@ module DatedAssignment
     audited associated_with: :driver
 
     belongs_to :driver
+    belongs_to :set_by, class_name: "User", optional: true
 
     validates :starts_on, presence: true, uniqueness: { scope: :driver_id, message: "already has an assignment" }
     validate :start_not_too_early, if: -> { starts_on && will_save_change_to_starts_on? }
@@ -22,11 +23,19 @@ module DatedAssignment
   class_methods do
     def min_start = Date.current - BACKDATE
 
-    # Each row ends the day before the next one starts (when open or overlapping).
-    def recut!(driver_id)
-      rows = where(driver_id:).order(:starts_on).to_a
+    # Each row ends the day before the next one starts (when open or overlapping). A next row that starts in the past
+    # takes over days that already happened, so that cut is saved through callbacks and lands in the Audit Log (Q15).
+    def recut!(driver_id, today = Date.current)
+      rows = where(driver_id:).includes(:driver).order(:starts_on).to_a # the audit is saved with the driver
       rows.each_cons(2) do |a, b|
-        a.update_columns(ends_on: b.starts_on - 1) if a.ends_on.nil? || a.ends_on >= b.starts_on # rubocop:disable Rails/SkipsModelValidations
+        next unless a.ends_on.nil? || a.ends_on >= b.starts_on
+
+        if b.starts_on < today
+          a.ends_on = b.starts_on - 1
+          a.save!(validate: false)
+        else
+          a.update_columns(ends_on: b.starts_on - 1) # rubocop:disable Rails/SkipsModelValidations
+        end
       end
     end
   end
@@ -37,6 +46,10 @@ module DatedAssignment
 
     ends_on && ends_on < today ? "ended" : "current"
   end
+
+  # An ended row (end date before today) is a read-only log: no edit, no delete; Duplicate starts a new one.
+  def ended?(today = Date.current) = ends_on.present? && ends_on < today
+  def can_edit?(today = Date.current) = !ended?(today)
 
   private
 

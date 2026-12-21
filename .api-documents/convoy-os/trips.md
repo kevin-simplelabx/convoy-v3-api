@@ -125,7 +125,8 @@ Order: Active and Scheduled, soonest start first; Ended, latest end first.
 | Sent | each `sent[]`: "`recipients` push / SMS sent `at`" (per audience; `delivered: false` = recorded only) |
 | Status badge | `state`: `active` Active (success), `scheduled` Scheduled (info), `ended` Ended (neutral) |
 
-`meta.counts` are the tab numbers (the search applies, the tab does not).
+`meta.counts` are the tab numbers (the search applies, the tab does not). `meta.total` = every notice of the company with no
+filter, search or tab: `0` → "No notices yet", `total > 0` and no rows → "No notices match".
 
 | Button | Shown when | Call |
 | --- | --- | --- |
@@ -165,7 +166,7 @@ Every card (no paging): default first, then active, then archived, by name.
 { "data": [
   { "id": 1, "name": "Standard Rates", "description": "Default pricing for client bookings", "default_card": true,
     "archived": false, "archived_at": null, "lock_version": 0, "periods_count": 4, "clients_count": 12,
-    "vehicle_types": [ { "id": 3, "name": "13-seater", "seats": 13 }, { "id": 5, "name": "45-seater", "seats": 45 } ] }
+    "vehicle_types": [ { "id": 3, "name": "Minibus", "seats": 13, "min_seats": null, "vip": false, "short": "Minibus 13 seats" }, { "id": 5, "name": "Coach", "seats": 45, "min_seats": null, "vip": false, "short": "Coach 45 seats" } ] }
 ] }
 ```
 
@@ -193,7 +194,7 @@ The card in the **same shape the create / update body uses**, plus `clients` and
 { "data": {
   "id": 1, "name": "Standard Rates", "description": "Default pricing for client bookings", "default_card": true, "archived": false,
   "lock_version": 3, "vehicle_type_ids": [3, 5],
-  "vehicle_types": [ { "id": 3, "name": "13-seater", "seats": 13 }, { "id": 5, "name": "45-seater", "seats": 45 } ],
+  "vehicle_types": [ { "id": 3, "name": "Minibus", "seats": 13, "min_seats": null, "vip": false, "short": "Minibus 13 seats" }, { "id": 5, "name": "Coach", "seats": 45, "min_seats": null, "vip": false, "short": "Coach 45 seats" } ],
   "wait_free_minutes": 10, "wait_fee": "15.0", "wait_block_minutes": 15,
   "meet_and_greet": true, "meet_and_greet_fee": "25.0",
   "distance_pricing": true,
@@ -1093,6 +1094,21 @@ with `require_contractor_app: true` **and** `subcontracted: true`, else it saves
 
 **Customer site.** "Add as a Site of [customer]": `POST /clients/:client_id/sites { client_site: { name, address, lat, lng, client_end_customer_id } }`
 ([clients.md § 2.1](clients.md#21-sites)).
+
+## Main Contractor + Customer on the trip form (V6-D2)
+
+New Trip / Edit Trip (`POST /trips`, `PATCH /trips/:id`). The two fields use existing keys, nothing new is stored:
+
+| Main Contractor field | Customer field | Keys sent |
+| --- | --- | --- |
+| "[Your company] (us)" | one of your clients (Add New Client at the end) | `client_id` = the customer, `subcontracted: false` |
+| a Transport Company client | that company's customer (Not Known, Add New Customer) | `client_id` = the transport company, `subcontracted: true`, `client_end_customer_id` (a saved customer) or `service_for` (typed text; `client_end_customer_id` null) |
+
+- Lists: Main Contractor = `GET /clients?q[kind_eq]=transport_company`; Customer when it is us = `GET /clients?q[kind_not_eq]=transport_company`; when it is another company = `GET /clients/:id/end_customers`.
+- "You bill …" line: `client_id` is always who you bill (the customer when it is us, the transport company otherwise); the FE writes the text.
+- **Rule (422 on `subcontracted`):** `subcontracted: true` needs a client that is a transport company. Corporate Shuttle and Dry Run always save `subcontracted: false` (single Client field). Checked only when `subcontracted` or `client_id` changes, so a saved trip with a transport company and `false` stays editable (no migration).
+- **Not sub-contracted** (us): the server saves `service_for`, `client_end_customer_id`, `contractor_contact_name` / `_phone` as `null` and `require_contractor_app` as `false` (and then the app fields as before). When a saved trip turns from a transport company back to us the `client_site_id` is cleared too, unless the same request sends a site (the site belongs to the main contractor's customer). The FE should send the cleared values itself when the user switches, so the form matches the answer.
+- **Trip Label:** no server default. The FE fills it with the customer's name on a new trip until typed in; a blank label stays blank (null cannot tell "Leave Blank" from "not typed"). `title` (Trip Name) still defaults on the server as before.
 
 ## Trip form fixes (V4-B4)
 

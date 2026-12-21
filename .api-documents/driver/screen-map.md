@@ -29,7 +29,7 @@ carry `{ client_id, at }` ([driving.md § 1](driving.md#1-how-every-action-works
 | Header plate | `GET /driver/vehicle` → `current.plate` | [vehicle § 1](vehicle.md#1-my-vehicle-today-get-drivervehicle) |
 | Bell with red dot | `GET /driver/notifications` → `meta.unread` | [notifications § 1](notifications.md#1-the-bell-get-drivernotifications) |
 | Switch Vehicle card | `GET /driver/runs` → `meta.vehicle_switches` | [vehicle § 2](vehicle.md#2-the-switch-vehicle-card-on-drive) |
-| On Shift / Off Shift switch, "since …" | `PUT /driver/shift { on, at, source, event_id }`; parked heartbeat `POST /driver/shift/still_here` | [gps § 5](gps.md#5-on-shift--off-shift-put-drivershift), [§ 6](gps.md#6-still-here-post-drivershiftstill_here) |
+| On Shift / Off Shift switch, "since …" | `PUT /driver/shift { on, at, source, event_id }`; status message `POST /driver/status` (every 2 min while On Shift) | [gps § 5](gps.md#5-on-shift--off-shift-put-drivershift), [§ 6](gps.md#6-still-here-post-drivershiftstill_here) |
 | Card chip **Time changed** "was …" | run `time_change` | [runs § 1](runs.md#1-drive-the-days-runs-get-driverruns) |
 | Floating on-going trip (every tab) | `GET /driver/runs/on_going` | [runs § 3](runs.md#3-the-on-going-trip-get-driverrunson_going) |
 | GPS strip (location off), Internet / GPS dots | app only (phone permissions) | — |

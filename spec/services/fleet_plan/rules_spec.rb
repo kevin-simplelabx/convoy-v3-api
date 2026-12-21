@@ -1,12 +1,19 @@
 require "rails_helper"
 
-# V4-F1: Plan's cost and goal rules, ported from the prototype's logic/tests.js (the 'plan: ...' tests). No database.
+# V4-F1 / V6-E1: Plan's cost and goal rules, ported from the prototype's logic/tests.js (the 'plan: ...' tests, incl. the three size
+# bands and records first of 19/12/2026). No database.
 RSpec.describe FleetPlan::Rules do
   let(:config) { FleetPlan::Config.default }
   let(:goal) { ->(**attrs) { Struct.new(:target, :stretch_pct, :fixed_monthly, keyword_init: true).new(**attrs) } }
 
-  it "targets by size (15 seats or fewer = small), a bus's own target wins" do
-    expect([ 13, 15, 16, 49 ].map { described_class.target(config, nil, it) }).to eq([ 7500, 7500, 10_000, 10_000 ])
+  it "three size bands: up to 15, 16-35, 36 and up (above 55 counts as 36+)" do
+    expect([ 0, 15, 16, 35, 36, 55, 60 ].map { described_class.size(it) }).to eq(%i[s s m m b b b])
+  end
+
+  it "targets by size band, 16-35 follows the 36+ target until it has its own; a bus's own target wins" do
+    expect([ 13, 15, 16, 30, 49 ].map { described_class.target(config, nil, it) }).to eq([ 7500, 7500, 10_000, 10_000, 10_000 ])
+    expect(described_class.target(config.with_settings(target_mid: 8500), nil, 30)).to eq(8500)
+    expect(described_class.target(config.with_settings(target_mid: 8500), nil, 40)).to eq(10_000)
     expect(described_class.target(config, goal.(target: 9000.to_d), 13)).to eq(9000)
   end
 
@@ -51,47 +58,75 @@ RSpec.describe FleetPlan::Rules do
   end
 
   describe ".fixed_standard" do
-    it "sample 13-seater: instalment 3200 + insurance 2000/yr + road tax 600/yr; big buses are empty until set" do
-      expect(described_class.fixed_standard(config, nil, 13)[:total]).to eq(3416.67)
-      expect(described_class.fixed_standard(config, nil, 23)[:total]).to eq(0)
-      big = config.with_settings(fixed: { "instalment" => { big: 4500 }, "parking" => { big: 300 } })
-      expect(described_class.fixed_standard(big, nil, 23)[:total]).to eq(4800)
+    # Use Records is off in these first cases, so only the standard counts (records first is tested below).
+    let(:std) { config.with_settings(fixed: FleetPlan::LINES.keys.to_h { [ it, { use_records: false } ] }) }
+
+    it "sample 13-seater: instalment 3200 + insurance 2000/yr + road tax 600/yr; the bigger bands are empty until set" do
+      expect(described_class.fixed_standard(std, nil, 13)[:total]).to eq(3416.67)
+      expect(described_class.fixed_standard(std, nil, 23)[:total]).to eq(0)
+      big = std.with_settings(fixed: { "instalment" => { b: 4500 }, "parking" => { b: 300 } })
+      expect(described_class.fixed_standard(big, nil, 40)[:total]).to eq(4800)
+      expect(described_class.fixed_standard(big, nil, 23)[:total]).to eq(0)
+    end
+
+    it "16-35 takes its own band; a Config with no 16-35 figures at all reads the 36+ ones (older settings)" do
+      cfg = std.with_settings(fixed: { "instalment" => { m: 4000, b: 4500 } })
+      expect(described_class.fixed_standard(cfg, nil, 23)).to include(total: 4000, band: :m)
+      older = std.with(fixed: std.fixed.transform_values { it.merge(m: nil) }).with_settings(fixed: { "instalment" => { b: 4500 } })
+      expect(described_class.fixed_standard(older, nil, 23)[:total]).to eq(4500)
     end
 
     it "a bus's own monthly figure wins" do
-      r = described_class.fixed_standard(config, goal.(fixed_monthly: 4000.to_d), 13)
+      r = described_class.fixed_standard(config, goal.(fixed_monthly: 4000.to_d), 13, records: { "insurance" => 150.to_d })
       expect(r).to include(total: 4000, own: true)
-      expect(r[:parts]).to eq([ { line: "bus", label: "This bus", amount: 4000, source: "own" } ])
+      expect(r[:parts]).to eq([ { line: "bus", label: "This bus", amount: 4000, source: "own", reason: nil, band: :s, window_months: nil } ])
     end
 
-    it "a line set to take records uses the bus's records when it has them, else the standard; standard-only lines ignore records" do
-      cfg = config.with_settings(fixed: { "insurance" => { small: 2400, source: "records" }, "gps" => { small: 30 } })
-      expect(described_class.fixed_standard(cfg, nil, 13, records: { "insurance" => 150.to_d, "gps" => 99.to_d })).to include(total: 3200 + 150 + 50 + 30, own: false)
-      expect(described_class.fixed_standard(cfg, nil, 13, records: {})[:total]).to eq(3200 + 200 + 50 + 30)
-      parts = described_class.fixed_standard(cfg, nil, 13, records: { "insurance" => 150.to_d })[:parts]
-      expect(parts.find { it[:line] == "insurance" }).to include(amount: 150, source: "records")
+    it "records first: a line uses the bus's records unless Use Records is off; the standard backs it up when there are none" do
+      cfg = config.with_settings(fixed: { "insurance" => { s: 2400 }, "road_tax" => { s: 0 } })
+      expect(described_class.fixed_standard(cfg, nil, 13, records: { "insurance" => 150.to_d })[:total]).to eq(3350)
+      off = cfg.with_settings(fixed: { "insurance" => { use_records: false } })
+      expect(described_class.fixed_standard(off, nil, 13, records: { "insurance" => 150.to_d })[:total]).to eq(3400)
+      expect(described_class.fixed_standard(cfg, nil, 13, records: {})[:parts].map { it[:source] }).to eq(%w[standard standard])
     end
 
-    it "a records line with nothing recorded falls back to the standard, and a rented bus counts its rental as the instalment" do
-      cfg = config.with_settings(fixed: { "road_tax" => { source: "records" } })
-      expect(described_class.fixed_standard(cfg, nil, 13, records: {})[:total]).to eq(3416.67)
-      r = described_class.fixed_standard(config, nil, 13, records: { "instalment" => 2800.to_d }, rental: true)
-      expect(r[:parts].first).to include(line: "instalment", label: "Rental", amount: 2800, source: "rental")
+    it "tags each part with its source, the reason for a standard line, the band and the records window" do
+      cfg = config.with_settings(fixed: { "gps" => { s: 30 }, "parking" => { s: 90, use_records: false }, "washing" => { s: 60 } })
+      parts = described_class.fixed_standard(cfg, nil, 13, records: { "insurance" => 150.to_d, "gps" => 99.to_d, "parking" => 40.to_d })[:parts].index_by { it[:line] }
+      expect(parts["insurance"]).to include(amount: 150, source: "records", reason: nil, band: :s, window_months: 12)
+      expect(parts["instalment"]).to include(amount: 3200, source: "standard", reason: "not_enough_records", window_months: 3)
+      expect(parts["parking"]).to include(amount: 90, source: "standard", reason: "records_off")
+      expect(parts["gps"]).to include(amount: 30, source: "standard", reason: "standard_only", window_months: nil)
+      expect(parts["washing"]).to include(reason: "not_enough_records")
+    end
+
+    it "a rented bus counts its rental as the instalment, even with Use Records off (Q21)" do
+      off = config.with_settings(fixed: { "instalment" => { use_records: false } })
+      r = described_class.fixed_standard(off, nil, 13, records: { "instalment" => 2800.to_d }, rental: true)
+      expect(r[:parts].first).to include(line: "instalment", label: "Rental", amount: 2800, source: "rental", reason: nil, window_months: nil)
       expect(r[:total]).to eq(2800 + 166.67 + 50)
+    end
+
+    it "the standard total a month of each band" do
+      cfg = config.with_settings(fixed: { "instalment" => { m: 4000, b: 4500 }, "insurance" => { b: 1200 } })
+      expect(described_class.standard_total_month(cfg)).to eq(s: 3416.67, m: 4000, b: 4600)
     end
   end
 
   describe ".per_km" do
-    it "energy and maintenance by energy type and size; petrol and unknown cost as diesel" do
-      expect(described_class.per_km(config, "electric", 13)).to include(energy: 0.12, maintenance: 0.05, type: "electric")
-      expect(described_class.per_km(config, "hybrid", 40)).to include(energy: 0.45, maintenance: 0.12)
+    it "energy and maintenance by energy type and size band; petrol and unknown cost as diesel" do
+      expect(described_class.per_km(config, "electric", 13)).to include(energy: 0.12, maintenance: 0.05, type: "electric", band: :s)
+      expect(described_class.per_km(config, "hybrid", 40)).to include(energy: 0.45, maintenance: 0.12, band: :b)
       expect(described_class.per_km(config, "petrol", 13)).to include(energy: 0.35, maintenance: 0.08, type: "diesel")
-      expect(described_class.per_km(config, nil, 23)).to include(energy: 0.6, maintenance: 0.12, type: "diesel")
+      expect(described_class.per_km(config, nil, 23)).to include(energy: 0.48, maintenance: 0.10, type: "diesel", band: :m)
+      expect(described_class.per_km(config, "electric", 30)).to include(energy: 0.18, maintenance: 0.065)
     end
 
-    it "uses the company's own rate" do
-      cfg = config.with_settings(rates: { "hybrid" => { big: { energy: 0.5, maintenance: 0.1 } } })
+    it "uses the company's own rate; a 16-35 band with no figures reads 36+" do
+      cfg = config.with_settings(rates: { "hybrid" => { b: { energy: 0.5, maintenance: 0.1 } } })
       expect(described_class.per_km(cfg, "hybrid", 40)).to include(energy: 0.5, maintenance: 0.1)
+      older = config.with(rates: config.rates.merge("diesel" => config.rates["diesel"].except(:m).merge(b: { energy: 0.7, maintenance: 0.12 })))
+      expect(described_class.per_km(older, "diesel", 30)).to include(energy: 0.7)
     end
   end
 

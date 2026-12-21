@@ -1,6 +1,7 @@
 # The starting card of the Rate Cards page (New Rate Card, and the seed): Off Peak, Peak, Night (Mon to Fri) and
 # Weekend and PH (override) for the company's vehicle types. Rates grow with the bus: +S$25 a trip and +S$15 an hour
-# for every 10 seats above 13. Distance bands, stop fees and disposal per km are filled in but switched off.
+# for every 10 seats of its body above 13, and a VIP layout costs 40% more than its body size (prototype rcStd).
+# Distance bands, stop fees and disposal per km are filled in but switched off (they step by seats only, rcVtK).
 module RateCards
   class Standard
     WEEKDAYS = %w[mon tue wed thu fri].freeze
@@ -41,10 +42,15 @@ module RateCards
     def period(name, days, ranges, override, add)
       trip = @base + add
       { name:, days:, override:, ranges: ranges.map { |a, b| { starts_at: a, ends_at: b } },
-        rates: @types.map { |t| { vehicle_type_id: t.id, trip_rate: (trip + (step(t) * 25)).round, hourly_rate: (trip - 10 + (step(t) * 15)).round } } }
+        rates: @types.map { |t| { vehicle_type_id: t.id, trip_rate: rate(t, trip, 25), hourly_rate: rate(t, trip - 10, 15) } } }
     end
 
     def by_type = @types.map { |t| { vehicle_type_id: t.id, amount: yield(step(t)) } }
     def step(type) = [ (type.seats - 13) / 10.0, 0 ].max
+
+    def rate(type, base, per_step)
+      body_step = [ (type.body - 13) / 10.0, 0 ].max
+      ((base + (body_step * per_step)) * (type.vip ? 1.4 : 1)).round
+    end
   end
 end

@@ -2,6 +2,24 @@
 
 Things the app does by itself (no server field or call) and changes the app has to act on. Newest first.
 
+## 21/12/2026 — Status message replaces Still here (V6-B1)
+
+**Breaking for the parked-phone code:** `POST /driver/shift/still_here` and `gps.network_fix_seconds` are removed (nothing is released yet).
+New: `POST /driver/status` ([gps § 6](gps.md#6-status-message-post-driverstatus)).
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `POST /driver/status { shift, loc, perm: { loc, always, batt, notif }, at }` | new → `{ data: { recorded, shift } }` | Send at once when the shift, a permission, phone Location or the GPS fix changes (`loc`: `ok` / `perm` / `bg` / `svc` / `signal` / `saver`), and **every 2 minutes while On Shift** (on a trip or not, also parked with the GPS chip off). Off Shift: send once (`shift: false`, `loc: "ok"`), then stop. Offline: keep only the latest and send it when back (`at` = when it happened) |
+| 2 | `POST /driver/shift/still_here`, `gps.network_fix_seconds` | removed | Delete the Still here timer and the 15-minute network-fix heartbeat; the status message replaces it. The OS geofence exit still wakes the GPS |
+| 3 | `GET /driver/config` › `gps` | + `status_seconds` (120) | Use it as the timer |
+| 4 | Office | Any message (position or status) counts as "the phone is alive": silence of about 3 minutes while On Shift shows Location Off, 10 minutes Offline (Live Map, V6-B2) | Nothing to show in the app |
+| 5 | **iPhone parked mode** | The location stream is cancelled when parked, so iOS suspends the app and **no message goes out**: the office would see Location Off after 3 minutes and Offline after 10 | App team: keep the app able to send the 2-minute message when parked on iOS (for example a significant-change or region-monitoring wake-up, or keep a low-power location stream running while On Shift). Until then a parked iPhone looks silent |
+
+## 21/12/2026 — Runs paid by the bus's vehicle type (V6-A3)
+
+Not breaking, nothing to change in the app. My Earnings pays each run by the vehicle type picked on the bus in Convoy OS
+(else the type suggested from its seats, as before), so a VIP MPV run can pay a different rate from a 6-seat MPV.
+
 ## 20/12/2026 — GPS points: Approximate and mock location (V5-D2)
 
 Not breaking (new optional fields).
@@ -376,13 +394,13 @@ device, § 5 biometric, § 6 Forgot Password, § 7 Account Security).
   (`after_trip_minutes` 30, `next_trip_hours` 5, `gaps_minutes` [30, 30, 120, 240], `mute_minutes` 120). The reminders are local
   notifications; the server sends none.
 - **Off shift nothing is stored**: `POST /driver/positions` answers `recorded: 0, shift: false`. New field `shift` in its answer.
-- **Parked phone**: `POST /driver/shift/still_here { at }` ([gps § 6](gps.md#6-still-here-post-drivershiftstill_here)) instead of repeating a position.
+- **Parked phone**: ~~`POST /driver/shift/still_here`~~ replaced on 21/12/2026 by the [status message](gps.md#6-status-message-post-driverstatus) (V6-B1).
 - **Continue Without GPS**: send `gps_off: true` with `start` / `disposal_start` ([driving § 2](driving.md#2-start-the-trip-post-driverrunsidstart)), once per trip.
   `gps_off_at` comes back in the run list and Trip Details.
 
 | Breaking | Change | Doc |
 | --- | --- | --- |
-| no (new) | `PUT /driver/shift`, `POST /driver/shift/still_here`, `shift` in the session, `gps` keys + `shift_reminder` in the config, `gps_off` on start / disposal_start, `gps_off_at` on runs | [gps § 5–7](gps.md#5-on-shift--off-shift-put-drivershift) |
+| no (new) | `PUT /driver/shift`, ~~`POST /driver/shift/still_here`~~ (now `POST /driver/status`), `shift` in the session, `gps` keys + `shift_reminder` in the config, `gps_off` on start / disposal_start, `gps_off_at` on runs | [gps § 5–7](gps.md#5-on-shift--off-shift-put-drivershift) |
 | no | `POST /driver/positions` answer has `shift` | [gps § 2](gps.md#2-send-positions-post-driverpositions) |
 
 ## 30/11/2026 — Attendance place and counts, who is counted (V2 24/11: tasks B9, B12)

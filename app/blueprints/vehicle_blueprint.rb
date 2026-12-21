@@ -5,6 +5,11 @@ class VehicleBlueprint < ApplicationBlueprint
   # The record's own model (Draper's `model` is the wrapped record, so it is read from the object).
   field(:model) { |v| v.object.model }
   field(:vip) { |v| v.vip? }
+  field(:vehicle_type_id) { |v| v.object.vehicle_type_id }
+  # The picked type, else the one suggested from the seats (vehicle_type_suggested true). Lists pass vehicle_types: (the
+  # company's turned-on types, VehicleTypes::ForVehicle.types) so they load once.
+  field(:vehicle_type) { |v, o| v.vehicle_type_info(o[:vehicle_types] || VehicleTypes::ForVehicle.types) }
+  field(:vehicle_type_suggested) { |v, o| v.vehicle_type_suggested?(o[:vehicle_types] || VehicleTypes::ForVehicle.types) }
   field(:photo) { |v| v.photo_info }
   field(:driver) { |v| v.driver_today }
   field(:plate_conflict) { |v| v.plate_conflict? }

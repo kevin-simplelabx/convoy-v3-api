@@ -4,7 +4,7 @@
 `/fleet_plan`) plans the fixed routes of the fleet on the buses. V4-F1: what the **Goals and Costs** window saves, the goals of
 one bus, where a bus parks, and the cost rules (sections 1–4). V4-F2: the **Live board** for a day (cards, columns, gaps, legs,
 money, totals) and **Best Bus for This Trip** (sections 6–7). V4-F3: **drafts** (moves, driver changes, Live changed since this
-draft, Compare with Live), **Apply Draft** and **Approvals** (sections 8–10). V4-F4: **Version History** (Save Version, View, Compare with Live), the shared **bus order** and the **Notices** button (sections 11–13). V5-C2: **Unconfirmed Trips** and **Convert to Trip** (section 15).
+draft, Compare with Live), **Apply Draft** and **Approvals** (sections 8–10). V4-F4: **Version History** (Save Version, View, Compare with Live), the shared **bus order** and the **Notices** button (sections 11–13). V5-C2: **Unconfirmed Trips** and **Convert to Trip** (section 15). V6-E1: Goals and Costs in **three size bands** and **records first** with a Use Records switch per line (sections 1, 2, 4, 6.3). V6-E2: filter fields on the board columns (6.1, 11.1).
 
 Conventions are in [README.md](../README.md); paths start with `/api/v1`. Every company user reads; changing settings, goals
 and parking places follows the Scheduler (any company user, **no** `vehicles`, `finance` or `vehfin` permission needed: these
@@ -31,46 +31,73 @@ Amounts are decimal strings (`"3200.0"`).
 
 ## 1. Goals and Costs
 
-`GET /fleet_plan/settings` — one set per company, made with the defaults on the first read (no setup call).
+`GET /fleet_plan/settings` — one set per company, made with the defaults on the first read (no setup call). **Records first**
+(V6-E1, 19/12/2026): each bus's own records come first; these figures are the **standard**, the backup for a line where a bus has too
+few records or where Use Records is off. Three **size bands**: `s` up to 15 seats, `m` 16–35, `b` 36 and up (above 55 counts as 36–55).
 
 ```json
 { "data": {
-    "target_small": "7500.0", "target_big": "10000.0", "stretch_pct": "20.0", "small_max_seats": 15,
-    "fixed": [ { "line": "instalment", "label": "Instalment", "per": "month", "small": "3200.0", "big": "0.0", "source": "standard", "records_available": true },
-               { "line": "insurance", "label": "Insurance", "per": "year", "small": "2000.0", "big": "0.0", "source": "standard", "records_available": true },
-               "... road_tax, parking, inspection, gps, washing" ],
-    "rates": [ { "energy": "diesel", "label": "Diesel", "small": { "energy": "0.35", "maintenance": "0.08" }, "big": { "energy": "0.6", "maintenance": "0.12" } },
-               { "energy": "hybrid", "label": "Hybrid", "small": { "energy": "0.26", "maintenance": "0.08" }, "big": { "energy": "0.45", "maintenance": "0.12" } },
-               { "energy": "electric", "label": "Electric", "small": { "energy": "0.12", "maintenance": "0.05" }, "big": { "energy": "0.25", "maintenance": "0.08" } } ],
+    "target_small": "7500.0", "target_mid": null, "target_big": "10000.0", "stretch_pct": "20.0",
+    "targets": { "s": "7500.0", "m": "10000.0", "b": "10000.0" },
+    "size_bands": [ { "key": "s", "label": "Up to 15 seats", "long_label": "up to 15 seats", "min_seats": 0, "max_seats": 15 },
+                    { "key": "m", "label": "16–35 seats", "long_label": "16–35 seats", "min_seats": 16, "max_seats": 35 },
+                    { "key": "b", "label": "36–55 seats", "long_label": "36 seats and up", "min_seats": 36, "max_seats": null } ],
+    "fixed": [ { "line": "instalment", "label": "Instalment", "per": "month", "s": "3200.0", "m": "0.0", "b": "0.0",
+                 "use_records": true, "records_available": true, "records_window": 3 },
+               { "line": "insurance", "label": "Insurance", "per": "year", "s": "2000.0", "m": "0.0", "b": "0.0",
+                 "use_records": true, "records_available": true, "records_window": 12 },
+               { "line": "inspection", "label": "LTA inspection", "per": "year", "s": "0.0", "m": "0.0", "b": "0.0",
+                 "use_records": false, "records_available": false, "records_window": null },
+               "... road_tax, parking, gps, washing" ],
+    "standard_total_month": { "s": "3416.67", "m": "0.0", "b": "0.0" },
+    "rates": [ { "energy": "diesel", "label": "Diesel", "s": { "energy": "0.35", "maintenance": "0.08" },
+                 "m": { "energy": "0.48", "maintenance": "0.1" }, "b": { "energy": "0.6", "maintenance": "0.12" } },
+               { "energy": "hybrid", "label": "Hybrid", "s": { "energy": "0.26", "maintenance": "0.08" },
+                 "m": { "energy": "0.36", "maintenance": "0.1" }, "b": { "energy": "0.45", "maintenance": "0.12" } },
+               { "energy": "electric", "label": "Electric", "s": { "energy": "0.12", "maintenance": "0.05" },
+                 "m": { "energy": "0.18", "maintenance": "0.065" }, "b": { "energy": "0.25", "maintenance": "0.08" } } ],
+    "use_records_energy": true, "use_records_maintenance": true,
+    "records_rules": { "energy": { "days": 90, "min_entries": 3, "min_km": 500 },
+                       "maintenance": { "days": 182, "min_visits": 1, "min_km": 1000 } },
+    "shared": [], "shared_total": "0.0",
     "depot": { "address": "12 Tuas Avenue 8", "lat": "1.2994", "lng": "103.6358", "pinned": true },
     "can_edit": true } }
 ```
 
 | Field | Description |
 | --- | --- |
-| `target_small`, `target_big` | Revenue target a month for a bus with up to `small_max_seats` (15) seats / more than that. Prototype `tgtSmall` / `tgtBig` |
+| `target_small`, `target_mid`, `target_big` | Revenue target a month for the bands **Up to 15**, **16–35**, **36–55** (prototype `tgtSmall` / `tgtMid` / `tgtBig`). `target_mid: null` = the 16–35 band follows `target_big` (older settings): show the 36–55 figure in the box |
+| `targets` | What counts per band (`m` filled in from `target_big` when `target_mid` is null) |
+| `size_bands` | The three bands in order: `label` for the column heads and filters, `long_label` for the break-even wording ("Standard for 36 seats and up") |
 | `stretch_pct` | **% Above the Target** (prototype `strPct`): the stretch goal of a bus is its target plus this %. Default 20 |
-| `fixed[]` | The **Fixed Costs (standard)** table, 7 lines in this order: `instalment`, `insurance`, `road_tax`, `parking`, `inspection`, `gps`, `washing`. `small` / `big` = the amount for a bus of up to 15 / 16 and more seats, a **month** (`per: "month"`) or a **year** (`per: "year"`: insurance, road tax, LTA inspection; the rules divide it by 12) |
-| `fixed[].source` | The **Use** column: `standard` (the typed figure) or `records` (each bus's own cost from Vehicle Financials, section 4.3). `records_available: false` (inspection, gps) = standard only: show the cell greyed |
-| `rates[]` | The **Per km** table: energy (fuel, or charging for electric) and maintenance and tyres a km, for `diesel`, `hybrid` and `electric`, small and big. Petrol buses use the diesel row |
+| `fixed[]` | The **Fixed Costs** table, 7 lines in this order: `instalment`, `insurance`, `road_tax`, `parking`, `inspection`, `gps`, `washing`. `s` / `m` / `b` = the standard amount per band, a **month** (`per: "month"`) or a **year** (`per: "year"`: insurance, road tax, LTA inspection; the rules divide it by 12) |
+| `fixed[].use_records` | The line's **Use Records** switch (on by default): on = each bus's own records come first (section 4.3), the standard is the backup; off = always the standard. `records_available: false` (inspection, gps) = no switch, "Standard only" (never on) |
+| `fixed[].records_window` | Months of records averaged, for the note under the switch: 3 = "last 3 months" (instalment, parking, washing), 12 = "last 12 months" (insurance, road tax), `null` = standard only |
+| `standard_total_month` | The line under the fixed costs: "Standard fixed costs a month: S$3,416.67 up to 15 seats, S$… for 16–35, S$… for 36–55" (yearly lines / 12, records left aside). Re-add on the FE while the user types |
+| `rates[]` | The **Energy per km** and **Maintenance per km** standards: energy (fuel, or charging for electric) and maintenance and tyres a km, for `diesel`, `hybrid` and `electric`, per band. Petrol buses use the diesel row |
+| `use_records_energy`, `use_records_maintenance` | The Use Records switches of the two per-km cards (on by default) |
+| `records_rules` | What counts as enough records, for the cards' notes: energy = the bus's fuel or charging log, 3+ entries and 500+ km in the last 90 days; maintenance = maintenance done in the last 6 months (182 days) over the km driven in them, 1+ done record with a cost and 1,000+ km |
 | `depot` | The **Company Depot** (address search + map pin). A bus with no parking place of its own starts and ends its day here. It is the same data as Company Profile (`depot_address`, `depot_lat`, `depot_lng`, [settings.md](settings.md)); `pinned: false` = typed without a pin, so no distance is counted |
 
-The prototype's samples are real defaults here (shown, not greyed): small bus instalment 3,200, insurance 2,000 a year, road tax 600
-a year, every other fixed line 0; big buses all 0 ("empty until set"); targets 7,500 / 10,000; stretch 20 %; per km as above.
+Defaults (shown, not greyed): small bus instalment 3,200, insurance 2,000 a year, road tax 600 a year, every other fixed line 0; the
+16–35 and 36+ bands 0 ("empty until set"); targets 7,500 / 10,000 (16–35 follows 10,000); stretch 20 %; per km as above; every line
+that can come from records has Use Records on. Settings saved before V6-E1 had one "16 seats and up" band: its figures were copied into
+both 16–35 and 36–55.
 
 ### Save: `PATCH /fleet_plan/settings`
 
 Send only what changed (JSON). Everything saves together or nothing does.
 
 ```json
-{ "target_small": 8000, "stretch_pct": 25,
-  "fixed": { "instalment": { "big": 4500, "source": "records" }, "parking": { "small": 150 } },
-  "rates": { "diesel": { "big": { "energy": 0.7 } }, "electric": { "small": { "maintenance": 0.06 } } },
+{ "target_small": 8000, "target_mid": 8800, "stretch_pct": 25, "use_records_maintenance": false,
+  "fixed": { "instalment": { "m": 4000, "b": 4500 }, "parking": { "s": 150, "use_records": false } },
+  "rates": { "diesel": { "m": { "energy": 0.5 }, "b": { "energy": 0.7 } }, "electric": { "s": { "maintenance": 0.06 } } },
   "shared": [ { "name": "Office rent", "amount": 6000 }, { "name": "Software", "amount": 800 } ],
   "depot": { "address": "12 Tuas Avenue 8", "lat": 1.2994, "lng": 103.6358 } }
 ```
 
-- `fixed.<line>` takes any of `small`, `big`, `source`; `rates.<energy>.<small|big>` any of `energy`, `maintenance`.
+- `fixed.<line>` takes any of `s`, `m`, `b`, `use_records`; `rates.<energy>.<s|m|b>` any of `energy`, `maintenance`.
+- `target_mid`: `null` or `""` = follows `target_big` again.
 - `shared` (V5-C1, **Shared Fixed Costs**): the whole list in order, sent only when it changed (it replaces the saved list). A row with no
   name and no amount is dropped; a blank name is saved as "Shared cost"; `amount` is a month, 0 or more (a row with a name and no amount is
   kept but counts for nothing). `GET` returns `shared [{ id, name, amount }]` and `shared_total`; the **Shared a month** line = `shared_total`.
@@ -78,10 +105,11 @@ Send only what changed (JSON). Everything saves together or nothing does.
   FE shows "Pick a result from the list for a map pin, or distances are not counted"). A pin needs both `lat` and `lng`.
 - Response: the whole settings object as `GET`.
 - `422`: a negative number (`"Stretch pct must be greater than or equal to 0"`), an unknown line (`"bonus is not a fixed cost line"`),
-  an unknown energy (`"steam is not an energy type (diesel, hybrid, electric)"`), `source` other than `standard` / `records`, and
-  `records` on a line Vehicle Financials does not keep (`"... is not available for GPS / dashcam: it is not kept in Vehicle Financials"`).
-- The old prototype keys (`fuelSmall`, `fuelBig`, `mntSmall`, `mntBig`, `strV`, `strPV`, `fix`, `fixV`, `fixSrc`, `en`, `tgtV`,
-  `depot`) are not sent: they are these fields and the per-bus goals. Typed stretch **amounts** (`strV`) are not supported.
+  an unknown energy (`"steam is not an energy type (diesel, hybrid, electric)"`), and `use_records: true` on a line no record keeps
+  (`"Use records is not available for GPS / dashcam: it is not kept in records"`).
+- The old prototype keys (`fuelSmall`, `fuelBig`, `mntSmall`, `mntBig`, `strV`, `strPV`, `fix`, `fixV`, `fixSrc`, `en`, `tgtV`, `tgtMid`,
+  `depot`) are not sent: they are these fields and the per-bus goals (`fixSrc.<line>` 'std' = `use_records: false`, `fixSrc.fuel` /
+  `fixSrc.mnt` = the two per-km switches). Typed stretch **amounts** (`strV`) are not supported.
 
 ---
 
@@ -90,21 +118,32 @@ Send only what changed (JSON). Everything saves together or nothing does.
 `GET /fleet_plan/vehicles/:id/goals` — the **Goals for [plate]** window. `:id` is any kept vehicle of the company.
 
 ```json
-{ "data": { "vehicle_id": 12, "plate": "PD3318K", "seats": 13, "size": "small",
+{ "data": { "vehicle_id": 12, "plate": "PD3318K", "seats": 13, "size": "s", "size_label": "Up to 15 seats",
             "own": { "target": null, "stretch_pct": null, "fixed_monthly": null, "position": null },
             "target": "7500.0", "stretch": "9000.0", "stretch_pct": "20.0",
-            "fixed": { "total": "3416.67", "own": false,
-                       "parts": [ { "line": "instalment", "label": "Instalment", "amount": "3200.0", "source": "standard" },
-                                  { "line": "insurance", "label": "Insurance", "amount": "166.67", "source": "standard" },
-                                  { "line": "road_tax", "label": "Road tax", "amount": "50.0", "source": "standard" } ] },
+            "fixed": { "total": "3416.67", "own": false, "band": "s",
+                       "parts": [ { "key": "instalment", "label": "Instalment", "amount": "3200.0", "source": "standard", "reason": "not_enough_records",
+                                    "band": "s", "window_months": 3, "note": "Standard for up to 15 seats · not enough records yet" },
+                                  { "key": "insurance", "label": "Insurance", "amount": "150.0", "source": "records", "reason": null,
+                                    "band": "s", "window_months": 12, "note": "From this bus's records, last 12 months a month" },
+                                  { "key": "road_tax", "label": "Road tax", "amount": "50.0", "source": "standard", "reason": "records_off", "...": "..." } ] },
+            "per_km": {
+              "energy": { "energy_type": "diesel", "rate": "0.3012", "source": "records", "reason": null, "band": "s", "km_window": 7889,
+                          "fills": 24, "window_days": 90, "note": "from this bus's fuel log, 7,889 km in 90 days" },
+              "maintenance": { "rate": "0.08", "source": "standard", "reason": "not_enough_records", "band": "s", "km_window": null,
+                               "visits": null, "window_days": 182, "note": "diesel standard for up to 15 seats · not enough records yet" } },
+            "records_summary": { "from_records": 2, "lines": 5 },
             "can_edit": true } }
 ```
 
 | Field | Description |
 | --- | --- |
 | `own` | What is set on this bus (null = empty = the company default). The three inputs of the window: **Target a Month**, **Stretch Goal, % Above the Target**, **Fixed Costs a Month for This Bus** |
-| `target`, `stretch`, `stretch_pct` | What counts: the bus's own, else the size default. `stretch` is worked out, not typed: "Stretch Goal a Month S$10,000 · Target S$8,000 + 25%" (rounded to whole dollars) |
-| `fixed` | The bus's fixed costs a month with each part and where it came from (section 4.2): `source` `standard`, `records`, `rental` (a rented bus's price a month, label "Rental") or `own` (the bus's own figure, one part `{ line: "bus", label: "This bus" }`). Zero lines are left out |
+| `size`, `size_label` | The bus's band by seats (`s` / `m` / `b`) and its name |
+| `target`, `stretch`, `stretch_pct` | What counts: the bus's own, else the band's default. `stretch` is worked out, not typed: "Stretch Goal a Month S$10,000 · Target S$8,000 + 25%" (rounded to whole dollars) |
+| `fixed` | The bus's fixed costs a month, each part as a break-even line (section 4.5): `key` = the line, `source` `records`, `rental` (a rented bus's price a month, label "Rental"), `standard`, or `own` (the bus's own figure, one part `{ key: "bus", label: "Fixed costs (this bus's own figure)" }`). Zero lines are left out |
+| `per_km` | Energy and maintenance per km of this bus and where each came from (no km here: no plan day). `km_window` = km in the records window (records only) |
+| `records_summary` | How many of the tagged lines (fixed parts + the two per-km lines) come from the bus's own records |
 | `own.position` | The bus's place in the manual bus order of the board (see below) |
 
 `PATCH /fleet_plan/vehicles/:id/goals { target, stretch_pct, fixed_monthly, position }` — send only what changed; `null` or `""`
@@ -174,13 +213,14 @@ Same shape and rules as 3.1 (`{ address, lat, lng, starts_on }`), for an own bus
 
 ## 4. The cost rules
 
-Worked out on the server (service `FleetPlan::Rules`, a port of the prototype's `logic/plan.js` with its tests). The FE does not repeat
-them except the goals bar (4.1), which the board needs while a card is dragged. Size: more than 15 seats = big.
+Worked out on the server (services `FleetPlan::Rules`, `FuelPerKm`, `MaintenancePerKm`, `FixedFromRecords`, a port of the prototype's
+`logic/plan.js` and `mixins/plan.js` with their tests). The FE does not repeat them except the goals bar (4.1), which the board needs
+while a card is dragged. Size band by seats: `s` up to 15, `m` 16–35, `b` 36 and up (no upper limit).
 
 ### 4.1 Target, stretch and the goals bar
 
-- Target = the bus's own, else `target_small` / `target_big`. Stretch = target × (1 + the bus's own % or `stretch_pct` / 100), whole dollars.
-  Stretch only shows when it is above the target.
+- Target = the bus's own, else the band's (`target_small` / `target_mid`, which follows `target_big` when null / `target_big`).
+  Stretch = target × (1 + the bus's own % or `stretch_pct` / 100), whole dollars. Stretch only shows when it is above the target.
 - The bar has three marks: **break-even** (the costs counted), **target** and **stretch**. Bar colour: red below break-even, orange past
   break-even but short of target, green when the target is met, gold when the stretch goal is met. Break-even 0 = no mark.
 - The line under it: "S$615 short of break-even", "Over break-even by S$3,043 · S$800 to target", "Target met · S$1,200 to stretch", "Stretch goal met".
@@ -188,31 +228,53 @@ them except the goals bar (4.1), which the board needs while a card is dragged. 
 
 ### 4.2 Break-even a month of an own bus = fixed + driver + per km
 
-- **Fixed costs** (planning figures; the instalment counts even on a paid-up bus): the bus's own **Fixed Costs a Month for This Bus**
-  when set, else each of the 7 lines: the size standard (a yearly line / 12), or, when its `source` is `records` and the bus has records for
-  it, those. Lines at 0 are left out. A **rented bus**'s instalment is its rental price a month (while the rental runs), whatever the setting.
-- **Driver**: the default driver's pay scheme plus employer CPF (as Vehicle Financials).
-- **Energy** = plan km × energy per km; **Maintenance and tyres** = plan km × maintenance per km. Per km:
-  the bus's **own log** when it has 3 or more fills (charges for an electric bus) with an odometer reading in the last 90 days over 300 km or
-  more (cost of the entries after the first ÷ km between the first and last odometer), else the **Per km** table for its energy type and size.
+- **Fixed costs** (planning figures; the instalment counts even on a paid-up bus), in this order: the bus's own **Fixed Costs a Month
+  for This Bus** wins over everything; else per line: a **rented bus**'s instalment is its rental price a month while the rental runs
+  (whatever the switch, tagged Records, "Rental agreement"); else the bus's **own records** (4.3) when the line has Use Records on and the
+  amount is above 0; else the band's **standard** (a yearly line / 12). Lines at 0 are left out.
+- **Driver**: the default driver's pay scheme plus employer CPF (as Vehicle Financials). No tag.
+- **Energy** = plan km × energy per km: the bus's **own log** when Use Records is on for energy and it has 3 or more fills (charges for
+  an electric bus) with an odometer reading in the last 90 days over **500 km** or more and a cost (cost of the entries after the first ÷
+  km between the first and last odometer), else the **standard** for its energy type and band.
+- **Maintenance and tyres** = plan km × maintenance per km: the bus's **own maintenance records** when Use Records is on for maintenance
+  and it has, in the last 6 months (182 days), 1+ completed maintenance visit with a cost (line items incl. GST) and 1,000+ km between the
+  lowest and highest odometer reading (from those visits and every fuel or charging entry in the window): cost ÷ km; else the standard.
 - **Energy type** = the vehicle's `fuel_type` (`diesel`, `hybrid`, `electric`; `petrol` and not set cost as diesel). Not set and a log
   with charging and no fuel = electric. The prototype's `prop` `elec` = `fuel_type` `electric`.
 - **Shared fixed costs** (V5-C1, board only): each cost in Goals and Costs ÷ the number of own buses with at least one fixed (not
   one-off) card on the board day (`split_over`); the bus's share (each line rounded to cents) is added to its break-even. An idle bus (only
-  one-off cards, or none) is outside the divisor and takes none. Costs with an amount of 0 count for nothing.
+  one-off cards, or none) is outside the divisor and takes none. Costs with an amount of 0 count for nothing. No tag.
 - Operator buses: break-even is 0 (their pay is agreed per run); they get a target but no fixed / driver / per-km costs or shared share.
 
 ### 4.3 Fixed costs from records
 
-For a line set to `records`: **instalment, parking, washing** = the last 3 full months / 3; **insurance, road tax** = the last 12 months / 12,
-from the bus's Vehicle Financials (cash basis): Loan Instalments, Parking and ERP, Cleaning, Insurance Premium, Road Tax. A bus with
-nothing recorded for a line uses the standard. LTA inspection and GPS / dashcam are not kept there, so they are standard only.
+For a line with Use Records on: **instalment, parking, washing** = the last 3 full months / 3; **insurance, road tax** = the last 12 months
+/ 12, from the bus's Vehicle Financials (cash basis): Loan Instalments, Parking and ERP, Cleaning, Insurance Premium, Road Tax. Any amount
+above 0 is enough, divided by the full window (one month of road tax in 12 = a twelfth). A bus with nothing recorded for a line uses the
+standard. LTA inspection and GPS / dashcam are not kept in records, so they are standard only.
 
 ### 4.4 First and last legs
 
 From the parking place to the first pick-up and from the last drop-off back, by road (Roads service: OSRM, else a straight line at
 30 km/h flagged `straight_line`) plus 5 minutes to get going. The legs' km add to the bus's empty km, so to its energy cost. A place with
 no pin gives no leg. These come with the board (V4-F2).
+
+### 4.5 Where each cost line came from (V6-E1)
+
+Every fixed part, the energy line and the maintenance line of a bus (the board's `money.fixed.parts`, `money.energy`,
+`money.maintenance`, `money.breakdown`, and the Goals for [plate] window) carries:
+
+| Field | Description |
+| --- | --- |
+| `source` | `records` (the bus's own records: tag **Records**, teal), `rental` (a rented bus's instalment: tag **Records**, note "Rental agreement"), `standard` (tag **Standard**, orange), `own` (the bus's own monthly figure: no tag) |
+| `reason` | Only on `standard`: `not_enough_records` ("not enough records yet"), `records_off` ("Use records is off"), `standard_only` ("standard only": inspection, GPS) |
+| `band` | The size band whose standard applies (`s` / `m` / `b`), for "Standard for 16–35 seats" |
+| `window_months` / `window_days` | The records window: 3 or 12 months for fixed lines, 90 days for energy, 182 for maintenance |
+| `km_window` | Energy and maintenance from records: km driven in the window ("7,889 km in 90 days") |
+| `note` | The prototype's line text, ready to show: "Standard for 16–35 seats · not enough records yet", "From this bus's records, last 3 months a month", "Rental agreement", "Set in Goals for PD3318K", "2,254 km × S$0.44/km · from this bus's fuel log, 9,299 km in 90 days", "2,254 km × S$0.12/km · diesel standard for 16–35 seats · Use records is off" |
+
+Driver pay (`source: "pay_scheme"`) and shared costs have no tag. `records_summary { from_records, lines }` = "**n of m** cost lines come
+from this bus's own records" (the tagged lines only; `from_records` counts `records` and `rental`).
 
 ---
 
@@ -250,7 +312,8 @@ Response (trimmed, SimpleDrive seed, Monday 11/01/2027):
     "hidden_sb_operator_count": 0,
     "columns": [
       { "id": null, "unassigned": true, "card_keys": [] },
-      { "id": 8, "unassigned": false, "plate": "PC8841T", "seats": 23, "size": "big", "make": "Toyota", "model": "Coaster",
+      { "id": 8, "unassigned": false, "plate": "PC8841T", "seats": 23, "size": "m", "size_label": "16–35 seats", "ownership_type": "own",
+        "team": { "id": 2, "name": "Airport", "color": "#2A9D8F" }, "below_break_even": false, "make": "Toyota", "model": "Coaster",
         "ownership": "own", "rental": false, "archived": false, "operator": null, "driver": { "id": 7, "name": "Siti Nurhaliza" }, "position": null,
         "card_keys": [ "route:1", "trip:8:run:1:slot:1", "trip:8:run:2:slot:1", "trip:8:run:3:slot:1", "trip:8:run:4:slot:1", "trip:8:run:5:slot:1" ],
         "idle": false,
@@ -266,9 +329,15 @@ Response (trimmed, SimpleDrive seed, Monday 11/01/2027):
         "money": {
           "revenue": "11600.0", "target": "10000.0", "stretch": "12000.0",
           "driver": { "amount": "2574.0", "pay": "2200.0", "cpf": "374.0", "cpf_rate": 17, "name": "Siti Nurhaliza" },
-          "energy": { "amount": "986.84", "rate": "0.4377", "km": 2254.6, "source": "log", "energy_type": "diesel" },
-          "maintenance": { "amount": "270.55", "rate": "0.12", "km": 2254.6 },
-          "fixed": { "total": "6078.33", "own": false, "parts": [ { "line": "instalment", "label": "Instalment", "amount": "5200.0", "source": "standard" }, "..." ] },
+          "energy": { "key": "energy", "label": "Fuel", "amount": "986.84", "rate": "0.4377", "km": 2254.6, "energy_type": "diesel", "source": "records",
+                      "reason": null, "band": "m", "km_window": 9299, "fills": 24, "window_days": 90,
+                      "note": "2,255 km × S$0.44/km · from this bus's fuel log, 9,299 km in 90 days" },
+          "maintenance": { "key": "maintenance", "label": "Maintenance and tyres", "amount": "225.46", "rate": "0.1", "km": 2254.6, "source": "standard",
+                           "reason": "not_enough_records", "band": "m", "km_window": null, "visits": null, "window_days": 182,
+                           "note": "2,255 km × S$0.10/km · diesel standard for 16–35 seats · not enough records yet" },
+          "fixed": { "total": "5078.33", "own": false, "band": "m",
+                     "parts": [ { "line": "instalment", "label": "Instalment", "amount": "4200.0", "source": "standard", "reason": "not_enough_records",
+                                  "band": "m", "window_months": 3 }, "..." ] },
           "operator_pay": null, "operator_pay_unset": 0,
           "running": "3831.39", "break_even": "9909.72", "gross_profit": "1690.28",
           "goals": { "band": "tgt", "fill": 89.5, "break_even_pos": 76.5, "target_pos": 77.2, "stretch_pos": 92.6,
@@ -303,6 +372,8 @@ Money is a decimal string, km a number, times minutes of the day (`start` / `end
 - Order: **Unassigned** first (`id: null`, only `card_keys`), then **every own bus** (kept; by the manual bus order `position`, then plate),
   then **operator buses** that carry a fixed trip that is not a School Bus route (plate order). An operator bus that carries only School Bus
   routes is hidden unless `show_sb_operator=1`. A bus that was archived but still carries a trip shows with `archived: true`.
+- `size`: the bus's band by seats, `s` (up to 15), `m` (16–35) or `b` (36 and up) (V6-E1; was `small` / `big`); `size_label` its filter name ("Up to 15 seats", "16–35 seats", "36–55 seats").
+- Filter fields (V6-E2; the filters and the header totals follow them on the FE, per viewer, nothing is saved): `ownership_type` `own` \| `managed` \| `external` (`ownership` stays `own` \| `operator`), `team` `{ id, name, color }` \| `null` (show the Team filter only when some column has a team), `below_break_even` = an own bus whose revenue is under its break-even (`money.goals.band` is `below`); `false` for an idle or operator bus. The Unassigned column has none of these.
 - `card_keys`: the cards on the bus in time order, one-offs included. `idle: true` = no fixed card that day: show the driver and target only (money parts are `null`).
 - `driver` = the default driver that day (own bus); an operator bus shows `operator.name` instead ("Shah Fauzi (sub-con)").
 - `home` / `legs`: where the bus parks that day (section 3) and the drive from there to the first pick-up (`leave`) and from the last drop-off
@@ -355,17 +426,22 @@ Each part is separate so the **Costs to count** ticks work in the browser:
 - `gross_profit` = `revenue` − `break_even` on an own bus; `revenue` − `operator_pay` on an operator bus (`null` when the pay is not set:
   show Costs "not set", Margin "unknown"). `null` on an idle bus.
 - `driver`: the default driver's scheme pay for a month plus employer CPF (as Vehicle Financials); `null` with no driver.
-- `energy` / `maintenance`: `km.plan_month` × the rate. `energy.source` `log` (the bus's own Fuel & Energy log) or `rate` (Goals and Costs table);
-  `energy_type` diesel / hybrid / electric ("Charging" for electric).
-- `fixed`: section 4.2 (`parts[].source` standard / records / rental / own).
+- `energy` / `maintenance`: `km.plan_month` × the rate, each the full break-even line of section 4.5 (`source` `records` = the bus's own
+  log / maintenance records, `standard` = Goals and Costs; `reason`, `band`, `km_window`, `note`); `energy_type` diesel / hybrid / electric
+  ("Charging" for electric).
+- `fixed`: section 4.2; `parts[]` with `line`, `source` (records / rental / standard / own), `reason`, `band`, `window_months` (4.5; the
+  `note` is on the `breakdown` lines).
 - `shared` (own bus): `{ lines: [{ id, name, total, split_over, amount }], amount }`, e.g. "S$6,000 a month ÷ 2 buses" = `total` ÷ `split_over`;
   `amount` = the lines added, **already inside `break_even`**. An idle own bus: `{ lines: [], amount: "0.0" }`; an operator bus: `null`.
   The share is returned whatever the ticks are: with **Fixed** unticked the FE leaves it out (it belongs to the fixed side).
 - `breakdown` (own bus with cards, else `null`): the **How Break-even Adds Up** dialog in three groups, each `{ lines [{ key, label, amount, ... }], total }`:
-  `direct` = the fixed parts (`key` = the line, `source` as `fixed.parts`) + `driver` ("Driver pay and CPF", with the driver `name`);
-  `shared` = one line per cost (`key` `shared:<id>`, `total`, `split_over`); `variable` = `energy` ("Fuel" or "Charging", `km`, `rate`, `source`) +
-  `maintenance` ("Maintenance and tyres"). The three totals add up to `break_even` (both ticks on); `km` = plan km a month. An empty group:
-  show "None" (shared: "None set. Add them in Goals and Costs").
+  `direct` = the fixed parts (`key` = the line, `source` / `reason` / `band` / `window_months` / `note`, section 4.5; a bus's own figure is one
+  line "Fixed costs (this bus's own figure)", `source: "own"`) + `driver` ("Driver pay and CPF", `source: "pay_scheme"`, with the driver `name`);
+  `shared` = one line per cost (`key` `shared:<id>`, `total`, `split_over`); `variable` = `energy` ("Fuel" or "Charging") + `maintenance`
+  ("Maintenance and tyres"), as `money.energy` / `money.maintenance`. The three totals add up to `break_even` (both ticks on); `km` = plan
+  km a month; `records_summary { from_records, lines }` = the line on top: "**2 of 9** cost lines come from this bus's own records. Lines
+  marked Standard use the figures in Goals and Costs until there are enough records." (hidden when `lines` is 0). An empty group: show
+  "None" (shared: "None set. Add them in Goals and Costs"). Each tagged line: the **Records** (teal) or **Standard** (orange) tag and its `note`.
 - **Plan km a month** (`km`): `trips_month` (each card's trip km × its runs that month) + (`empty_day` between trips + `legs_day` to and from
   parking) × `working_days` (the most run days of the bus's cards).
 - Operator buses: `operator_pay` (sum of the cards' `operator_pay_month`; `null` when none is set), `operator_pay_unset` = cards with no pay;
@@ -585,7 +661,7 @@ bus's default driver. One is saved by every **Apply Draft** (`auto: true`, `draf
 
 `data { version, read_only: true, columns, cards, totals }`. `columns`: Unassigned first (`{ id: null, unassigned: true, card_keys, revenue }`), then
 the buses that carried an item or had a default driver in the snapshot (own buses by the manual order, then operator buses by plate):
-`{ id, plate, seats, make, model, ownership, archived, operator { id, name }, driver { id, name } \| null, card_keys, revenue }`. `cards`:
+`{ id, plate, seats, size, size_label, ownership_type, team { id, name, color } \| null, below_break_even (always `null`: no costs in a snapshot), make, model, ownership, archived, operator { id, name }, driver { id, name } \| null, card_keys, revenue }`. `cards`:
 `{ key, title, kind, trip_id, school_route_id, start, end (minutes), start_hm, end_hm, vehicle_id, revenue_month, pax }`. `totals { cards, revenue, unassigned }`.
 The snapshot keeps revenue, not costs, gaps or legs: show the board without the money parts and use Compare for what changed.
 

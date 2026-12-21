@@ -7,7 +7,8 @@ module Api
 
       INCLUDES = [ :created_by, :ended_by, :deliveries, :school, :route_targets, { trip: :client, runs: :trip_run } ].freeze
 
-      # GET /notices?state=active|scheduled|ended &q= &trip_id= — the Notices page (meta.counts: the three tabs).
+      # GET /notices?state=active|scheduled|ended &q= &trip_id= — the Notices page (meta.counts: the three tabs; meta.total: every
+      # notice of the company, no filter, so the FE tells "No notices yet" from "No notices match").
       # Active and Scheduled: soonest start first; Ended: latest end first.
       def index
         authorize Notice
@@ -20,7 +21,8 @@ module Api
         when "active", "scheduled" then scope.order(:starts_at)
         else scope.order(starts_at: :desc)
         end
-        render_page scope, NoticeBlueprint, meta: { counts: Notice::STATES.index_with { |st| base.in_state(st, now).count } }
+        render_page scope, NoticeBlueprint,
+                    meta: { counts: Notice::STATES.index_with { |st| base.in_state(st, now).count }, total: policy_scope(Notice).count }
       end
 
       def show

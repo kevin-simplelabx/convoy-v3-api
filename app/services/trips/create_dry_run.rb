@@ -67,7 +67,7 @@ module Trips
 
     def vehicle_type_id
       @source.vehicle_requirements.min_by(&:id)&.vehicle_type_id ||
-        VehicleType.for_seats(VehicleType.enabled_for(ActsAsTenant.current_tenant).to_a, vehicle&.seats)&.id
+        VehicleTypes::ForVehicle.type_of(vehicle, VehicleTypes::ForVehicle.types)&.id
     end
 
     # The way-there stops (a shuttle: those of its first run, with that run's times), positions kept so the route pins

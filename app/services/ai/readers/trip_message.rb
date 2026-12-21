@@ -40,7 +40,7 @@ module Ai
           #{client_names.presence&.join("\n") || '(none)'}
 
           Vehicle Types (value = name):
-          #{vehicle_types.map { |t| "#{t.key} = #{t.label}" }.join("\n")}
+          #{vehicle_types.map { |t| "#{t.key} = #{t.label}#{' (VIP layout: only when the message asks for VIP or premium)' if t.vip}" }.join("\n")}
 
           Terms used in these messages (term: what it means):
           #{MessageTerm.order(:kind, :term).map { |t| "#{t.term}: #{t.means}" }.join("\n")}

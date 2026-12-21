@@ -224,6 +224,7 @@ RSpec.describe "Bus change notices" do
       expect(json[:meta][:count]).to eq(1)
       get "/api/v1/bus_change_notices", params: { source: "plan" }
       expect(json[:meta][:count]).to eq(0)
+      expect(json[:meta][:total]).to eq(3) # no filter applies
     end
 
     it "sends many at once (skipping ones not pending) and Don't Send records the decision" do
@@ -270,7 +271,7 @@ RSpec.describe "Bus change notices" do
       expect(response).to have_http_status(:no_content)
       get "/api/v1/bus_change_notices", params: { status: "all" }
       expect(json[:data]).to eq([])
-      expect(json[:meta]).to include(pending_total: 0, counts: { pending: 0, sent: 0, auto: 0, not_sent: 0, all: 0 })
+      expect(json[:meta]).to include(pending_total: 0, total: 0, counts: { pending: 0, sent: 0, auto: 0, not_sent: 0, all: 0 })
       get "/api/v1/trip_notifications"
       expect(json[:meta]).to include(bus_changes_pending: 0)
       expect(json[:data].pluck(:kind)).not_to include("bus_change_pending", "bus_change_auto")

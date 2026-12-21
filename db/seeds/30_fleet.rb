@@ -98,6 +98,16 @@ with_company("SD") do
   end
   default_driver.(Vehicle.kept.find_by!(plate: "PD5126A"), spare.last, Date.current + 7)
 
+  # Vehicle type picked on the bus (V6-A3; the others are suggested from their seats): a VIP Alphard on MPV VIP (VIP
+  # chip, VIP MPV picture, its own pay rate) and the spare HiAce picked as Minibus 13. Picked once, kept on later seeds.
+  types = VehicleType.all.index_by(&:key)
+  vip = Vehicle.kept.find_or_initialize_by(plate: "SNK8818E")
+  vip.assign_attributes(seats: 6, make: "Toyota", model: "Alphard", year_made: 2024, vehicle_team: teams["East"]) if vip.new_record?
+  vip.fuel_type ||= "hybrid"
+  vip.vehicle_type ||= types["mpvv"]
+  vip.save!
+  Vehicle.kept.find_by!(plate: "PD1125G").then { it.update!(vehicle_type: types["van"]) if it.vehicle_type_id.nil? }
+
   # notes: what the driver reads under the attendant in Point of Contact (Driver app)
   [ [ "Mdm Rosnah", "+65 9111 2233", "Travels on the bus. Call first if a child is not at the stop" ],
     [ "Mrs Lee Mei Ling", "+65 9111 3344", nil ], [ "Mr Chandran", "+65 9111 4455", nil ] ].each do |name, ph, notes|

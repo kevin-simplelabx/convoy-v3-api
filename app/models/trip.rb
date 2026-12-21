@@ -271,6 +271,7 @@ class Trip < ApplicationRecord
   validate :route_complete
   validate :vehicles_complete
   validate :belongs_to_client
+  validate :subcontracted_needs_main_contractor, if: -> { subcontracted? && (subcontracted_changed? || client_id_changed?) }
   validate :timetable_complete, if: :corporate_shuttle?
   validate :dry_run_complete, if: :dry_run?
   validate :kind_kept_for_dry_run, on: :update
@@ -375,8 +376,10 @@ class Trip < ApplicationRecord
       self.operator_cost_basis = disposal? && hourly_rate? ? "hour" : "trip"
     end
     dry_run_defaults if dry_run?
-    # A trip for a main contractor is sub-contracted unless the form says otherwise.
-    self.subcontracted = true if new_record? && client&.main_contractor? && !subcontracted_changed? && !dry_run?
+    # A trip for a main contractor is sub-contracted unless the form says otherwise (a shuttle and a dry run never are).
+    self.subcontracted = true if new_record? && client&.main_contractor? && !subcontracted_changed? && !dry_run? && !corporate_shuttle?
+    self.subcontracted = false if corporate_shuttle?
+    clear_contractor_fields unless subcontracted?
     self.service_for = client_end_customer.name if client_end_customer && service_for.blank?
     self.title = default_title if title.blank?
   end
@@ -510,6 +513,21 @@ class Trip < ApplicationRecord
     errors.add(:days, "has a weekday that does not exist") if days.any? { |d| WEEKDAYS.exclude?(d) }
     errors.add(:ends_on, "must be on or after the first date") if ends_date? && (ends_on.nil? || ends_on < starts_on)
     errors.add(:occurrence_count, "must be at least 1") if ends_count? && occurrence_count.to_i < 1
+  end
+
+  # V6-D2: Main Contractor = us means the customer is the client; the contractor's customer, contact and app belong to a
+  # sub-contracted trip only (prototype onMc). The site is the main contractor's, so it goes when the trip turns back to us.
+  def clear_contractor_fields
+    self.service_for = self.client_end_customer = self.contractor_contact_name = self.contractor_contact_phone = nil
+    self.require_contractor_app = false
+    self.client_site = nil if persisted? && subcontracted_changed? && !client_site_id_changed?
+  end
+
+  # V6-D2 (Q20): checked on change only, so a saved trip with a transport-company client and subcontracted false stays valid.
+  def subcontracted_needs_main_contractor
+    return if client&.main_contractor?
+
+    errors.add(:subcontracted, "is only for a trip whose client is a transport company")
   end
 
   # V5-F2: the listed Partner App needs Require Main Contractor App; the typed own app also needs a sub-contracted trip.

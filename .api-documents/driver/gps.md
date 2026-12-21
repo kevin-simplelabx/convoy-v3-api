@@ -12,7 +12,7 @@ Conventions: [README.md](README.md). Paths start with `/api/v1`. Needs a picked 
 3. [Geofence alert](#3-geofence-alert-post-driverrunsidgeofence)
 4. [How an arrival is confirmed](#4-how-an-arrival-is-confirmed)
 5. [On Shift / Off Shift: `PUT /driver/shift`](#5-on-shift--off-shift-put-drivershift)
-6. [Still here: `POST /driver/shift/still_here`](#6-still-here-post-drivershiftstill_here)
+6. [Status message: `POST /driver/status`](#6-status-message-post-driverstatus)
 7. [Started without GPS](#7-started-without-gps)
 8. [Shift History: `GET /driver/shifts`](#8-shift-history-get-drivershifts)
 
@@ -27,7 +27,7 @@ Read on sign-in and after Switch Company:
   "gps": { "accuracy": "best", "interval_seconds": 5, "distance_filter_m": 10, "heartbeat_seconds": 300, "geofence_radius_m": 30,
            "arrive_countdown_seconds": 10, "leave_countdown_seconds": 10, "after_trip_minutes": 15, "max_points": 500,
            "warm_up_seconds": 60, "idle_distance_filter_m": 100, "idle_interval_seconds": 60, "idle_radius_m": 200,
-           "idle_minutes": 30, "network_fix_seconds": 900 },
+           "idle_minutes": 30, "status_seconds": 120 },
   "shift_reminder": { "after_trip_minutes": 30, "next_trip_hours": 5, "gaps_minutes": [30, 30, 120, 240], "mute_minutes": 120 },
   "start_early_minutes": 60, "late_warning_minutes": 30, "pickup_grace_minutes": 2,
   "reasons": { "skip_stop": ["No Passengers", "..."], "skip_trip": ["Traffic Congestion", "..."], "force_end": ["Vehicle breakdown", "..."] },
@@ -42,10 +42,9 @@ Read on sign-in and after Switch Company:
   `geofence_radius_m` around each point, and positions for `after_trip_minutes` after the trip ends.
 - On shift with **no trip** (the second row of keys; V2 24/11/2026): after going On Shift ask for precise fixes for `warm_up_seconds`,
   then one fix per `idle_distance_filter_m` moved and at most one per `idle_interval_seconds`. After `idle_minutes` within
-  `idle_radius_m`, switch the GPS chip off: register an OS geofence of `idle_radius_m`, take one network (Wi-Fi / cell) fix every
-  `network_fix_seconds` (15 min) and send [Still here](#6-still-here-post-drivershiftstill_here) instead of the same position. The geofence
-  exit (or a network fix outside the circle) turns GPS back on. On a trip use the trip numbers above; after it ends go back to these.
-  Off shift nothing is sent.
+  `idle_radius_m`, switch the GPS chip off and register an OS geofence of `idle_radius_m`: its exit turns GPS back on. On a trip use the
+  trip numbers above; after it ends go back to these. A parked phone is not silent: the [status message](#6-status-message-post-driverstatus)
+  goes every `status_seconds` (2 min) while On Shift, with or without a position. Off shift only the one Off Shift message is sent.
 - `shift_reminder` ("Still working?", local notifications on the phone; the server sends nothing): the first one comes when the driver
   is On Shift, no trip is under way, `after_trip_minutes` have passed since the last trip ended (or since going On Shift) and the
   next trip is more than `next_trip_hours` away (or none is left today). If ignored it comes again after each of `gaps_minutes`
@@ -139,11 +138,33 @@ The switch on the Drive tab. **One state for the driver** (not per company): it 
 - Off shift the app sends no position and `POST /driver/positions` stores none. Practice Mode sends nothing.
 - Convoy OS sees the periods from the day the driver joined that company (Fleet > Drivers > Shift Log, Ops Overview).
 
-## 6. Still here: `POST /driver/shift/still_here`
+## 6. Status message: `POST /driver/status`
 
-`{ at }` → `{ data: { on } }`. The parked phone (GPS chip off, [§ 1](#1-app-settings-get-driverconfig)) says it is still there without a position, so the
-office does not think it went silent and the last place is kept. Send it with each network fix that stays inside the circle. Off shift it
-does nothing (`on: false`; stop the timer).
+`{ shift, loc, perm: { loc, always, batt, notif }, at }` → `{ data: { recorded, shift } }`. Tells the office **why** a phone may be
+missing (permission off, phone Location off, no GPS fix, battery saver) and that it is alive. It replaces the old "Still here"
+call (`POST /driver/shift/still_here` and `network_fix_seconds` are gone).
+
+| Field | |
+| --- | --- |
+| `shift` | required, `true` / `false`: the app's On Shift switch. It is a cross-check: the shift itself changes only with [`PUT /driver/shift`](#5-on-shift--off-shift-put-drivershift) (which keeps the `on_a_trip` rule) |
+| `loc` | required: `ok`, `perm` (no location permission), `bg` (Only while using the app), `svc` (phone Location turned off), `signal` (GPS fix lost), `saver` (battery saver / battery optimisation on, Android). Priority when several apply, and `ok` when Off Shift: `perm` > `bg` > `signal` (or `svc` when the phone's Location switch is off) > `saver` > `ok` |
+| `perm.loc` | `precise` (default), `approximate` (`approx` also accepted) or `off` |
+| `perm.always` | `true` = location All the time; `perm.batt` = `true` when battery optimisation is **off** (unrestricted; iOS: send `true`); `perm.notif` = notifications allowed. A key left out counts as `true` |
+| `at` | when it happened on the phone (ISO 8601; later than now = now) |
+
+When to send (the app's rules):
+
+- **At once** when `shift`, `loc` or any `perm` value changes: going On / Off Shift, permission changed, phone Location off, GPS fix lost or back,
+  battery saver on or off. Do not wait for the next position.
+- **Every 2 minutes** (`gps.status_seconds`) while On Shift, on a trip or not, also while parked with the GPS chip off.
+- **Off Shift**: send one message (`shift: false`, `loc: "ok"`), then stop.
+- No data: keep only the **latest** message and send it when back online; `at` keeps the time it happened.
+
+Answer: `recorded: false` = an older message than the one stored (by `at`), ignored; `shift` = the server's shift (as in the
+[positions](#2-send-positions-post-driverpositions) answer): if it differs from the app's switch, follow the server and fix it with `PUT /driver/shift`.
+Any message, even an ignored one, tells the server the phone is alive: with a position it is the "last heard from the phone" the office
+uses (about 3 minutes of silence = Location Off, 10 minutes = Offline). One row per driver, overwritten; no history.
+`422` for a missing `shift`, an unknown `loc` / `perm.loc` or a bad `at`. Practice Mode sends nothing.
 
 ## 7. Started without GPS
 

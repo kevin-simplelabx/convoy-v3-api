@@ -71,19 +71,23 @@ module LiveViews
     end
 
     # The bus on the map (running or on the way): its live position when the device reported in the last 10 min, else where
-    # the timetable puts it along the stops (on the way = at the first stop). Nil when neither is known.
-    def bus
+    # the timetable puts it along the stops (on the way = at the first stop). Nil when neither is known. device_status = the Live
+    # Map ring (V6-B2: a phone also off_shift / location_off with location_off { reason, since } and off_shift_since); reports =
+    # LiveMap::DriverReports of the board's runs (LiveMap.phone_account), loaded once.
+    def bus(reports = nil)
       return unless status.in?(%w[running on_the_way])
 
       base = { key:, id: occ.id, title: occ.decorate.title, plate: occ.vehicle&.plate, driver_name: driver&.dig(:name), status: }
       if (gps = live_position)
-        return base.merge(lat: gps.lat, lng: gps.lng, source: "gps", recorded_at: gps.recorded_at, device_status: gps.device_status,
-                          heading: gps.device_status == "moving" ? gps.heading : nil)
+        ring = LiveMap.run_ring(occ, @now, reports:)
+        return base.merge(lat: gps.lat, lng: gps.lng, source: "gps", recorded_at: gps.recorded_at, device_status: ring[:status],
+                          location_off: ring[:location_off], off_shift_since: ring[:off_shift_since],
+                          heading: ring[:status] == "moving" ? gps.heading : nil)
       end
       return if points.size < 2
 
       lat, lng = timetable_point
-      base.merge(lat:, lng:, source: "timetable", recorded_at: nil, device_status: nil, heading: nil)
+      base.merge(lat:, lng:, source: "timetable", recorded_at: nil, device_status: nil, location_off: nil, off_shift_since: nil, heading: nil)
     end
 
     private

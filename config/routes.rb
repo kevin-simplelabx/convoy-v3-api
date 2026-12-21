@@ -160,9 +160,8 @@ Rails.application.routes.draw do
           end
         end
         resources :positions, only: :create
-        resource :shift, only: :update do
-          post :still_here
-        end
+        resource :shift, only: :update
+        resource :status, only: :create
         resources :shifts, only: :index
         resources :notifications, only: :index do
           post :read, on: :member
@@ -1092,6 +1091,8 @@ Rails.application.routes.draw do
           post :move
           patch :regular_bus
           post :tracking_link
+          post :parent_link
+          delete :parent_link, action: :turn_off_parent_link
           get :passengers
           patch "passengers/:key", action: :mark_passenger, as: :mark_passenger
         end

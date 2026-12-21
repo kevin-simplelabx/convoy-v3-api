@@ -1,4 +1,4 @@
-# OSRM over HTTP (ENV OSRM_URL, e.g. https://router.project-osrm.org): /route for one leg, /table for a block of legs.
+# OSRM over HTTP (ENV OSRM_URL, e.g. https://router.project-osrm.org): /route for one leg or a road line, /table for a block of legs.
 # Raises Unavailable when OSRM cannot be reached or answers an error; a pair with no road between is nil / left out.
 module Roads
   class Osrm
@@ -15,6 +15,18 @@ module Roads
       raise Unavailable, "OSRM answered #{body['code']}" unless body["code"] == "Ok" && leg
 
       { km: (leg["distance"] / 1000.0).round(3), seconds: leg["duration"].round }
+    end
+
+    # The road line through the points in order (/route, overview=full): an encoded polyline (precision 5), or nil when
+    # there is no road between them.
+    def geometry(points)
+      body = get("/route/v1/driving/#{coords(points)}", overview: "full", geometries: "polyline", alternatives: "false", steps: "false")
+      return if body["code"] == "NoRoute"
+
+      line = body["routes"]&.first&.dig("geometry")
+      raise Unavailable, "OSRM answered #{body['code']}" unless body["code"] == "Ok" && line.is_a?(String)
+
+      line
     end
 
     # [{ from:, to:, km:, seconds: }] for every source x destination OSRM found a road for (same point and no road left out).

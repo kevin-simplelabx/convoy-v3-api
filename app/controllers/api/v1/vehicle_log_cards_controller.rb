@@ -12,10 +12,9 @@ module Api
       # POST { file } or { document_read_id }
       def create
         authorize VehicleLogCard
-        result = VehicleDocuments::AttachLogCard.call(vehicle: @vehicle, user: current_user, file: params[:file],
-                                                      document_read: document_read)
-        render json: { data: VehicleLogCardBlueprint.render_as_hash(result.card.decorate), meta: { filled: result.filled } },
-               status: :created
+        card = VehicleDocuments::AttachLogCard.call(vehicle: @vehicle, user: current_user, file: params[:file],
+                                                    document_read: document_read)
+        render_data card, VehicleLogCardBlueprint, status: :created
       end
 
       # PATCH :id/resolve_plate { use: card | vehicle }

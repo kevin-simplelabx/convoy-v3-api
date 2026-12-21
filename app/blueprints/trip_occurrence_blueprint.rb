@@ -57,6 +57,11 @@ class TripOccurrenceBlueprint < ApplicationBlueprint
       end
       n && { id: n.id, message: n.message, ends_at: n.ends_at, by: n.created_by&.name }
     end
+    # School Run Parent Tracking Link of this trip × slot while it is on (V6-D1); null when none or not a recurring School Run.
+    field(:parent_link) do |o|
+      link = o.trip&.school_run? && o.trip.recurring? && o.school_route_id.nil? && TrackingLink.series_for(o)
+      link ? { token: link.token, valid_until: link.valid_until } : nil
+    end
     field(:trip) { |o| o.trip && TripBlueprint.render_as_hash(o.trip.decorate, view: :full) }
     field(:route) { |o| o.route_detail }
     # Standby Area row for this run: null = the trip has none; needed false = "Not needed for this run" (shuttle).

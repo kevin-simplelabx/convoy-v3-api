@@ -4,6 +4,13 @@ Answers to the front-end's findings (API-ISSUES.md) about the Client Portal, and
 make. Newest first. Each row: the claim, the class, the answer and, for a BE bug, what changed.
 Class: **BE bug** (fixed), **Doc gap** (documented now), **FE answer** (works as designed), **Not valid**. **B** = breaking.
 
+## 21/12/2026 — Vehicle types by name, ranges and VIP (V6-A3)
+
+Not breaking (new fields). Docs: [bookings.md](bookings.md).
+
+- New Booking `vehicle_types[]` gain `min_seats` (fewest seats of a range, null = exact), `vip` and `short` ("Minibus 9–11 seats",
+  "MPV VIP 6 seats", "Premium Coach 23 seats"). Show `short` and a VIP badge; seat totals still use `seats`. Double Decker is gone.
+
 ## 19/12/2026 — Notices: audiences (V5-B3)
 
 Not breaking (new field). Docs: [notices.md](notices.md).

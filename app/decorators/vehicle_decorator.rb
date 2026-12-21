@@ -1,7 +1,8 @@
 class VehicleDecorator < ApplicationDecorator
-  # Illustration used when the vehicle has no photo (assets/fleet/iso/sq/<key>.png on the front end).
+  # Illustration used when the vehicle has no photo (assets/fleet/iso/sq/<key>.png on the front end). Size from the
+  # picked type's body (Premium Coach 23 shows a coach), VIP MPV from a VIP type, tag or model.
   def default_picture
-    s = seats.to_i
+    s = size_seats.to_i
     if s.zero? || s <= 4 then "sedan-4"
     elsif s <= 7 then vip? ? "mpv-vip-6" : "mpv-6"
     elsif s <= 15 then "hiace-commuter-hr"
@@ -21,6 +22,15 @@ class VehicleDecorator < ApplicationDecorator
   end
 
   def size_name = Vehicle::SIZE_NAMES[size]
+
+  # { id, key, name, short, vip } of the picked type, else of the type suggested from the seats (types: the company's
+  # turned-on types, loaded once per list). nil when none. See VehicleTypes::ForVehicle.
+  def vehicle_type_info(types)
+    t, = VehicleTypes::ForVehicle.of(object, types)
+    t && { id: t.id, key: t.key, name: t.name, short: t.short, vip: t.vip }
+  end
+
+  def vehicle_type_suggested?(types) = VehicleTypes::ForVehicle.of(object, types).last
 
   def photo_info = file_info(:photo, versions: [ :thumb ])
 

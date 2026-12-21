@@ -82,6 +82,28 @@ RSpec.describe "Vehicles" do
     expect(json.dig(:data, :fuel_type)).to be_nil
   end
 
+  it "picks a vehicle type on the bus, or shows the one suggested from the seats" do
+    van = create(:vehicle_type, key: "van", name: "Minibus", seats: 13)
+    vip = create(:vehicle_type, key: "pc23", name: "Premium Coach", seats: 23, vip: true, body_seats: 45)
+    get api_v1_vehicle_path(fleet[:van])
+    expect(json[:data]).to include(vehicle_type_id: nil, vehicle_type_suggested: true,
+                                   vehicle_type: { id: van.id, key: "van", name: "Minibus", short: "Minibus 13 seats", vip: false })
+
+    patch api_v1_vehicle_path(fleet[:van]), params: { vehicle: { vehicle_type_id: vip.id } }, as: :json
+    expect(json[:data]).to include(vehicle_type_id: vip.id, vehicle_type_suggested: false, size: "large", vip: true,
+                                   default_picture: "yutong-zk6117h", vehicle_type: include(key: "pc23", short: "Premium Coach 23 seats", vip: true))
+
+    get api_v1_vehicles_path, params: { size: %w[large], ownership: %w[own] }
+    expect(json[:data].pluck(:plate)).to eq(%w[PD1A])
+    expect(json[:data].first[:vehicle_type]).to include(key: "pc23")
+
+    within_tenant(company) { DisabledVehicleType.create!(vehicle_type: van) }
+    patch api_v1_vehicle_path(fleet[:van]), params: { vehicle: { vehicle_type_id: van.id } }, as: :json
+    expect(json.dig(:error, :details, :vehicle_type)).to eq([ "Vehicle type is turned off for your company. Turn it on in Vehicle Types first" ])
+    patch api_v1_vehicle_path(fleet[:van]), params: { vehicle: { vehicle_type_id: nil } }, as: :json
+    expect(json[:data]).to include(vehicle_type_id: nil, vehicle_type: nil, vehicle_type_suggested: false)
+  end
+
   it "refuses a log card date that isn't a date" do
     patch api_v1_vehicle_path(fleet[:van]), params: { vehicle: { coe_expires_on: "next year" } }, as: :json
     expect(response).to have_http_status(:unprocessable_content)

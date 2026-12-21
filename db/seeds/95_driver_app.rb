@@ -344,6 +344,28 @@ if (tony = DriverAccount.find_by(phone: PhoneNormalizer.call("+6595807810")))
   seed_shifts.(tony, [ [ since - 1.day - 25.minutes, since - 1.day + 8.hours + 10.minutes ], [ since, nil ] ])
 end
 
+# Driver app status messages (V6-B1): Tony Tan is On Shift with the phone's location permission off (loc perm, Live Map: Location
+# Off); Eric Pang (a bus driver) is Off Shift. Refreshed on every seed (received a minute ago); the rows are overwritten, no history.
+[ [ "+6595807810", true, "perm", { loc: "off", always: false, batt: true, notif: true } ],
+  [ "+6592104100", false, "ok", { loc: "precise", always: true, batt: true, notif: true } ] ].each do |phone, shift, loc, perm|
+  next unless (account = DriverAccount.find_by(phone: PhoneNormalizer.call(phone)))
+
+  row = account.app_status || account.build_app_status
+  row.loc_since = 20.minutes.ago if row.new_record? || row.loc != loc
+  row.update!(shift:, loc:, perm_location: perm[:loc], perm_always: perm[:always], perm_battery: perm[:batt], perm_notifications: perm[:notif],
+              reported_at: 1.minute.ago, received_at: 1.minute.ago)
+end
+
+# Live Map Off Shift (V6-B2): Kumar s/o Rajan, default driver of the phone bus PD3318K (his run today is driven by Shao Dong),
+# worked yesterday 06:00–15:00 and is Off Shift since (ring off_shift). Tony Tan's PC7475L shows Location Off (perm, above).
+with_company("SD") do
+  kumar = Driver.find_by(phone: "+6590012233") or next
+  account = DriverAccount.for_phone!(kumar.phone).tap(&:link_memberships!)
+  account.update!(name: account.name || kumar.name, phone_verified_at: account.phone_verified_at || Time.current)
+  day = Date.yesterday
+  seed_shifts.(account, [ [ Time.zone.parse("#{day} 06:00"), Time.zone.parse("#{day} 15:00") ] ])
+end
+
 # Live Map, On Shift No Vehicle (V4-A4): Haziq Rahman (own driver, no default vehicle) is on shift since this morning with a
 # place and a phone model. The place is moved to "a minute ago" on every seed so the sample stays live.
 with_company("SD") do
@@ -356,7 +378,7 @@ with_company("SD") do
   since -= 1.day if since > Time.current
   seed_shifts.(account, [ [ since, nil ] ])
   place = account.location || account.build_location
-  place.update!(lat: 1.2816, lng: 103.8636, gps_signal: "good", recorded_at: 1.minute.ago, still_here_at: nil, company_id: company.id,
+  place.update!(lat: 1.2816, lng: 103.8636, gps_signal: "good", recorded_at: 1.minute.ago, company_id: company.id,
                 speed_kmh: 0, heading: nil, accuracy_m: 8, approximate: false, mock: false, device_status: "parked") # Live Map ring: Parked (V5-D2)
   jwt = account.jwts.find_by("jti LIKE 'seed-haziq-%'") ||
         account.jwts.create!(jti: "seed-haziq-#{SecureRandom.hex(4)}", exp: 27.days.from_now, name: "iPhone 15", last_used_at: Time.current)

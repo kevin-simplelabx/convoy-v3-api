@@ -1,7 +1,8 @@
 # Bus Change Notices page (V4-E1). Filters: status pending (default) | sent | auto | not_sent | all; source all | plan |
 # scheduler; window (trip date, company time zone) all | today | next_2_days | next_7_days | past; q = words in the trip name,
 # the message or who is told. Pending and upcoming rows soonest first; Past newest first.
-# counts: rows per status under the other filters (the status chips); pending_total: every pending notice (the menu badge).
+# counts: rows per status under the other filters (the status chips); pending_total: every pending notice (the menu badge);
+# total: every listed notice, no filter ("No notices yet" vs "No notices match").
 class BusChangeNoticesQuery
   STATUSES = %w[pending sent auto not_sent all].freeze
   SOURCES = %w[all plan scheduler].freeze
@@ -30,7 +31,9 @@ class BusChangeNoticesQuery
 
   def pending_total = BusChangeNotice.listed.pending.count
 
-  def meta = { status:, source:, window:, counts:, pending_total: }
+  def total = BusChangeNotice.listed.count
+
+  def meta = { status:, source:, window:, counts:, pending_total:, total: }
 
   private
 

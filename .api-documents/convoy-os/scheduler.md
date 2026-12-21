@@ -42,9 +42,9 @@ the unassigned runs (bottom or right tray), the workshop visits (purple blocks) 
 | `from` | yes | First date, `YYYY-MM-DD` |
 | `to` | no | Last date (default `from`). At most 42 days; longer or reversed → `400` "Pick up to 42 days" |
 | `ownership[]` | no | Vehicle chips: `own`, `managed`, `external` (any picked matches) |
-| `size[]` | no | `sedan` (≤4 seats), `mpv` (5–7), `small` (8–15), `medium` (16–30), `large` (31+) |
+| `size[]` | no | `sedan` (≤4 seats), `mpv` (5–7), `small` (8–15), `medium` (16–30), `large` (31+); seats of the picked type's body when bigger (Premium Coach 23 = `large`, § 14.1) |
 | `tags[]` | no | Tag chips (`Coach`, `Wheelchair`...); all picked must match |
-| `vip` | no | `true` for the VIP chip (tag VIP, or VIP / Alphard / Vellfire in make or model) |
+| `vip` | no | `true` for the VIP chip (picked VIP type such as MPV VIP, tag VIP, or VIP / Alphard / Vellfire in make or model) |
 | `team_id` | no | Vehicle team id, or `none` for vehicles without a team |
 | `q` | no | Search plate, make, model, driver, operator |
 | `sort` | no | `type` (Own, Managed, External, then smallest; default), `smallest`, `largest` |
@@ -58,7 +58,9 @@ the unassigned runs (bottom or right tray), the workshop visits (purple blocks) 
                     "size": "medium", "size_name": "Medium Bus", "vip": false, "tags": [], "default_picture": "coaster",
                     "photo": null, "driver": { "id": 10, "kind": "own", "name": "Siti Nurhaliza", "preferred_name": "Siti", "phone": "+6590034455", "photo": "/api/v1/downloads/<token>" },
                     "operator": null, "vehicle_team": { "id": 1, "name": "East", "color": "#0B6E6E" },
-                    "insurance": { "insurer": null, "ends_on": null, "status": "none" }, "plate_conflict": false } ],
+                    "insurance": { "insurer": null, "ends_on": null, "status": "none" }, "plate_conflict": false,
+                    "vehicle_type_id": null, "vehicle_type": { "id": 7, "key": "mb23", "name": "Medium Bus", "short": "Medium Bus 23 seats", "vip": false },
+                    "vehicle_type_suggested": true } ],
     "occurrences": [ { "id": 490, "key": "t8|2026-11-02|1|1|1", "date": "2026-11-02",
                        "trip_id": 8, "trip_run_id": 1, "run_key": "d1r0", "slot_no": 1, "part": 1, "school_route_id": null,
                        "trip_label": "TID103716-1", "kind": "corporate_shuttle", "title": "MBC Campus Shuttle",
@@ -288,6 +290,7 @@ Drawer response = the run row plus:
                      "at": "2026-12-19T10:02:00+08:00", "files_count": 1,
                      "files": [ { "id": 3, "url": "/api/v1/downloads/<token>", "name": "sports-day-early-dismissal.pdf", "size": 1012, "content_type": "application/pdf" } ] },
     "cancelled_by": null, "issue_raised_by": null, "ended_by": null,
+    "parent_link": null,
     "changes": [ { "at": "2026-11-01T09:12:00+08:00", "by": "Rachel Tan", "action": "update",
                    "changes": { "status": ["scheduled", "cancelled"] } } ]
   }
@@ -302,6 +305,7 @@ Drawer response = the run row plus:
   "Covered by `plate` (`operator.name`), <range>". Back to the regular bus: `move` to `regular_vehicle_id`, `scope: "one"`.
 - `replacement`: the replacement on this run (section 9 shape) — the box at the top of the drawer.
 - `notice`: the banner notice active on this run now ("Notice on this trip"). `by` = name of the user who sent it (`null` for a system notice).
+- `parent_link` (V6-D1): `{ token, valid_until }` of the School Run Parent Tracking Link while it is on, else `null` (section 16.1).
 - `bus_pattern` (recurring shuttle runs): `moved` counts only the dates moved by hand to a bus other than this run's own, so after "Make … the Regular Bus" it drops and `suggest` turns `false`. `suggest: true` → show "A different bus on `moved` of its last `dates` dates" with
   "Make `top_plate` the Regular Bus" (= move with `scope: later` to `top_vehicle_id`) and "Set No Fixed Bus" (5.9).
 - `standby` (Standby Area row, for this run): `null` = the trip has no standby (or a School Run / School Bus run);
@@ -336,6 +340,8 @@ Drawer response = the run row plus:
 | Replace | Section 9 (`occurrence_id`, `lock_version`) | Driver Unavailable, Vehicle Down, Crew Swap, Handover. The answer's `meta.occurrence.lock_version` is the run's new version |
 | Send Notice | Section 12, prefilled with `trip_id` (or `school_id`) and the run's timing | |
 | Share Tracking Link | `POST /occurrences/:id/tracking_link` → `201` | Section 16 |
+| Parent Tracking Link / Copy Parent Link (recurring School Run only) | `POST /occurrences/:id/parent_link` → `201` | Section 16.1. Show only when the trip is a School Run with repeat days; label "Copy Parent Link" while the drawer's `parent_link` is set |
+| Turn Off Parent Link | `DELETE /occurrences/:id/parent_link` → `204` | Section 16.1. Show only while `parent_link` is set; confirm first |
 | Replace Driver (this run only) | `POST /replacements` `{ occurrence_id, replacement: { kind: "drv", driver_name, driver_phone } }` | Trip-only driver: name and phone for one run. The run must have a bus (`422` "This run has no bus to replace"). A later replacement on the run replaces it |
 | Use Regular Driver | `DELETE /replacements/:id` `{ occurrence_id, lock_version }` (the id in `replacement` of the drawer) | The run goes back to the regular bus and driver. With `occurrence_id` it answers `200` `{ data: null, meta: { occurrence: { id, date, lock_version } } }` |
 | Edit Trip | `GET /trips/:trip_id` → trip form (section 7) | |
@@ -343,7 +349,7 @@ Drawer response = the run row plus:
 | Create Dry Run | `POST /trips/:trip_id/dry_run` | Section 5.8. Not on School Bus route runs or dry runs |
 | Copy Info, Street View, call buttons | Front end only | |
 
-All of them answer with the drawer data of 5.1 (except tracking link, delete and the replacement calls). Every Run From is
+All of them answer with the drawer data of 5.1 (except the tracking and parent links, delete and the replacement calls). Every Run From is
 refused on School Bus route runs ("School route times are set in School Bus") and shuttle runs ("A shuttle's timetable is
 changed in the trip form").
 
@@ -1092,7 +1098,7 @@ Edit Vehicle (vehicle panel) opens the vehicle form.
 | Action | Call |
 | --- | --- |
 | Open | `GET /vehicles/:id` |
-| Save | `PATCH /vehicles/:id` `{ "vehicle": { plate, seats, make, model, year_made, registered_on, chassis_number, engine_number, coe_expires_on, road_tax_expires_on, fuel_type, ownership_type, tags (list or "Coach, VIP"), notes, photo (file), remove_photo, operator_id, vehicle_team_id, driver_name, driver_phone } }` |
+| Save | `PATCH /vehicles/:id` `{ "vehicle": { plate, seats, vehicle_type_id, make, model, year_made, registered_on, chassis_number, engine_number, coe_expires_on, road_tax_expires_on, fuel_type, ownership_type, tags (list or "Coach, VIP"), notes, photo (file), remove_photo, operator_id, vehicle_team_id, driver_name, driver_phone } }` |
 | Add | `POST /vehicles` (same body) |
 | Remove | `DELETE /vehicles/:id` → `204`; `422` "<plate> still has 2 runs and 1 workshop visit from now on. Move or cancel them first, then delete the vehicle" (refused while it has runs or scheduled visits from now on) |
 | Vehicles page list | `GET /vehicles` with the filters of section 1 and `meta.facets` |
@@ -1112,6 +1118,30 @@ Log card details on the form (all optional, send `""` or `null` to clear):
 The same fields come back on `GET /vehicles/:id`. A date that can't be read → 422 `{ details: { coe_expires_on: ["is not a valid date"] } }`.
 
 While `plate_conflict` is true (the log card shows another plate), saving is refused until the plate is picked (14.3).
+
+**Vehicle Type** (V6-A3, after Seats; it replaces the old "Bus Type" list of 9-seater, 13-seater ...). Each bus can have
+a picked type; until one is picked, the type suggested from its seats is used everywhere (driver pay, tyre layout, Vehicle
+Types counts, Dry Run, Plan's Convert to Trip). The vehicle (list rows, `GET /vehicles/:id`, Scheduler `vehicles`) carries:
+
+```json
+"vehicle_type_id": null,
+"vehicle_type": { "id": 5, "key": "van", "name": "Minibus", "short": "Minibus 13 seats", "vip": false },
+"vehicle_type_suggested": true
+```
+
+- `vehicle_type_id` = the picked type (null = none picked); `vehicle_type` = the picked type, else the suggestion
+  (`vehicle_type_suggested: true`); `vehicle_type: null` when nothing fits (no seats).
+- Select: the `enabled` types of `GET /vehicle_types` (label `label`, "Minibus | 9–11 seats"), first option "Suggested: <short>"
+  sends `vehicle_type_id: null`. A type the company turned off stays on a bus that has it (show it in the select); picking
+  one is refused: 422 `details.vehicle_type: ["Vehicle type is turned off for your company. Turn it on in Vehicle Types first"]`.
+- Suggestion rule (worked out by the API; the FE can show it live as the seats change): among turned-on, non-VIP types,
+  the same seats, else a range holding them, else the smallest bigger, else the biggest. VIP types are never suggested.
+- Hint under the field (FE only, seats are never refused): picked range not holding the seats → "This type is for
+  9–11 seats"; picked exact type with other seats → "Usually 23 seats; fine for a different layout".
+- Vehicle details: "Vehicle Type: <short>" + " · VIP" when `vip`, + " (suggested from seats)" when `vehicle_type_suggested`.
+- `size` / `size_name`, `vip` and `default_picture` follow the picked type: its `body_seats` when bigger than the seats
+  (Premium Coach 23 → `large`, coach picture) and its VIP layout (MPV VIP → `vip: true`, `mpv-vip-6`). A suggested type
+  changes nothing there. Seats stay the capacity (fit checks, passengers); the drag fit checks seats only.
 
 ### 14.2 Default driver (own buses)
 
@@ -1139,8 +1169,11 @@ Managed (operator) buses: the driver is the operator driver on the bus: `PATCH /
 | Pick the plate when they differ | `PATCH /vehicles/:vehicle_id/log_cards/:id/resolve_plate` `{ "use": "card" | "vehicle" }` |
 | Delete a past card | `DELETE /vehicles/:vehicle_id/log_cards/:id` |
 
-Upload response: `{ data: card { current, plate_on_card, plate_conflict, file, uploaded_by }, meta: { filled: ["make", "chassis_number"] } }` —
-empty vehicle fields are filled from what was read; show "Check each one before saving".
+Upload response: `{ data: card { current, plate_on_card, plate_conflict, file, uploaded_by } }` (no `meta`). **The vehicle is not changed**:
+the FE shows the review table from the read (`GET /document_reads/:id` `result`: Field / On the Log Card / In the Form Now,
+New / Different / Same) and saves only the ticked values with `PATCH /vehicles/:id`. Make and model in `result` come
+already tidied (`HIACE COMMUTER` → `HiAce Commuter`, `ZK6117H` stays; known words + mixed-case words typed on the company's
+other vehicles win).
 
 ### 14.4 Insurance
 
@@ -1157,7 +1190,13 @@ empty vehicle fields are filled from what was read; show "Check each one before 
 Policy fields: `insurer, policy_number, cover_type, starts_on, ends_on, excess, excess_third_party, hire_purchase_company, agent,
 holder, premium (before GST), gst, total, debit_note_number, debit_note_date, paid_on`; read only `current, renewed_at,
 expiry_status (expired / due_soon / valid / none), cover_months, documents [{ kind, kind_name, plate_on_document, plate_differs, file }]`.
-Adding a file returns `meta: { filled, policy_id }`. `plate_differs: true` = show a warning (not blocking).
+Adding a file returns `meta: { policy_id }` and **changes nothing else**: the policy and the vehicle are not filled. Read each
+file (`document_reads`, kind `insurance`) and merge the results on the FE (the first file that has a field wins) into the review
+table: Insurer, Policy Number, Cover (`cover_type`), Cover Starts / Ends, Premium, GST, Total Payable, Invoice Number
+(`debit_note_number`), Excess, Hire Purchase Company, Agent, Chassis (`chassis_number`, a vehicle field) and Licence Plate
+(`plate`, left out of the table when it differs: keep the plate warning). Save the ticked values with
+`PATCH /vehicles/:vehicle_id/insurance_policies/:id` (use `meta.policy_id`) and `PATCH /vehicles/:id` for the chassis.
+`plate_differs: true` = show a warning (not blocking).
 Renew moves the policy to Past Policies and starts a new one with insurer, agent, HP company and cover kept, starting the day after.
 
 ---
@@ -1166,7 +1205,7 @@ Renew moves the policy to Past Policies and starts a new one with insurer, agent
 
 | List | Call | Notes |
 | --- | --- | --- |
-| Vehicle types | `GET /vehicle_types` | `[{ id, key, name, seats, label, enabled }]` — offer only `enabled` |
+| Vehicle types | `GET /vehicle_types` | `[{ id, key, name, seats, min_seats, vip, body_seats, seats_text, label, short, enabled }]` — offer only `enabled`; `label` "Minibus \| 9–11 seats", `short` "MPV VIP 6 seats" ([fleet.md § 5](fleet.md#5-vehicle-types)) |
 | Vehicle teams | `GET /vehicle_teams` | Manage Teams: `PUT /vehicle_teams/bulk` ([fleet.md § 1.2](fleet.md#12-manage-teams-put-vehicle_teamsbulk)), or `POST`, `PATCH`, `DELETE /vehicle_teams/:id` |
 | Operators | `GET /operators?q[kind_eq]=managed` | `kind` managed / external, payment details, `valid_until` |
 | Own drivers | `GET /drivers?status=active` | `meta.counts` per status; the Drivers page is in [fleet.md § 2](fleet.md#2-drivers-and-operator-drivers) |
@@ -1194,8 +1233,55 @@ Renew moves the policy to Past Policies and starts a new one with insurer, agent
             "state": "upcoming", "closes_at": "2026-11-03T08:00:00+08:00", "powered_by": "CONVOY" } }
 ```
 
-`stops[].note` is the stop's rider note (V5-F1; the driver note is never on the page). `state`: `upcoming`, `live`, `done`. The link closes 24 hours after the run ends (`410 "This tracking link has closed"`).
+`link_type` is `"run"` for these links. `stops[].note` is the stop's rider note (V5-F1; the driver note is never on the page). `state`: `upcoming`, `live`, `done`. The link closes 24 hours after the run ends (`410 "This tracking link has closed"`).
 `picture` is the default illustration key (`assets/fleet/iso/sq/<picture>.png`).
+
+Rate limit (both link types): 30 requests a minute per IP and 120 a minute per token → `429` `too_many_requests` with
+`retry_after` (poll every 15–30 s). A link removed by the daily clean-up (7 days after it closed) answers `404`.
+
+### 16.1 School Run Parent Tracking Link (V6-D1)
+
+One link for **every run** of a recurring School Run (`kind: "school_run"` with repeat days; not one-off School Runs,
+not School Bus routes), per trip × bus slot: two buses on one School Run = two links. Parents keep the same link all year.
+
+1. Drawer: `parent_link` = `{ token, valid_until }` while the link is on, else `null` (always `null` on other runs).
+2. Parent Tracking Link / Copy Parent Link: `POST /occurrences/:id/parent_link` →
+   `{ data: { token: "Qm3...", valid_until: "2027-11-02", api_path: "/api/v1/public/tracking/Qm3..." } }`.
+   While the link is on, every call answers the **same** token (Copy Parent Link). Build the page link (`?trk=<token>`)
+   and copy it; toast "Parent link copied. It stays the same for every run until <valid_until>. Parents see the bus from
+   On the Way to End Trip, never the stops". `422` code `not_series` on any other run.
+3. Turn Off Parent Link: `DELETE /occurrences/:id/parent_link` → `204` (nothing to turn off = `204` too). The page answers
+   `410` at once; sharing again makes a **new** token.
+4. `valid_until` = the trip's last date, or a year after the link was shared when the trip never ends. Worked out each
+   time, so a changed end date counts at once. After it (or after Turn Off, or when the trip is deleted): `410`
+   `"This link no longer works"`.
+
+Public page, same endpoint `GET /public/tracking/:token`, `link_type: "series"`. It never has stop names, pins, times or
+riders; the map shows only `line` (a road polyline) and the bus.
+
+```json
+{ "data": { "link_type": "series", "company": "SimpleDrive", "title": "Red Swastika AM 13", "kind": "School Run", "session": "am",
+            "valid_until": "2027-11-02", "updated_at": "2026-11-02T06:41:05+08:00", "powered_by": "CONVOY",
+            "state": "running", "phase": "running", "date": "2026-11-02", "start_time": "06:35", "end_time": "07:15",
+            "ends_at": "2026-11-02T07:15:00+08:00", "vehicle": { "plate": "PD4472H", "seats": 13, "picture": "hiace-commuter-hr" },
+            "driver": "Kumar", "position": { "lat": 1.3290, "lng": 103.9370, "heading": 90, "recorded_at": "2026-11-02T06:40:58+08:00" },
+            "line": "o~|Fg`fyRk@sB..." } }
+```
+
+| `state` | When | Fields | Page |
+| --- | --- | --- | --- |
+| `on_the_way` | Today's run is started in the Driver app (On the Way) and no stop is departed yet | `phase`, `date`, `start_time`, `end_time`, `ends_at`, `vehicle`, `driver`, `position`, `line` | "The bus is on the way", "The run starts around <start_time>" |
+| `running` | Started, a stop departed, not ended | same | "The bus is on its morning run" (`session` am) / "afternoon run" (pm), "It should finish around <end_time>" |
+| `no_gps` | `on_the_way` / `running` (in `phase`) but no usable position: none from this run in the last 10 minutes, approximate or mock location, or the driver's phone Off Shift / Offline / Location Off | same, `position: null` | The no-location card over the map ("No bus location right now. The bus is <on the way / on its run>, but its location is not coming through…"). Never show an old or guessed position |
+| `idle` | No run on the road: before On the Way, after End Trip or Force End, no run today | `next`: `{ date, start_time, session }` or `null` | "No trip right now. Next: <date> at <start_time>, the <morning / afternoon> run. The bus shows here once the driver sets off."; `next: null` = "There are no more runs on this link." |
+
+- `vehicle` and `driver` are the run's of the day (a replacement bus or driver shows by itself); `driver` is the company's
+  Display Name for the driver, else the first name. `vehicle` is `null` on a run with no bus.
+- `next` skips cancelled, removed and ended runs; it is the next run not started yet (today's run until the driver sets off),
+  within the Scheduler horizon (120 days).
+- `line`: Google encoded polyline, precision 5 (Leaflet: `polyline-encoded`; Google Maps: `geometry.encoding.decodePath`).
+  The road through the stops as OSRM draws it, never the stop points. `null` when the road service is down (no straight
+  lines are drawn); try again on the next poll. Only on active states.
 
 ---
 

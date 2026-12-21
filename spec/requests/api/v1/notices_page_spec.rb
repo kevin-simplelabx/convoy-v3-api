@@ -40,6 +40,7 @@ RSpec.describe "Notices page" do
     get api_v1_notices_path, params: { state: "scheduled" }
     expect(json[:data].pluck(:message)).to eq([ "Heavy rain", "Road closure" ])
     expect(json[:meta][:counts]).to eq(active: 1, scheduled: 2, ended: 1)
+    expect(json[:meta][:total]).to eq(4)
     expect(json[:data].first).to include(client_name: "Google", trip_title: "MBC Shuttle", run_times: [], ended_by: nil)
 
     get api_v1_notices_path, params: { state: "ended" }
@@ -48,6 +49,10 @@ RSpec.describe "Notices page" do
     get api_v1_notices_path, params: { state: "scheduled", q: "airport" }
     expect(json[:data].pluck(:message)).to eq([ "Road closure" ])
     expect(json[:meta][:counts]).to eq(active: 0, scheduled: 1, ended: 1)
+    expect(json[:meta][:total]).to eq(4) # search and tab do not change it
+    get api_v1_notices_path, params: { q: "nothing like this" }
+    expect(json[:data]).to eq([])
+    expect(json[:meta][:total]).to eq(4)
     get api_v1_notices_path, params: { q: "rain" }
     expect(json[:data].pluck(:message)).to eq([ "Heavy rain" ])
 

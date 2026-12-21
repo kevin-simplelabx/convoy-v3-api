@@ -40,12 +40,12 @@ RSpec.describe "Vehicle documents (Edit Vehicle)" do
   end
 
   describe "log cards" do
-    it "attaches a read card, fills empty fields and moves the old card to the past" do
+    it "attaches a read card without touching the vehicle and moves the old card to the past" do
       id = read!("log_card", { is_log_card: true, plate: "PD3318K", make: "Toyota", seats: "23", chassis_number: "ABC123" })
       post api_v1_vehicle_log_cards_path(vehicle), params: { document_read_id: id }
       expect(response).to have_http_status(:created)
-      expect(json.dig(:meta, :filled)).to eq(%w[make chassis_number])
-      expect(vehicle.reload).to have_attributes(make: "Toyota", seats: 13, chassis_number: "ABC123")
+      expect(json).not_to have_key(:meta)
+      expect(vehicle.reload).to have_attributes(make: nil, seats: 13, chassis_number: nil)
 
       post api_v1_vehicle_log_cards_path(vehicle), params: { file: pdf }
       get api_v1_vehicle_log_cards_path(vehicle)
@@ -76,17 +76,24 @@ RSpec.describe "Vehicle documents (Edit Vehicle)" do
   end
 
   describe "insurance" do
-    it "adds read files to the current policy, fills it, and renews" do
+    it "adds read files to the current policy without filling it, and renews" do
       id = read!("insurance", { is_insurance: true, kind: "policy", plate: "PD3318K", insurer: "Income", ends_on: "2027-03-31",
                                 premium: "2450", gst: "220.5", total: "2670.5" })
       post api_v1_vehicle_insurance_documents_path(vehicle), params: { document_read_id: id }
       expect(response).to have_http_status(:created)
-      expect(json.dig(:meta, :filled)).to eq(%w[insurer ends_on premium gst total])
+      expect(json[:meta].keys).to eq([ :policy_id ])
+      within_tenant(company) do
+        expect(vehicle.reload.current_insurance_policy).to have_attributes(insurer: nil, ends_on: nil, total: nil)
+      end
 
       id2 = read!("insurance", { is_insurance: true, kind: "invoice", plate: "PZ1", insurer: "Other" })
       post api_v1_vehicle_insurance_documents_path(vehicle), params: { document_read_id: id2 }
       expect(json[:data]).to include(kind: "invoice", plate_differs: true)
 
+      # the FE ticks the values from the reads and saves them on the policy
+      policy_id = json.dig(:meta, :policy_id)
+      patch api_v1_vehicle_insurance_policy_path(vehicle, policy_id),
+            params: { vehicle_insurance_policy: { insurer: "Income", ends_on: "2027-03-31", total: "2670.5" } }, as: :json
       get api_v1_vehicle_insurance_policies_path(vehicle)
       policy = json[:data].first
       expect(policy).to include(current: true, insurer: "Income", total: "2670.5", expiry_status: "valid")

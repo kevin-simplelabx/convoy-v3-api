@@ -12,7 +12,7 @@ module Occurrences
                       from: Sync.horizon - 1, to: Sync.horizon)
             Complete.call
             Plans::AssignRiders.due
-            TrackingLink.where(expires_at: ...7.days.ago).delete_all
+            TrackingLinks::Purge.call
             SchoolRuns::Purge.call
           end
         end

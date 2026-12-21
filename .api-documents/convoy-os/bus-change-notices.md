@@ -84,7 +84,8 @@ rows soonest first; `window=past` newest first.
 | `q` | words in the trip name, the message or who is told |
 
 `meta`: `status`, `source`, `window` (as applied), `counts { pending, sent, auto, not_sent, all }` (under the source / window / q
-filters, for the status chips), `pending_total` (every pending notice: the menu badge **(n)**), `can_act`.
+filters, for the status chips), `pending_total` (every pending notice: the menu badge **(n)**), `total` (every notice, no filter at all: `0` = show
+"No notices yet", `total > 0` with no rows = "No notices match"), `can_act`.
 
 Row:
 

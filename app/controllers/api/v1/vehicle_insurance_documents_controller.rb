@@ -8,11 +8,11 @@ module Api
       def create
         authorize VehicleInsuranceDocument
         read = params[:document_read_id].presence && policy_scope(DocumentRead).find(params[:document_read_id])
-        result = VehicleDocuments::AddInsuranceDocument.call(vehicle: @vehicle, file: params[:file], document_read: read,
-                                                             kind: params[:kind])
+        document = VehicleDocuments::AddInsuranceDocument.call(vehicle: @vehicle, file: params[:file], document_read: read,
+                                                            kind: params[:kind])
         render json: {
-          data: VehicleInsuranceDocumentBlueprint.render_as_hash(result.document.decorate),
-          meta: { filled: result.filled, policy_id: result.document.vehicle_insurance_policy_id }
+          data: VehicleInsuranceDocumentBlueprint.render_as_hash(document.decorate),
+          meta: { policy_id: document.vehicle_insurance_policy_id }
         }, status: :created
       end
 

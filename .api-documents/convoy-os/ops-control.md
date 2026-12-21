@@ -230,8 +230,13 @@ The old `app` / `gps` objects stay (the V5 page still draws the Driver App and G
     { "number": 3, "name": "St. Stephen's School", "kind": "drop_off", "school": true, "state": "upcoming", "students": null, "…": "…" } ],
   "students": { "total": 3, "boarded": 1, "on_board": 1, "no_show": 1, "not_riding": 1, "all_dropped_off": false },
   "position": { "lat": 1.325, "lng": 103.932, "recorded_at": "2026-11-03T06:49:40+08:00", "source": "phone", "device_status": "moving",
-                "gps_lost_minutes": null, "google_maps_url": "https://www.google.com/maps/search/?api=1&query=1.325000,103.932000" } }
+                "location_off": null, "off_shift_since": null, "gps_lost_minutes": null, "google_maps_url": "https://www.google.com/maps/search/?api=1&query=1.325000,103.932000" } }
 ```
+
+- `position.device_status` = the [Live Map](live-map.md) ring (V6-B2): for a phone also `location_off` (`location_off { reason, since }`:
+  `perm` / `svc` / `signal` from the Driver app, `app` when the phone is silent 3 min) or `off_shift` (`off_shift_since`), from the
+  run's driver's Driver app report (Live Map § 1.2.1). The row's `device` column (§ 1.1: `app_not_open` / `signed_off` / `no_gps` /
+  `online`) is unchanged: a phone with location off shows `no_gps` there once 180 s pass; use `position.location_off.reason` to say why.
 
 Drawer:
 - Header: `title`, `trip_label` · `client.name`, `route`; Trip Status and Device as in § 1.1; vehicle and driver (+ shift).

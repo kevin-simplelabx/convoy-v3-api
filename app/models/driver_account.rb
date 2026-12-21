@@ -80,6 +80,7 @@ class DriverAccount < ApplicationRecord
   has_many :devices, class_name: "DriverDevice", dependent: :delete_all
   has_many :shifts, class_name: "DriverShift", dependent: :delete_all
   has_one :location, class_name: "DriverLocation", dependent: :delete
+  has_one :app_status, class_name: "DriverAppStatus", dependent: :delete
   has_many :licences, -> { order(:created_at, :id) }, class_name: "DriverLicence", dependent: :destroy, inverse_of: :driver_account
 
   normalizes :phone, with: PhoneNormalizer

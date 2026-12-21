@@ -91,7 +91,8 @@ RSpec.describe "Plan versions and bus order" do
       expect(data).to include(read_only: true)
       expect(data[:columns].map { it[:plate] }).to eq([ nil, "PD1001A", "PD2002B", "PD3003C" ])
       pd1 = data[:columns].find { it[:id] == f[:pd1].id }
-      expect(pd1).to include(driver: include(name: "Eric Pang"), card_keys: [ key(f[:t1]) ], ownership: "own")
+      expect(pd1).to include(driver: include(name: "Eric Pang"), card_keys: [ key(f[:t1]) ], ownership: "own",
+                                size: "b", size_label: "36–55 seats", ownership_type: "own", team: nil, below_break_even: nil)
       expect(data[:cards].map { it[:key] }).to contain_exactly(key(f[:t1]), key(f[:t2]))
       expect(data[:cards].first).to include(trip_id: f[:t1].id, start_hm: "07:00", end_hm: "08:00")
       expect(data[:totals]).to include(cards: 2, unassigned: 0)

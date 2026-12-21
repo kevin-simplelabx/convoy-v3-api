@@ -41,7 +41,7 @@ RSpec.describe "Partner Apps" do
   describe "on a trip" do
     let!(:partner) { PartnerApp.create!(name: "Eastern Driver", android_package: "sg.eastern.driver") }
     let!(:off) { PartnerApp.create!(name: "Old App", android_package: "sg.old.app", active: false) }
-    let!(:f) { within_tenant(company) { { client: create(:client), type: create(:vehicle_type), bus: create(:vehicle) } } }
+    let!(:f) { within_tenant(company) { { client: create(:client, kind: :transport_company), type: create(:vehicle_type), bus: create(:vehicle) } } }
     let(:ops) { create(:user, :admin, company:) }
 
     def trip(**extra)

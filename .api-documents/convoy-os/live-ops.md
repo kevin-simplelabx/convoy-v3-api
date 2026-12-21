@@ -190,14 +190,16 @@ filters on → "No trips match the filters", else "No trips here".
 "map": {
   "lines": [ { "key": "t12|…", "status": "running", "points": [[1.334, 103.962], [1.276, 103.799]] } ],
   "buses": [ { "key": "t12|…", "id": 881, "title": "Google Changi", "plate": "SG2002B", "driver_name": "Ben", "status": "running",
-               "lat": 1.30, "lng": 103.85, "source": "gps", "recorded_at": "…", "device_status": "moving", "heading": 90 } ]
+               "lat": 1.30, "lng": 103.85, "source": "gps", "recorded_at": "…", "device_status": "moving", "location_off": null,
+               "off_shift_since": null, "heading": 90 } ]
 }
 ```
 
 - `lines`: runs not cancelled with 2+ points (stops in travel order; a School Bus route includes its school). Colour by
   status as the prototype (running dark teal, ended grey, scheduled dashed).
 - `buses`: runs `running` / `on_the_way`. `source: "gps"` = the bus's last report within 10 min (`device_status` as the
-  [Live Map](live-map.md) ring, `heading` only when moving); `source: "timetable"` = placed by the timetable along the stops
+  [Live Map](live-map.md) ring, `heading` only when moving; V6-B2: a bus driven with the Driver app can also be `location_off`
+  with `location_off { reason, since }` or `off_shift` with `off_shift_since`, the run's driver's report, Live Map § 1.2.1); `source: "timetable"` = placed by the timetable along the stops
   (on the way = at the first stop). Show the map note "Buses are placed by the timetable until the Driver app sends their
   location" only when some bus has `source: "timetable"`. Label: plate (Plates layer), `driver_name` (Drivers layer). Click a
   bus → drawer (`key`).
@@ -218,7 +220,8 @@ Returns the row (§ 2.4) plus:
   "pax": 12,
   "when": { "started_minutes_ago": 35 },
   "stops": [ { "number": 1, "name": "Changi Business Park", "address": "1 Changi Business Park", "time": "08:30", "lat": 1.334, "lng": 103.962 } ],
-  "position": { "lat": 1.30, "lng": 103.85, "source": "gps", "recorded_at": "…", "device_status": "moving", "heading": 90 } }
+  "position": { "lat": 1.30, "lng": 103.85, "source": "gps", "recorded_at": "…", "device_status": "moving", "location_off": null,
+                "off_shift_since": null, "heading": 90 } }
 ```
 
 - `when`: `started_minutes_ago` while running ("Started 35 min ago"), `starts_in_minutes` before the start ("Starts in 45 min"),

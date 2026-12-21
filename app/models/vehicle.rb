@@ -28,6 +28,7 @@
 #  company_id          :bigint           not null
 #  operator_id         :bigint
 #  vehicle_team_id     :bigint
+#  vehicle_type_id     :bigint
 #
 # Indexes
 #
@@ -38,14 +39,18 @@
 #  index_vehicles_on_operator_id           (operator_id)
 #  index_vehicles_on_tags                  (tags) USING gin
 #  index_vehicles_on_vehicle_team_id       (vehicle_team_id)
+#  index_vehicles_on_vehicle_type_id       (vehicle_type_id) WHERE (vehicle_type_id IS NOT NULL)
 #
 # Foreign Keys
 #
 #  fk_rails_...  (company_id => companies.id)
 #  fk_rails_...  (operator_id => operators.id)
 #  fk_rails_...  (vehicle_team_id => vehicle_teams.id)
+#  fk_rails_...  (vehicle_type_id => vehicle_types.id)
 #
 # A bus. Ownership comes from its operator: none = own, managed operator = managed, external operator = external.
+# Its vehicle type is picked on the record (vehicle_type_id) or, when none is picked, suggested from its seats
+# (VehicleTypes::ForVehicle). Seats stay the capacity (fit checks, passengers); size and VIP follow the picked type.
 class Vehicle < ApplicationRecord
   include TenantScoped
   audited
@@ -65,6 +70,7 @@ class Vehicle < ApplicationRecord
   tag_list :tags
 
   belongs_to :operator, optional: true
+  belongs_to :vehicle_type, optional: true
   has_one :financial, class_name: "VehicleFinancial", dependent: :destroy
   has_one :rental, class_name: "VehicleRental", dependent: :destroy, autosave: true, inverse_of: :vehicle
   has_many :finance_entries, class_name: "VehicleFinanceEntry", dependent: :destroy
@@ -95,6 +101,7 @@ class Vehicle < ApplicationRecord
   validate :operator_same_company
   validate :dates_readable
   validate :plate_picked, on: :update
+  validate :vehicle_type_offered, if: :vehicle_type_id_changed?
 
   OWNERSHIP_SQL = {
     "own" => "vehicles.operator_id IS NULL",
@@ -109,13 +116,22 @@ class Vehicle < ApplicationRecord
     sql = Array(kinds).filter_map { |k| OWNERSHIP_SQL[k] }
     sql.any? ? left_joins(:operator).where(sql.join(" OR ")) : all
   }
+  # Seats for the size class: the picked type's body when bigger than the seats (Premium Coach 23 = 45-seat body).
+  SIZE_SEATS_SQL = <<~SQL.squish.freeze
+    CASE WHEN vehicles.seats IS NULL THEN NULL ELSE GREATEST(vehicles.seats, COALESCE(
+      (SELECT COALESCE(vt.body_seats, vt.seats) FROM vehicle_types vt WHERE vt.id = vehicles.vehicle_type_id), 0)) END
+  SQL
   scope :of_size, lambda { |keys|
     ranges = Array(keys).filter_map { |k| SIZES[k] }
-    ranges.any? ? where(ranges.map { |r| arel_table[:seats].between(r) }.reduce(:or)) : all
+    next all if ranges.none?
+
+    where(ranges.map { |r| r.end ? "(#{SIZE_SEATS_SQL}) BETWEEN #{r.begin.to_i} AND #{r.end.to_i}" : "(#{SIZE_SEATS_SQL}) >= #{r.begin.to_i}" }.join(" OR "))
   }
+  # VIP: the picked type is a VIP layout, a VIP tag, or VIP / Alphard / Vellfire in the make or model.
   scope :vip, lambda {
     where("'vip' = ANY(SELECT LOWER(unnest(vehicles.tags)))")
       .or(where("CONCAT_WS(' ', LOWER(vehicles.make), LOWER(vehicles.model)) ~ ?", VIP_PATTERN))
+      .or(where(vehicle_type_id: VehicleType.unscoped.where(vip: true).select(:id)))
   }
   scope :tagged, ->(tags) { Array(tags).any? ? where("vehicles.tags @> ARRAY[?]::varchar[]", Array(tags)) : all }
   scope :search, lambda { |q|
@@ -159,10 +175,10 @@ class Vehicle < ApplicationRecord
 
   def rented? = ownership_type == "rental"
 
-  # Tyre positions for maintenance lines, from the vehicle type its seats match (Convoy's tyre layout), plus the spare.
+  # Tyre positions for maintenance lines, from the bus's vehicle type (Convoy's tyre layout), plus the spare.
   def tyre_positions
-    types = VehicleType.all.to_a
-    type = types.find { |t| t.seats == seats.to_i } || types.find { |t| t.seats >= seats.to_i } || types.last
+    types = VehicleTypes::ForVehicle.types(company)
+    type = VehicleTypes::ForVehicle.type_of(self, types) || types.last
     layout = (type&.tyre_layout || (seats.to_i <= 15 ? "1-1" : "1-2")).split("-").map(&:to_i)
     names = layout.each_with_index.flat_map do |per_side, axle|
       place = axle.zero? ? "Front" : (axle == layout.size - 1 ? "Rear" : "Middle")
@@ -175,12 +191,19 @@ class Vehicle < ApplicationRecord
   # The current log card shows another plate: the vehicle can't be saved until one is picked.
   def plate_conflict? = current_log_card&.plate_conflict? || false
 
+  # Seats for size and picture: the picked type's body when bigger than the seats (a suggested type's body = its seats).
+  def size_seats
+    return nil unless seats
+
+    [ seats, vehicle_type&.body.to_i ].max
+  end
+
   def size
-    SIZES.find { |_, range| range.cover?(seats) }&.first if seats
+    SIZES.find { |_, range| range.cover?(size_seats) }&.first if seats
   end
 
   def vip?
-    tags.any? { |t| t.casecmp?("vip") } || [ make, model ].compact.join(" ").downcase.match?(Regexp.new(VIP_PATTERN))
+    !!vehicle_type&.vip || tags.any? { |t| t.casecmp?("vip") } || [ make, model ].compact.join(" ").downcase.match?(Regexp.new(VIP_PATTERN))
   end
 
   # Driver in force on a date: the default driver schedule for own buses, the operator driver for managed buses,
@@ -208,6 +231,13 @@ class Vehicle < ApplicationRecord
   def rental_only_for_own_bus
     errors.add(:ownership_type, "can only be Rental for our own buses, not an operator's bus") if rented? && operator_id
     errors.add(:base, "An operator's bus has no rental") if operator_id && rental && !rental.marked_for_destruction?
+  end
+
+  # A turned-off type can't be picked; a bus that already has one keeps it (the check runs only on a change).
+  def vehicle_type_offered
+    return if vehicle_type.nil?
+
+    errors.add(:vehicle_type, "is turned off for your company. Turn it on in Vehicle Types first") unless vehicle_type.enabled_for?(company)
   end
 
   def operator_same_company

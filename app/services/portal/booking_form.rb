@@ -16,7 +16,7 @@ module Portal
         sites: Sites.call(client_user: @user).map { it.except(:shuttle_routes) },
         main_contractor: @client.main_contractor?,
         end_customers: @client.main_contractor? ? @client.end_customers.order(:name).map { { id: it.id, name: it.name } } : [],
-        vehicle_types: vehicle_types.map { { id: it.id, name: it.name, seats: it.seats } },
+        vehicle_types: vehicle_types.map(&:brief),
         rate_card: card&.slice(:id, :name),
         company: { name: @client.company.decorate.display_name, country: @client.company.country },
         # The cancellation policy sentence (V3 F1): the booking takes a copy of it when it is submitted.

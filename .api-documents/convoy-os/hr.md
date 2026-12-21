@@ -143,7 +143,7 @@ driver on a set rate for a period, with a reason. Operator drivers are paid by t
 | --- | --- |
 | List, Search (name) | `GET /pay/drivers?q=` |
 | Open a driver | `GET /pay/drivers/:id` |
-| Assign Scheme | `POST /pay/drivers/:id/schemes { assignment: { pay_scheme_id, starts_on, ends_on } }` |
+| Assign Scheme | `POST /pay/drivers/:id/schemes { assignment: { pay_scheme_id, starts_on, ends_on } }` (`starts_on` left out = `next_scheme_start`) |
 | Change a scheme row (scheme, start, end) | `PATCH /pay/drivers/:id/schemes/:assignment_id { assignment: {...} }` |
 | Remove a scheme row (confirm "Remove this assignment?") | `DELETE /pay/drivers/:id/schemes/:assignment_id` |
 | Add Override / change / End Now / remove | `/pay/drivers/:id/rate_overrides` (§ 3.1) |
@@ -161,13 +161,17 @@ a Convoy Admin can only read). Body `{ "assignment": { "pay_scheme_id", "starts_
 | Call | Result |
 | --- | --- |
 | `POST /pay/drivers/:id/:kind` | **201** `{ data: <driver> }` (the detail row below, with the new row in `pay_schemes`). Earlier rows that are open or overlap now end the day before this one starts |
-| `PATCH /pay/drivers/:id/:kind/:assignment_id` | **200** `{ data: <driver> }`; any of the three fields; rows are re-cut as on create. `404` when the row belongs to another driver |
-| `DELETE /pay/drivers/:id/:kind/:assignment_id` | **200** `{ data: <driver> }` (not 204). The row is deleted; the other rows are **not** re-cut, so the day(s) it covered stay without a scheme / type (the earlier row keeps its `ends_on`) |
+| `PATCH /pay/drivers/:id/:kind/:assignment_id` | **200** `{ data: <driver> }`; any of the three fields; rows are re-cut as on create; `set_by` / `set_at` become the user and time of this save. `404` when the row belongs to another driver. **`422` code `ended`** when the row has ended (`can_edit: false`) |
+| `DELETE /pay/drivers/:id/:kind/:assignment_id` | **200** `{ data: <driver> }` (not 204). The row is deleted; the other rows are **not** re-cut, so the day(s) it covered stay without a scheme / type (the earlier row keeps its `ends_on`). **`422` code `ended`** when the row has ended |
 
 `404` for a driver who is deleted or not found. Each change is recorded in the Audit Log (section 8 of this file / `GET /pay/audit_log`).
 
 Driver (`GET /pay/drivers/:id` and every change) adds:
-- `pay_schemes [{ id, pay_scheme { id, name }, starts_on, ends_on, tag }]`, `tag` = `upcoming` / `current` / `ended`.
+- `pay_schemes [{ id, pay_scheme { id, name }, starts_on, ends_on, tag, set_by, set_at, can_edit }]`, newest start first;
+  `tag` = `upcoming` / `current` / `ended`. "Set by <set_by> on <set_at>" (`set_by` is `null` for a row nobody has saved yet, `set_at` the time of the
+  create or last change). `can_edit` is false once the row has ended (end date before today; a row that ends today is still `current`):
+  show it read-only (the Past tab, a log) with **Duplicate** only: Edit and Delete are hidden. There is no server split into Current / Past: group by `tag`.
+- `next_scheme_start` (the date Assign Scheme uses: today, or the day after the latest start when that is today or later).
 - `rate_overrides [...]` (§ 3.1), newest start first; `next_override_start` (the date Add Override uses).
 - `min_start` (start dates can go back up to 1 month: "Start dates can go back up to 1 month, to <date>").
 - `default_scheme { id, name }`: no scheme rows → "No scheme assigned yet, so <name> is paid on the default scheme, <default>".
@@ -176,6 +180,8 @@ Rules: rows never overlap — a new row ends the one before it on the day before
 scheme rows that don't cover a date has **no scheme** that day (paid S$0 → "No pay scheme today"). Without an override,
 each job is paid at the type of its bus (by seats). `warning`: "Rate plan <plan> of <scheme> has no rates for <type>,
 so these jobs are paid S$0". `422` (`details`): `starts_on`: "can go back up to 1 month, to 2 Oct 2026"; `ends_on`: "is before the start date".
+`422` code `ended` (change or remove a row that has ended, schemes and overrides alike): "This one has ended and can't be changed. Use Duplicate to start a new one." **Duplicate** is FE-only: open a new row with the same scheme / override, no start date (the server uses `next_scheme_start` / `next_override_start`), and post it.
+A save that starts in the past ends the row before it the day before, which cuts days that already happened; that cut is recorded in the Audit Log on the shortened row ("Ends on changed to 24 Oct 2026"). A new row that starts today or later is cut silently, as before.
 `422` code `same_start` (create or change a start date): "Another assignment already starts on 2 Nov 2026. Only one can apply on a day" (one row per driver per start date, schemes and overrides alike; a row's own date is not a clash). FE: new assignments start today, or the day after the latest one.
 
 ### 3.1 Pay Rate Override
@@ -186,7 +192,7 @@ Empty: "No override. <name>'s trips are paid by the bus that runs each one (usua
 | --- | --- |
 | Add Override | `POST /pay/drivers/:id/rate_overrides { rate_override: { vehicle_type_id, mode, reason, note, starts_on, ends_on } }` → **201** `{ data: <driver> }` |
 | Change How / Rate of / Reason / Note / dates | `PATCH /pay/drivers/:id/rate_overrides/:override_id { rate_override: { any of the fields } }` → **200** `{ data: <driver> }` |
-| End Now (shown while `can_end_now`) | `POST /pay/drivers/:id/rate_overrides/:override_id/end_now` → **200** `{ data: <driver> }` |
+| End Now (shown while `can_end_now`: started and not ended) | `POST /pay/drivers/:id/rate_overrides/:override_id/end_now` → **200** `{ data: <driver> }` |
 | Remove (confirm "Remove this assignment?") | `DELETE /pay/drivers/:id/rate_overrides/:override_id` → **200** `{ data: <driver> }` |
 
 - `mode`: `as` = **Pay as this rate** (every trip / disposal hour at that type's rate, whatever bus runs it); `min` = **At least
@@ -199,14 +205,15 @@ Empty: "No override. <name>'s trips are paid by the bus that runs each one (usua
 - `starts_on` left out = `next_override_start` (today, or the day after the latest start when that is today or later).
   Same rules as schemes: back to 1 month, end ≥ start, one start per day (`same_start`), a new row ends the one before it.
 - **End Now**: `ends_on = max(starts_on, yesterday)` — an override that starts today or later still applies on its start
-  day. `422` code `already_ended` when its end is before today.
+  day. Only a row that has started: `422` code `already_ended` when its end is before today, `not_started` when it starts after today (edit or remove it instead).
+- An ended row (`can_edit: false`) cannot be changed or removed: `422` `ended` (see § 3).
 - Shift-based schemes with overtime at a fixed hourly rate ignore the override for disposal hours.
 
 Override row:
 ```json
 { "id": 7, "mode": "as", "vehicle_type": { "id": 3, "name": "Coach" }, "reason": "shop", "reason_label": "Bus in the workshop",
   "note": "PD997M is in for repair", "legacy": false, "needs_reason": false, "starts_on": "2026-12-16", "ends_on": "2026-12-22",
-  "tag": "current", "can_end_now": true, "set_by": "Wei Ling Tan", "set_at": "2026-12-19T09:00:00+08:00",
+  "tag": "current", "can_edit": true, "can_end_now": true, "set_by": "Wei Ling Tan", "set_at": "2026-12-19T09:00:00+08:00",
   "missing_rate": null, "warning": null }
 ```
 - Head: "Paid as <type> rate" / "At least <type> rate"; when: "<starts_on> to <ends_on>" or "<starts_on> onwards"; reason line:

@@ -5,12 +5,21 @@ module FleetPlan
   module Rules
     module_function
 
-    def big?(seats) = seats.to_i > SMALL_MAX_SEATS
-    def size(seats) = big?(seats) ? :big : :small
+    # Size band of a bus (logic/plan.js size): :s up to 15 seats, :m 16–35, :b 36 and up.
+    def size(seats)
+      n = seats.to_i
+      if n > SIZE_BANDS[:m][:max_seats] then :b elsif n > SIZE_BANDS[:s][:max_seats] then :m else :s end
+    end
 
-    # Monthly revenue target: the bus's own, else by size.
+    # Monthly revenue target: the bus's own, else by size (16–35 follows the 36+ target until it has its own).
     def target(config, goal, seats)
-      goal&.target || (big?(seats) ? config.target_big : config.target_small).to_d
+      return goal.target if goal&.target
+
+      case size(seats)
+      when :s then config.target_small.to_d
+      when :m then (config.target_mid || config.target_big).to_d
+      else config.target_big.to_d
+      end
     end
 
     # Stretch goal a month: the target plus the bus's own % above it, else the company %. Whole dollars (as the prototype's Math.round).
@@ -35,34 +44,60 @@ module FleetPlan
     # Energy type a bus is costed as: hybrid and electric have their own rates, diesel, petrol and anything else cost as diesel.
     def energy(fuel_type) = %w[hybrid electric].include?(fuel_type.to_s) ? fuel_type.to_s : "diesel"
 
-    # Energy and maintenance per km for an energy type and size.
+    # The standard energy and maintenance per km for an energy type and size (the backup when a bus has too few records).
     def per_km(config, fuel_type, seats)
       type = energy(fuel_type)
-      rate = config.rates.fetch(type).fetch(size(seats))
-      { type:, energy: rate[:energy].to_d, maintenance: rate[:maintenance].to_d }
+      band = size(seats)
+      rates = config.rates.fetch(type)
+      rate = rates[band] || rates.fetch(:b) # a Config with no 16–35 figures (older settings) reads the 36+ ones
+      { type:, band:, energy: rate[:energy].to_d, maintenance: rate[:maintenance].to_d }
     end
 
-    # Fixed costs a month of a bus, for planning only (the instalment counts even on a paid-up bus). The bus's own monthly figure
-    # wins. Else each line: the size standard (a year / 12 for yearly lines), or, when the line is set to take records and the bus
-    # has some (records { line => a month }), that. `rental`: the bus is rented, so its instalment is the rental price (records.instalment).
-    # Result: { total:, own:, parts: [{ line:, label:, amount:, source: standard|records|rental|own }] } with zero lines left out.
+    # Why a line takes the standard: it cannot come from records, Use Records is off, or the bus has too few records yet.
+    def standard_reason(can, use_records)
+      if !can then "standard_only" elsif !use_records then "records_off" else "not_enough_records" end
+    end
+
+    # Fixed costs a month of a bus, for planning only (the instalment counts even on a paid-up bus). Records first (19/12/2026):
+    # the bus's own monthly figure wins; else a rented bus's instalment is its rental price (`rental`, records.instalment), whatever
+    # the switch (Q21); else each line takes the bus's own records a month (records { line => a month }) when the line can come from
+    # records, Use Records is on and the amount is above 0 (Q22); else the band's standard (a year / 12 for yearly lines).
+    # Result: { total:, own:, band:, parts: [{ line:, label:, amount:, source: own|rental|records|standard, reason:, band:, window_months: }] },
+    # zero lines left out. reason (standard only): standard_only | records_off | not_enough_records; window_months = the records window.
     def fixed_standard(config, goal, seats, records: {}, rental: false)
+      band = size(seats)
       if goal&.fixed_monthly
-        return { total: goal.fixed_monthly.round(2), own: true, parts: [ { line: "bus", label: "This bus", amount: goal.fixed_monthly.round(2), source: "own" } ] }
+        amount = goal.fixed_monthly.round(2)
+        return { total: amount, own: true, band:, parts: [ { line: "bus", label: "This bus", amount:, source: "own", reason: nil, band:, window_months: nil } ] }
       end
 
-      size = size(seats)
+      column = fixed_band(config, band)
       parts = LINES.filter_map do |line, meta|
         row = config.fixed.fetch(line)
         recorded = records[line].to_d
-        rented = rental && line == "instalment" && recorded.positive?
-        use_records = rented || (row[:source] == "records" && meta[:records] && recorded.positive?)
-        amount = use_records ? recorded : row[size].to_d / meta[:months]
+        source = if rental && line == "instalment" && recorded.positive? then "rental"
+        elsif meta[:records] && row[:use_records] && recorded.positive? then "records"
+        else "standard"
+        end
+        amount = source == "standard" ? row[column].to_d / meta[:months] : recorded
         next unless amount.positive?
 
-        { line:, label: rented ? "Rental" : meta[:label], amount:, source: rented ? "rental" : use_records ? "records" : "standard" }
+        { line:, label: source == "rental" ? "Rental" : meta[:label], amount:, source:,
+          reason: source == "standard" ? standard_reason(meta[:records], row[:use_records]) : nil, band:,
+          window_months: source == "rental" ? nil : meta[:window] }
       end
-      { total: parts.sum(0.to_d) { it[:amount] }.round(2), own: false, parts: parts.map { it.merge(amount: it[:amount].round(2)) } }
+      { total: parts.sum(0.to_d) { it[:amount] }.round(2), own: false, band:, parts: parts.map { it.merge(amount: it[:amount].round(2)) } }
+    end
+
+    # The band whose standard figures a bus takes: its own, except 16–35 reads 36+ while no 16–35 figure is set at all (logic/plan.js
+    # fixBand; the data step copied them, so only a Config built without them).
+    def fixed_band(config, band) = band == :m && config.fixed.values.all? { it[:m].nil? } ? :b : band
+
+    # The standard fixed costs a month of each band, records left aside (the line under the fixed costs in Goals and Costs).
+    def standard_total_month(config)
+      SIZES.to_h do |band|
+        [ band, LINES.sum(0.to_d) { |line, meta| config.fixed.fetch(line)[fixed_band(config, band)].to_d / meta[:months] }.round(2) ]
+      end
     end
 
     # A bus's share of the shared fixed costs (V5-C1): each cost a month ÷ the own buses running trips that day (`split_over`), a line

@@ -27,6 +27,16 @@ with_company("SD") do
     end
     plan.lock!(owner)
   end
+  # Types added to the platform later (V6-A3: MPV VIP, Minibus 9–11, Premium Coach) get the sample rates on a plan
+  # seeded before them, by seats as above.
+  (types - plan.vehicle_types.to_a).each do |t|
+    plan.plan_vehicle_types.create!(vehicle_type: t)
+    plan.periods.each do |period|
+      add = periods.find { it.first == period.name }&.last.to_i
+      trip, hour = base.(t.seats)
+      period.rates.create!(vehicle_type: t, per_trip: trip + add, per_hour: hour + add)
+    end
+  end
 end
 
 # Pay schemes: "Basic + Trips" (default, as the prototype seeds it, unless the company already picked one) and "Monthly 2,400"
@@ -68,6 +78,9 @@ with_company("SD") do
     d.pay_schemes.new(company_id: d.company_id, pay_scheme: monthly, starts_on: Date.current.beginning_of_month).save!(validate: false)
     DriverPayScheme.recut!(d.id)
   end
+  # V6-C1: every scheme row shows who set it and when; rows from before that were set by the owner when they were created.
+  owner = User.find_by(email: "ops@simpledrive.sg")
+  DriverPayScheme.where(set_by_id: nil).update_all([ "set_by_id = ?, set_at = created_at", owner.id ]) if owner # rubocop:disable Rails/SkipsModelValidations
   coach = SeedFiles.vehicle_types(Company.find_by!(code: "SD")).where("seats >= 40").first
   if (d = drivers[2]) && coach && !d.pay_rate_overrides.exists?
     d.pay_rate_overrides.new(company_id: d.company_id, vehicle_type: coach, mode: "as", legacy: true,

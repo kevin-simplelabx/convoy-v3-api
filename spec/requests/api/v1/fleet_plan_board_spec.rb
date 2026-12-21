@@ -84,7 +84,7 @@ RSpec.describe "Plan board" do
     revenue = (200 * weekdays_in_december) + 1400
     expect(money).to include(revenue: revenue.to_d.to_s, target: "7500.0", stretch: "9000.0", operator_pay: nil)
     expect(money[:fixed]).to include(total: "3416.67", own: false)
-    expect(money[:energy]).to include(source: "rate", energy_type: "diesel", rate: "0.35")
+    expect(money[:energy]).to include(source: "standard", reason: "not_enough_records", band: "s", energy_type: "diesel", rate: "0.35")
     expect(money[:maintenance]).to include(rate: "0.08")
     expect(money[:driver]).to include(name: "Eric Pang", amount: "0.0")
     km = pd1[:km]
@@ -164,7 +164,11 @@ RSpec.describe "Plan board" do
     expect(breakdown[:direct][:lines].map { it[:key] }).to eq(%w[instalment insurance road_tax driver])
     expect(breakdown[:shared][:lines].map { it[:label] }).to eq([ "Office rent", "Shared cost" ])
     expect(breakdown[:variable][:lines].map { it[:key] }).to eq(%w[energy maintenance])
-    expect(breakdown[:variable][:lines].first).to include(label: "Fuel", km: money[:energy][:km])
+    expect(breakdown[:variable][:lines].first).to include(label: "Fuel", km: money[:energy][:km], source: "standard", reason: "not_enough_records")
+    expect(breakdown[:direct][:lines].first).to include(key: "instalment", source: "standard", reason: "not_enough_records", band: "s",
+                                                        note: "Standard for up to 15 seats · not enough records yet")
+    expect(breakdown[:direct][:lines].last).to include(key: "driver", source: "pay_scheme")
+    expect(breakdown[:records_summary]).to eq(from_records: 0, lines: 5) # 3 fixed lines + fuel + maintenance; driver pay has no tag
     expect(breakdown.slice(:direct, :shared, :variable).sum { it.last[:total].to_d }).to eq(money[:break_even].to_d)
     expect(breakdown[:shared][:total]).to eq("3500.0")
 
@@ -220,5 +224,61 @@ RSpec.describe "Plan board" do
       end
     end
     expect(count.()).to be <= before + 2
+  end
+
+  it "takes a bus's own records first for energy and maintenance (V6-E1); Use Records off takes the standard; the 36+ band for a big bus" do
+    within_tenant(company) do
+      [ [ 60, 10_000, 90 ], [ 30, 10_400, 140 ], [ 2, 10_900, 160 ] ].each do |ago, odometer, cost|
+        FuelEntry.create!(vehicle: f[:pd1], date: Date.new(2026, 12, 15) - ago, kind: "diesel", quantity: 40, cost:, odometer:)
+      end
+      MaintenanceVisit.create!(vehicle: f[:pd1], workshop: Workshop.create!(name: "Ah Huat Motor Works"), date: Date.new(2026, 11, 1), start_time: 540, end_time: 600,
+                               status: "completed", odometer: 9_800, lines_attributes: [ { position: 0, line_type: "part", description: "Service", quantity: 1, unit_price: 100 } ])
+    end
+    get api_v1_fleet_plan_board_path, params: { date: }
+    breakdown = column(f[:pd1]).dig(:money, :breakdown)
+    energy, maintenance = breakdown[:variable][:lines]
+    expect(energy).to include(source: "records", reason: nil, km_window: 900, rate: (300.to_d / 900).round(4).to_s)
+    expect(energy[:note]).to end_with("· from this bus's fuel log, 900 km in 90 days")
+    expect(maintenance).to include(source: "records", km_window: 1100, visits: 1, rate: (109.to_d / 1100).round(4).to_s) # odometers 9,800 (visit) … 10,900 (fuel)
+    expect(breakdown[:records_summary]).to eq(from_records: 2, lines: 5)
+
+    patch api_v1_fleet_plan_settings_path, params: { use_records_energy: false, use_records_maintenance: false }, as: :json
+    get api_v1_fleet_plan_board_path, params: { date: }
+    pd1 = column(f[:pd1])
+    expect(pd1.dig(:money, :energy)).to include(source: "standard", reason: "records_off", rate: "0.35")
+    expect(pd1.dig(:money, :breakdown, :variable, :lines, 1)).to include(source: "standard", reason: "records_off",
+                                                                        note: end_with("· diesel standard for up to 15 seats · Use records is off"))
+    expect(column(f[:pd2])).to include(size: "b")
+  end
+
+  it "carries the fields the filters need: size, ownership_type, team and below_break_even (V6-E2)" do
+    team = within_tenant(company) { create(:vehicle_team, name: "Airport", color: "#112233") }
+    within_tenant(company) { f[:pd1].update!(vehicle_team: team) }
+    # a cheap fixed item on an own bus: its month's revenue is under the break-even (fixed costs stand even with the default settings)
+    within_tenant(company) do
+      cheap = create(:vehicle, plate: "PD9009Z", seats: 20)
+      trip = create(:trip, :weekdays, title: "Cheap Run", start_time: "11:00", end_time: "11:30", price: 1, price_basis: "trip",
+                                      stops_attributes: [ { position: 0, name: "A", use: "pu", lat: a[0], lng: a[1] }, { position: 1, name: "B", use: "do", lat: b[0], lng: b[1] } ],
+                                      vehicle_slots_attributes: [ { slot_no: 1, vehicle_id: cheap.id } ])
+      Occurrences::Sync.call(trips: [ trip ], routes: [], from: Date.new(2026, 12, 15))
+      f[:cheap] = cheap
+    end
+
+    get api_v1_fleet_plan_board_path, params: { date: }
+    expect(response).to have_http_status(:ok), json.inspect
+    expect(column(f[:pd1])).to include(size: "s", size_label: "Up to 15 seats", ownership: "own", ownership_type: "own",
+                                       team: { id: team.id, name: "Airport", color: "#112233" })
+    expect(column(f[:pd2])).to include(size: "b", size_label: "36–55 seats", ownership_type: "own", team: nil, below_break_even: false) # idle
+    expect(column(f[:pc3])).to include(ownership: "operator", ownership_type: "managed", below_break_even: false)
+    expect(column(f[:cheap])).to include(size: "m", size_label: "16–35 seats", below_break_even: true)
+    expect(column(f[:cheap]).dig(:money, :goals, :band)).to eq("below")
+    expect(column(nil)).not_to have_key(:below_break_even)
+  end
+
+  it "reads external for an external operator's bus" do
+    external = within_tenant(company) { create(:operator, :external, name: "Far Coaches") }
+    within_tenant(company) { f[:pc3].update!(operator: external) }
+    get api_v1_fleet_plan_board_path, params: { date: }
+    expect(column(f[:pc3])).to include(ownership: "operator", ownership_type: "external")
   end
 end

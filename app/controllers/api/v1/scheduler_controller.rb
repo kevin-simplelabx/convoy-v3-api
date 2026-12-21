@@ -19,7 +19,7 @@ module Api
         placement = DriverTimeOffBlocks.new(time_offs, from:, to:, runs:)
         render json: {
           data: {
-            vehicles: VehicleBlueprint.render_as_hash(search.call.decorate),
+            vehicles: VehicleBlueprint.render_as_hash(search.call.decorate, vehicle_types: VehicleTypes::ForVehicle.types),
             occurrences: TripOccurrenceBlueprint.render_as_hash(runs.select(&:vehicle_id).map(&:decorate), time_offs: placement.unkept_by_run),
             unassigned: TripOccurrenceBlueprint.render_as_hash(runs.reject(&:vehicle_id).map(&:decorate)),
             # Workshop visits as purple blocks on the bus (not draggable; click opens the maintenance dialog)

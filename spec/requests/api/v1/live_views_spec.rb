@@ -224,6 +224,16 @@ RSpec.describe "Live Ops views" do
       expect(buses[key(f[:r2])]).to include(lat: 1.30, lng: 103.85, source: "gps", device_status: "moving", heading: 90, plate: "SG2002B", driver_name: "Ben")
       expect(buses[key(f[:r3])]).to include(lat: 1.334, lng: 103.962, source: "timetable", plate: "SG3003C", driver_name: nil)
 
+      expect(buses[key(f[:r2])]).to include(location_off: nil, off_shift_since: nil)
+
+      # V6-B2: the bus's ring follows Ben's Driver app report (a phone): silent 3 minutes with a push token = Location Off (app)
+      account = DriverAccount.for_phone!("+6591110002").tap(&:link_memberships!)
+      jwt = account.jwts.create!(jti: "spec-ben", exp: 1.day.from_now)
+      DriverDevice.create!(driver_jwt: jwt, driver_account: account, platform: "ios", push_token: "t-ben")
+      travel_to now + 3.minutes
+      bus = board(view)[:map][:buses].find { it[:key] == key(f[:r2]) }
+      expect(bus).to include(source: "gps", device_status: "location_off", location_off: { reason: "app", since: (now - 30.seconds).as_json }, heading: nil)
+
       travel_to now + 15.minutes # GPS 15 min old = not used; 08:30–10:00 at 09:15 = half way
       bus = board(view)[:map][:buses].find { it[:key] == key(f[:r2]) }
       expect(bus).to include(source: "timetable", lat: 1.305, lng: 103.8805)

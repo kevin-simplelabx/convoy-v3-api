@@ -56,7 +56,7 @@ RSpec.describe "Ops Overview" do
         live.(lost, 7.minutes, 1.3200, 103.7500)
         ended = run.(7, "SBA0007G", at(7, 0), started: at(6, 50), ended: now - 5.minutes)
         [ 0, 1, 2 ].each { event.(ended, it, arrived_at: at(7, 10 + it), departed_at: at(7, 11 + it)) }
-        { lost: }
+        { lost:, ready: }
       end
     end
 
@@ -113,6 +113,17 @@ RSpec.describe "Ops Overview" do
       expect(d[:stops][2][:about_at]).to eq(d[:stops][2][:planned_at])
       expect(d[:position]).to include(lat: 1.32, lng: 103.75, source: "tracker", gps_lost_minutes: 7, recorded_at: (now - 7.minutes).as_json,
                                       google_maps_url: "https://www.google.com/maps/search/?api=1&query=1.320000,103.750000")
+    end
+
+    it "gives Locate the Live Map ring of a phone: Location Off with the reason from the driver's Driver app report (V6-B2)" do
+      driver = within_tenant(company) { runs[:ready].driver }
+      account = DriverAccount.for_phone!(driver.phone).tap(&:link_memberships!)
+      account.create_app_status!(shift: true, loc: "perm", perm_location: "off", reported_at: now - 1.minute, loc_since: now - 2.minutes,
+                                 received_at: now - 1.minute)
+      get api_v1_ops_control_run_path(runs[:ready].id)
+      expect(json.dig(:data, :position)).to include(source: "phone", device_status: "location_off", off_shift_since: nil,
+                                                    location_off: { reason: "perm", since: (now - 2.minutes).as_json })
+      expect(json.dig(:data, :device)).to include(status: "online") # trip / device columns unchanged
     end
 
     it "only opens runs of today or yesterday in the company, for users with Ops Overview" do

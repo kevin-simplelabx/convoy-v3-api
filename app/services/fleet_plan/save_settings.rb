@@ -1,8 +1,8 @@
-# Plan > Goals and Costs save (V4-F1): the targets, the stretch %, the fixed cost lines, the per-km rates and the company depot in one
-# transaction. Only what is sent changes. `attributes` (string keys):
-#   target_small, target_big, stretch_pct
-#   fixed  { "instalment" => { "small" => 3200, "big" => 0, "source" => "standard" | "records" }, ... }
-#   rates  { "diesel" => { "small" => { "energy" => 0.35, "maintenance" => 0.08 }, "big" => { ... } }, ... }
+# Plan > Goals and Costs save (V4-F1; three bands and Use Records V6-E1): the targets, the stretch %, the fixed cost lines, the
+# per-km rates, the Use Records switches and the company depot in one transaction. Only what is sent changes. `attributes` (string keys):
+#   target_small, target_mid (null / "" = follows target_big), target_big, stretch_pct, use_records_energy, use_records_maintenance
+#   fixed  { "instalment" => { "s" => 3200, "m" => 4200, "b" => 5200, "use_records" => true }, ... } (inspection / gps: use_records true = 422)
+#   rates  { "diesel" => { "s" => { "energy" => 0.35, "maintenance" => 0.08 }, "m" => { ... }, "b" => { ... } }, ... }
 #   shared [ { "name" =>, "amount" => } ] (the whole list, in order; a row with no name and no amount is dropped, a blank name = "Shared cost")
 #   depot  { "address" =>, "lat" =>, "lng" => } (an empty address clears the depot and its pin)
 module FleetPlan
@@ -14,7 +14,9 @@ module FleetPlan
 
     def call
       FleetPlanSetting.transaction do
-        @setting.update!(@attributes.slice(:target_small, :target_big, :stretch_pct))
+        top = @attributes.slice(:target_small, :target_mid, :target_big, :stretch_pct, :use_records_energy, :use_records_maintenance)
+        top[:target_mid] = top[:target_mid].presence if top.key?(:target_mid)
+        @setting.update!(top)
         fixed
         rates
         shared
@@ -29,7 +31,7 @@ module FleetPlan
       (@attributes[:fixed] || {}).each do |line, values|
         row = @setting.fixed_lines.find { it.line == line } or raise Error, "#{line} is not a fixed cost line"
         values = values.with_indifferent_access
-        row.update!({ small_amount: :small, big_amount: :big, source: :source }.filter_map { |column, key| [ column, values[key] ] if values.key?(key) }.to_h)
+        row.update!({ s_amount: :s, m_amount: :m, b_amount: :b, use_records: :use_records }.filter_map { |column, key| [ column, values[key] ] if values.key?(key) }.to_h)
       end
     end
 
@@ -37,7 +39,7 @@ module FleetPlan
       (@attributes[:rates] || {}).each do |energy, sizes|
         row = @setting.rates.find { it.energy == energy } or raise Error, "#{energy} is not an energy type (diesel, hybrid, electric)"
         sizes = sizes.with_indifferent_access
-        row.update!(%w[small big].product(%w[energy maintenance]).filter_map { |size, kind| [ :"#{size}_#{kind}", sizes[size][kind] ] if sizes[size]&.key?(kind) }.to_h)
+        row.update!(FleetPlan::SIZES.map(&:to_s).product(%w[energy maintenance]).filter_map { |size, kind| [ :"#{size}_#{kind}", sizes[size][kind] ] if sizes[size]&.key?(kind) }.to_h)
       end
     end
 

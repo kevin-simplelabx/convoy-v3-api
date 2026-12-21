@@ -48,7 +48,7 @@ module ConvoyApp
       def self_payer
         pricer = ::Bookings::Estimate.pricer_for(Bookings.individual_of(@account.app_account))
         types = VehicleType.enabled_for(@account.company).order(:seats, :name).select { pricer&.priced?(it) }
-                           .map { { id: it.id, name: it.name, seats: it.seats } }
+                           .map(&:brief)
         { key: "self", label: "Pay Myself", sub: @account.personal? ? "Card or PayNow" : "Pay now by card or PayNow · no approval", prepaid: true,
           vehicle_types: types, funds: [], fund_required: false, sites: [], site_required: false, default_po: nil,
           methods: Bookings.payment_options.map { it.json.merge(fee_text: it.fee_kind == "pct" ? "+#{it.fee.to_s('F').delete_suffix('.0')}% card fee" : "No fee") },

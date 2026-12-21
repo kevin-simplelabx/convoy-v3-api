@@ -2,7 +2,7 @@ require "rails_helper"
 
 # Convoy Driver app › On / Off Shift and GPS off (V2 24/11/2026, tasks B1–B3): one shift flag per driver (history kept, a
 # trip puts the driver on shift and blocks going off), the GPS / reminder numbers in the config, no positions off shift,
-# the latest on-shift place and the "still here" heartbeat, and Started Without GPS (the run, Ops Control, Trip History).
+# the latest on-shift place, and Started Without GPS (the run, Ops Control, Trip History).
 RSpec.describe "Driver app shift" do
   let(:company) { create(:company, name: "SimpleDrive") }
   let(:day) { Date.new(2026, 11, 3) }
@@ -44,7 +44,8 @@ RSpec.describe "Driver app shift" do
   it "puts the numbers in the config and the shift in the session (on by default)" do
     get api_v1_driver_app_config_path, headers: as(token)
     expect(json.dig(:data, :gps)).to include(warm_up_seconds: 60, idle_distance_filter_m: 100, idle_interval_seconds: 60, idle_radius_m: 200,
-                                             idle_minutes: 30, network_fix_seconds: 900, heartbeat_seconds: 300)
+                                             idle_minutes: 30, status_seconds: 120, heartbeat_seconds: 300)
+    expect(json.dig(:data, :gps)).not_to include(:network_fix_seconds)
     expect(json.dig(:data, :shift_reminder)).to eq(after_trip_minutes: 30, next_trip_hours: 5, gaps_minutes: [ 30, 30, 120, 240 ], mute_minutes: 120)
     get api_v1_driver_app_session_path, headers: as(token)
     expect(json.dig(:data, :shift)).to eq(on: true, since: nil)
@@ -80,7 +81,7 @@ RSpec.describe "Driver app shift" do
     expect(put_shift(token, false)[:data]).to include(on: false)
   end
 
-  it "stores no position off shift, keeps only the latest one on shift, and takes the still-here signal" do
+  it "stores no position off shift, keeps only the latest one on shift, and has no still-here endpoint" do
     t = Time.current
     put_shift(token, false)
     expect(send_points(token, point(t, 1.31, 103.8))[:data]).to include(recorded: 0, shift: false)
@@ -92,14 +93,7 @@ RSpec.describe "Driver app shift" do
     loc = DriverLocation.find_by!(driver_account: account)
     expect([ DriverLocation.count, loc.lat, loc.lng, loc.gps_signal ]).to eq([ 1, 1.32, 103.81, "good" ])
 
-    travel 15.minutes
-    post still_here_api_v1_driver_app_shift_path, params: { at: Time.current.iso8601 }, headers: as(token), as: :json
-    expect(json[:data]).to eq(on: true)
-    expect(loc.reload).to have_attributes(lat: 1.32, still_here_at: be_within(1.second).of(Time.current))
-
-    put_shift(token, false)
-    post still_here_api_v1_driver_app_shift_path, headers: as(token), as: :json
-    expect(json[:data]).to eq(on: false)
+    expect { Rails.application.routes.recognize_path("/api/v1/driver/shift/still_here", method: :post) }.to raise_error(ActionController::RoutingError)
   end
 
   it "marks a run started without GPS, raises the Ops Control alert and writes the Trip History line" do

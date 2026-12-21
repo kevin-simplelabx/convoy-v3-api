@@ -14,12 +14,45 @@ RSpec.describe "Vehicle types page and attendants" do
     end
   end
 
-  it "counts own and operator buses by seats, with the tyre layouts" do
+  it "counts own and operator buses by their type (picked, else suggested from seats), with the tyre layouts" do
     sign_in_as(admin)
     get api_v1_vehicle_types_path
-    expect(json[:data].first).to include(key: "minibus_13", own_count: 1, operator_count: 1, custom: false,
+    # The 45-seater: no type that big, so the biggest one listed is suggested (prototype vtSuggest).
+    expect(json[:data].first).to include(key: "minibus_13", own_count: 2, operator_count: 1, custom: false,
                                          tyre_text: "2 axles, 1 tyre each side (4 tyres)", enabled: true)
     expect(json.dig(:meta, :tyre_layouts)).to include("1-2": "2 axles, front 1 and rear 2 each side (6 tyres)")
+  end
+
+  it "shows ranges and VIP layouts, and counts a bus by its picked type, even one turned off" do
+    range = create(:vehicle_type, key: "mb11", name: "Minibus", seats: 11, min_seats: 9, position: 1)
+    vip = create(:vehicle_type, key: "mpvv", name: "MPV VIP", seats: 6, vip: true, position: 2)
+    within_tenant(company) do
+      create(:vehicle, seats: 10)
+      create(:vehicle, seats: 13, vehicle_type: vip)
+      DisabledVehicleType.create!(vehicle_type: vip)
+    end
+    sign_in_as(admin)
+    get api_v1_vehicle_types_path
+    rows = json[:data].index_by { it[:key] }
+    expect(rows["mb11"]).to include(seats: 11, min_seats: 9, vip: false, seats_text: "9–11 seats", label: "Minibus | 9–11 seats",
+                                    short: "Minibus 9–11 seats", own_count: 1)
+    expect(rows["mpvv"]).to include(vip: true, enabled: false, own_count: 1, short: "MPV VIP 6 seats")
+    expect(rows["minibus_13"]).to include(own_count: 2)
+    expect(range.reload.label).to eq("Minibus | 9–11 seats")
+  end
+
+  it "lets Convoy Admin add a custom range or VIP type, refusing a fewest above the seats, and keeps a type picked on buses" do
+    sign_in_as(create(:user, :convoy_admin))
+    post api_v1_vehicle_types_path, params: { vehicle_type: { key: "lux_25", name: "Luxury Coach", seats: 25, min_seats: 30 } }, as: :json
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(json.dig(:error, :details, :min_seats)).to eq([ "Min seats must be below the seats" ])
+
+    post api_v1_vehicle_types_path, params: { vehicle_type: { key: "lux_25", name: "Luxury Coach", seats: 25, min_seats: 20, vip: true } }, as: :json
+    expect(json[:data]).to include(min_seats: 20, vip: true, custom: true, label: "Luxury Coach | 20–25 seats")
+    lux = VehicleType.find(json.dig(:data, :id))
+    within_tenant(company) { create(:vehicle, seats: 25, vehicle_type: lux) }
+    delete api_v1_vehicle_type_path(lux)
+    expect(json.dig(:error, :message)).to eq("This type is picked on buses")
   end
 
   it "sends a request that Convoy adds for every company, or declines" do

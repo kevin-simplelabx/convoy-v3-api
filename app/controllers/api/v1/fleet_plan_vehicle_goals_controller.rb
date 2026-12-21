@@ -5,7 +5,8 @@ module Api
     class FleetPlanVehicleGoalsController < BaseController
       before_action :set_vehicle, except: :order
 
-      # GET /fleet_plan/vehicles/:id/goals — what is set on the bus and what counts (target, stretch, fixed standard with its parts).
+      # GET /fleet_plan/vehicles/:id/goals — what is set on the bus and what counts (target, stretch, fixed costs with their parts,
+      # energy and maintenance per km), each cost line with source / reason / band / note as on the board's break-even breakdown.
       def show
         authorize FleetPlanVehicleGoal
         render_goals
@@ -38,17 +39,7 @@ module Api
       def goal_params = params.permit(:target, :stretch_pct, :fixed_monthly, :position)
 
       def render_goals
-        config = FleetPlanSetting.current.config
-        goal = @vehicle.plan_goal
-        records = FleetPlan::FixedFromRecords.call(vehicle: @vehicle)
-        render json: { data: {
-          vehicle_id: @vehicle.id, plate: @vehicle.plate, seats: @vehicle.seats, size: FleetPlan::Rules.size(@vehicle.seats),
-          own: { target: goal&.target, stretch_pct: goal&.stretch_pct, fixed_monthly: goal&.fixed_monthly, position: goal&.position },
-          target: FleetPlan::Rules.target(config, goal, @vehicle.seats), stretch: FleetPlan::Rules.stretch(config, goal, @vehicle.seats),
-          stretch_pct: goal&.stretch_pct || config.stretch_pct,
-          fixed: FleetPlan::Rules.fixed_standard(config, goal, @vehicle.seats, records:, rental: @vehicle.rented?),
-          can_edit: policy(FleetPlanVehicleGoal).update?
-        } }
+        render json: { data: FleetPlan::VehicleGoals.call(vehicle: @vehicle).merge(can_edit: policy(FleetPlanVehicleGoal).update?) }
       end
     end
   end

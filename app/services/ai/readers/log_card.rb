@@ -20,12 +20,16 @@ module Ai
         raise ApplicationService::Error, "This does not look like a log card" if r[:is_log_card] == false
 
         {
-          plate: plate(r[:plate]), make: str(r[:make]), model: str(r[:model]), year_made: integer(r[:year_made]),
+          plate: plate(r[:plate]), make: tidy(r[:make], :make), model: tidy(r[:model], :model), year_made: integer(r[:year_made]),
           registered_on: date(r[:registered_on]), chassis_number: str(r[:chassis_number])&.upcase,
           engine_number: str(r[:engine_number])&.upcase, coe_expires_on: date(r[:coe_expires_on]),
           road_tax_expires_on: date(r[:road_tax_expires_on]), seats: integer(r[:seats])
         }.compact
       end
+
+      private
+
+      def tidy(v, kind) = VehicleNames::Tidy.call(str(v), kind:).presence
     end
   end
 end

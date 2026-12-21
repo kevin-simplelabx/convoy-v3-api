@@ -5,8 +5,6 @@ module LiveMap
   OFFLINE_AFTER = 10.minutes
   # Offline longer than this: the last position is no longer drawn on the map (`on_map: false`); the bus stays in the list.
   MAP_CUT = 72.hours
-  # Drivers on shift with no vehicle: Offline after this (the idle phone sends a fix / "still here" only every 15 minutes).
-  NO_VEHICLE_OFFLINE_AFTER = 20.minutes
   # ETA to the next point: straight line at this speed (until a routing engine gives road times).
   ETA_SPEED_KMH = 30
   # Runs of these statuses are not driven.
@@ -24,6 +22,24 @@ module LiveMap
 
   # The run a vehicle is on at a time: started (by the driver, or its start time passed) and not ended.
   def run_now(runs, now) = runs.find { |r| (r.started_at || r.starts_at) <= now && r.ends_at > now && r.ended_at.nil? }
+
+  # The Driver app account a run's bus reports through (V6-B2): the run's driver when the bus's last report came from a phone;
+  # nil for a GPS tracker, no report, or a driver with no Driver app account.
+  def phone_account(occ)
+    lp = occ.vehicle&.live_position
+    return unless lp&.source == "phone"
+
+    (occ.driver || occ.operator_driver)&.driver_account_id
+  end
+
+  # The ring of a run's bus now (Live Ops, Ops Control): DeviceStatus.ring from its last position and its driver's report.
+  # reports: DriverReports loaded for many runs at once (else loaded for this one).
+  def run_ring(occ, now, reports: nil)
+    lp = occ.vehicle&.live_position
+    account = phone_account(occ)
+    report = (reports || DriverReports.new([ account ]))[account]
+    DeviceStatus.ring(lp&.device_status, lp&.recorded_at, now, report:)
+  end
 
   def eta_minutes(from, to) = (Geo.metres(from, to) / 1000.0 / ETA_SPEED_KMH * 60).ceil
 

@@ -4223,6 +4223,49 @@ ALTER SEQUENCE public.driver_app_sessions_id_seq OWNED BY public.driver_app_sess
 
 
 --
+-- Name: driver_app_statuses; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.driver_app_statuses (
+    id bigint NOT NULL,
+    driver_account_id bigint NOT NULL,
+    driver_phone_id bigint,
+    shift boolean NOT NULL,
+    loc character varying DEFAULT 'ok'::character varying NOT NULL,
+    perm_location character varying DEFAULT 'precise'::character varying NOT NULL,
+    perm_always boolean DEFAULT true NOT NULL,
+    perm_battery boolean DEFAULT true NOT NULL,
+    perm_notifications boolean DEFAULT true NOT NULL,
+    reported_at timestamp with time zone NOT NULL,
+    loc_since timestamp with time zone NOT NULL,
+    received_at timestamp with time zone NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT driver_app_statuses_loc CHECK (((loc)::text = ANY ((ARRAY['ok'::character varying, 'perm'::character varying, 'bg'::character varying, 'svc'::character varying, 'signal'::character varying, 'saver'::character varying])::text[]))),
+    CONSTRAINT driver_app_statuses_perm_location CHECK (((perm_location)::text = ANY ((ARRAY['precise'::character varying, 'approximate'::character varying, 'off'::character varying])::text[])))
+);
+
+
+--
+-- Name: driver_app_statuses_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.driver_app_statuses_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: driver_app_statuses_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.driver_app_statuses_id_seq OWNED BY public.driver_app_statuses.id;
+
+
+--
 -- Name: driver_codes; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -4476,7 +4519,6 @@ CREATE TABLE public.driver_locations (
     lng double precision NOT NULL,
     gps_signal character varying,
     recorded_at timestamp with time zone NOT NULL,
-    still_here_at timestamp with time zone,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
     company_id bigint,
@@ -4848,7 +4890,9 @@ CREATE TABLE public.driver_pay_schemes (
     starts_on date NOT NULL,
     ends_on date,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    set_by_id bigint,
+    set_at timestamp(6) without time zone
 );
 
 
@@ -6304,15 +6348,15 @@ CREATE TABLE public.fleet_plan_fixed_lines (
     company_id bigint NOT NULL,
     fleet_plan_setting_id bigint NOT NULL,
     line character varying NOT NULL,
-    small_amount numeric(12,2) DEFAULT 0.0 NOT NULL,
-    big_amount numeric(12,2) DEFAULT 0.0 NOT NULL,
-    source character varying DEFAULT 'standard'::character varying NOT NULL,
+    s_amount numeric(12,2) DEFAULT 0.0 NOT NULL,
+    b_amount numeric(12,2) DEFAULT 0.0 NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
-    CONSTRAINT fleet_plan_fixed_lines_amounts CHECK (((small_amount >= (0)::numeric) AND (big_amount >= (0)::numeric))),
+    m_amount numeric(12,2) DEFAULT 0.0 NOT NULL,
+    use_records boolean DEFAULT true NOT NULL,
+    CONSTRAINT fleet_plan_fixed_lines_amounts CHECK (((s_amount >= (0)::numeric) AND (m_amount >= (0)::numeric) AND (b_amount >= (0)::numeric))),
     CONSTRAINT fleet_plan_fixed_lines_line CHECK (((line)::text = ANY (ARRAY[('instalment'::character varying)::text, ('insurance'::character varying)::text, ('road_tax'::character varying)::text, ('parking'::character varying)::text, ('inspection'::character varying)::text, ('gps'::character varying)::text, ('washing'::character varying)::text]))),
-    CONSTRAINT fleet_plan_fixed_lines_records_lines CHECK ((((source)::text = 'standard'::text) OR ((line)::text <> ALL (ARRAY[('inspection'::character varying)::text, ('gps'::character varying)::text])))),
-    CONSTRAINT fleet_plan_fixed_lines_source CHECK (((source)::text = ANY (ARRAY[('standard'::character varying)::text, ('records'::character varying)::text])))
+    CONSTRAINT fleet_plan_fixed_lines_records_lines CHECK (((use_records = false) OR ((line)::text <> ALL (ARRAY[('inspection'::character varying)::text, ('gps'::character varying)::text]))))
 );
 
 
@@ -6344,13 +6388,15 @@ CREATE TABLE public.fleet_plan_rates (
     company_id bigint NOT NULL,
     fleet_plan_setting_id bigint NOT NULL,
     energy character varying NOT NULL,
-    small_energy numeric(8,4) NOT NULL,
-    small_maintenance numeric(8,4) NOT NULL,
-    big_energy numeric(8,4) NOT NULL,
-    big_maintenance numeric(8,4) NOT NULL,
+    s_energy numeric(8,4) NOT NULL,
+    s_maintenance numeric(8,4) NOT NULL,
+    b_energy numeric(8,4) NOT NULL,
+    b_maintenance numeric(8,4) NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
-    CONSTRAINT fleet_plan_rates_amounts CHECK (((small_energy >= (0)::numeric) AND (small_maintenance >= (0)::numeric) AND (big_energy >= (0)::numeric) AND (big_maintenance >= (0)::numeric))),
+    m_energy numeric(8,4) NOT NULL,
+    m_maintenance numeric(8,4) NOT NULL,
+    CONSTRAINT fleet_plan_rates_amounts CHECK (((s_energy >= (0)::numeric) AND (s_maintenance >= (0)::numeric) AND (m_energy >= (0)::numeric) AND (m_maintenance >= (0)::numeric) AND (b_energy >= (0)::numeric) AND (b_maintenance >= (0)::numeric))),
     CONSTRAINT fleet_plan_rates_energy CHECK (((energy)::text = ANY (ARRAY[('diesel'::character varying)::text, ('hybrid'::character varying)::text, ('electric'::character varying)::text])))
 );
 
@@ -6438,7 +6484,10 @@ CREATE TABLE public.fleet_plan_settings (
     stretch_pct numeric(5,2) DEFAULT 20.0 NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
-    CONSTRAINT fleet_plan_settings_amounts CHECK (((target_small >= (0)::numeric) AND (target_big >= (0)::numeric) AND (stretch_pct >= (0)::numeric)))
+    target_mid numeric(12,2),
+    use_records_energy boolean DEFAULT true NOT NULL,
+    use_records_maintenance boolean DEFAULT true NOT NULL,
+    CONSTRAINT fleet_plan_settings_amounts CHECK (((target_small >= (0)::numeric) AND (target_big >= (0)::numeric) AND ((target_mid IS NULL) OR (target_mid >= (0)::numeric)) AND (stretch_pct >= (0)::numeric)))
 );
 
 
@@ -12529,14 +12578,19 @@ CREATE TABLE public.tracking_links (
     company_id bigint NOT NULL,
     token character varying NOT NULL,
     trip_id bigint NOT NULL,
-    run_date date NOT NULL,
+    run_date date,
     trip_run_id bigint,
     slot_no integer DEFAULT 1 NOT NULL,
-    snapshot jsonb DEFAULT '{}'::jsonb NOT NULL,
-    expires_at timestamp(6) without time zone NOT NULL,
+    snapshot jsonb DEFAULT '{}'::jsonb,
+    expires_at timestamp(6) without time zone,
     created_by_id bigint,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    scope character varying DEFAULT 'run'::character varying NOT NULL,
+    turned_off_at timestamp with time zone,
+    route_line text,
+    route_line_digest character varying,
+    CONSTRAINT tracking_links_scope_check CHECK ((((scope)::text = ANY ((ARRAY['run'::character varying, 'series'::character varying])::text[])) AND (((scope)::text = 'series'::text) OR ((run_date IS NOT NULL) AND (expires_at IS NOT NULL) AND (snapshot IS NOT NULL)))))
 );
 
 
@@ -15726,7 +15780,12 @@ CREATE TABLE public.vehicle_types (
     "position" integer DEFAULT 0 NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
-    custom boolean DEFAULT false NOT NULL
+    custom boolean DEFAULT false NOT NULL,
+    min_seats integer,
+    vip boolean DEFAULT false NOT NULL,
+    body_seats integer,
+    CONSTRAINT vehicle_types_body_seats CHECK (((body_seats IS NULL) OR (body_seats > 0))),
+    CONSTRAINT vehicle_types_min_seats CHECK (((min_seats IS NULL) OR ((min_seats > 0) AND (min_seats < seats))))
 );
 
 
@@ -15779,6 +15838,7 @@ CREATE TABLE public.vehicles (
     source character varying DEFAULT 'console'::character varying NOT NULL,
     fuel_type character varying,
     ownership_type character varying DEFAULT 'owned'::character varying NOT NULL,
+    vehicle_type_id bigint,
     CONSTRAINT vehicles_fuel_type CHECK (((fuel_type)::text = ANY (ARRAY[('diesel'::character varying)::text, ('petrol'::character varying)::text, ('electric'::character varying)::text, ('hybrid'::character varying)::text]))),
     CONSTRAINT vehicles_ownership_type CHECK (((ownership_type)::text = ANY (ARRAY[('owned'::character varying)::text, ('rental'::character varying)::text]))),
     CONSTRAINT vehicles_rental_own_bus_only CHECK ((((ownership_type)::text = 'owned'::text) OR (operator_id IS NULL)))
@@ -16844,6 +16904,13 @@ ALTER TABLE ONLY public.driver_app_actions ALTER COLUMN id SET DEFAULT nextval('
 --
 
 ALTER TABLE ONLY public.driver_app_sessions ALTER COLUMN id SET DEFAULT nextval('public.driver_app_sessions_id_seq'::regclass);
+
+
+--
+-- Name: driver_app_statuses id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.driver_app_statuses ALTER COLUMN id SET DEFAULT nextval('public.driver_app_statuses_id_seq'::regclass);
 
 
 --
@@ -19348,6 +19415,14 @@ ALTER TABLE ONLY public.driver_app_actions
 
 ALTER TABLE ONLY public.driver_app_sessions
     ADD CONSTRAINT driver_app_sessions_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: driver_app_statuses driver_app_statuses_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.driver_app_statuses
+    ADD CONSTRAINT driver_app_statuses_pkey PRIMARY KEY (id);
 
 
 --
@@ -24381,6 +24456,20 @@ CREATE INDEX index_driver_app_sessions_on_tracking_device_id ON public.driver_ap
 
 
 --
+-- Name: index_driver_app_statuses_on_driver_account_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_driver_app_statuses_on_driver_account_id ON public.driver_app_statuses USING btree (driver_account_id);
+
+
+--
+-- Name: index_driver_app_statuses_on_driver_phone_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_driver_app_statuses_on_driver_phone_id ON public.driver_app_statuses USING btree (driver_phone_id);
+
+
+--
 -- Name: index_driver_codes_on_driver_account_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -24651,6 +24740,13 @@ CREATE UNIQUE INDEX index_driver_pay_schemes_on_driver_id_and_starts_on ON publi
 --
 
 CREATE INDEX index_driver_pay_schemes_on_pay_scheme_id ON public.driver_pay_schemes USING btree (pay_scheme_id);
+
+
+--
+-- Name: index_driver_pay_schemes_on_set_by_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_driver_pay_schemes_on_set_by_id ON public.driver_pay_schemes USING btree (set_by_id);
 
 
 --
@@ -27902,6 +27998,13 @@ CREATE UNIQUE INDEX index_tracking_links_one_per_run ON public.tracking_links US
 
 
 --
+-- Name: index_tracking_links_one_series; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_tracking_links_one_series ON public.tracking_links USING btree (trip_id, trip_run_id, slot_no) NULLS NOT DISTINCT WHERE (((scope)::text = 'series'::text) AND (turned_off_at IS NULL));
+
+
+--
 -- Name: index_trip_assignment_slots_on_company_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -29012,6 +29115,13 @@ CREATE INDEX index_vehicles_on_tags ON public.vehicles USING gin (tags);
 --
 
 CREATE INDEX index_vehicles_on_vehicle_team_id ON public.vehicles USING btree (vehicle_team_id);
+
+
+--
+-- Name: index_vehicles_on_vehicle_type_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_vehicles_on_vehicle_type_id ON public.vehicles USING btree (vehicle_type_id) WHERE (vehicle_type_id IS NOT NULL);
 
 
 --
@@ -34558,6 +34668,14 @@ ALTER TABLE ONLY public.trip_assignments
 
 
 --
+-- Name: vehicles fk_rails_269c894ad2; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.vehicles
+    ADD CONSTRAINT fk_rails_269c894ad2 FOREIGN KEY (vehicle_type_id) REFERENCES public.vehicle_types(id);
+
+
+--
 -- Name: replacements fk_rails_2773161756; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -35707,6 +35825,14 @@ ALTER TABLE ONLY public.child_skip_requests
 
 ALTER TABLE ONLY public.routing_runs
     ADD CONSTRAINT fk_rails_4c925b4625 FOREIGN KEY (target_plan_id) REFERENCES public.school_plans(id) ON DELETE CASCADE;
+
+
+--
+-- Name: driver_app_statuses fk_rails_4cbf32cecf; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.driver_app_statuses
+    ADD CONSTRAINT fk_rails_4cbf32cecf FOREIGN KEY (driver_account_id) REFERENCES public.driver_accounts(id) ON DELETE CASCADE;
 
 
 --
@@ -37806,6 +37932,14 @@ ALTER TABLE ONLY public.access_requests
 
 
 --
+-- Name: driver_pay_schemes fk_rails_9449936f10; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.driver_pay_schemes
+    ADD CONSTRAINT fk_rails_9449936f10 FOREIGN KEY (set_by_id) REFERENCES public.users(id);
+
+
+--
 -- Name: occurrence_time_changes fk_rails_944f9b2642; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -37923,6 +38057,14 @@ ALTER TABLE ONLY public.client_users
 
 ALTER TABLE ONLY public.bus_request_events
     ADD CONSTRAINT fk_rails_9812d6617a FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: driver_app_statuses fk_rails_9832928830; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.driver_app_statuses
+    ADD CONSTRAINT fk_rails_9832928830 FOREIGN KEY (driver_phone_id) REFERENCES public.driver_phones(id) ON DELETE SET NULL;
 
 
 --
@@ -41116,6 +41258,14 @@ ALTER TABLE public.trip_occurrences
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261221140000'),
+('20261221130100'),
+('20261221130000'),
+('20261221120100'),
+('20261221120000'),
+('20261221110000'),
+('20261221100100'),
+('20261221100000'),
 ('20261220130000'),
 ('20261220110100'),
 ('20261220110000'),

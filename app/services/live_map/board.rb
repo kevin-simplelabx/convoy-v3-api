@@ -1,6 +1,9 @@
 # Live Map board: every bus (own and operator) with its state, last position, device status (ring, V5-D2), device, driver and
 # the run it is on (point reached, next point and ETA), or its next / last run today. `detail` adds the device's health and the
 # run's stops. A bus offline over MAP_CUT stays in the list with `on_map: false`.
+# A bus driven with the Driver app (V6-B2) also takes its driver's Driver app report: Off Shift / Location Off, and a status
+# message keeps it online like a position. Its driver = the current run's, else today's default driver. A bus with a GPS
+# tracker keeps the tracker statuses.
 module LiveMap
   class Board
     STATES = %w[on_trip available offline].freeze
@@ -9,6 +12,8 @@ module LiveMap
       @vehicles = vehicles.to_a
       @now = now
       @runs = LiveMap.runs_around(@vehicles.map(&:id), now).group_by(&:vehicle_id)
+      @accounts = @vehicles.to_h { [ it.id, phone_account(it) ] }
+      @reports = DriverReports.new(@accounts.values)
     end
 
     def rows = @vehicles.map { |v| row(v) }
@@ -20,7 +25,8 @@ module LiveMap
       r[:device] = device && {
         id: device.id, kind: device.kind, name: device.name, source: r.dig(:device, :source), sharing_enabled: device.sharing_enabled,
         report_interval_seconds: device.report_interval_seconds,
-        battery_pct: lp&.battery_pct, gps_signal: r[:online] ? lp&.gps_signal : "none", gsm_bars: r[:online] ? lp&.gsm_bars : 0
+        battery_pct: lp&.battery_pct, gps_signal: r[:online] ? lp&.gps_signal : "none", gsm_bars: r[:online] ? lp&.gsm_bars : 0,
+        driver_report: driver_report(@reports[@accounts[vehicle.id]])
       }
       occ = run_of(vehicle)
       r[:run] = r[:run].merge(run_detail(occ, lp)) if occ
@@ -31,18 +37,23 @@ module LiveMap
 
     def row(v)
       lp = v.live_position
-      online = lp.present? && lp.recorded_at > @now - OFFLINE_AFTER
-      runs = (@runs[v.id] || []).select { |o| o.date == @now.to_date || o.ends_at > @now.beginning_of_day }
+      report = @reports[@accounts[v.id]]
+      last_at = [ lp&.recorded_at, report&.last_at ].compact.max
+      online = last_at.present? && last_at > @now - OFFLINE_AFTER
+      runs = runs_of(v)
       occ = LiveMap.run_now(runs, @now)
       state = if occ then "on_trip" elsif online then "available" else "offline" end
-      status = lp ? lp.device_status_now(@now) : "offline"
+      ring = DeviceStatus.ring(lp&.device_status, lp&.recorded_at, @now, report:)
+      status = ring[:status]
+      speed = online && VehicleLivePosition::STORED_STATUSES.include?(status)
       device = lp&.tracking_device || v.tracking_devices.min_by(&:id)
       {
         id: v.id, plate: v.plate, make: v.make, model: v.model, seats: v.seats, ownership: v.ownership, operator: v.operator&.slice(:id, :name),
         team: v.vehicle_team&.slice(:id, :name, :color), driver: driver(v, occ),
         state:, online:, on_map: lp.present? && lp.recorded_at > @now - MAP_CUT,
-        device_status: status, alarm_type: status == "alarm" ? lp.alarm_type : nil,
-        position: lp && { lat: lp.lat, lng: lp.lng, speed_kmh: online ? lp.speed_kmh&.round : 0, heading: status == "moving" ? lp.heading : nil,
+        device_status: status, alarm_type: status == "alarm" ? lp.alarm_type : nil, location_off: ring[:location_off],
+        off_shift_since: ring[:off_shift_since],
+        position: lp && { lat: lp.lat, lng: lp.lng, speed_kmh: speed ? lp.speed_kmh&.round : 0, heading: status == "moving" ? lp.heading : nil,
                           accuracy_m: lp.accuracy_m&.round, recorded_at: lp.recorded_at },
         last_reported_at: lp&.recorded_at, road: nil,
         device: device && { kind: device.kind, name: device.name, source: lp&.source || LiveMap::DeviceStatus.source(device) },
@@ -53,6 +64,28 @@ module LiveMap
     end
 
     def run_of(v) = LiveMap.run_now(@runs[v.id] || [], @now)
+
+    def runs_of(v) = (@runs[v.id] || []).select { |o| o.date == @now.to_date || o.ends_at > @now.beginning_of_day }
+
+    # The Driver app account whose report sets the ring: the current run's driver, else today's default driver. Nil for a bus
+    # on a GPS tracker (its last report is the tracker's: a phone point replaces it only once it is OFFLINE_AFTER old, or no report
+    # yet and a tracker fitted), or a driver with no Driver app account.
+    def phone_account(v)
+      lp = v.live_position
+      return if lp ? lp.source == "tracker" : v.tracking_devices.any?(&:gps_tracker?)
+
+      occ = LiveMap.run_now(runs_of(v), @now)
+      person = occ ? occ.driver || occ.operator_driver : v.default_driver_on(@now.to_date)
+      person&.driver_account_id
+    end
+
+    # Vehicle window (troubleshooting): what the Driver app last said, also the reasons that never change the ring (Approximate
+    # location, battery saver, location only while using).
+    def driver_report(report)
+      st = report&.status or return nil
+      { loc: st.loc, perm: { location: st.perm_location, always: st.perm_always, battery: st.perm_battery, notifications: st.perm_notifications },
+        reported_at: st.reported_at, received_at: st.received_at }
+    end
 
     def driver(v, occ)
       info = occ&.decorate&.driver_info

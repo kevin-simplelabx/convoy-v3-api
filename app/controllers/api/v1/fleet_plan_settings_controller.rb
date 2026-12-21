@@ -9,8 +9,9 @@ module Api
         render_data FleetPlanSetting.current, FleetPlanSettingBlueprint, can_edit: policy(FleetPlanSetting).update?
       end
 
-      # PATCH /fleet_plan/settings { target_small, target_big, stretch_pct, fixed: { line: { small, big, source } },
-      #   rates: { energy: { small: { energy, maintenance }, big: { ... } } }, shared: [{ name, amount }], depot: { address, lat, lng } } — only what is sent changes.
+      # PATCH /fleet_plan/settings { target_small, target_mid, target_big, stretch_pct, use_records_energy, use_records_maintenance,
+      #   fixed: { line: { s, m, b, use_records } }, rates: { energy: { s: { energy, maintenance }, m: { ... }, b: { ... } } },
+      #   shared: [{ name, amount }], depot: { address, lat, lng } } — only what is sent changes.
       def update
         authorize FleetPlanSetting
         setting = FleetPlan::SaveSettings.call(setting: FleetPlanSetting.current, attributes: settings_params)
@@ -20,7 +21,7 @@ module Api
       private
 
       def settings_params
-        params.permit(:target_small, :target_big, :stretch_pct, fixed: {}, rates: {}, shared: %i[name amount], depot: %i[address lat lng])
+        params.permit(:target_small, :target_mid, :target_big, :stretch_pct, :use_records_energy, :use_records_maintenance, fixed: {}, rates: {}, shared: %i[name amount], depot: %i[address lat lng])
       end
     end
   end

@@ -3,7 +3,7 @@
 class RateCardBlueprint < ApplicationBlueprint
   fields :name, :description, :default_card, :archived_at, :lock_version
   field(:archived) { |c| c.archived? }
-  field(:vehicle_types) { |c| c.vehicle_types.map { |t| { id: t.id, name: t.name, seats: t.seats } } }
+  field(:vehicle_types) { |c| c.vehicle_types.map(&:brief) }
   field(:periods_count) { |c| c.periods.size }
   # Clients priced by the card (the default card counts the clients with no card), from options[:client_counts].
   field(:clients_count) { |c, o| o[:client_counts]&.fetch(c.id, 0) }

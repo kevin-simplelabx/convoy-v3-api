@@ -68,6 +68,21 @@ module Api
         render json: { data: { token: link.token, expires_at: link.expires_at, api_path: "/api/v1/public/tracking/#{link.token}" } }, status: :created
       end
 
+      # POST /occurrences/:id/parent_link — the Parent Tracking Link of a recurring School Run (one per trip × slot, the same
+      # link while it is on); 422 not_series for any other run.
+      def parent_link
+        authorize @occ, :share?
+        link = Trips::ShareParentLink.call(@occ, current_user)
+        render json: { data: parent_link_json(link) }, status: :created
+      end
+
+      # DELETE /occurrences/:id/parent_link — Turn Off Parent Link: stops working at once (410); sharing again = new token.
+      def turn_off_parent_link
+        authorize @occ, :share?
+        TrackingLink.series_for(@occ)&.turn_off!
+        head :no_content
+      end
+
       # GET /occurrences/:id/passengers — Passenger List (School Run).
       def passengers
         authorize @occ, :show?
@@ -136,6 +151,8 @@ module Api
       end
 
       # The drawer shows the whole trip: load it with everything it needs.
+      def parent_link_json(link) = { token: link.token, valid_until: link.valid_until, api_path: "/api/v1/public/tracking/#{link.token}" }
+
       def render_drawer(occ, status: :ok)
         occ.trip = Trip.with_discarded.includes(*Trip::FULL_INCLUDES).find(occ.trip_id) if occ.trip_id
         render_data occ, TripOccurrenceBlueprint, view: :drawer, status:

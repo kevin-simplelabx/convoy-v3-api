@@ -4,12 +4,14 @@
 #   Roads.legs([[a, b], ...])  → [{ km:, min:, straight_line: } or nil]
 #   Roads.total(legs)          → { km:, min:, legs:, straight_line_legs: } (nil legs are left out)
 #   Roads.matrix(points)       → { km: [[]], min: [[]], straight_line: [[]], straight_line_legs: } (nil rows / columns for no pin)
+#   Roads.geometry(points)     → encoded road polyline through the points in order, or nil (OSRM down / no road; never a straight line)
 module Roads
   STRAIGHT_KMH = 30.0
   DECIMALS = 5
   BATCH = 45          # /table sources x destinations, as the routing engine does
   MAX_ROUTES = 60     # /route calls one Roads.legs call may make; the rest is straight line now and road once the first ones are cached
   DOWN_FOR = 2 * 60   # seconds
+  MAX_LINE_POINTS = 100 # a road line through more points than this is not asked for
 
   class << self
     attr_writer :client, :down_until
@@ -59,6 +61,17 @@ module Roads
         end
       end
       { km:, min:, straight_line: sl, straight_line_legs: sl.flatten.count(true) }
+    end
+
+    # Not cached in road_legs: the caller keeps the line (TrackingLink#route_line).
+    def geometry(points)
+      pts = points.map { round(it) }.compact.chunk_while { |a, b| a == b }.map(&:first)
+      return if pts.size < 2 || pts.size > MAX_LINE_POINTS || !usable?
+
+      client.geometry(pts)
+    rescue Osrm::Unavailable
+      failed!
+      nil
     end
 
     def straight_km(a, b)

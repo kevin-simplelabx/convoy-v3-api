@@ -27,7 +27,7 @@ with_company("SD") do
       kind: "ad_hoc", client_id: Client.kept.find_by!(name: "Google Asia Pacific").id, title: "Tanjong Pagar to MBC Transfer", starts_on: today,
       start_time: Clock.hm(minute), end_time: Clock.hm(minute + 40), price: 80, pax: 10,
       stops_attributes: [ from.merge(position: 0, use: "pu"), to.merge(position: 1, use: "do") ], standby_attributes: bay,
-      vehicle_requirements_attributes: [ { vehicle_type_id: (VehicleType.for_seats(VehicleType.enabled_for(ActsAsTenant.current_tenant).to_a, bus.seats) || VehicleType.first).id, count: 1 } ],
+      vehicle_requirements_attributes: [ { vehicle_type_id: (VehicleTypes::ForVehicle.type_of(bus, VehicleTypes::ForVehicle.types) || VehicleType.first).id, count: 1 } ],
       vehicle_slots_attributes: [ { slot_no: 1, vehicle_id: bus.id } ]
     })
     run = TripOccurrence.find_by(trip:, date: today) or next

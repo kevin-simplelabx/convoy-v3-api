@@ -10,15 +10,5 @@ module VehicleDocuments
 
       [ read.file_copy, read.done? ? read.data : nil ]
     end
-
-    # Fill the record's empty attributes from read values; returns the names filled.
-    def fill_empty(record, values, fields)
-      fields.filter_map do |f|
-        next if values[f].blank? || record.public_send(f).present?
-
-        record.public_send(:"#{f}=", values[f])
-        f
-      end
-    end
   end
 end

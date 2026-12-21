@@ -29,6 +29,31 @@ RSpec.describe Vehicle, :tenant do
     expect(described_class.by_type.to_a).to eq([ own, m, x ])
   end
 
+  it "takes size, VIP and the default picture from the picked type's body, not from a suggested type" do
+    coach = create(:vehicle_type, key: "pc23", name: "Premium Coach", seats: 23, vip: true, body_seats: 45)
+    mpvv = create(:vehicle_type, key: "mpvv", name: "MPV VIP", seats: 6, vip: true)
+    premium = create(:vehicle, seats: 23, vehicle_type: coach)
+    alphard = create(:vehicle, seats: 6, vehicle_type: mpvv)
+    plain = create(:vehicle, seats: 23)
+
+    expect([ premium, alphard, plain ].map(&:size)).to eq(%w[large mpv medium])
+    expect([ premium, alphard, plain ].map(&:vip?)).to eq([ true, true, false ])
+    expect([ premium, alphard, plain ].map { it.decorate.default_picture }).to eq(%w[yutong-zk6117h mpv-vip-6 coaster])
+    expect(described_class.of_size(%w[large])).to contain_exactly(premium)
+    expect(described_class.of_size(%w[medium])).to contain_exactly(plain)
+    expect(described_class.vip).to contain_exactly(premium, alphard)
+  end
+
+  it "refuses a turned-off type, but a bus keeps one it already has" do
+    type = create(:vehicle_type, key: "mb11", seats: 11, min_seats: 9)
+    v = create(:vehicle, seats: 13, vehicle_type: type) # seats outside the range: allowed (Q5, the FE shows a hint)
+    DisabledVehicleType.create!(vehicle_type: type)
+    expect(v.reload.update(notes: "Kept")).to be(true)
+    other = build(:vehicle, vehicle_type: type)
+    expect(other).not_to be_valid
+    expect(other.errors[:vehicle_type]).to eq([ "is turned off for your company. Turn it on in Vehicle Types first" ])
+  end
+
   it "finds the default driver on a date" do
     v = create(:vehicle)
     a = create(:driver)

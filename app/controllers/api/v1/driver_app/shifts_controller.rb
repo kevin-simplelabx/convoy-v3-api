@@ -32,12 +32,6 @@ module Api
                                                       company: current_membership&.company) }
         end
 
-        # POST /driver/shift/still_here { at } → { on } — the parked phone's heartbeat: no new position, the last place stands.
-        def still_here
-          on = ::DriverApp::Shift.still_here(current_account, at:, session_id: current_driver_jwt.driver_app_session_id)
-          render json: { data: { on: } }
-        end
-
         private
 
         def at

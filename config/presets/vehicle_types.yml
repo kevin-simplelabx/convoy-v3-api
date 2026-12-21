@@ -1,12 +1,17 @@
-# Platform vehicle types (Convoy adds or removes them; companies only turn them on or off).
+# Platform vehicle types (Convoy adds or removes them; companies only turn them on or off), in list order.
+# seats: the most seats; min: the fewest when the type is a seat range; vip: a VIP layout (never suggested from seats);
+# body: seats of the body when bigger (size, default picture, Standard Rates). Prototype fleet.js schVT (19/12/2026).
 # tyres: tyres per side on each axle, front first (1-1 single, 1-2 rear dual, 1-1-2, 1-2-2).
+# A built-in type taken off this list is retired by VehicleTypes::SyncPreset (removed, or kept as custom while used).
 - { key: car,  name: Car,           seats: 4,  tyres: "1-1" }
 - { key: mpv,  name: MPV,           seats: 6,  tyres: "1-1" }
+- { key: mpvv, name: MPV VIP,       seats: 6,  tyres: "1-1", vip: true }
+- { key: mb11, name: Minibus,       seats: 11, tyres: "1-1", min: 9 }
 - { key: van,  name: Minibus,       seats: 13, tyres: "1-1" }
 - { key: mb19, name: Medium Bus,    seats: 19, tyres: "1-2" }
 - { key: mb23, name: Medium Bus,    seats: 23, tyres: "1-2" }
+- { key: pc23, name: Premium Coach, seats: 23, tyres: "1-2", vip: true, body: 45 }
 - { key: mc29, name: Mini Coach,    seats: 29, tyres: "1-2" }
 - { key: c40,  name: Coach,         seats: 40, tyres: "1-2" }
 - { key: c45,  name: Coach,         seats: 45, tyres: "1-2" }
 - { key: c49,  name: Coach,         seats: 49, tyres: "1-2" }
-- { key: dd,   name: Double Decker, seats: 89, tyres: "1-2-2" }

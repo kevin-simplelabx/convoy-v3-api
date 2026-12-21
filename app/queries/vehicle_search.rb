@@ -1,8 +1,9 @@
 # The Scheduler's vehicle filters and sort, shared by the Vehicles list and the Scheduler grid:
-# ownership[] (own managed external), size[] (sedan mpv small medium large), tags[], vip, team_id (id or "none"), q, sort.
+# ownership[] (own managed external), size[] (sedan mpv small medium large; by the picked type's body), tags[], vip (picked
+# VIP type, VIP tag or model), team_id (id or "none"), q, sort.
 class VehicleSearch
   SORTS = { "type" => :by_type, "smallest" => :smallest_first, "largest" => :largest_first }.freeze
-  INCLUDES = [ :operator, :vehicle_team, { operator_driver: :driver_account }, :current_log_card, :current_insurance_policy, { driver_schedules: { driver: :driver_account } } ].freeze
+  INCLUDES = [ :operator, :vehicle_team, :vehicle_type, { operator_driver: :driver_account }, :current_log_card, :current_insurance_policy, { driver_schedules: { driver: :driver_account } } ].freeze
 
   def initialize(scope, params)
     @scope = scope

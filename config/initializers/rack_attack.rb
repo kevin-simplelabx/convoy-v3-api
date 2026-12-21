@@ -192,6 +192,16 @@ class Rack::Attack
     req.ip if req.path.start_with?("/domain_confirmations/")
   end
 
+  # Trip Tracking page and School Run Parent Tracking Links (public, the token is the only key): 30 per minute per IP,
+  # 120 per minute per token (a class of parents polling one link)
+  TRACKING = %r{\A/api/v1/public/tracking/([^/]+)\z}
+  throttle("tracking/ip", limit: 30, period: 60) do |req|
+    req.ip if req.get? && req.path.match?(TRACKING)
+  end
+  throttle("tracking/token", limit: 120, period: 60) do |req|
+    req.path[TRACKING, 1] if req.get?
+  end
+
   # Throttle general API: 300 per minute per IP
   throttle("api/ip", limit: 300, period: 60) do |req|
     req.ip if req.path.start_with?("/api/")

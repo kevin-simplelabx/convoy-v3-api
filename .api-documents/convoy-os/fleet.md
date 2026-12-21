@@ -46,7 +46,9 @@ The same list on two pages:
 | `page`, `limit` | Paging |
 
 Each row has `plate, seats, make, model, tags, ownership, size_name, default_picture, photo, driver { id, kind, name, phone },
-operator, vehicle_team { id, name, color }, insurance { insurer, ends_on, status }`.
+operator, vehicle_team { id, name, color }, insurance { insurer, ends_on, status }, vehicle_type_id, vehicle_type { id, key, name, short, vip },
+vehicle_type_suggested` (vehicle type: [scheduler.md § 14.1](scheduler.md#141-vehicle)). `size[]` and `vip` filter by the
+picked type's body and VIP layout too.
 The insurance text of a row: `status` `expired` → "Insurance expired", `due_soon` → "Insurance ends <ends_on>", `valid` → "Insured to <ends_on>",
 `none` → no insurance line. `insurance` is always an object: with no current policy it is `{ "insurer": null, "ends_on": null, "status": "none" }`.
 
@@ -489,8 +491,9 @@ Row: `id, plate, seats, driver_name, driver_phone, company_name, company_phone, 
 ### 5.1 Table: `GET /vehicle_types`
 
 ```json
-{ "data": [ { "id": 3, "key": "minibus_13", "name": "Minibus", "seats": 13, "label": "Minibus | 13 seats",
-              "tyre_layout": "1-1", "tyre_text": "2 axles, 1 tyre each side (4 tyres)", "position": 2, "custom": false,
+{ "data": [ { "id": 3, "key": "mb11", "name": "Minibus", "seats": 11, "min_seats": 9, "vip": false, "body_seats": null,
+              "seats_text": "9–11 seats", "label": "Minibus | 9–11 seats", "short": "Minibus 9–11 seats",
+              "tyre_layout": "1-1", "tyre_text": "2 axles, 1 tyre each side (4 tyres)", "position": 3, "custom": false,
               "enabled": true, "own_count": 6, "operator_count": 1 } ],
   "meta": { "tyre_layouts": { "1-1": "2 axles, 1 tyre each side (4 tyres)", "1-2": "..." } } }
 ```
@@ -498,12 +501,21 @@ Row: `id, plate, seats, driver_name, driver_phone, company_name, company_phone, 
 | Column | Field / call |
 | --- | --- |
 | Offered (switch) | `enabled`; `PATCH /vehicle_types/:id/toggle { "enabled": false }` (company Admin) |
-| Type, Seats | `name`, `seats` |
-| Own Fleet / Operators | `own_count` / `operator_count`: the company's buses with exactly these seats (grey when 0 or the type is off) |
+| Type, Seats | `name` + a **VIP** badge when `vip`; `seats_text` ("9–11 seats" for a range, "13 seats" otherwise) |
+| Own Fleet / Operators | `own_count` / `operator_count`: the company's buses of this type: picked on the bus, else suggested from its seats ([scheduler.md § 14.1](scheduler.md#141-vehicle)); grey when 0 or the type is off |
 | Tyres | `tyre_text`. Convoy Admin: a select of `meta.tyre_layouts` → `PATCH /vehicle_types/:id { "vehicle_type": { "tyre_layout": "1-2" } }` |
-| Remove (Convoy Admin, `custom` only) | `DELETE /vehicle_types/:id`. 422: `"Built-in types can't be removed. Companies turn them off instead"`, `"This type is used by trips"` |
+| Remove (Convoy Admin, `custom` only) | `DELETE /vehicle_types/:id`. 422: `"Built-in types can't be removed. Companies turn them off instead"`, `"This type is used by trips"`, `"This type is picked on buses"` |
 
-Convoy Admin's Add row: `POST /vehicle_types { "vehicle_type": { key, name, seats, tyre_layout } }` (added as `custom`).
+Type fields (V6-A3): `seats` = the most seats; `min_seats` = the fewest when the type is a range (null = exactly `seats`);
+`vip` = a VIP layout (never suggested from seats: picked on the bus); `body_seats` = seats of the body when bigger (Premium
+Coach 23 on a 45-seat body; null = `seats`): size chip, default picture and Standard Rates follow the body.
+Platform list (in order): Car 4, MPV 6, MPV VIP 6 (VIP), Minibus 9–11, Minibus 13, Medium Bus 19, Medium Bus 23, Premium Coach
+23 (VIP, body 45), Mini Coach 29, Coach 40, Coach 45, Coach 49. Double Decker 89 is gone (kept as a custom type only where a
+company's trips, bookings, buses or pay used it).
+
+Convoy Admin's Add row: `POST /vehicle_types { "vehicle_type": { key, name, seats, min_seats, vip, tyre_layout } }` (added as
+`custom`). Fewest (`min_seats`) is optional, for a range; 0 or blank = exact. 422 `details.min_seats: ["Min seats must be below
+the seats"]`.
 
 ### 5.2 Request a New Type
 

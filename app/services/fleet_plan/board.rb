@@ -77,7 +77,7 @@ module FleetPlan
       fixed = @items.reject(&:one_off)
       used = fixed.select(&:vehicle_id).group_by(&:vehicle_id).transform_values { |l| l.any? { !it.school_route? } ? :trips : :school_bus }
       ids = used.keys + @items.filter_map(&:vehicle_id) + @items.filter_map(&:today_vehicle_id) + @items.filter_map(&:live_vehicle_id)
-      vehicles = Vehicle.kept.or(Vehicle.where(id: ids.uniq)).includes(:operator, :plan_goal, :rental).to_a
+      vehicles = Vehicle.kept.or(Vehicle.where(id: ids.uniq)).includes(:operator, :plan_goal, :rental, :vehicle_team).to_a
       @vehicles = vehicles.index_by(&:id)
       operators = vehicles.reject(&:own?)
       @hidden_sb_operator_count = operators.count { used[it.id] == :school_bus }
@@ -118,12 +118,12 @@ module FleetPlan
         card_keys: list.map(&:key), idle: real.empty?, home: home && place_json(home), legs: ends && legs_json(ends),
         gaps: day[:list].filter_map { |o| o[:gap] && gap_json(o, day[:list]) }, clashes: day[:clashes],
         **money(vehicle, real, day, ends)
-      )
+      ).tap { it[:below_break_even] = it.dig(:money, :goals, :band) == "below" }
     end
 
     def vehicle_info(v)
       driver = @drivers[v.id]
-      { id: v.id, unassigned: false, plate: v.plate, seats: v.seats, size: Rules.size(v.seats).to_s, make: v.make, model: v.model,
+      { id: v.id, unassigned: false, plate: v.plate, seats: v.seats, **FleetPlan.filter_fields(v), make: v.make, model: v.model,
         ownership: v.own? ? "own" : "operator", rental: v.rented?, archived: v.discarded?,
         operator: v.operator && { id: v.operator.id, name: v.operator.name }, driver: driver && { id: driver.id, name: driver.name },
         driver_changed: !!@driver_changes&.any? { it.vehicle_id == v.id }, position: v.plan_goal&.position }
@@ -178,17 +178,17 @@ module FleetPlan
     end
 
     # The break-even in three groups (the (?) dialog): direct = fixed lines + driver pay and CPF, shared, variable = energy +
-    # maintenance. Each group's total; they add up to `break_even`. Nil for an idle or operator bus.
+    # maintenance. Each group's total; they add up to `break_even`. Fixed, energy and maintenance lines carry `source` / `reason` /
+    # `band` / `note` (FleetPlan::CostLines) and `records_summary` counts those from records. Nil for an idle or operator bus.
     def breakdown(vehicle, real, parts, shared, km)
       return unless vehicle.own? && real.any?
 
-      direct = parts[:fixed][:parts].map { { key: it[:line], label: it[:label], amount: it[:amount], source: it[:source] } }
+      direct = CostLines.fixed(parts[:fixed], vehicle.plate)
       direct << { key: "driver", label: "Driver pay and CPF", amount: parts[:driver][:amount], source: "pay_scheme", name: parts[:driver][:name] } if parts[:driver]
-      energy = parts[:energy]
-      variable = [ { key: "energy", label: energy[:energy_type] == "electric" ? "Charging" : "Fuel", amount: energy[:amount], km: energy[:km], rate: energy[:rate], source: energy[:source] },
-                   { key: "maintenance", label: "Maintenance and tyres", amount: parts[:maintenance][:amount], km: parts[:maintenance][:km], rate: parts[:maintenance][:rate] } ]
+      variable = [ parts[:energy], parts[:maintenance] ]
       groups = { direct:, shared: shared[:lines].map { { key: "shared:#{it[:id]}", label: it[:name], amount: it[:amount], total: it[:total], split_over: it[:split_over] } }, variable: }
-      groups.transform_values { |lines| { lines:, total: lines.sum(0.to_d) { it[:amount].to_d }.round(2) } }.merge(km: km[:plan_month])
+      groups.transform_values { |lines| { lines:, total: lines.sum(0.to_d) { it[:amount].to_d }.round(2) } }
+            .merge(km: km[:plan_month], records_summary: CostLines.records_summary(direct + variable))
     end
 
     # Plan km a month: each trip's km x its runs that month, plus (empty km between trips + the legs to and from parking) on
@@ -203,14 +203,14 @@ module FleetPlan
         unknown_legs: day[:unknown] + (ends ? ends[:unknown] : 0) }
     end
 
+    # energy / maintenance: plan km x the bus's own rate from records, else the standard (CostLines adds where it came from).
     def own_costs(vehicle, km)
-      rate = fuel[vehicle.id]
-      plan_km = km[:plan_month].to_d
+      energy = fuel[vehicle.id]
       driver = @drivers[vehicle.id]
       fixed = Rules.fixed_standard(@config, vehicle.plan_goal, vehicle.seats, records: records[vehicle.id] || {}, rental: vehicle.rented?)
       { driver: driver && driver_cost(driver),
-        energy: { amount: (plan_km * rate[:energy_rate]).round(2), rate: rate[:energy_rate], km: km[:plan_month], source: rate[:source], energy_type: rate[:energy_type] },
-        maintenance: { amount: (plan_km * rate[:maintenance_rate]).round(2), rate: rate[:maintenance_rate], km: km[:plan_month] },
+        energy: CostLines.energy(energy, km[:plan_month]),
+        maintenance: CostLines.maintenance(maintenance[vehicle.id], km[:plan_month], energy[:energy_type]),
         fixed: }
     end
 
@@ -228,9 +228,13 @@ module FleetPlan
 
     def fuel = @fuel ||= FuelPerKm.many(@own_buses, config: @config, today: @today)
 
-    # Records are read only when a fixed line is set to take them; a rented bus always needs its rental price.
+    def maintenance
+      @maintenance ||= MaintenancePerKm.many(@own_buses, config: @config, today: @today, energy_types: fuel.transform_values { it[:energy_type] })
+    end
+
+    # Records are read only when a fixed line that can come from records has Use Records on; a rented bus always needs its rental price.
     def records
-      @records ||= if @config.fixed.values.any? { it[:source] == "records" }
+      @records ||= if @config.fixed.any? { |line, row| row[:use_records] && LINES.dig(line, :records) }
         FixedFromRecords.many(@own_buses, today: @today)
       else
         rented = @own_buses.select { (r = it.rental) && it.rented? && r.starts_on <= @today && (r.ends_on.nil? || r.ends_on >= @today) }

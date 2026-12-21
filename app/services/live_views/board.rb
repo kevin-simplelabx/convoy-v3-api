@@ -67,8 +67,9 @@ module LiveViews
     # Route lines of the runs not cancelled (two points or more) and the buses of the runs running or on the way.
     def map(runs)
       shown = runs.reject { it.status == "cancelled" }
+      reports = LiveMap::DriverReports.new(shown.map { LiveMap.phone_account(it.occ) })
       { lines: shown.filter_map { { key: it.key, status: it.status, points: it.points } if it.points.size > 1 },
-        buses: shown.filter_map(&:bus) }
+        buses: shown.filter_map { it.bus(reports) } }
     end
   end
 end

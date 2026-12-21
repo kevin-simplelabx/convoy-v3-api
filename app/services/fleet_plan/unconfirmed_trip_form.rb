@@ -30,9 +30,10 @@ module FleetPlan
 
     private
 
+    # The bus's type (picked, else suggested from its seats); no bus (or no seats) = suggested from the trip's seats.
     def vehicle_type(p)
-      seats = p.vehicle&.seats || p.seats.nonzero?
-      seats && VehicleType.for_seats(VehicleType.enabled_for(ActsAsTenant.current_tenant).to_a, seats)
+      types = VehicleTypes::ForVehicle.types
+      (p.vehicle && VehicleTypes::ForVehicle.type_of(p.vehicle, types)) || VehicleTypes::ForVehicle.suggest(p.seats, types)
     end
   end
 end

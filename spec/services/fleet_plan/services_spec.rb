@@ -1,6 +1,7 @@
 require "rails_helper"
 
-# V4-F1: where a bus parks (Home), the energy cost per km (FuelPerKm) and the fixed costs from a bus's own records (FixedFromRecords).
+# V4-F1 / V6-E1: where a bus parks (Home), the energy and maintenance cost per km from a bus's own records (FuelPerKm,
+# MaintenancePerKm; records first, the standard as the backup) and the fixed costs from its records (FixedFromRecords).
 RSpec.describe "FleetPlan services" do
   let(:company) { create(:company) }
   let(:today) { Date.new(2026, 12, 15) }
@@ -88,38 +89,50 @@ RSpec.describe "FleetPlan services" do
       FuelEntry.create!(vehicle: bus, date:, kind:, quantity: 40, cost:, odometer:)
     end
 
-    it "uses the rate table when the bus has no usable log" do
-      expect(described_class.call(vehicle: bus, config:, today:)).to include(energy_type: "diesel", energy_rate: 0.35, maintenance_rate: 0.08, source: "rate", fills: nil)
+    it "uses the standard when the bus has no usable log" do
+      expect(described_class.call(vehicle: bus, config:, today:))
+        .to include(energy_type: "diesel", rate: 0.35, source: "standard", reason: "not_enough_records", band: :s, fills: nil, window_days: 90)
     end
 
-    it "uses its own log: 3+ fills with odometer in 90 days and 300+ km, the first fill only sets the start" do
+    it "uses its own log: 3+ fills with odometer in 90 days and 500+ km, the first fill only sets the start" do
       fill(today - 60, 10_000, 90)
       fill(today - 30, 10_400, 140)
       fill(today - 2, 10_900, 160)
       r = described_class.call(vehicle: bus, config:, today:)
-      expect(r).to include(source: "log", km: 900, fills: 3, maintenance_rate: 0.08)
-      expect(r[:energy_rate]).to eq((300.to_d / 900).round(4))
+      expect(r).to include(source: "records", reason: nil, km: 900, fills: 3)
+      expect(r[:rate]).to eq((300.to_d / 900).round(4))
     end
 
-    it "falls back with fewer than 3 fills, under 300 km, or fills older than 90 days" do
+    it "takes the standard when Use Records is off for energy, however good the log" do
+      fill(today - 60, 10_000, 90)
+      fill(today - 30, 10_400, 140)
+      fill(today - 2, 10_900, 160)
+      off = config.with_settings(use_records_energy: false)
+      expect(described_class.call(vehicle: bus, config: off, today:)).to include(source: "standard", reason: "records_off", rate: 0.35)
+      expect(described_class.many([ bus ], config: off, today:)[bus.id]).to include(source: "standard", reason: "records_off")
+    end
+
+    it "falls back with fewer than 3 fills, under 500 km, or fills older than 90 days" do
       fill(today - 30, 10_000, 90)
       fill(today - 2, 10_900, 160)
-      expect(described_class.call(vehicle: bus, config:, today:)[:source]).to eq("rate")
+      expect(described_class.call(vehicle: bus, config:, today:)[:source]).to eq("standard")
       fill(today - 1, 10_950, 50)
-      expect(described_class.call(vehicle: bus, config:, today:)[:source]).to eq("log")
-      expect(described_class.call(vehicle: bus, config:, today: today + 80)[:source]).to eq("rate")
+      expect(described_class.call(vehicle: bus, config:, today:)[:source]).to eq("records")
+      expect(described_class.call(vehicle: bus, config:, today: today + 80)[:source]).to eq("standard")
       short = create(:vehicle, plate: "PD1125G")
-      [ 0, 100, 250 ].each_with_index { |km, i| FuelEntry.create!(vehicle: short, date: today - 10 + i, kind: "diesel", quantity: 10, cost: 30, odometer: 5000 + km) }
-      expect(described_class.call(vehicle: short, config:, today:)[:source]).to eq("rate")
+      [ 0, 200, 450 ].each_with_index { |km, i| FuelEntry.create!(vehicle: short, date: today - 10 + i, kind: "diesel", quantity: 10, cost: 30, odometer: 5000 + km) }
+      expect(described_class.call(vehicle: short, config:, today:)).to include(source: "standard", reason: "not_enough_records")
+      FuelEntry.create!(vehicle: short, date: today - 1, kind: "diesel", quantity: 10, cost: 30, odometer: 5500)
+      expect(described_class.call(vehicle: short, config:, today:)[:source]).to eq("records")
     end
 
     it "costs an electric bus by its charges only, and a hybrid / petrol bus by its own rates" do
       ev = create(:vehicle, plate: "PE1290S", seats: 45, fuel_type: "electric")
-      [ [ 20, 1000, 30 ], [ 10, 1200, 50 ], [ 2, 1400, 50 ] ].each { |ago, odo, cost| FuelEntry.create!(vehicle: ev, date: today - ago, kind: "elec", quantity: 90, cost:, odometer: odo) }
+      [ [ 20, 1000, 30 ], [ 10, 1300, 50 ], [ 2, 1600, 50 ] ].each { |ago, odo, cost| FuelEntry.create!(vehicle: ev, date: today - ago, kind: "elec", quantity: 90, cost:, odometer: odo) }
       FuelEntry.create!(vehicle: ev, date: today - 1, kind: "diesel", quantity: 90, cost: 500, odometer: 9999)
-      expect(described_class.call(vehicle: ev, config:, today:)).to include(energy_type: "electric", source: "log", km: 400, energy_rate: 0.25, maintenance_rate: 0.08)
-      expect(described_class.call(vehicle: create(:vehicle, plate: "PC7939R", fuel_type: "hybrid"), config:, today:)).to include(energy_type: "hybrid", energy_rate: 0.26)
-      expect(described_class.call(vehicle: create(:vehicle, plate: "PD2185B", fuel_type: "petrol"), config:, today:)).to include(energy_type: "diesel", energy_rate: 0.35)
+      expect(described_class.call(vehicle: ev, config:, today:)).to include(energy_type: "electric", source: "records", km: 600, rate: (100.to_d / 600).round(4))
+      expect(described_class.call(vehicle: create(:vehicle, plate: "PC7939R", fuel_type: "hybrid"), config:, today:)).to include(energy_type: "hybrid", rate: 0.26)
+      expect(described_class.call(vehicle: create(:vehicle, plate: "PD2185B", fuel_type: "petrol", seats: 23), config:, today:)).to include(energy_type: "diesel", rate: 0.48, band: :m)
     end
 
     it "with no Energy Type set, a bus whose log has charging and no fuel is electric" do
@@ -128,6 +141,50 @@ RSpec.describe "FleetPlan services" do
       expect(described_class.energy_type(ev)).to eq("electric")
       FuelEntry.create!(vehicle: ev, date: today - 1, kind: "diesel", quantity: 50, cost: 20)
       expect(described_class.energy_type(ev)).to eq("diesel")
+    end
+  end
+
+  describe FleetPlan::MaintenancePerKm do
+    # Window = 182 days back from 15/12/2026 (from 16/6/2026).
+    let(:bus) { create(:vehicle, plate: "PD3318K", seats: 13) }
+    let(:shop) { Workshop.create!(name: "Ah Huat Motor Works") }
+
+    def visit(vehicle, date, odometer, lines: [ [ 2, 100 ] ], status: "completed", gst_on: true)
+      MaintenanceVisit.create!(vehicle:, date:, workshop: shop, start_time: 540, end_time: 600, status:, odometer:, gst_on:,
+                               lines_attributes: lines.each_with_index.map { |(qty, unit), i| { position: i, line_type: "part", description: "Part", quantity: qty, unit_price: unit } })
+    end
+
+    def many(vehicles = [ bus ], cfg = config) = described_class.many(vehicles, config: cfg, today:)
+
+    it "maintenance done in 6 months (incl. GST) over the km from the visits' and the fuel log's odometers" do
+      visit(bus, today - 100, 20_000)                         # 200 + 9% GST = 218
+      FuelEntry.create!(vehicle: bus, date: today - 150, kind: "diesel", quantity: 40, cost: 100, odometer: 19_000)
+      FuelEntry.create!(vehicle: bus, date: today - 5, kind: "def", quantity: 20, cost: 36, odometer: 21_200)
+      expect(many[bus.id]).to include(source: "records", reason: nil, km: 2200, visits: 1, rate: (218.to_d / 2200).round(4), window_days: 182)
+    end
+
+    it "is short with no completed visit, a visit with no cost, under 1,000 km or only older records" do
+      expect(many[bus.id]).to include(source: "standard", reason: "not_enough_records", rate: 0.08, band: :s)
+      visit(bus, today - 30, 20_000, status: "scheduled")
+      visit(bus, today - 20, 20_400, lines: [ [ 1, 0 ] ]) # warranty work, no charge
+      FuelEntry.create!(vehicle: bus, date: today - 150, kind: "diesel", quantity: 40, cost: 100, odometer: 19_000)
+      expect(many[bus.id][:source]).to eq("standard") # cost 0
+      visit(bus, today - 10, 19_800, lines: [ [ 1, 50 ] ])
+      expect(many[bus.id]).to include(source: "records", km: 1400)
+      expect(described_class.many([ bus ], config:, today: today + 120)[bus.id][:source]).to eq("standard") # the fill drops out: 600 km
+      old = create(:vehicle, plate: "PD4472H")
+      visit(old, today - 200, 5_000)
+      FuelEntry.create!(vehicle: old, date: today - 2, kind: "diesel", quantity: 40, cost: 100, odometer: 9_000)
+      expect(many([ old ])[old.id][:source]).to eq("standard")
+    end
+
+    it "takes the standard for the bus's energy type and size when Use Records is off" do
+      visit(bus, today - 100, 20_000)
+      FuelEntry.create!(vehicle: bus, date: today - 5, kind: "diesel", quantity: 40, cost: 100, odometer: 22_000)
+      off = config.with_settings(use_records_maintenance: false)
+      expect(many([ bus ], off)[bus.id]).to include(source: "standard", reason: "records_off", rate: 0.08)
+      coach = create(:vehicle, plate: "PE1290S", seats: 45)
+      expect(described_class.many([ coach ], config:, energy_types: { coach.id => "electric" }, today:)[coach.id]).to include(rate: 0.08, band: :b)
     end
   end
 

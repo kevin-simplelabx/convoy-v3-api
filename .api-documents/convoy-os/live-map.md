@@ -33,7 +33,7 @@ let markers glide between reports on the front end.
       "team": { "id": 1, "name": "East", "color": "#008C95" },
       "driver": { "name": "Tan Wei Ming", "phone": "+65 9123 4471" },
       "state": "on_trip", "online": true, "on_map": true,
-      "device_status": "moving", "alarm_type": null,
+      "device_status": "moving", "alarm_type": null, "location_off": null, "off_shift_since": null,
       "position": { "lat": 1.2801, "lng": 103.8102, "speed_kmh": 38, "heading": 90, "accuracy_m": null,
                     "recorded_at": "2026-11-02T08:19:55+08:00" },
       "last_reported_at": "2026-11-02T08:19:55+08:00", "road": null,
@@ -59,7 +59,8 @@ let markers glide between reports on the front end.
   Offline chips. Group by team on the FE with `team` (no team = "No Team", grey).
 - `state`:
   - `on_trip`: the bus has a run that has started and not ended.
-  - `available`: the device reported in the last `offline_after_minutes`.
+  - `available`: the device reported in the last `offline_after_minutes` (a bus driven with the Driver app: a position or a
+    status message from its driver's phone, V6-B2).
   - `offline`: no report for that long, or no device at all.
   
   A bus on a trip whose device went quiet keeps `on_trip` with `online: false`.
@@ -96,16 +97,17 @@ let markers glide between reports on the front end.
   "drivers_without_vehicle": [
     { "id": 9, "kind": "driver", "name": "Haziq Rahman", "phone": "+6590077811", "on_shift_since": "2026-11-02T07:15:00+08:00",
       "device_model": "iPhone 15", "lat": 1.2816, "lng": 103.8636, "recorded_at": "2026-11-02T08:19:00+08:00", "stale": false,
-      "device_status": "parked", "source": "phone", "speed_kmh": 0, "heading": null, "accuracy_m": 8 } ] }
+      "device_status": "parked", "location_off": null, "source": "phone", "speed_kmh": 0, "heading": null, "accuracy_m": 8 } ] }
 ```
 
 - `kind` is `driver` (own) or `operator_driver` (managed). `id` is that record's id; `name` / `phone` are the company's own record.
 - `on_shift_since`: when the driver went On Shift (start of the open shift period; `null` when never switched in the app, which starts On). `device_model`: the phone ("iPhone 15"); `null` until the app sends it.
 - Times are ISO 8601 in the company's time zone and may carry milliseconds (`2026-11-02T07:15:00.000+08:00`); parse them, do not compare text.
 - `stale: true` when `recorded_at` is more than 5 minutes ago (grey marker; show "n min ago" instead of "GPS live").
-- `device_status` (§ 1.2): `moving` / `parked` / `weak` from the phone (a driver here is never on a trip, so never `idle`);
-  `offline` when neither a position nor a "still here" came for **20 minutes** (not 10: an idle phone with the GPS chip off
-  sends a fix / "still here" only every 15 minutes). `heading` only when moving; `speed_kmh` 0 when offline.
+- `device_status` (§ 1.2): `moving` / `parked` / `weak` from the phone (a driver here is never on a trip, so never `idle`), or
+  `location_off` (with `location_off { reason, since }`) / `offline` by the same Driver app rule as a bus (§ 1.2.1): offline when
+  neither a position nor a status message came for **10 minutes** (was 20 before V6-B2). Never `off_shift` (off-shift drivers are
+  not listed). `heading` only when moving; `speed_kmh` 0 unless the status is moving / parked / idle / weak / alarm.
 - Listed only when all of these hold: the driver works for this company (active), is On Shift, has **no vehicle now** (no default-driver entry
   in force; a managed driver has no bus), has **no run on the road** at any company, and the app sent a position in the last 12 hours
   **while working for this company**. A driver who works for two companies is shown only at the company picked in the app; Switch Company
@@ -114,11 +116,12 @@ let markers glide between reports on the front end.
 
 ### 1.2 Device status ring: `device_status`
 
-Each marker has an outer ring in the colour of `device_status` (the same six as the GPS trackers; colours are fixed on the FE:
-Moving green, Parked blue, Idle cyan, Alarm red pulsing, Weak GPS yellow dashed, Offline grey with the disc faded). The trip
+Each marker has an outer ring in the colour of `device_status` (the six GPS tracker statuses, plus two for buses driven with the
+Driver app; colours are fixed on the FE: Moving green, Parked blue, Idle cyan, Alarm red pulsing, Weak GPS yellow dashed, Offline
+grey with the disc faded, Location Off purple dotted `#8E44D9`, Off Shift dark grey `#5F6B73` with the disc greyed). The trip
 state (`state`: On Trip / Available / Offline) is a different thing and stays in the Fleet panel.
 
-| `device_status` | When (worked out by the server when the position arrives) |
+| `device_status` | When (worked out by the server when the position arrives, except the last three: on read) |
 | --- | --- |
 | `moving` | 2 km/h or faster; a phone that sends no speed: about 25 m moved since its fix before (and more than the fix's accuracy) |
 | `idle` | Stopped, engine on: a tracker's ignition on; without ignition (phones), stopped while on a trip |
@@ -126,6 +129,8 @@ state (`state`: On Trip / Available / Offline) is a different thing and stays in
 | `alarm` | A GPS tracker sent an alarm; `alarm_type` = `sos` / `overspeed` / `vibration` / `power_cut` / `other`. The phone sends none yet |
 | `weak` | No valid fix: accuracy worse than 100 m, Approximate location only, a mock location, a tracker with no fix (0,0) |
 | `offline` | Nothing received for `meta.offline_after_minutes` (10), or never; worked out when you read |
+| `location_off` | Driver app only (§ 1.2.1): On Shift but the phone sends no location; `location_off { reason, since }` |
+| `off_shift` | Driver app only (§ 1.2.1): the driver went Off Shift in the Driver app; `off_shift_since` |
 
 - `position.heading` is given only when `moving` (else `null`): draw the arrow on the ring (round to 15° if you like).
 - `alarm_type` is `null` unless `device_status` is `alarm`.
@@ -134,7 +139,46 @@ state (`state`: On Trip / Available / Offline) is a different thing and stays in
   reporting every 10 s" (`tracker`) / "Driver app sharing in the background" (`phone`).
 - `position.accuracy_m`: the phone's accuracy in metres (rounded; `null` from a tracker).
 - A tracker point at 0,0 does not move the bus: the last place stays and the ring shows Weak GPS.
-- Drivers with no vehicle (§ 1.1) have `device_status` too (`moving` / `parked` / `weak` / `offline`; Offline after 20 minutes).
+- Drivers with no vehicle (§ 1.1) have `device_status` too (`moving` / `parked` / `weak` / `location_off` / `offline`; Offline after 10 minutes).
+
+#### 1.2.1 Off Shift and Location Off (V6-B2)
+
+For a bus driven with the Convoy Driver app (`device.source: "phone"`, or no report yet and no GPS tracker fitted), the server
+also reads its driver's Driver app report: the shift and the status message (`POST /driver/status`, sent every 2 minutes while
+On Shift and at once on any change). The driver = the current run's driver, else the bus's default driver today. A bus on a
+**GPS tracker never gets these two** (no shift, no permissions): it keeps the six statuses above. A driver with no Driver app
+account: the six statuses.
+
+Order (the first that holds):
+
+1. `off_shift`: the driver is Off Shift (the shift log). Wins over everything, even Offline. `off_shift_since` = when.
+2. `offline`: nothing from the phone (position **or** status message) for 10 minutes.
+3. `location_off` with `location_off { reason, since }`:
+   - `reason: "app"` when nothing came from the phone for **3 minutes** and a push token is registered (the app is not
+     responding); `since` = the last message.
+   - else the last status message (received in the last 10 minutes) says `perm` (location permission off), `svc` (phone
+     Location off) or `signal` (no GPS fix); `since` = when that reason started.
+4. The status of the last position (`moving` / `parked` / `idle` / `weak` / `alarm`).
+
+```json
+{ "device_status": "location_off", "location_off": { "reason": "perm", "since": "2026-11-02T08:01:00+08:00" }, "off_shift_since": null }
+{ "device_status": "off_shift", "location_off": null, "off_shift_since": "2026-11-01T15:00:00+08:00" }
+```
+
+- `location_off` is `null` unless `device_status` is `location_off`; `off_shift_since` is `null` unless it is `off_shift`.
+- "Only while using the app" (`bg`), battery saver (`saver`) and Approximate location do **not** change the ring (the location
+  still comes through); they are in the vehicle window's `device.driver_report` (§ 2) for troubleshooting.
+- A status message keeps the bus online (`online`, `state: "available"`) like a position.
+- `position.speed_kmh` is 0 and `heading` `null` for `off_shift` / `location_off` / `offline`.
+- Vehicle window rows (prototype): **Status**, then for Location Off **Why** (`reason` text below, "(since hh:mm)") and **What
+  to Do**; for Off Shift **Shift**: "Off shift since hh:mm".
+
+  | `reason` | Why | What to Do |
+  | --- | --- | --- |
+  | `perm` | Location permission turned off | Ask {first name} to allow location All the time for the Driver app |
+  | `svc` | Phone location turned off | Ask {first name} to turn on Location in the phone settings |
+  | `signal` | No GPS signal | Usually clears in the open; call the driver if it lasts |
+  | `app` | The Driver app is not responding | Ask {first name} to open the Driver app |
 
 ## 2. One bus
 
@@ -143,7 +187,8 @@ returns the same row plus:
 
 ```json
 { "device": { "id": 4, "kind": "gps_tracker", "name": "OTW GPS T-8 tracker", "source": "tracker", "sharing_enabled": true,
-              "report_interval_seconds": 10, "battery_pct": 78, "gps_signal": "good", "gsm_bars": 2 },
+              "report_interval_seconds": 10, "battery_pct": 78, "gps_signal": "good", "gsm_bars": 2,
+              "driver_report": null },
   "run": { "…": "as in the board",
            "on_board": 6, "eta_last": "2026-11-02T08:32:00+08:00",
            "stops": [ { "position": 0, "name": "Labrador Park MRT Exit A", "use": "pu", "lat": 1.2722, "lng": 103.8025,
@@ -167,6 +212,13 @@ returns the same row plus:
   | GSM Signal | `device.gsm_bars` of 4 |
   | Battery Level | `device.battery_pct` ("at last report" when offline) |
 
+- `device.driver_report` (V6-B2; `null` for a GPS tracker or when the driver's app has sent no status message): what the Driver
+  app last said, for troubleshooting:
+  `{ "loc": "saver", "perm": { "location": "approximate", "always": false, "battery": false, "notifications": true },
+  "reported_at": "…", "received_at": "…" }`. `loc`: `ok` / `perm` / `bg` (location only while using the app) / `svc` / `signal` /
+  `saver` (battery saver stopping location); `perm.location`: `precise` / `approximate` / `off`; `always`: location allowed All the
+  time; `battery`: battery optimisation off for the app; `notifications`: notifications allowed. Only `perm` / `svc` / `signal`
+  change the ring (§ 1.2.1).
 - Location Sharing is "Enabled" when `device.sharing_enabled` and the bus is online. The note under it reads "GPS tracker
   reporting every {report_interval_seconds} s" for `gps_tracker`, or "Driver app sharing in the background" for
   `driver_app`. The **Check** button has no API yet (it needs the driver app). Hide it, or refetch this endpoint.

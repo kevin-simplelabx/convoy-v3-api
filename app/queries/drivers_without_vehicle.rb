@@ -20,8 +20,9 @@ class DriversWithoutVehicle
     @now = now
   end
 
-  # [{ id, kind, name, phone, on_shift_since, device_model, lat, lng, recorded_at, stale, device_status, source, speed_kmh, heading,
-  #    accuracy_m }] — device_status moving / parked / weak / offline (V5-D2; offline = no position or "still here" for 20+ min)
+  # [{ id, kind, name, phone, on_shift_since, device_model, lat, lng, recorded_at, stale, device_status, location_off, source,
+  #    speed_kmh, heading, accuracy_m }] — device_status moving / parked / weak (V5-D2) / location_off / offline by the Driver app
+  #    report, as a bus driven with the app (LiveMap::DeviceStatus.ring, V6-B2: offline = no position or status message for 10 min)
   def rows
     members = candidates
     return [] if members.empty?
@@ -32,7 +33,8 @@ class DriversWithoutVehicle
     ids = members.map(&:driver_account_id)
     since = DriverShift.open.where(driver_account_id: ids).pluck(:driver_account_id, :started_at).to_h
     models = device_models(ids)
-    members.map { row(it, since, models) }.sort_by { it[:name].downcase }
+    reports = LiveMap::DriverReports.new(ids)
+    members.map { row(it, since, models, reports) }.sort_by { it[:name].downcase }
   end
 
   private
@@ -75,13 +77,15 @@ class DriversWithoutVehicle
                 .pluck(:driver_account_id, :model).uniq(&:first).to_h
   end
 
-  def row(member, since, models)
+  def row(member, since, models, reports)
     place = member.driver_account.location
-    status = place.device_status_now(@now)
+    ring = LiveMap::DeviceStatus.ring(place.device_status, place.recorded_at, @now, report: reports[member.driver_account_id])
+    status = ring[:status]
     { id: member.id, kind: member.is_a?(OperatorDriver) ? "operator_driver" : "driver", name: member.name, phone: member.phone,
       on_shift_since: since[member.driver_account_id], device_model: models[member.driver_account_id],
       lat: place.lat, lng: place.lng, recorded_at: place.recorded_at, stale: place.recorded_at < @now - STALE_AFTER,
-      device_status: status, source: "phone", speed_kmh: status == "offline" ? 0 : place.speed_kmh&.round,
+      device_status: status, location_off: ring[:location_off], source: "phone",
+      speed_kmh: VehicleLivePosition::STORED_STATUSES.include?(status) ? place.speed_kmh&.round : 0,
       heading: status == "moving" ? place.heading : nil, accuracy_m: place.accuracy_m&.round }
   end
 end

@@ -43,7 +43,6 @@ class DriverPayRateOverride < ApplicationRecord
               "grade" => "Agreed pay grade", "other" => "Other" }.freeze
 
   belongs_to :vehicle_type
-  belongs_to :set_by, class_name: "User", optional: true
 
   normalizes :note, with: ->(v) { v.to_s.strip.presence }
   normalizes :reason, with: ->(v) { v.to_s.strip.presence }
@@ -60,8 +59,8 @@ class DriverPayRateOverride < ApplicationRecord
   def legacy_without_reason? = legacy? && reason_in_database.nil?
   def reason_label = REASONS[reason]
 
-  # Shown while it has no end, or its end is today or later (End Now).
-  def can_end_now?(today = Date.current) = ends_on.nil? || ends_on >= today
+  # End Now: only a row that has started and not ended (an upcoming one is edited or removed instead).
+  def can_end_now?(today = Date.current) = starts_on <= today && !ended?(today)
 
   # End Now: the override stops after yesterday; one that starts today or later still applies on its start day.
   def end_now!(user, today = Date.current)

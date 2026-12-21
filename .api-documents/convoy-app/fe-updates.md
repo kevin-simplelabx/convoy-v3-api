@@ -2,6 +2,13 @@
 
 Changes to calls the app already uses. Newest first.
 
+## 21/12/2026 — Booking vehicle types: ranges and VIP (V6-A3)
+
+Not breaking (new fields). Doc: [bookings.md](bookings.md).
+
+- New Booking payers' `vehicle_types[]` gain `min_seats` (fewest seats of a range, null = exact), `vip` and `short` ("Minibus 9–11 seats",
+  "MPV VIP 6 seats"). Show `short` and a VIP badge; seat totals still use `seats`.
+
 ## 20/12/2026 — Notices pushed only when the office ticks Push
 
 Not breaking. Doc: [home.md § 4.1](home.md#41-push-notifications).

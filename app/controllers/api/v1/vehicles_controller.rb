@@ -7,7 +7,7 @@ module Api
       def index
         authorize Vehicle
         search = VehicleSearch.new(kept, params)
-        render_page search.call, VehicleBlueprint, meta: { facets: search.facets, external_cap: }
+        render_page search.call, VehicleBlueprint, vehicle_types: VehicleTypes::ForVehicle.types, meta: { facets: search.facets, external_cap: }
       end
 
       # The vehicle record (list row fields plus upcoming driver changes, fuel and financials summaries).

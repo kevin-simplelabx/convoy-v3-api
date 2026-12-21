@@ -10,7 +10,6 @@
 #   .remember(account, point, company:, prev:)  the latest on-shift position (R16: one row, no history), its device status
 #                                        (moving / parked / weak, V5-D2) and the company it was reported under (the picked one:
 #                                        Live Map shows the driver there only)
-#   .still_here(account, at:, session_id:)  the phone stayed put: no new position
 module DriverApp
   module Shift
     DEFAULT = { on: true, since: nil }.freeze
@@ -73,19 +72,9 @@ module DriverApp
 
       prev ||= row.recorded_at && { at: row.recorded_at, lat: row.lat, lng: row.lng }
       status = LiveMap::DeviceStatus.of(point, source: "phone", on_trip: false, prev:)
-      row.update!(lat: point[:lat], lng: point[:lng], gps_signal: point[:gps_signal], recorded_at: point[:at], still_here_at: nil, company_id: company&.id,
+      row.update!(lat: point[:lat], lng: point[:lng], gps_signal: point[:gps_signal], recorded_at: point[:at], company_id: company&.id,
                   speed_kmh: point[:speed_kmh], heading: point[:heading], accuracy_m: point[:accuracy_m], approximate: point[:approximate] == true,
                   mock: point[:mock] == true, device_status: status)
-    end
-
-    # Also keeps Ops Control's "last seen in the app" fresh (the session's last_seen_at). Returns whether the driver is on.
-    def still_here(account, at:, session_id: nil)
-      return false unless on?(account)
-
-      row = account.location
-      row&.update_columns(still_here_at: [ at, row.still_here_at ].compact.max, updated_at: Time.current) # rubocop:disable Rails/SkipsModelValidations
-      ActsAsTenant.without_tenant { DriverAppSession.where(id: session_id).update_all(last_seen_at: Time.current) } if session_id # rubocop:disable Rails/SkipsModelValidations
-      true
     end
   end
 end

@@ -86,12 +86,33 @@ RSpec.describe "HR pay rate overrides" do
     end_now(overrides.first[:id])
     expect(overrides.first).to include(starts_on: "2026-10-25", ends_on: "2026-11-01", tag: "ended", can_end_now: false)
 
+    # An upcoming one has not started: no End Now (edit or remove it).
     add(vehicle_type_id: data[:coach].id, mode: "min", reason: "grade", starts_on: "2026-11-05")
+    expect(overrides.first).to include(tag: "upcoming", can_end_now: false)
     end_now(overrides.first[:id])
-    expect(overrides.first).to include(starts_on: "2026-11-05", ends_on: "2026-11-05", tag: "upcoming")
-
-    delete rate_override_api_v1_pay_driver_path(eric, override_id: past)
+    expect(json[:error]).to include(code: "not_started")
+    get api_v1_pay_driver_path(eric)
+    delete rate_override_api_v1_pay_driver_path(eric, override_id: overrides.first[:id])
+    expect(response).to have_http_status(:ok)
     expect(overrides.size).to eq(2)
+  end
+
+  it "keeps an ended override as a read-only log (422 ended on change and delete)" do
+    add(vehicle_type_id: data[:coach].id, mode: "as", reason: "shop", starts_on: "2026-10-20", ends_on: "2026-10-31")
+    past = overrides.first
+    expect(past).to include(tag: "ended", can_edit: false, can_end_now: false)
+
+    change(past[:id], reason: "relief")
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(json[:error]).to include(code: "ended", message: "This one has ended and can't be changed. Use Duplicate to start a new one.")
+    delete rate_override_api_v1_pay_driver_path(eric, override_id: past[:id])
+    expect(json.dig(:error, :code)).to eq("ended")
+    expect(DriverPayRateOverride.unscoped.find(past[:id])).to be_present
+
+    add(vehicle_type_id: data[:coach].id, mode: "min", reason: "grade", starts_on: "2026-11-02", ends_on: "2026-11-02") # ends today: still editable
+    expect(overrides.first).to include(tag: "current", can_edit: true, can_end_now: true)
+    change(overrides.first[:id], reason: "relief")
+    expect(response).to have_http_status(:ok)
   end
 
   it "keeps legacy rows valid with no reason, and warns when the rate plan has no rate for the type" do

@@ -1,16 +1,17 @@
 # One fixed cost line of Plan's standard (instalment, insurance, road tax, parking, LTA inspection, GPS / dashcam, washing): the
-# amount for a small / big bus (a month, or a year for insurance, road tax and inspection) and whether the line takes the standard
-# or each bus's own records. Inspection and GPS are standard only.
+# amount per size band (s up to 15 seats, m 16–35, b 36 and up; a month, or a year for insurance, road tax and inspection) and
+# Use Records (on: each bus's own records come first, the standard is the backup). Inspection and GPS are standard only.
 # == Schema Information
 #
 # Table name: fleet_plan_fixed_lines
 # Database name: primary
 #
 #  id                    :bigint           not null, primary key
-#  big_amount            :decimal(12, 2)   default(0.0), not null
+#  b_amount              :decimal(12, 2)   default(0.0), not null
 #  line                  :string           not null
-#  small_amount          :decimal(12, 2)   default(0.0), not null
-#  source                :string           default("standard"), not null
+#  m_amount              :decimal(12, 2)   default(0.0), not null
+#  s_amount              :decimal(12, 2)   default(0.0), not null
+#  use_records           :boolean          default(TRUE), not null
 #  created_at            :datetime         not null
 #  updated_at            :datetime         not null
 #  company_id            :bigint           not null
@@ -33,7 +34,7 @@ class FleetPlanFixedLine < ApplicationRecord
   belongs_to :setting, class_name: "FleetPlanSetting", foreign_key: :fleet_plan_setting_id, inverse_of: :fixed_lines
 
   validates :line, inclusion: { in: FleetPlan::LINES.keys }
-  validates :source, inclusion: { in: FleetPlan::SOURCES }
-  validates :small_amount, :big_amount, numericality: { greater_than_or_equal_to: 0 }
-  validate { errors.add(:source, "is not available for #{FleetPlan::LINES[line][:label]}: it is not kept in Vehicle Financials") if source == "records" && FleetPlan::LINES.dig(line, :records) == false }
+  validates :use_records, inclusion: { in: [ true, false ] }
+  validates :s_amount, :m_amount, :b_amount, numericality: { greater_than_or_equal_to: 0 }
+  validate { errors.add(:use_records, "is not available for #{FleetPlan::LINES[line][:label]}: it is not kept in records") if use_records && FleetPlan::LINES.dig(line, :records) == false }
 end

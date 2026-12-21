@@ -40,7 +40,9 @@ module Pay
     def names_for(rows)
       rows.group_by(&:auditable_type).each_with_object({}) do |(type, list), out|
         model = type.constantize
-        records = (model.respond_to?(:with_discarded) ? model.with_discarded : model).where(id: list.map(&:auditable_id)).to_a
+        scope = (model.respond_to?(:with_discarded) ? model.with_discarded : model).where(id: list.map(&:auditable_id))
+        scope = scope.includes(:driver) if model.reflect_on_association(:driver) # name_of reads the driver
+        records = scope.to_a
         records.each { |r| out[[ type, r.id ]] = name_of(r) }
       end
     end
@@ -81,7 +83,7 @@ module Pay
         case a.action
         when "create" then "Assigned a #{what} from #{fmt(c['starts_on'])}"
         when "destroy" then "Removed the #{what} assignment from #{fmt(c['starts_on'])}"
-        else c.map { |k, (_from, to)| "#{k.humanize} changed to #{fmt(to) || 'none'}" }.join(", ")
+        else c.except("set_by_id", "set_at", "updated_at").map { |k, (_from, to)| "#{k.humanize} changed to #{fmt(to) || 'none'}" }.join(", ")
         end
       else
         return "Created" if a.action == "create"

@@ -1,6 +1,6 @@
 # HR > Earnings: a driver's month from the Scheduler. Every run the driver drives on an own bus is listed with a pay
 # status; only completed runs with no issue raised are paid (Pay::Month on the driver's schemes, Pay Rate Overrides and
-# public holidays). Each run is paid by the type of its bus (by seats) unless an override changes the rate. Disposal
+# public holidays). Each run is paid by the type of its bus (picked, else by seats) unless an override changes the rate. Disposal
 # runs and trips priced by the hour are paid by the hour. School route runs under a route
 # retainer count as trips and are paid by the retainer (one per route the driver drove that month).
 module Pay
@@ -40,14 +40,14 @@ module Pay
     private
 
     def load_runs(terms)
-      types = VehicleType.enabled_for(ActsAsTenant.current_tenant).to_a
+      types = VehicleTypes::ForVehicle.types
       TripOccurrence.in_month(@month).visible.without_dry_runs.where(driver: @driver)
                     .joins("LEFT JOIN vehicles ON vehicles.id = trip_occurrences.vehicle_id").where(vehicles: { operator_id: nil })
-                    .includes(:vehicle, :trip, school_route: { plan: :school }).chronological.map do |occ|
+                    .includes(:trip, vehicle: :vehicle_type, school_route: { plan: :school }).chronological.map do |occ|
         hourly = occ.kind == "disposal" || occ.trip&.trip_value_by_hours?
         hours = hourly ? quarter_hours(occ) : nil
         job = Engine::Job.new(date: occ.date, kind: hourly ? :hours : :trip, start: occ.start_time, finish: hourly ? occ.start_time + (hours * 60).to_i : nil,
-                              tv: occ.trip_value, vehicle_type_id: VehicleType.for_seats(types, occ.vehicle&.seats)&.id, ref: occ.id,
+                              tv: occ.trip_value, vehicle_type_id: VehicleTypes::ForVehicle.type_of(occ.vehicle, types)&.id, ref: occ.id,
                               route: occ.school_route_id.present?, override: terms.engine_override_on(occ.date))
         Run.new(occurrence: occ, status: self.class.status(occ, @now), job:, hours:)
       end

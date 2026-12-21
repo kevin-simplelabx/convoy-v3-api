@@ -1,6 +1,6 @@
 # Platform vehicle types. Companies see every type with enabled true/false and turn types on or off;
-# Convoy Admin adds, edits (tyre layout) and removes custom types. The Vehicle Types page also shows how many own and
-# operator buses have each type's seats.
+# Convoy Admin adds (name, seats, fewest seats for a range, VIP layout), edits (tyre layout) and removes custom types. The
+# Vehicle Types page also shows how many own and operator buses have each type (picked, else suggested from seats).
 module Api
   module V1
     class VehicleTypesController < BaseController
@@ -29,6 +29,7 @@ module Api
 
         ActsAsTenant.without_tenant do
           return render_error(:unprocessable_content, "This type is used by trips") if type.trip_vehicle_requirements.exists?
+          return render_error(:unprocessable_content, "This type is picked on buses") if type.vehicles.exists?
 
           type.destroy!
         end
@@ -48,18 +49,23 @@ module Api
 
       private
 
-      # { [seats, own?] => count } of the company's kept vehicles (matched by seats, as on the page).
+      # { [type id, own?] => count } of the company's kept vehicles by their type (VehicleTypes::ForVehicle).
       def fleet_counts
         return {} unless current_company
 
-        Vehicle.kept.where.not(seats: nil).group(:seats, Arel.sql("vehicles.operator_id IS NULL")).count
+        all = VehicleType.all.index_by(&:id)
+        enabled = all.values.reject { disabled_ids.include?(it.id) }
+        Vehicle.kept.pluck(:vehicle_type_id, :seats, :operator_id).each_with_object(Hash.new(0)) do |(type_id, seats, operator_id), out|
+          type = all[type_id] || VehicleTypes::ForVehicle.suggest(seats, enabled)
+          out[[ type.id, operator_id.nil? ]] += 1 if type
+        end
       end
 
       def disabled_ids
-        current_company ? DisabledVehicleType.pluck(:vehicle_type_id) : []
+        @disabled_ids ||= current_company ? DisabledVehicleType.pluck(:vehicle_type_id) : []
       end
 
-      def type_params = params.expect(vehicle_type: %i[key name seats tyre_layout position])
+      def type_params = params.expect(vehicle_type: %i[key name seats min_seats vip tyre_layout position])
     end
   end
 end

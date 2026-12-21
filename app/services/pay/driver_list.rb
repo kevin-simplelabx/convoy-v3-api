@@ -1,5 +1,5 @@
 # HR > Drivers (and the driver lists of Earnings and Points): active own drivers with their bus today and its vehicle
-# type (by seats), age, the pay scheme and Pay Rate Override in force today, and a warning when the scheme's rate plan
+# type (picked on the bus, else suggested from its seats: VehicleTypes::ForVehicle), age, the pay scheme and Pay Rate Override in force today, and a warning when the scheme's rate plan
 # has no rate for the type that pays today's jobs (the override's type when it pays `as`, else the bus's).
 module Pay
   class DriverList < ApplicationService
@@ -10,17 +10,17 @@ module Pay
 
     def call
       ids = @drivers.map(&:id)
-      buses = VehicleDriverSchedule.current_on(@date).where(driver_id: ids).includes(:vehicle).index_by(&:driver_id)
+      buses = VehicleDriverSchedule.current_on(@date).where(driver_id: ids).includes(vehicle: :vehicle_type).index_by(&:driver_id)
       schemes = DriverPayScheme.on(@date).where(driver_id: ids).includes(pay_scheme: { rate_plan: { periods: :rates } }).index_by(&:driver_id)
       with_rows = DriverPayScheme.where(driver_id: ids).distinct.pluck(:driver_id).to_set
       overrides = DriverPayRateOverride.on(@date).where(driver_id: ids).includes(:vehicle_type).index_by(&:driver_id)
-      enabled = VehicleType.enabled_for(ActsAsTenant.current_tenant).to_a
+      types = VehicleTypes::ForVehicle.types
       default = PayScheme.kept.includes(rate_plan: { periods: :rates }).find_by(is_default: true)
 
       @drivers.map do |d|
         bus = buses[d.id]&.vehicle
         scheme = with_rows.include?(d.id) ? schemes[d.id]&.pay_scheme : default
-        bus_type = VehicleType.for_seats(enabled, bus&.seats)
+        bus_type = VehicleTypes::ForVehicle.type_of(bus, types)
         override = overrides[d.id]
         paying = override && !override.at_least? ? override.vehicle_type_id : bus_type&.id
         { driver: d, vehicle: bus, scheme:, vehicle_type: bus_type, override:, warning: Pay::DriverList.rate_warning(scheme, paying) }

@@ -19,7 +19,7 @@ module LiveViews
         client: { id: @view.client.id, name: @view.client.name },
         vehicle: bus && { id: bus.id, plate: bus.plate, make: bus.make, model: bus.model, ownership: bus.ownership },
         driver: run.driver&.slice(:kind, :id, :name, :phone), pax: occ.pax, when: timing(run), stops: stops(occ),
-        position: run.bus&.slice(:lat, :lng, :source, :recorded_at, :device_status, :heading)
+        position: run.bus&.slice(:lat, :lng, :source, :recorded_at, :device_status, :location_off, :off_shift_since, :heading)
       )
     end
 

@@ -156,7 +156,7 @@ The card fields plus:
   "booker": { "name": "Priya Nair", "role": "Teacher", "phone": "+65 9166 7720", "email": "priya_nair@moe.edu.sg" },
   "payers": [
     { "key": "client", "label": "St. Stephen's School", "sub": "Invoiced after the trip · approver signs off", "prepaid": false,
-      "vehicle_types": [ { "id": 2, "name": "40-seater", "seats": 40 } ], "funds": [ { "id": 1, "name": "Admin Fund" } ],
+      "vehicle_types": [ { "id": 2, "name": "Coach", "seats": 40, "min_seats": null, "vip": false, "short": "Coach 40 seats" } ], "funds": [ { "id": 1, "name": "Admin Fund" } ],
       "fund_required": true, "sites": [], "site_required": false, "default_po": null, "methods": [] },
     { "key": "self", "label": "Pay Myself", "sub": "Pay now by card or PayNow · no approval", "prepaid": true,
       "vehicle_types": [ "…" ], "funds": [], "fund_required": false, "sites": [], "site_required": false,
@@ -172,7 +172,8 @@ The card fields plus:
 
 - **Who Pays**: a school account offers `client` (the organisation) and `self` (**Pay Myself**); Personal offers `self` only
   (the design's "Bill to My Company" opens the `link` sheet, not a payer). Each payer has its own `vehicle_types`; Pay
-  Myself lists only the types the rate card has a price for (it is charged its estimate when sent).
+  Myself lists only the types the rate card has a price for (it is charged its estimate when sent). Each type:
+  `{ id, name, seats, min_seats, vip, short }`: show `short` ("Minibus 9–11 seats", "MPV VIP 6 seats"), a VIP badge when `vip`.
 - **Bill To** = `funds` (required when `fund_required`). **Approver**: no picker. The client's Approval Flow decides; the
   estimate shows who (§4.2), read only. **PO**: free text (prefill `default_po`).
 - **Site**: only when `site_required` (the organisation has sites, as in the Client Portal): pick one of `sites` (one = preselect it).

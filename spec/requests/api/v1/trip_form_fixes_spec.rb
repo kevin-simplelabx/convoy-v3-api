@@ -174,6 +174,43 @@ RSpec.describe "Trip form fixes (V4-B4)" do
     end
   end
 
+  describe "Main Contractor + Customer (V6-D2)" do
+    let(:contractor) { within_tenant(company) { create(:client, name: "Eastern Coaches", kind: :transport_company) } }
+    let(:customer) { within_tenant(company) { create(:client, name: "DBS") } }
+    let(:contact) { { service_for: "Mapletree", contractor_contact_name: "Ann", contractor_contact_phone: "+6591234567", require_contractor_app: true } }
+
+    it "refuses subcontracted with a client that is not a transport company" do
+      save(ad_hoc(client_id: customer.id, subcontracted: true))
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(json.dig(:error, :details).keys).to include(:subcontracted)
+
+      save(shuttle(client_id: contractor.id, subcontracted: true))
+      expect(json[:data]).to include(subcontracted: false)
+    end
+
+    it "keeps the customer, contact and app on a sub-contracted trip" do
+      save(ad_hoc(client_id: contractor.id, **contact))
+      expect(json[:data]).to include(subcontracted: true, service_for: "Mapletree", contractor_contact_name: "Ann", require_contractor_app: true)
+    end
+
+    it "clears them when the trip is ours, and clears the site when it turns back to us" do
+      save(ad_hoc(client_id: customer.id, **contact))
+      expect(json[:data]).to include(subcontracted: false, service_for: nil, contractor_contact_name: nil, contractor_contact_phone: nil, require_contractor_app: false)
+
+      site = within_tenant(company) { contractor.sites.create!(name: "Eastern HQ") }
+      id = save(ad_hoc(client_id: contractor.id, client_site_id: site.id))[:data][:id]
+      patch api_v1_trip_path(id), params: { trip: { client_id: customer.id, subcontracted: false, lock_version: json[:data][:lock_version] } }, as: :json
+      expect(json[:data]).to include(subcontracted: false, client_site_id: nil)
+    end
+
+    it "does not re-check a saved trip that was not changed (Q20)" do
+      id = save(ad_hoc(client_id: contractor.id))[:data][:id]
+      within_tenant(company) { Trip.find(id).update_columns(subcontracted: false) }
+      patch api_v1_trip_path(id), params: { trip: { title: "Renamed", lock_version: within_tenant(company) { Trip.find(id).lock_version } } }, as: :json
+      expect(response).to have_http_status(:ok)
+    end
+  end
+
   describe "Main contractor's own app (V5-F2)" do
     let(:contractor) { within_tenant(company) { create(:client, name: "Eastern Coaches", kind: :transport_company) } }
     let(:own) { { require_contractor_app: true, contractor_app_name: " Eastern Own ", contractor_app_android: "sg.eastern.own", contractor_app_ios: "id7654321" } }

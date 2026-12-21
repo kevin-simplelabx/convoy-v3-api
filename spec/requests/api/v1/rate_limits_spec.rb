@@ -66,4 +66,18 @@ RSpec.describe "Rate limits" do
     post "/api/v1/driver/runs/1/scan", params: { text: "x" }, headers: as(other), as: :json
     expect(response).not_to have_http_status(:too_many_requests)
   end
+
+  it "limits the public tracking page per IP and per token (V6-D1)" do
+    get_page = ->(token, ip) { get "/api/v1/public/tracking/#{token}", headers: { "REMOTE_ADDR" => ip } }
+    30.times { get_page.("tok", "10.0.5.1") }
+    expect(response).to have_http_status(:not_found)
+    get_page.("other", "10.0.5.1")
+    expect(response).to have_http_status(:too_many_requests)
+
+    90.times { |i| get_page.("tok", "10.0.6.#{i % 4}") } # 120 for the token now
+    get_page.("tok", "10.0.7.1")
+    expect(response).to have_http_status(:too_many_requests)
+    get_page.("fresh", "10.0.7.1")
+    expect(response).to have_http_status(:not_found)
+  end
 end

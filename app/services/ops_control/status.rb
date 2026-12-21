@@ -83,11 +83,14 @@ module OpsControl
         moving: status == "online" ? live.device_status == "moving" : nil }
     end
 
-    # The vehicle's last position for Locate; gps_lost_minutes when nothing came for over 180 s on a run not done.
+    # The vehicle's last position for Locate; gps_lost_minutes when nothing came for over 180 s on a run not done. device_status
+    # = the Live Map ring (V6-B2: a phone also off_shift / location_off, with location_off { reason, since } and off_shift_since).
     def position
       live = @c.live or return nil
       lost = !@c.done? && @now - live.recorded_at > NO_GPS_AFTER
-      { lat: live.lat.to_f, lng: live.lng.to_f, recorded_at: live.recorded_at, source: live.source, device_status: live.device_status_now(@now),
+      ring = LiveMap.run_ring(@occ, @now)
+      { lat: live.lat.to_f, lng: live.lng.to_f, recorded_at: live.recorded_at, source: live.source, device_status: ring[:status],
+        location_off: ring[:location_off], off_shift_since: ring[:off_shift_since],
         gps_lost_minutes: lost ? ((@now - live.recorded_at) / 60).round : nil,
         google_maps_url: "https://www.google.com/maps/search/?api=1&query=#{format('%.6f', live.lat)},#{format('%.6f', live.lng)}" }
     end

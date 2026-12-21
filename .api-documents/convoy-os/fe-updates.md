@@ -4,6 +4,134 @@ Changes to existing Convoy OS endpoints made while building other apps (Convoy D
 on (renamed, removed or changed fields and endpoints). New optional fields are not listed here; they are in the menu
 documents. Newest first. Each item: what changed, before → after, and what the front-end has to do.
 
+## 21/12/2026 — Empty pages: `meta.total` on Notices and Bus Change Notices (V6-E3)
+
+New field only; nothing removed. Docs: [trips.md § Notices](trips.md#2-notices-page), [bus-change-notices.md § 2](bus-change-notices.md).
+
+| # | Where | Change | Front-end |
+| --- | --- | --- | --- |
+| 1 | `GET /notices`, `GET /bus_change_notices` `meta` | + `total`: every notice of the company with no filter, search, tab or window | `total` is `0` → "No notices yet" illustration; `total > 0` but no rows → "No notices match" |
+
+(Trips needs nothing: the FE owns the date range.)
+
+## 21/12/2026 — Plan board: fields for the filters (V6-E2)
+
+Trips > Plan filter row (Size, Ownership, Team, Below break-even). Docs: [plan.md § 6.1, 11.1](plan.md#61-columns). New fields only; nothing removed.
+Filtering and the header totals ("Buses in use … of n shown") stay on the FE, per viewer, not saved; Unassigned always shows.
+
+| # | Where | Change | Front-end |
+| --- | --- | --- | --- |
+| 1 | `GET /fleet_plan/board` `columns[]` (Live and drafts) | + `size_label`, `ownership_type` `own` \| `managed` \| `external` (`ownership` stays `own` \| `operator`), `team { id, name, color }` \| `null`, `below_break_even` (boolean; `size` was there since V6-E1) | Size chips by `size` (labels from `size_label`), Ownership by `ownership_type`, Team filter only when some column has a team, the **Below break-even (n)** chip counts `below_break_even` |
+| 2 | `GET /fleet_plan/versions/:id` `columns[]` | the same fields, but `below_break_even` is always `null` (a snapshot keeps revenue, not costs) | Hide the Below break-even chip on a saved version |
+
+## 21/12/2026 — Plan Goals and Costs: three bus sizes, records first (V6-E1)
+
+Trips > Plan > Goals and Costs and the break-even breakdown. Docs: [plan.md § 1, 2, 4.2–4.5, 6.3](plan.md#1-goals-and-costs). Nothing
+released yet, so the old keys are gone (no aliases).
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `GET /fleet_plan/settings` | `small_max_seats` → `size_bands [{ key s\|m\|b, label, long_label, min_seats, max_seats }]`; + `target_mid` (`null` = follows `target_big`) and `targets { s, m, b }` | Three target boxes: Up to 15 seats, 16–35 seats, 36–55 seats; 16–35 shows `targets.m` when `target_mid` is null |
+| 2 | `GET /fleet_plan/settings` `fixed[]` | `small` / `big` / `source` → `s` / `m` / `b` / `use_records` (+ `records_window` 3 \| 12 \| null) | A column per band; the Standard / From records dropdown becomes a **Use Records** switch (on by default; no switch, "Standard only" when `records_available` is false) with "last 3 months" / "last 12 months" |
+| 3 | `GET /fleet_plan/settings` | + `standard_total_month { s, m, b }` | The line under the fixed costs |
+| 4 | `GET /fleet_plan/settings` `rates[]` | `small` / `big` → `s` / `m` / `b` (each `{ energy, maintenance }`) | Energy per km and Maintenance per km cards, a column per band |
+| 5 | `GET /fleet_plan/settings` | + `use_records_energy`, `use_records_maintenance`, `records_rules` | A Use Records switch on each per-km card, with what counts as enough records |
+| 6 | `PATCH /fleet_plan/settings` | `fixed.<line> { small, big, source }` → `{ s, m, b, use_records }`; `rates.<energy>.<small\|big>` → `<s\|m\|b>`; + `target_mid`, `use_records_energy`, `use_records_maintenance` | Send the new keys; `use_records: true` on inspection / gps → `422` |
+| 7 | Board `columns[].size`, goals `size` | `small` / `big` → `s` / `m` / `b` (goals + `size_label`) | Map to the band names |
+| 8 | Board `money.energy` | `{ amount, rate, km, source log\|rate, energy_type }` → the full line `{ key, label, amount, rate, km, energy_type, source records\|standard, reason, band, km_window, fills, window_days, note }`; the log needs **500 km** (was 300) | `source` `log` → `records`, `rate` → `standard` |
+| 9 | Board `money.maintenance` | `{ amount, rate, km }` (always the table) → the same line shape; from the bus's own maintenance records when it has enough (new) | Show the tag and note |
+| 10 | Board `money.fixed.parts[]` | + `reason`, `band`, `window_months`; `source` now defaults to `records` when the bus has them (Use Records on by default) | — |
+| 11 | Board `money.breakdown` | lines + `source` / `reason` / `band` / `note` (fixed, energy, maintenance); + `records_summary { from_records, lines }` | "n of m cost lines come from this bus's own records" on top; **Records** (teal) / **Standard** (orange) tag and the `note` on each tagged line; driver and shared lines untagged |
+| 12 | `GET /fleet_plan/vehicles/:id/goals` | `fixed.parts[]` `line` → `key` + `reason`, `band`, `window_months`, `note` (own figure label "Fixed costs (this bus's own figure)"); + `per_km { energy, maintenance }`, `records_summary`, `size_label` | Goals for [plate] can show the same tags |
+
+## 21/12/2026 — Trip form: Main Contractor + Customer (V6-D2)
+
+Docs: [trips.md § Main Contractor + Customer](trips.md#main-contractor--customer-on-the-trip-form-v6-d2).
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `POST` / `PATCH /trips` | `subcontracted: true` with a client that is not a transport company was saved → `422` on `subcontracted` (checked only when `subcontracted` or `client_id` changes) | Main Contractor = us sends `subcontracted: false`; a Transport Company sends `true` |
+| 2 | `POST` / `PATCH /trips` | contractor fields kept on any trip → when not sub-contracted: `service_for`, `client_end_customer_id`, `contractor_contact_*` saved `null`, `require_contractor_app` `false`; `client_site_id` also `null` when a saved trip turns back to us | On the switch to us, clear Customer-side fields as the prototype `onMc` does and show the answer |
+| 3 | Corporate Shuttle | a transport-company client defaulted `subcontracted: true` → always `false` | Single Client field, no Main Contractor box |
+| 4 | Lists | — | Main Contractor `GET /clients?q[kind_eq]=transport_company`; Customer (us) `q[kind_not_eq]=transport_company` |
+| 5 | Trip Label | — | No server default: the FE prefills it with the customer's name and keeps Leave Blank |
+
+## 21/12/2026 — School Run Parent Tracking Link (V6-D1)
+
+New for the drawer of a recurring School Run, and a second kind of link on the public Trip Tracking page. Docs:
+[scheduler.md § 16.1](scheduler.md#161-school-run-parent-tracking-link-v6-d1).
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | Drawer `GET /occurrences/:id` | + `parent_link` `{ token, valid_until }` \| `null` | Recurring School Run only (`trip.kind` `school_run` with `days`): "Parent Tracking Link" when `null`, "Copy Parent Link" + "Turn Off Parent Link" when set |
+| 2 | `POST /occurrences/:id/parent_link` (new) | → `201` `{ token, valid_until, api_path }`, the same token while on; `422` `not_series` elsewhere | Copy `…?trk=<token>`; toast with `valid_until` |
+| 3 | `DELETE /occurrences/:id/parent_link` (new) | → `204`; the page answers `410` at once; sharing again = new token | Confirm "Turn off the parent link? Parents who have it will see that it no longer works." |
+| 4 | `GET /public/tracking/:token` | + `link_type` `run` \| `series`; series: `state` `on_the_way` / `running` / `no_gps` (+ `phase`) / `idle` (+ `next`), `vehicle`, `driver`, `position`, `line` (encoded road polyline), no stops | Trip Tracking page: branch on `link_type`; series never draws stops or pins; decode `line`; `no_gps` card; `idle` card with `next`; `410` "This link no longer works" |
+| 5 | `GET /public/tracking/:token` (both kinds) | no limit → 30 / min per IP, 120 / min per token (`429` `too_many_requests`, `retry_after`) | Poll every 15–30 s; on `429` wait `retry_after` |
+| 6 | Prototype only | clock-based state, `?nogps=1` | Not in the API: the state comes from the run and live GPS |
+
+## 21/12/2026 — Pay Scheme Assignments + Pay Rate Overrides: who set them, ended rows locked (V6-C1)
+
+Docs: [hr.md § 3](hr.md#3-drivers), [§ 3.1](hr.md#31-pay-rate-override).
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `pay_schemes[]` on `GET /pay/drivers/:id` and every change | oldest first → **newest start first**; + `set_by`, `set_at`, `can_edit` | Rows read-only: "Set by <name> on <date>"; Edit / Delete only while `can_edit`; group Current & Upcoming / Past by `tag` |
+| 2 | `rate_overrides[]` | + `can_edit` (`can_end_now` is now false on an upcoming row too) | Past rows (`can_edit: false`): Duplicate only; End Now only while `can_end_now` |
+| 3 | `PATCH` / `DELETE` on a scheme row or an override that has ended | saved → **422** code `ended` ("This one has ended and can't be changed. Use Duplicate to start a new one.") | Duplicate = new row (no start date), then post |
+| 4 | `POST …/rate_overrides/:id/end_now` on an upcoming override | worked → **422** code `not_started` | Hide End Now unless `can_end_now` |
+| 5 | Driver detail | + `next_scheme_start`; `POST …/schemes` with no `starts_on` uses it | Prefill the start date of Assign Scheme / Duplicate |
+| 6 | Audit Log | a start date in the past that cuts the row before it is now recorded on that row ("Ends on changed to …") | Nothing |
+
+## 21/12/2026 — Live Map: Off Shift and Location Off (V6-B2)
+
+Two new `device_status` values; offline for drivers with no vehicle 20 → 10 min. Docs: [live-map.md § 1.2.1](live-map.md#121-off-shift-and-location-off-v6-b2),
+[live-ops.md § 2.5](live-ops.md#25-map), [ops-control.md](ops-control.md).
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `GET /live_map` rows, `GET /live_map/vehicles/:id` | `device_status` six values → also `off_shift` and `location_off` (buses driven with the Driver app only; trackers never), + `location_off { reason: perm \| svc \| signal \| app, since }`, `off_shift_since` | Ring colours Location Off purple dotted, Off Shift dark grey (disc greyed); legend with eight statuses; vehicle window Status + Why / What to Do or Shift "Off shift since hh:mm" (table in § 1.2.1) |
+| 2 | `GET /live_map/vehicles/:id` `device` | + `driver_report { loc, perm { location, always, battery, notifications }, reported_at, received_at }` or `null` | Optional troubleshooting lines (only while using, battery saver, Approximate) |
+| 3 | Bus `online` / `state: "available"` | A Driver app status message now keeps a phone bus online like a position | Nothing |
+| 4 | `drivers_without_vehicle[]` | `device_status` offline after 20 → **10** min; + `location_off` (`location_off { reason, since }`) | Same ring as a bus |
+| 5 | Live Ops `map.buses[]`, drawer `position` | `device_status` = the Live Map ring with the new values; + `location_off`, `off_shift_since` | Same colours as the Live Map (legend is static) |
+| 6 | Ops Control drawer `position` (`GET /ops_control/runs/:id`) | `device_status` with the new values; + `location_off`, `off_shift_since`. Row `device` column unchanged | Locate / drawer: show the reason when `location_off` |
+
+## 21/12/2026 — Vehicle type on each bus (V6-A3)
+
+Mostly not breaking (new fields); rows 3 and 6 change values the FE shows. Docs: [scheduler.md § 14.1](scheduler.md#141-vehicle),
+[fleet.md § 5](fleet.md#5-vehicle-types).
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | Vehicle form (`POST` / `PATCH /vehicles`) | + `vehicle_type_id` (null = suggested from seats) | Vehicle Type select after Seats (replaces the old Bus Type list); first option "Suggested: <short>"; hint when the seats don't match ("This type is for 9–11 seats", "Usually 23 seats; fine for a different layout"). A turned-off type: 422 `details.vehicle_type` |
+| 2 | Vehicle rows (`GET /vehicles`, `/vehicles/:id`, Scheduler `vehicles`) | + `vehicle_type_id`, `vehicle_type { id, key, name, short, vip }`, `vehicle_type_suggested` | Vehicle details "Vehicle Type: <short> · VIP (suggested from seats)" |
+| 3 | `size`, `size_name`, `vip`, `default_picture`, `size[]` / `vip` filters | By seats / tags / model → also by the picked type's body (`body_seats`) and VIP layout | Nothing (shown as given); drop client-side `vSize` / `vDefPic` |
+| 4 | `GET /vehicle_types` | + `min_seats`, `vip`, `body_seats`, `seats_text`, `short`; `label` shows the range ("Minibus \| 9–11 seats"); `own_count` / `operator_count` count buses by their type (picked, else suggested), no longer by exact seats | Seats column = `seats_text`, VIP badge |
+| 5 | Convoy Admin Add Type `POST /vehicle_types` | + `min_seats` (Fewest, optional), `vip` (VIP layout). `DELETE` 422 "This type is picked on buses" | Two fields on the Add row |
+| 6 | Platform types | Double Decker 89 removed; added MPV VIP 6 (`mpvv`), Minibus 9–11 (`mb11`), Premium Coach 23 (`pc23`, VIP, body 45) | A saved rate card or pay rate plan lists only the types it had: add the new ones in Edit to price them |
+| 7 | Driver pay, Pay Rate Override warning, Dry Run, Plan Convert to Trip, tyre positions | Type matched by seats → the bus's type (picked, else suggested) | Nothing |
+| 8 | Rate Cards: New Rate Card (`GET /rate_cards/new`) | VIP types priced 40% above their body size (Premium Coach 23 = Coach 45 × 1.4); rate card `vehicle_types[]` + `min_seats`, `vip`, `short` | Nothing |
+| 9 | Fill from Message (`trip_message` read) | Type list text shows ranges; VIP types only when the message asks for VIP | Nothing |
+
+## 21/12/2026 — Insurance: nothing filled when a file is added (V6-A2)
+
+Breaking for the Insurance file upload. Docs: [scheduler.md § 14.4](scheduler.md#144-insurance).
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `POST /vehicles/:id/insurance_documents` | Empty policy fields and an empty chassis were filled, `meta: { filled, policy_id }` → the policy and the vehicle are not changed, `meta: { policy_id }` | Read each file (`document_reads`), merge the reads (first file with a field wins), show the review table (New / Different / Same); `PATCH` the policy (`meta.policy_id`) and the vehicle (chassis) with the ticked values |
+| 2 | `GET /document_reads/:id` (kind `insurance`) | Unchanged | Every field of the review table is in `result` (`insurer`, `policy_number`, `cover_type`, `starts_on`, `ends_on`, `premium`, `gst`, `total`, `debit_note_number`, `excess`, `hire_purchase_company`, `agent`, `chassis_number`, `plate`) |
+
+## 21/12/2026 — Log card: Make / Model tidied, nothing filled on upload (V6-A1)
+
+Breaking for the Log card upload. Docs: [scheduler.md § 14.3](scheduler.md#143-log-card).
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `POST /vehicles/:id/log_cards` | Empty vehicle fields were filled and `meta.filled` returned → the vehicle is not changed, no `meta` | Show the review table (New / Different / Same) from the read; `PATCH /vehicles/:id` the ticked values |
+| 2 | `GET /document_reads/:id` `result.make` / `result.model` (kind `log_card`) | As printed (`TOYOTA`) → tidied (`Toyota`, `HiAce Commuter`, `ZK6117H`, `MAN`) | Show as given; drop the client-side `vhCase` |
+
 ## 20/12/2026 — Every Run From drops later one-date changes; Banner only notices are not pushed
 
 Not breaking (no field changes). Docs: [scheduler.md § 5.2 Save Time](scheduler.md#52-drawer-actions), [§ 12.1](scheduler.md#121-send-to-who-a-notice-can-go-to-v5-b3).
@@ -48,7 +176,7 @@ Not breaking (new fields + one new endpoint; old fields kept). Guide: [ops-contr
 | 3 | `GET /live_map` rows | `position.heading` → only when `device_status` is `moving` (else `null`) | Heading arrow on the ring only when present |
 | 4 | `GET /live_map` | `meta.offline_after_minutes` 15 → **10** (state `offline` and ring Offline) | Read it from `meta`; legend "Offline = 10+ min" |
 | 5 | `GET /live_map` rows | `on_map` was false only with no report → also false when offline over `meta.map_cut_hours` (72) | Keep the row in the list ("Not on map"), do not draw it |
-| 6 | `GET /live_map` `drivers_without_vehicle[]` | + `device_status` (`moving` / `parked` / `weak` / `offline`; Offline after **20** min with no position or "still here"), `source`, `speed_kmh`, `heading`, `accuracy_m` | Ring on the teal driver marker; legend: Offline = 10+ min for buses, 20+ min for drivers with no vehicle |
+| 6 | `GET /live_map` `drivers_without_vehicle[]` | + `device_status` (`moving` / `parked` / `weak` / `offline`; Offline after **20** min with no position or status message), `source`, `speed_kmh`, `heading`, `accuracy_m` | Ring on the teal driver marker; legend: Offline = 10+ min for buses, 20+ min for drivers with no vehicle |
 | 7 | Filters | Hide offline 48h+, No-vehicle drivers, KPI counts following the filters | FE only (from `state`, `last_reported_at`, `recorded_at`); `meta.counts` stays unfiltered |
 
 ## 20/12/2026 — Plan: Unconfirmed Trips and Convert to Trip (V5-C2)

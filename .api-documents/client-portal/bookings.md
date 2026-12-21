@@ -94,14 +94,17 @@ Only `can.book` roles (not Finance roles). `GET /portal/bookings/form`:
   "sites": [ { "id": 1, "name": "Mapletree Business City", "address": "…", "lat": 1.2747, "lng": 103.7993,
                "billed_to": { "name": "Google Asia Pacific Pte. Ltd.", "uen": "200817984R", "own": false } } ],
   "main_contractor": false, "end_customers": [],
-  "vehicle_types": [ { "id": 3, "name": "13-seater", "seats": 13 } ],
+  "vehicle_types": [ { "id": 3, "name": "Minibus", "seats": 13, "min_seats": null, "vip": false, "short": "Minibus 13 seats" },
+                     { "id": 4, "name": "MPV VIP", "seats": 6, "min_seats": null, "vip": true, "short": "MPV VIP 6 seats" } ],
   "rate_card": { "id": 1, "name": "Standard Rates" }, "company": { "name": "SimpleDrive", "country": "SG" },
   "limits": { "days": 10, "span_days": 10, "trips_a_day": 10, "vehicles_a_trip": 10, "stops": 5, "files": 10, "file_mb": 5 } }
 ```
 
 - Site: only `sites` (pre-pick when there is one); hint "Billed to <name> | UEN". Required when `site_required`.
 - Changi terminals T1–T4 only when `company.country` is `SG`. Vehicle sizes: only `vehicle_types` (the client's
-  Bookable Vehicles). `rate_card: null` → "No rate card yet. <company> prices this booking."
+  Bookable Vehicles), shown by type name with `short` ("Minibus 9–11 seats", "Premium Coach 23 seats") and a VIP badge when
+  `vip`; `min_seats` is the fewest seats of a range (null = exactly `seats`). Seat counts for "26 seats for 20 passengers"
+  use `seats` (the most). `rate_card: null` → "No rate card yet. <company> prices this booking."
 
 `booking` (same trip fields as Convoy OS, [trips § Bookings](../convoy-os/trips.md); no `client_id`, no standby):
 

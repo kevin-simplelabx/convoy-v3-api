@@ -3,6 +3,7 @@ require "rails_helper"
 # Live Map device status ring (V5-D2, Q11, R3): worked out when a position arrives and stored (moving / parked / idle / weak /
 # alarm), Offline on read after 10 minutes; heading only when moving; a tracker wins over the phone; the phone's Approximate /
 # mock / accuracy; the managed operator on the row; the 72 h map cut; drivers with no vehicle get a status too.
+# V6-B2: a phone also Off Shift / Location Off from the driver's Driver app report (3 min silent = app, 10 min = Offline).
 RSpec.describe "Live Map device status" do
   let(:company) { create(:company, name: "SimpleDrive") }
   let(:now) { Time.zone.local(2026, 11, 2, 8, 20) }
@@ -150,20 +151,126 @@ RSpec.describe "Live Map device status" do
 
     def driver_row = row && json[:drivers_without_vehicle].first
 
-    it "is parked, moving or weak from the phone, offline after 20 minutes unless the phone says it is still here" do
+    it "is parked, moving or weak from the phone, offline after 10 minutes unless the phone sends a status message" do
       remember(now - 60, speed_kmh: 0, accuracy_m: 10)
-      expect(driver_row).to include(device_status: "parked", source: "phone", heading: nil, accuracy_m: 10)
+      expect(driver_row).to include(device_status: "parked", source: "phone", heading: nil, accuracy_m: 10, location_off: nil)
       remember(now - 30, speed_kmh: 20, heading: 180)
       expect(driver_row).to include(device_status: "moving", speed_kmh: 20, heading: 180)
       remember(now - 20, speed_kmh: 0, approximate: true)
       expect(driver_row[:device_status]).to eq("weak")
 
-      travel_to now + 15.minutes # the idle phone's 15-minute gap: not offline yet
+      travel_to now + 9.minutes # no push token: no "app" reason, still the stored status
       expect(driver_row[:device_status]).to eq("weak")
-      travel_to now + 20.minutes
-      expect(driver_row[:device_status]).to eq("offline")
-      DriverApp::Shift.still_here(account.reload, at: Time.current)
+      travel_to now - 20 + 10.minutes
+      expect(driver_row).to include(device_status: "offline", speed_kmh: 0)
+      account.create_app_status!(shift: true, reported_at: Time.current, loc_since: Time.current, received_at: Time.current)
       expect(driver_row[:device_status]).to eq("weak")
+    end
+
+    it "shows Location Off: the reason the app reports, or app when the phone is silent 3 minutes with a push token" do
+      remember(now - 10, speed_kmh: 0)
+      account.create_app_status!(shift: true, loc: "signal", reported_at: now - 70, loc_since: now - 70, received_at: now - 60)
+      expect(driver_row).to include(device_status: "location_off", location_off: { reason: "signal", since: (now - 70).as_json })
+
+      account.app_status.update!(loc: "ok")
+      jwt = account.jwts.create!(jti: "spec-haziq", exp: 1.day.from_now)
+      DriverDevice.create!(driver_jwt: jwt, driver_account: account, platform: "android", push_token: "t-haziq")
+      travel_to now - 10 + 3.minutes
+      expect(driver_row).to include(device_status: "location_off", location_off: { reason: "app", since: (now - 10).as_json })
+    end
+  end
+
+  # V6-B2: a bus driven with the Driver app (a phone, no tracker) takes the ring from its driver's report.
+  describe "a bus driven with the Driver app" do
+    let!(:g) do
+      within_tenant(company) do
+        van = create(:vehicle, plate: "SLK4418D")
+        kumar = create(:driver, name: "Kumar", phone: "+6591234567")
+        tan = create(:driver, name: "Tan", phone: "+6591112222")
+        van.driver_schedules.create!(driver: kumar, starts_on: now.to_date - 30)
+        { van:, kumar:, tan:, phone: TrackingDevice.create!(vehicle: van, kind: "driver_app", name: "Google Pixel 7", identifier: "driver_app:9") }
+      end
+    end
+    let!(:account) { DriverAccount.for_phone!("+6591234567").tap(&:link_memberships!) }
+
+    def van_ping(at: Time.current - 5, **report)
+      within_tenant(company) { Telematics::Ping.call(device: g[:phone], at:, lat: 1.30, lng: 103.85, **report) }
+    end
+
+    def report!(loc: "ok", at: Time.current, **attrs)
+      row = account.app_status || account.build_app_status
+      row.update!(shift: true, loc:, reported_at: at, loc_since: attrs.delete(:loc_since) || at, received_at: at, **attrs)
+    end
+
+    def push!
+      jwt = account.jwts.create!(jti: "spec-kumar-#{SecureRandom.hex(2)}", exp: 1.day.from_now)
+      DriverDevice.create!(driver_jwt: jwt, driver_account: account, platform: "ios", push_token: "t-#{jwt.jti}")
+    end
+
+    def van = row("SLK4418D")
+
+    it "is Off Shift as soon as the driver goes off, whatever the position, even past Offline" do
+      account.shifts.create!(started_at: now - 3.hours, ended_at: now - 2.minutes, start_source: "manual", end_source: "manual")
+      van_ping(speed_kmh: 30)
+      expect(van).to include(device_status: "off_shift", off_shift_since: (now - 2.minutes).as_json, location_off: nil)
+      expect(van[:position]).to include(speed_kmh: 0, heading: nil)
+      travel_to now + 2.hours
+      expect(van).to include(device_status: "off_shift", state: "offline", online: false)
+    end
+
+    it "is Location Off for perm / svc / signal (since when loc changed); bg and saver keep the GPS status" do
+      van_ping(speed_kmh: 30)
+      report!(loc: "perm", loc_since: now - 4.minutes, perm_location: "off")
+      expect(van).to include(device_status: "location_off", location_off: { reason: "perm", since: (now - 4.minutes).as_json })
+      report!(loc: "svc", at: now + 1)
+      expect(van[:location_off][:reason]).to eq("svc")
+      %w[bg saver ok].each_with_index do |loc, i|
+        report!(loc:, at: now + 2 + i)
+        expect(van).to include(device_status: "moving", location_off: nil)
+      end
+
+      get api_v1_live_map_vehicle_path(g[:van].id)
+      expect(json.dig(:data, :device, :driver_report)).to include(
+        loc: "ok", perm: { location: "off", always: true, battery: true, notifications: true }, reported_at: (now + 4).as_json
+      )
+    end
+
+    it "is Location Off (app) at 3 minutes silent with a push token, Offline at 10; any message keeps it alive" do
+      push!
+      van_ping(at: now, speed_kmh: 0)
+      travel_to now + 3.minutes - 1
+      expect(van).to include(device_status: "parked", location_off: nil)
+      travel_to now + 3.minutes
+      expect(van).to include(device_status: "location_off", location_off: { reason: "app", since: now.as_json }, state: "available")
+
+      report! # a status message: alive again, the stored status comes back
+      expect(van).to include(device_status: "parked", location_off: nil)
+      travel_to now + 12.minutes # 9 minutes after the message, 12 after the last position: still online
+      expect(van).to include(device_status: "location_off", state: "available", online: true)
+      travel_to now + 13.minutes
+      expect(van).to include(device_status: "offline", state: "offline", location_off: nil)
+    end
+
+    it "keeps the stored status when no push token is registered, and the run's driver beats the default driver" do
+      van_ping(at: now, speed_kmh: 0)
+      travel_to now + 5.minutes
+      expect(van[:device_status]).to eq("parked")
+
+      within_tenant(company) do
+        trip = create(:trip, start_time: "08:00", end_time: "09:00")
+        TripOccurrence.create!(trip:, client: trip.client, date: now.to_date, start_time: 480, end_time: 540, starts_at: now.change(hour: 8),
+                               ends_at: now.change(hour: 9), kind: "ad_hoc", trip_label: "TID000002", vehicle: g[:van], driver: g[:tan], run_key: "r2")
+      end
+      account.shifts.create!(started_at: now - 3.hours, ended_at: now - 2.hours, start_source: "manual", end_source: "manual")
+      expect(van).to include(device_status: "parked", driver: include(name: "Tan")) # Tan has no Driver app account: GPS rules
+    end
+
+    it "lets a GPS tracker keep the tracker statuses" do
+      account.shifts.create!(started_at: now - 3.hours, ended_at: now - 2.hours, start_source: "manual", end_source: "manual")
+      tracker = within_tenant(company) { TrackingDevice.create!(vehicle: g[:van], kind: "gps_tracker", name: "OTW GPS T-8 tracker") }
+      expect(van[:device_status]).to eq("offline") # a tracker fitted, nothing yet
+      within_tenant(company) { Telematics::Ping.call(device: tracker, at: now - 5, lat: 1.30, lng: 103.85, speed_kmh: 0, acc: false) }
+      expect(van).to include(device_status: "parked", off_shift_since: nil)
     end
   end
 end
