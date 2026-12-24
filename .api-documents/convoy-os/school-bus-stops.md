@@ -230,7 +230,7 @@ the photos it received (Add Received Photos).
 | `GET /stop_photo_requests?status=open\|review\|closed\|all` | The requests with their photos; tabs Open / To Review (requests with photos to review) / Closed, counts in `meta.counts`. To Review = requests of any status with a photo waiting (a closed one can be in it; an open one is also in Open) |
 | `POST /stop_photo_requests { stop_point_id, audience, school_rider_id, max_submissions }` | Ask for Photos (`201` the request; `404` for a point of an archived stop: an archived stop is out of the library) |
 | `POST /stop_photo_requests/:id/close` | Close Request → the request |
-| `POST /stop_photo_requests/:id/reopen` | Reopen a closed request → the request (`422` "Already at the max photos. Raise the max or reject some first") |
+| `POST /stop_photo_requests/:id/reopen` | Reopen a closed request → the request (`422` "Already at the max photos. Raise the max or decline some first") |
 | `DELETE /stop_photo_requests/:id` | **Remove** a closed request with its photos (`204`). A photo already accepted stays the point's photo. Before 04/11/2026 this call closed the request: use `/close` for that |
 | `POST /stop_photo_requests/:id/submissions` (multipart `photos[]`, `submitted_by_name`, `role: parent\|driver`, `street_view_url`) | Add Received Photos (office): up to 3 photos → `201` the request + `meta { added, closed }` |
 | `POST /stop_photo_requests/submissions/:id/accept` | Accept a photo → the point |

@@ -151,11 +151,11 @@ module ConvoyApp
         split = FinanceSetting.split(fee * reqs.size, on: settings.gst_on?, rate: settings.gst_rate, mode: settings.gst_mode)
         parent = Parents.parent(@account)
         bill = SchoolBill.create!(school:, academic_year: win.year, kind: "registration", status: "issued", number: Finance::Numbering.next!("inv", settings:),
-                                  bill_to: parent[:parent_name], bill_to_email: parent[:parent_email], period_label: "Registration · AY#{win.year.key}",
+                                  bill_to: parent[:parent_name], bill_to_email: parent[:parent_email], period_label: "Registration | AY#{win.year.key}",
                                   issued_on: now.to_date, issued_at: now, due_on: now.to_date, due_at: now, subtotal: split[:sub],
                                   gst_rate: settings.gst_on? ? settings.gst_rate : 0, gst_amount: split[:gst], total: split[:total])
         reqs.each_with_index do |req, i|
-          bill.lines.create!(position: i, child_name: req.child_name, amount: fee, description: "#{req.child_name} | Registration fee · #{school.name}")
+          bill.lines.create!(position: i, child_name: req.child_name, amount: fee, description: "#{req.child_name} | Registration fee | #{school.name}")
           req.update!(registration_bill: bill)
         end
         bill

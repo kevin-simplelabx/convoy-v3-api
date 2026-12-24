@@ -14,23 +14,23 @@ module BookingPayments
       on = booking.follow_up_on
       due = !on.nil? && on <= today && BookingPayments.group(result.status).open
       { next_on: on, due:, text: (due ? (on == today ? "Follow up today" : "Follow up since #{on.strftime('%d/%m')}") : nil),
-        due_text: (due ? (on == today ? "Follow-up due today" : "Follow-up due since #{on.strftime('%-d %b %Y')}") : nil) }
+        due_text: (due ? (on == today ? "Follow-up due today" : "Follow-up due since #{Company.date_text(on)}") : nil) }
     end
 
     # Customers never see the Invoice Log: an invoice waiting there reads "Invoice being prepared".
     def customer(booking, result)
       shown = result.todo && %w[not_invoiced after].include?(result.status.key) ? badge(result).merge(sub: "Invoice being prepared") : badge(result)
-      shown.merge(timing: result.timing, timing_label: BookingPayments.label(result.timing),
-                  timing_text: BookingPayments.text(result.timing, booking.payment_terms_now), copied: booking.payment_copied?)
+      shown.merge(timing: result.timing, timing_label: result.timing && BookingPayments.label(result.timing),
+                  timing_text: result.timing && BookingPayments.text(result.timing, booking.payment_terms_now), copied: booking.payment_copied?)
     end
 
     def os(booking, result, today: Date.current)
       inv = result.invoices
       issue = Bookings::Invoicing.can_issue?(booking)
-      text = BookingPayments.text(result.timing, booking.payment_terms_now)
+      text = result.timing && BookingPayments.text(result.timing, booking.payment_terms_now)
       customer(booking, result).merge(
         sub: result.status.sub,
-        timing_text: booking.payment_copied? ? text : "#{text} (client setting now; older booking)",
+        timing_text: booking.payment_copied? || text.nil? ? text : "#{text} (client setting now; older booking)",
         terms_days: booking.payment_terms_now,
         invoices: result.facts.map { |f| { id: f.id, number: f.number, total: f.total, paid: f.paid, credited: f.credited, balance: f.balance, due_on: f.due_on } },
         invoice_text: inv && invoice_text(inv),
@@ -63,12 +63,12 @@ module BookingPayments
         list = []
         if c.refund_amount.positive?
           list << { cancellation_id: c.id, kind: "refund", amount: c.refund_amount, cancelled_at: day, done: !c.refunded_at.nil?, action: c.refunded_at ? nil : "Mark Refunded",
-                    text: "Refund #{Cancellations.money(c.refund_amount)} after the cancellation on #{day.strftime('%-d %b %Y')}",
+                    text: "Refund #{Cancellations.money(c.refund_amount)} after the cancellation on #{Company.date_text(day.to_date)}",
                     marked_at: c.refunded_at, marked_by: c.refunded_by&.name, reference: c.refund_reference }
         end
         if c.due_amount.positive? && !fee_invoiced.include?(c.id)
           list << { cancellation_id: c.id, kind: "due", amount: c.due_amount, cancelled_at: day, done: !c.settled_at.nil?, action: c.settled_at ? nil : "Mark Received",
-                    text: "#{Cancellations.money(c.due_amount)} still due after the cancellation on #{day.strftime('%-d %b %Y')}",
+                    text: "#{Cancellations.money(c.due_amount)} still due after the cancellation on #{Company.date_text(day.to_date)}",
                     marked_at: c.settled_at, marked_by: c.settled_by&.name, reference: c.settled_reference }
         end
         list

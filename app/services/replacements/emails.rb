@@ -51,7 +51,7 @@ module Replacements
         if DRIVER_KINDS.include?(@rep.kind)
           driver = @rep.driver || @rep.operator_driver || (@rep.vehicle_id && fleet.driver_on(@rep.vehicle_id, @rep.starts_on))
           out.merge!(new_driver: driver&.customer_name || @rep.driver_name.presence, old_driver: old_driver&.customer_name,
-                     new_driver_phone: driver&.phone_display || @rep.driver_phone.presence)
+                     new_driver_phone: driver&.phone_display || PhoneNormalizer.display(@rep.driver_phone.presence))
         end
         out.merge!(new_vehicle: @rep.vehicle&.plate, old_vehicle: @rep.original_vehicle.plate) if VEHICLE_KINDS.include?(@rep.kind)
         out

@@ -28,7 +28,7 @@ module ConvoyApp
       def out(trip) = self.for(trip).reject { it.trip.is_return }
 
       def live?(trip) = self.for(trip).any? { Portal::RunState.on_road?(Portal::RunState.call(it, @now)) }
-      def ended?(trip) = self.for(trip).any? && self.for(trip).all? { Portal::RunState.call(it, @now) == "ended" }
+      def ended?(trip) = self.for(trip).any? && self.for(trip).all? { Portal::RunState.over?(Portal::RunState.call(it, @now)) }
 
       # What the trip's runs are worth (the client price of each run not cancelled): the confirmed price.
       def price(trip)

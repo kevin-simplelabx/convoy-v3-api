@@ -1,7 +1,10 @@
 # A booking. Default view: a row of the Bookings list. :full: the booking details and the booking form.
 class BookingBlueprint < ApplicationBlueprint
-  fields :number, :title, :source, :payer, :coordinator_name, :coordinator_org, :coordinator_email, :coordinator_phone, :estimate_amount, :created_at
-  field(:client) { |b| { id: b.client.id, name: b.client.name, code: b.client.code, kind: b.client.kind } }
+  fields :number, :title, :source, :payer, :coordinator_name, :coordinator_org, :coordinator_email, :estimate_amount, :created_at
+  field(:coordinator_phone) { |r| PhoneNormalizer.display(r.coordinator_phone) }
+  # null on a public request with no client yet; client_name then reads "<organisation or name> (public form)".
+  field(:client) { |b| b.client && { id: b.client.id, name: b.client.name, code: b.client.code, kind: b.client.kind } }
+  field(:client_name) { |b| b.customer_name }
   field(:client_site) { |b| b.client_site&.slice(:id, :name) }
   field(:tab) { |b| b.tab }
   field(:status_label) { |b| b.status_label }

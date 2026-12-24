@@ -109,6 +109,9 @@ RSpec.describe "Scheduler and runs" do
 
       get api_v1_occurrences_path, params: { date: "2026-10-30", vehicle_id: d[:bus].id }
       done = json.dig(:data, 0, :id)
+      post issue_api_v1_occurrence_path(done), params: { reason: "Late" }, as: :json # Missed: nobody started it
+      expect(json.dig(:error, :message)).to eq("An issue can be raised on a completed run only")
+      within_tenant(company) { TripOccurrence.find(done).update!(started_at: Time.zone.local(2026, 10, 30, 8, 0)) }
       post issue_api_v1_occurrence_path(done), params: { reason: "Bus came 20 minutes late" }, as: :json
       expect(json.dig(:data, :issue_reason)).to eq("Bus came 20 minutes late")
       delete issue_api_v1_occurrence_path(done), as: :json

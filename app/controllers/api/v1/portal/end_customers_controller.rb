@@ -12,8 +12,9 @@ module Api
           name = params.require(:name).to_s.squish
           raise ApplicationService::Error, "Enter the customer's name" if name.blank?
 
-          customer = current_client.end_customers.where("lower(name) = ?", name.downcase).first ||
-                     current_client.end_customers.create!(company_id: current_client.company_id, name:)
+          # V7-R2: a clients row on the main contractor's End Customer list (not a Managed Client).
+          customer = current_client.end_customers.find_by("lower(name) = ?", name.downcase) ||
+                     current_client.end_customers.create!(company_id: current_client.company_id, name:, managed: false)
           render json: { data: { id: customer.id, name: customer.name } }, status: :created
         end
       end

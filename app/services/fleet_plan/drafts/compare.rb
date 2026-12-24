@@ -21,10 +21,18 @@ module FleetPlan
         kinds = FleetPlan.approver_kinds(@user)
         moves = changes.map { move(it, kinds) }
         { draft_id: @draft.id, effective_from: @draft.effective_from, moves:, drivers: drivers.map { driver(it) }, buses: buses(changes),
-          warnings: warnings, counts: counts(moves, drivers) }
+          warnings: warnings, counts: counts(moves, drivers), **send_later(moves) }
       end
 
       private
+
+      # The Apply dialog's Send Later hours, up to the earliest change that asks.
+      def send_later(moves)
+        first = moves.filter_map { it[:notice][:first_run_at] if it[:you_approve] && it[:notice][:window] == "ask" }.min
+        return { send_later_default: nil, send_hours: [] } unless first
+
+        { send_later_default: BusChangeNotices.send_later(@now, first), send_hours: BusChangeNotices.send_hours(@now, first) }
+      end
 
       def load_names(changes, drivers)
         ids = changes.flat_map { [ it.from, it.to ] } + drivers.map(&:vehicle_id)
@@ -52,11 +60,11 @@ module FleetPlan
       # The V4-E1 rule if the change were written now (first changed run = the item on the draft's date).
       def notice(item, change)
         applies = item.trip ? BusChangeNotices.applies?(item.trip, change.from, change.to) : change.to.present?
-        return { rule: "none" } unless applies && item.row.starts_at
+        return { window: "none" } unless applies && item.row.starts_at
 
         hours = BusChangeNotices.hours_until(item.row.starts_at, @now)
         who = BusChangeNotices.audience(trip: item.trip, school_route: item.route)
-        { rule: BusChangeNotices.rule(hours), hours: hours.round(2), first_run_at: item.row.starts_at, audience: who, audience_text: BusChangeNotices.audience_text(who) }
+        { window: BusChangeNotices.rule(hours), hours: hours.round(2), first_run_at: item.row.starts_at, audience: who, audience_text: BusChangeNotices.audience_text(who) }
       end
 
       # Pre-fill for Pay [plate]'s operator per run: the pay already agreed with that operator on the trip, else the trip's budget.
@@ -96,7 +104,7 @@ module FleetPlan
       def counts(moves, drivers)
         now = moves.count { it[:you_approve] }
         { changes: moves.size, written_now: now, waiting: moves.size - now, drivers: drivers.size,
-          notices: moves.select { it[:you_approve] }.map { it[:notice][:rule] }.tally.slice("auto", "ask", "opt") }
+          notices: moves.select { it[:you_approve] }.map { it[:notice][:window] }.tally.slice("soon", "ask", "opt") }
       end
     end
   end

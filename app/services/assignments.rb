@@ -8,6 +8,7 @@ module Assignments
 
   # The trip's Operator Budget, which pre-fills Agreed Pay for an operator with none agreed yet (never paid by itself).
   def self.budget(trip)
-    trip.operator_cost && { amount: trip.operator_cost, basis: trip.operator_cost_basis }
+    amount = trip.budget_as_agreed_pay
+    amount && { amount:, basis: trip.operator_cost_basis }
   end
 end

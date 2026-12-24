@@ -24,7 +24,7 @@ Emails the API sends, and the front-end pages their links open: [emails.md](emai
 | Clients (rail icon `corporate_fare`): Managed Clients, Client Users, and the Client Portal sign-in | [clients.md](convoy-os/clients.md) |
 | HR (rail icon `badge`): Drivers, Earnings, Pay Schemes, Rate Plans, Bonuses, Points, Rewards, Salary Simulator, Audit Log | [hr.md](convoy-os/hr.md) |
 | Convoy Admin (Convoy staff only): Transport Companies, Message Terms, Discover, Company Leads, App Releases, Regions, Sign-ups (driver accounts, transport companies) | [convoy-admin.md](convoy-os/convoy-admin.md) |
-| Dashboard (rail icon `dashboard`): the Company Dashboard (widgets, layout per user) | [dashboard.md](convoy-os/dashboard.md) |
+| Dashboard (rail icon `dashboard`): the Company Dashboard (cards by role, layout per user, View As a role) | [dashboard.md](convoy-os/dashboard.md) |
 | Onboarding (new company: menu tour + Get Started checklist on the Dashboard, sample pay) | [onboarding.md](convoy-os/onboarding.md) |
 | Reports (rail icon `insert_chart`): the Shuttle Report for clients | [reports.md](convoy-os/reports.md) |
 | School Bus › Schools & Year Setup (rail icon `school`): schools, riders, academic years, holidays, levels, sessions, bus attendants | [school-bus-setup.md](convoy-os/school-bus-setup.md) |
@@ -193,6 +193,7 @@ Show the message, and keep the button disabled for `retry_after` seconds (counti
 | Driver app code / challenge steps: `POST /driver/session/code`, `…/new_device/code`, `…/challenge`, `POST /driver/password/code` | 30 a minute per IP (and 5 codes an hour per mobile / email, a `422`) |
 | Driver app credential checks: `POST /driver/session`, `…/email`, `…/new_device`, `…/biometric`, `POST /driver/password/verify`, `…/reset` | 10 a minute per IP, 5 a minute per mobile or email |
 | Share Form answers `POST /public/share_forms/:token` | 10 an hour per IP |
+| Public Booking Form page `/public/booking_forms/:slug` (production only) | page 60 a minute, estimate 120 a minute, requests 5 per 10 minutes and 20 a day per IP; requests 60 an hour per short name |
 | What's new `GET /apps/:app/releases` (public) | 60 a minute per IP |
 | Everything else under `/api` | 300 a minute per IP |
 
@@ -220,6 +221,8 @@ if someone else saved in between, the API answers `409` and the screen should re
   like a pre-signed URL); use them directly in `<img src>` or open them in a new tab. They are paths: put the API host
   in front (`https://convoy-api-staging.convoy.sg` + `url`). Reload the record to get fresh links. Do not share them.
 - Images are resized to 1280 px; `thumb_url` is a 320 px square. Documents accept PDF, images, xlsx / xls, csv, doc / docx, txt (10 MB max).
+- Only PDF and images (png, jpeg, gif, webp, heic) open in the browser tab (`Content-Disposition: inline`); every other
+  type (xlsx, csv, docx, txt, svg, ...) downloads (`attachment`) with its name. `<img src>` works the same either way.
 
 ## Reading documents with Claude (background reads)
 
@@ -245,6 +248,7 @@ Limits (each read is a paid Claude call). Show the `error.message` as it comes:
 | `maintenance_invoice` | Maintenance > Record the Work |
 | `route_list` | Trip form (School Run) > Import Route List |
 | `trip_message` | Trip form > Fill from Message (`input_text`) |
+| `school_calendar` | Set Up School Bus > Calendar > Upload a Calendar ([school-bus-setup § 11](convoy-os/school-bus-setup.md#11-set-up-school-bus)) |
 | `fuel_receipt` | Fuel > Drop a Receipt ([fleet § 8.3](convoy-os/fleet.md#83-reading-a-receipt)) |
 | `vehicle_loan_schedule` | Vehicle Financials > Upload the lender's schedule ([finance § 6](convoy-os/finance.md#6-vehicle-financials-purchase-and-loan)) |
 

@@ -52,7 +52,7 @@ module ConvoyApp
 
         left = (cut - today).to_i
         { open: true, closes_at: Time.zone.local(cut.year, cut.month, cut.day, 23, 59, 59), urgent: left <= 1,
-          text: "Book and pay by #{CcaRides.label(cut)}, 23:59 · #{left <= 0 ? 'closes tonight' : left == 1 ? 'closes tomorrow' : "closes in #{left} days"}" }
+          text: "Book and pay by #{CcaRides.label(cut)}, 23:59 | #{left <= 0 ? 'closes tonight' : left == 1 ? 'closes tomorrow' : "closes in #{left} days"}" }
       end
 
       # date -> why the bus cannot run (public holiday, no service, school holiday, outside the CCA periods), else nil.
@@ -85,12 +85,12 @@ module ConvoyApp
                 booking: b && { id: b.id, paid_on: b.paid_on, method: b.method, late: b.late, not_riding: b.not_riding, price: b.price, bill_id: b.school_bill_id },
                 can_not_riding: false, not_riding_label: nil }
         if off
-          row.merge(tag: "Not Running", tone: "warning", sub: off.reason + (b ? " · #{Cca.money(b.price)} credit" : ""))
+          row.merge(tag: "Not Running", tone: "warning", sub: off.reason + (b ? " | #{Cca.money(b.price)} credit" : ""))
         elsif ns
-          row.merge(tag: "No School", sub: ns[:label] + (ns[:sub].present? ? " · #{ns[:sub]}" : ""))
+          row.merge(tag: "No School", sub: ns[:label] + (ns[:sub].present? ? " | #{ns[:sub]}" : ""))
         elsif b
           row.merge(tag: ph == "past" ? (b.not_riding ? "Did Not Ride" : "Rode") : (b.not_riding ? "Not Riding" : "Booked"), tone: b.not_riding ? "neutral" : "success",
-                    sub: (b.not_riding ? "Charged · the bus will not wait" : "Paid #{b.paid_on.strftime('%-d %b %Y')} · #{b.method}") + (b.late ? " · added after the cut-off" : ""),
+                    sub: (b.not_riding ? "Charged | the bus will not wait" : "Paid #{b.paid_on.strftime('%-d %b %Y')} | #{b.method}") + (b.late ? " | added after the cut-off" : ""),
                     can_not_riding: ph != "past", not_riding_label: b.not_riding ? "Riding After All" : "Not Riding")
         elsif out
           row.merge(tag: "No Bus Yet", sub: out)
@@ -99,7 +99,7 @@ module ConvoyApp
         elsif !can
           row.merge(tag: "Full", tone: "danger", sub: "No seats left on the CCA bus")
         else
-          row.merge(sub: ph == "late" ? "After the cut-off · #{left} #{left == 1 ? 'seat' : 'seats'} left · paid at once" : Cca.money(s.price) + (picked ? " · picked by Same Days Every Week" : ""))
+          row.merge(sub: ph == "late" ? "After the cut-off | #{left} #{left == 1 ? 'seat' : 'seats'} left | paid at once" : Cca.money(s.price) + (picked ? " | picked by Same Days Every Week" : ""))
         end
       end
     end

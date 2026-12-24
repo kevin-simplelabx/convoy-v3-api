@@ -79,7 +79,7 @@ module ConvoyApp
           stop = @stops[@index]
           v = self.class.vehicle(@bus, occ: @occ, route: @route)
           state = self.state
-          { state:, bus: { key: @bus.key, occurrence_id: @occ&.id, date: @bus.date, today: @bus.today?, title: @route.title, sub: [ v&.plate, @route.title, "Pick-up" ].compact.join(" · "),
+          { state:, bus: { key: @bus.key, occurrence_id: @occ&.id, date: @bus.date, today: @bus.today?, title: @route.title, sub: [ v&.plate, @route.title, "Pick-up" ].compact.join(" | "),
                            company: Parents.company_json(@bus.company), status:, late_minutes: @run&.running? ? @run.late_minutes : 0,
                            vehicle: v && { plate: v.plate, seats: v.seats, model: [ v.make, v.model ].compact_blank.join(" ").presence, size: @route.bus_size(v) },
                            riders: @bus.kids.map { kid(it[:dependant]) }, not_required: @bus.off.map { kid(it[:dependant]) },
@@ -120,7 +120,7 @@ module ConvoyApp
           next_index = @run ? (@run.next_stop&.dig(:index) || @stops.size) : 0
           away = [ @index - next_index, 0 ].max
           late = @run&.running? ? @run.late_minutes : 0
-          text = [ "Scheduled #{Alerts.hm(scheduled)}", "#{away} #{away == 1 ? 'stop' : 'stops'} away", (late.positive? ? "running #{late} min late" : nil) ].compact.join(" · ")
+          text = [ (scheduled && "Scheduled #{Alerts.hm(scheduled)}"), "#{away} #{away == 1 ? 'stop' : 'stops'} away", (late.positive? ? "running #{late} min late" : nil) ].compact.join(" | ")
           { label: "ETA at #{stop.name}", at: Alerts.hm(at), scheduled: Alerts.hm(scheduled), stops_away: away, minutes: at && [ ((at - @now) / 60.0).ceil, 0 ].max,
             text:, picked_up: false }
         end
@@ -159,7 +159,7 @@ module ConvoyApp
           driver = @occ&.driver || @occ&.operator_driver
           list = []
           list << { role: "Driver", name: driver.customer_name, phone: driver.phone, relief: @occ.original_driver_id.present? } if driver
-          list << { role: "Bus Attendant", name: @route.attendant.name, phone: @route.attendant.phone, relief: false } if @route.attendant
+          list << { role: "Bus Attendant", name: @route.attendant.name, phone: PhoneNormalizer.display(@route.attendant.phone), relief: false } if @route.attendant
           list
         end
 

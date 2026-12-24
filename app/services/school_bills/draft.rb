@@ -139,7 +139,7 @@ module SchoolBills
 
       stop = mine.find { (it.kind == "stop" && %w[Stopping Stopped].include?(it.live_status)) || (it.kind == "adr" && it.status == "Stopped" && it.effective_on) }
       pay_to = stop ? (stop.pay_to || stop.last_on || (stop.kind == "adr" ? stop.effective_on - 1 : nil)) : (rider.ends_on if rider.ends_on && rider.ends_on < @end)
-      return skip("#{rider.name}: service stopped #{pay_to.strftime('%d/%m/%Y')}") if pay_to && pay_to < @start
+      return skip("#{rider.name}: service stopped #{::Company.date_text(pay_to)}") if pay_to && pay_to < @start
 
       total = days(@start, @end)
       from = join && rider.starts_on && rider.starts_on > @start ? rider.starts_on : @start
@@ -148,14 +148,14 @@ module SchoolBills
       if from > @start
         ridden = days(from, @end)
         part = start_part(amount, ridden, total, from)
-        notes << "Joins #{from.strftime('%d/%m/%Y')}#{start_note(part < amount, ridden, total)}"
+        notes << "Joins #{::Company.date_text(from)}#{start_note(part < amount, ridden, total)}"
         amount = part
       end
       if pay_to && pay_to < @end
         ridden = days(from, pay_to)
         by_days = (@policy&.refund_basis || "days") == "days"
         amount = by_days ? prorate(amount, ridden, days(from, @end)) : amount.round(2)
-        notes << "Fees to #{pay_to.strftime('%d/%m/%Y')}#{by_days ? ", #{ridden} school days" : ', full period'}"
+        notes << "Fees to #{::Company.date_text(pay_to)}#{by_days ? ", #{ridden} school days" : ', full period'}"
       end
       { rid: rider.rid, child_name: rider.name, amount:, note: notes.join(". ").presence,
         description: [ rider.name, fare[:tier], fare[:trip], fare[:bus].presence ].compact.join(" | ") }

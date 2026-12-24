@@ -19,7 +19,7 @@ RSpec.describe "App Releases" do
       post api_v1_app_releases_path, params: release_body("1.0.9"), as: :json
       expect(response).to have_http_status(:created), json.inspect
       expect(json[:data]).to include(version: "1.0.9", status: "live", live: true, created_by: "Convoy Admin", highlights_count: 2,
-                                     summary: "Sounds · Help Centre", languages_label: "English only in places")
+                                     summary: "Sounds | Help Centre", languages_label: "English only in places")
       expect(json[:data][:items].pluck(:position)).to eq([ 1, 2 ])
       post api_v1_app_releases_path, params: release_body("1.0.10", status: "draft"), as: :json
       post api_v1_app_releases_path, params: release_body("1.0.2"), as: :json

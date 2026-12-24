@@ -23,11 +23,15 @@ module ConvoyApp
             kids.each do |kid|
               fr = riders[[ kid.school.id, kid.rider.rid ]] or next
               ride = Ride.new(kid.dependant, fr)
-              next unless ride.date && ride.sessions.include?("am")
+              next unless ride.present? && ride.sessions.include?("am")
+
+              # No route at all means no bus day either: the child still gets the "no route yet" line.
+              date = ride.date || (ride.next_school_day unless ride.routed?("am") || Parents.pending_offer_ids([ kid.dependant.id ]).any?)
+              next unless date
 
               place = ride.place("am")
-              key = place ? "#{place[:route].id}-#{ride.date}" : "none-#{kid.school.id}-#{ride.date}"
-              g = groups[key] ||= { company:, school: kid.school, date: ride.date, route: place&.dig(:route), occ: place && ride.occurrence(place[:route])&.id,
+              key = place ? "#{place[:route].id}-#{date}" : "none-#{kid.school.id}-#{date}"
+              g = groups[key] ||= { company:, school: kid.school, date:, route: place&.dig(:route), occ: place && ride.occurrence(place[:route])&.id,
                                     kids: [], off: [], no_route: [] }
               if place.nil? then g[:no_route] << kid.dependant
               elsif ride.absence&.covers?("am") then g[:off] << { dependant: kid.dependant, stop: place[:stop] }

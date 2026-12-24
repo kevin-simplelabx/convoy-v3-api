@@ -18,7 +18,8 @@ class PortalBookingBlueprint < Blueprinter::Base
   field(:approval) { |b, o| b.approval && Portal::ApprovalView.call(b.approval, viewer: o[:viewer]) }
 
   view :full do
-    fields :coordinator_org, :coordinator_email, :coordinator_phone, :po_number, :cost_centre, :notes
+    fields :coordinator_org, :coordinator_email, :po_number, :cost_centre, :notes
+    field(:coordinator_phone) { |r| PhoneNormalizer.display(r.coordinator_phone) }
     field(:attachments) { |b| b.attachments.map { |a| { id: a.id }.merge(a.decorate.file_info(:file)) } }
     # Cancellation Policy box (V3 F1): the policy, Cancel Booking (who may), the request waiting, the confirmed cancellations.
     field(:cancellation) { |b, o| cancel_view(b, o).box }
@@ -50,9 +51,9 @@ class PortalBookingBlueprint < Blueprinter::Base
       meet_and_greet: t.meet_and_greet, signboard_name: t.signboard_name, luggage_on: t.luggage_on,
       luggage_cabin: t.luggage_cabin, luggage_medium: t.luggage_medium, luggage_large: t.luggage_large, luggage_extra_large: t.luggage_extra_large,
       luggage_oversized: t.luggage_oversized,
-      contact_name: t.contact_name, contact_phone: t.contact_phone, note: t.note,
-      points: t.out_points.map { it.slice(:name, :address, :lat, :lng, :use, :note) },
-      back_points: t.two_way? ? t.back_points.map { it.slice(:name, :address, :lat, :lng, :use, :note) } : [],
+      contact_name: t.contact_name, contact_phone: PhoneNormalizer.display(t.contact_phone), note: t.note,
+      points: t.out_points.map { it.slice(:name, :address, :lat, :lng, :use, :note, :vias) },
+      back_points: t.two_way? ? t.back_points.map { it.slice(:name, :address, :lat, :lng, :use, :note, :vias) } : [],
       own_way_back: t.two_way? && t.own_way_back?,
       vehicles: t.vehicles.map { { vehicle_type_id: it.vehicle_type_id, name: it.vehicle_type.name, seats: it.vehicle_type.seats, count: it.count } },
       seats_requested: t.seats_requested, estimate_lines: t.estimate_lines,

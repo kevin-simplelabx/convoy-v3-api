@@ -29,8 +29,8 @@ module ConvoyApp
         stop = (am || pm)[:stop]
         point = stop.stop_point
         times = []
-        times << { label: "Morning · get on", value: stop_hm(am[:stop]) } if am
-        times << { label: "Afternoon · get off", value: about(stop_hm(pm[:stop])) } if pm
+        times << { label: "Morning | get on", value: stop_hm(am[:stop]) } if am
+        times << { label: "Afternoon | get off", value: about(stop_hm(pm[:stop])) } if pm
         { kind: "home", label: "Home stop", text: "Get on in the morning, get off in the afternoon", name: stop.name,
           where_to_wait: point&.description, photos: point&.photo.present? ? [ point.decorate.photo_info ] : [],
           lat: stop.lat&.to_f, lng: stop.lng&.to_f, street_view_url: point&.street_view_url, times: }
@@ -39,8 +39,8 @@ module ConvoyApp
       def school(school, am, pm)
         bay = Schools::BusBay.app_card(school)
         times = []
-        times << { label: "Morning · get off", value: about(am[:route].end_time_hm) } if am
-        times << { label: "After school · get on", value: pm[:route].start_time_hm } if pm
+        times << { label: "Morning | get off", value: about(am[:route].end_time_hm) } if am
+        times << { label: "After school | get on", value: pm[:route].start_time_hm } if pm
         { kind: "school", label: "At school", text: "Get off in the morning, get on after school", name: bay[:name], where_to_wait: bay[:where_to_wait],
           photos: bay[:photos], lat: school.lat&.to_f, lng: school.lng&.to_f, street_view_url: bay[:street_view_url], times: }
       end

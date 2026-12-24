@@ -30,7 +30,7 @@ module ConvoyApp
 
       def candidates(work)
         ActsAsTenant.without_tenant do
-          domains = ClientEmailDomain.live.where(domain: work.map(&:domain)).where(client_id: Client.kept.company.select(:id)).includes(:client).to_a
+          domains = ClientEmailDomain.live.where(domain: work.map(&:domain)).where(client_id: Client.kept.managed.company.select(:id)).includes(:client).to_a
           users = ClientUser.kept.where(email: work.map(&:value), app_account_id: nil).where(client_id: Client.kept.select(:id)).to_a
           [ domains, users ]
         end

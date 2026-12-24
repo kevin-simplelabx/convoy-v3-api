@@ -7,8 +7,13 @@ class BusChangeNoticeDecorator < ApplicationDecorator
     left.negative? ? nil : left
   end
 
-  # When Convoy sends a pending notice by itself.
-  def auto_send_at = pending? ? first_run_at - BusChangeNotices::ASK_FROM : nil
+  # When Convoy sends a Keep Pending notice by itself.
+  def auto_send_at = pending? && send_at.nil? ? first_run_at - BusChangeNotices::ASK_FROM : nil
+
+  def can_send(now = Time.current) = sendable?(now)
+
+  # The hour Delay To / Send Later starts at; nil when only Send Now is left.
+  def send_later_default(now = Time.current) = sendable?(now) ? BusChangeNotices.send_later(now, first_run_at) : nil
 
   # Orange edge on the page: a pending notice for a trip under 6 hours away.
   def urgent(now = Time.current) = pending? && first_run_at > now && first_run_at - now < BusChangeNotices::URGENT

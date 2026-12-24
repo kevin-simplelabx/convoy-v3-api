@@ -89,6 +89,9 @@ RSpec.describe "Driver app driving" do
     within_tenant(company) do
       occ.reload
       expect(occ).to have_attributes(driver_end: "completed", started_at: Time.zone.local(2026, 11, 3, 7, 30), max_delay_minutes: -2)
+      travel_to occ.ends_at + 1.minute
+      OccurrenceCompleteJob.perform_now
+      expect(occ.reload).to have_attributes(status: "completed", completed_via: "driver")
       expect(occ.stop_events.order(:position).pluck(:position, :on_board, :source)).to eq([ [ 0, 7, "driver_app" ], [ 2, 0, "driver_app" ] ])
       expect(occ.driver_report).to have_attributes(note: "Clementi pick-up B is blocked by roadworks", driver_name: "Kumar")
       expect(DriverAppAction.where(occurrence_id: occ.id).pluck(:kind)).to eq(%w[start arrive count count leave arrive complete])
@@ -114,7 +117,37 @@ RSpec.describe "Driver app driving" do
     expect(json[:data]).to include(status: "started")
   end
 
-  it "ends a run the job completed before the driver started it, and keeps one on the road drivable until the driver ends it" do
+  it "refuses a start more than 120 minutes after the start time (trip_missed), by the phone's time" do
+    occ = create_trip
+    token = driver_token("91234567")
+    travel_to Time.zone.local(2026, 11, 3, 10, 1)
+    act(token, occ, :start)
+    expect([ response.status, error, json.dig(:error, :details, :start_closed_at) ]).to eq([ 422, "trip_missed", Time.zone.local(2026, 11, 3, 10, 0).as_json ])
+    act(token, occ, :skip, reason: "Traffic Congestion")
+    expect(error).to eq("trip_missed")
+
+    OccurrenceCompleteJob.perform_now
+    expect(occ.reload).to be_missed
+    get api_v1_driver_app_runs_path, params: { date: day.iso8601 }, headers: as(token)
+    expect(json[:data].first).to include(status: "missed", status_label: "Missed")
+
+    # Swiped at 09:58 with no signal, sent after the job marked it: the phone's time counts, the trip is on the road.
+    act(token, occ, :start, at: Time.zone.local(2026, 11, 3, 9, 58).iso8601)
+    expect(json[:data]).to include(status: "on_the_way", late_min: 118)
+    expect(occ.reload).to have_attributes(status: "scheduled", missed_at: nil, started_at: Time.zone.local(2026, 11, 3, 9, 58))
+    act(token, occ, :arrive, position: 0)
+    expect(response).to have_http_status(:ok)
+  end
+
+  it "shows an unstarted run the driver only got after its start as Assigned After Start, not Missed" do
+    occ = create_trip
+    within_tenant(company) { occ.update!(driver_assigned_at: occ.starts_at + 1.hour) }
+    travel_to Time.zone.local(2026, 11, 3, 10, 1)
+    get api_v1_driver_app_runs_path, params: { date: day.iso8601 }, headers: as(driver_token("91234567"))
+    expect(json[:data].first).to include(status: "after", status_label: "Assigned After Start", assigned_after_start: true)
+  end
+
+  it "shows a run the driver did not start in time as missed, and keeps one on the road drivable until the driver ends it" do
     idle = create_trip
     driven = within_tenant(company) { TripOccurrence.find_by!(trip_id: create_trip(start_time: "10:00", end_time: "11:00").trip_id) }
     token = driver_token("91234567")
@@ -123,16 +156,17 @@ RSpec.describe "Driver app driving" do
     act(token, driven, :start)
     travel_to Time.zone.local(2026, 11, 3, 11, 30)
     OccurrenceCompleteJob.perform_now
-    expect([ idle.reload.status, driven.reload.status ]).to eq(%w[completed completed])
+    expect([ idle.reload.status, driven.reload.status ]).to eq(%w[missed completed])
+    expect([ idle.completed_via, driven.completed_via ]).to eq([ nil, "auto" ])
 
     get api_v1_driver_app_runs_path, params: { date: day.iso8601 }, headers: as(token)
-    expect(json[:data].map { [ it[:id], it[:status], it[:started_at].present? ] }).to eq([ [ idle.id, "ended", false ], [ driven.id, "on_the_way", true ] ])
+    expect(json[:data].map { [ it[:id], it[:status], it[:started_at].present? ] }).to eq([ [ idle.id, "missed", false ], [ driven.id, "on_the_way", true ] ])
     get on_going_api_v1_driver_app_runs_path, headers: as(token)
     expect(json.dig(:data, :id)).to eq(driven.id)
 
     %i[start arrive attendance skip force_end].each do |action|
       act(token, idle, action, position: 0, marks: [ { id: "x", state: "boarded" } ], reason: "Other", called_operations: true)
-      expect([ action, response.status, error ]).to eq([ action, 422, "ended" ])
+      expect([ action, response.status, error ]).to eq([ action, 422, "trip_missed" ])
     end
     expect(within_tenant(company) { DriverAppAction.where(occurrence_id: idle.id).count }).to eq(0)
 
@@ -169,6 +203,7 @@ RSpec.describe "Driver app driving" do
     expect(json.dig(:data, :points, 2, :record)).to include(skipped: true, skip_reason: "Trip force ended", skipped_at: be_present)
     expect(json.dig(:data, :driver_end)).to include(kind: "forced", reason: "Vehicle breakdown", on_board: 0, at: be_present)
     expect(json.dig(:data, :driver_feedback, :note)).to eq("Force ended: Vehicle breakdown")
+    expect(early.reload).to have_attributes(completed_via: "force_end", ended_by_id: nil)
 
     act(token, late, :skip, reason: "Traffic Congestion")
     expect(json[:data]).to include(status: "skipped", status_label: "Skipped", ended_at: nil)
@@ -270,6 +305,7 @@ RSpec.describe "Driver app driving" do
       expect(json.dig(:data, :kpis, :riders)).to include(at_school: 2, not_required: 2, waiting: 0) # S-3 was never ticked: at school as the run is done
 
       travel_to Time.zone.local(2026, 11, 4, 9, 0)
+      travel_to occ.ends_at + 1.minute
       OccurrenceCompleteJob.perform_now
       get api_v1_trip_history_run_path(occ.id)
       list = json.dig(:data, :passengers)

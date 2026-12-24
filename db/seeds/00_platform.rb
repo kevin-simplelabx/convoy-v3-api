@@ -13,8 +13,8 @@ end
 
 [
   { email: "ops@simpledrive.sg", name: "SimpleDrive Ops", role: :admin, owner: true, password: "Simple123!" },
-  { email: "dispatch@simpledrive.sg", name: "Rachel Tan", role: :member, permissions: %w[vehicles], password: "Simple123!" },
-  { email: "finance@simpledrive.sg", name: "Marcus Lim", role: :member, permissions: %w[finance finview vehfin hr], password: "Simple123!" }
+  { email: "dispatch@simpledrive.sg", name: "Rachel Tan", role: :member, permissions: %w[dash vehicles], password: "Simple123!" },
+  { email: "finance@simpledrive.sg", name: "Marcus Lim", role: :member, permissions: %w[dash finance finview vehfin hr], password: "Simple123!" }
 ].each do |attrs|
   User.find_or_initialize_by(email: attrs[:email]).tap do |u|
     u.assign_attributes(attrs.except(:email, :password).merge(company: simpledrive))

@@ -88,13 +88,15 @@ module BookingPayments
   # while app payments are simulated and charged at once, user 2026-12-08); todo: an invoice waits in the Invoice Log (F3).
   def status(timing:, inv:, today:, cx: CxMoney.new(refund_due: 0, refunded: 0, balance_due: 0), all_cancelled: false, card: nil, todo: false)
     m = ->(x) { Cancellations.money(x) }
-    d = ->(x) { x.strftime("%-d %b %Y") }
+    d = ->(x) { Company.date_text(x.to_date) }
     return Status.new("held", "Card Held", "warning", "Charged when the buses are confirmed") if card == "held"
     return Status.new("released", "Released", "neutral", "Card hold released or PayNow refunded") if card == "released"
     return Status.new("refund_due", "Refund Due", "warning", "#{m.(cx.refund_due)} to refund after the cancellation") if cx.refund_due.positive?
     return Status.new("balance_due", "Balance Due", "danger", "#{m.(cx.balance_due)} still to pay after the cancellation") if cx.balance_due.positive?
     return Status.new("refunded", "Refunded", "neutral", "#{m.(cx.refunded)} refunded") if cx.refunded.positive? && all_cancelled
     return Status.new("paid", "Paid", "success", "") if card == "paid"
+
+    return Status.new("not_invoiced", "Not Invoiced Yet", "neutral", "Pick the client first") unless timing # public request
 
     waiting = "In the Invoice Log for finance to make"
     if timing == "before"

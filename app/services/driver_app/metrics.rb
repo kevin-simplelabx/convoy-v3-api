@@ -19,7 +19,7 @@ module DriverApp
         scope = @members.map { |m| scope.where(COLUMNS.fetch(m.class) => m.id, date: m.joined_at&.to_date..m.left_at&.to_date) }.reduce(:or)
         scope.left_joins(:trip_summary).group(:driver_id, :operator_driver_id).pluck(
           :driver_id, :operator_driver_id, Arel.sql("COUNT(*)"),
-          Arel.sql("SUM(EXTRACT(EPOCH FROM COALESCE(trip_occurrences.ended_at, trip_occurrences.ends_at) - COALESCE(trip_occurrences.started_at, trip_occurrences.starts_at)))"),
+          Arel.sql("SUM(EXTRACT(EPOCH FROM COALESCE(CASE WHEN trip_occurrences.completed_via IS DISTINCT FROM 'office' THEN trip_occurrences.ended_at END, trip_occurrences.ends_at) - COALESCE(trip_occurrences.started_at, trip_occurrences.starts_at)))"),
           Arel.sql("SUM(occurrence_trip_summaries.distance_km)")
         )
       end

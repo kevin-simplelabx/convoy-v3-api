@@ -118,8 +118,10 @@ RSpec.describe "Plan drafts" do
     evening = data[:moves].find { it[:key] == key(f[:t3]) }
     expect(evening).to include(from: include(plate: "PD1001A"), to: include(plate: "PC3003C", ownership: "operator"), approval: "mgr", you_approve: true,
                                operator_pay: { agreed: nil, budget: nil })
-    expect(evening[:notice]).to include(rule: "ask", audience_text: "Driver and client")
-    expect(data[:moves].find { it[:key] == route_key }).to include(approval: "sb", operator_pay: nil, notice: include(rule: "ask", audience: %w[driver parents]))
+    expect(evening[:notice]).to include(window: "ask", audience_text: "Driver and client")
+    expect(data[:send_later_default]).to be_present
+    expect(data[:send_hours].first).to eq(data[:send_later_default])
+    expect(data[:moves].find { it[:key] == route_key }).to include(approval: "sb", operator_pay: nil, notice: include(window: "ask", audience: %w[driver parents]))
     expect(data[:buses].find { it.dig(:vehicle, :plate) == "PC3003C" }[:revenue_change].to_d).to be_positive
     expect(data[:counts]).to include(changes: 2, written_now: 2, waiting: 0)
     expect(data[:warnings]).to include(confirm: false, clashes: [], unassigned: [])
@@ -135,18 +137,18 @@ RSpec.describe "Plan drafts" do
     move(draft, key(f[:t1]), f[:pd2]) # clashes with Office Run on PD2002B
     patch driver_api_v1_fleet_plan_draft_path(draft, vehicle_id: f[:pd2].id), params: { driver_id: f[:eric].id }, as: :json
 
-    post apply_api_v1_fleet_plan_draft_path(draft), params: { notice: "pending", pay: { key(f[:t3]) => "85" } }, as: :json
+    post apply_api_v1_fleet_plan_draft_path(draft), params: { notice: "keep_pending", pay: { key(f[:t3]) => "85" } }, as: :json
     expect(response).to have_http_status(:unprocessable_content)
     expect(json[:error]).to include(code: "confirm", details: { clashes: 1, unassigned: 0 })
 
     move(draft, key(f[:t1]), f[:pd1])
     # the driver schedule's runs are refreshed by OccurrenceDriverJob after the commit
     perform_enqueued_jobs(only: OccurrenceDriverJob) do
-      post apply_api_v1_fleet_plan_draft_path(draft), params: { notice: "pending", pay: { key(f[:t3]) => "85" }, lock_version: version_of(draft) }, as: :json
+      post apply_api_v1_fleet_plan_draft_path(draft), params: { notice: "keep_pending", pay: { key(f[:t3]) => "85" }, lock_version: version_of(draft) }, as: :json
     end
     expect(response).to have_http_status(:ok), json.inspect
     expect(json[:data]).to include(status: "applied", applied_by: include(id: admin.id))
-    expect(json[:meta]).to include(written: 2, waiting: 0, drivers: 2, notices: { sent: 0, pending: 2, auto: 0, not_sent: 0 })
+    expect(json[:meta]).to include(written: 2, waiting: 0, drivers: 2, notices: { sent: 0, pending: 2, not_sent: 0 })
 
     within_tenant(company) do
       a3 = f[:t3].assignments.sole
@@ -226,7 +228,7 @@ RSpec.describe "Plan drafts" do
 
     travel_to Time.zone.local(2026, 12, 23, 9, 0)
     sign_in_as(admin)
-    post approve_api_v1_fleet_plan_request_path(t3), params: { notice: "skip" }, as: :json
+    post approve_api_v1_fleet_plan_request_path(t3), params: { notice: "dont_send" }, as: :json
     expect(json[:data][:note]).to eq("Written from #{company.format_date(Date.new(2026, 12, 23))}")
     within_tenant(company) { expect(f[:t3].assignments.sole.effective_from).to eq(Date.new(2026, 12, 23)) }
     post approve_api_v1_fleet_plan_request_path(t1), as: :json
@@ -242,8 +244,8 @@ RSpec.describe "Plan drafts" do
     dispatcher = create(:user, company:, name: "Rachel Tan")
     within_tenant(company) do
       occ = runs_on(f[:t1]).sole
-      Occurrences::Move.call(occurrence: occ, vehicle: f[:pc3], scope: "later", user: dispatcher, notice: "skip")
-      Occurrences::Move.call(occurrence: runs_on(f[:t3]).sole, vehicle: f[:pd2], scope: "later", user: dispatcher, notice: "skip")
+      Occurrences::Move.call(occurrence: occ, vehicle: f[:pc3], scope: "later", user: dispatcher, notice: "dont_send")
+      Occurrences::Move.call(occurrence: runs_on(f[:t3]).sole, vehicle: f[:pd2], scope: "later", user: dispatcher, notice: "dont_send")
       f[:t2].discard!
       create(:trip, :weekdays, title: "New Contract", start_time: "12:00", end_time: "13:00", price: 50, price_basis: "trip",
                                stops_attributes: [ { position: 0, name: "X", use: "pu" }, { position: 1, name: "Y", use: "do" } ],

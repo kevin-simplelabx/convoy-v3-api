@@ -107,6 +107,12 @@ RSpec.describe "School Bus finance bills" do
     get api_v1_school_bills_path(school), params: { status: "Overdue" }
     expect(json[:data].pluck(:number)).to eq([ "INV-2026-000001" ])
     expect(json.dig(:meta, :kpis)).to include(billed: "1464.96", collected: "474.96", outstanding: "1000.0", overdue: "1000.0", credited: "10.0")
+    expect(json[:meta]).to include(page: 1, count: 1, counts: include(all: 1, "Part Paid": 1, Overdue: 0))
+    get api_v1_school_bills_path(school), params: { status: "Paid", q: "lim" }
+    expect(json[:data]).to eq([])
+    expect(json[:meta]).to include(count: 0, counts: include(all: 1))
+    get export_api_v1_school_bills_path(school), params: { status: "Part Paid" }
+    expect(response.body).to include("INV-2026-000001", "Part Paid")
     post pay_api_v1_school_bills_path(school), params: { bill_ids: [ lim[:id] ], paid_on: "2027-01-06", method: "Bank Transfer" }, as: :json
     expect(json[:data]).to eq(receipt: "RCP-2027-000002", bills: 1, amount: "1000.0")
     expect(bill(lim[:id])).to include(status: "Paid", owed: "0.0")
@@ -204,5 +210,67 @@ RSpec.describe "School Bus finance bills" do
     sign_in_as(create(:user, company:, permissions: %w[plans]))
     get estimate_api_v1_plan_path(am)
     expect(response).to have_http_status(:forbidden)
+  end
+
+  describe "lists paged by the server (V7-D1)" do
+    before do
+      at Time.zone.local(2026, 12, 14, 9, 0)
+      within_tenant(company) do
+        SchoolBills::Run.call(year, 0)
+        SchoolBills::Issue.call(year, 0, user:)
+      end
+    end
+
+    it "pages School Finance Documents and Finance Documents, with whole-list counts and no cap" do
+      get api_v1_school_documents_path(school), params: { limit: 1, page: 2 }
+      expect(json[:data].size).to eq(1)
+      expect(json[:meta]).to include(page: 2, limit: 1, count: 2, pages: 2, counts: hash_including(all: 2, inv: 2))
+      expect(json[:meta]).not_to have_key(:total)
+      get api_v1_school_documents_path(school), params: { limit: 1, q: "tan" }
+      expect(json[:data].pluck(:to)).to eq([ "Tan Family" ])
+      expect(json[:meta]).to include(count: 1, counts: hash_including(all: 2))
+
+      get api_v1_finance_documents_path, params: { limit: 1, type: "school_invoice" }
+      expect(json[:meta]).to include(count: 2, pages: 2, counts: hash_including(school_invoice: 2, invoice: 0))
+      expect(json[:data].sole).to include(type: "school_invoice", school_type: "inv", school: "St. Stephen's School")
+      get api_v1_finance_documents_path, params: { q: "stephen" }
+      expect(json[:meta][:count]).to eq(2)
+    end
+
+    it "pages Finance School Bus Collections and ticks every unpaid bill that matches" do
+      get api_v1_finance_school_collections_path, params: { limit: 1 }
+      expect(json[:data].size).to eq(1)
+      expect(json[:meta]).to include(count: 2, pages: 2, counts: hash_including(all: 2, Due: 2), kpis: hash_including(bills: 2))
+      expect(json[:meta][:by_school].sole).to include(name: "St. Stephen's School", bills: 2)
+      get api_v1_finance_school_collections_path, params: { q: "lim", status: "Due" }
+      expect(json[:data].sole).to include(bill_to: "Lim Family", school: "St. Stephen's School")
+
+      post pay_api_v1_school_bills_path(school), params: { all_matching: true, q: "lim", paid_on: "2026-12-15", method: "Cash" }, as: :json
+      expect(json[:data]).to include(bills: 1)
+      post pay_api_v1_school_bills_path(school), params: { all_matching: true, paid_on: "2026-12-15", method: "Cash" }, as: :json
+      expect(json[:data]).to include(bills: 1)
+      get api_v1_school_bills_path(school)
+      expect(json[:meta][:counts]).to include(Paid: 2)
+    end
+
+    it "pages the bill drafts of a period" do
+      within_tenant(company) { SchoolBills::Run.call(year, 1) }
+      get api_v1_school_bill_runs_path(school), params: { academic_year_id: year.id, period_index: 1, limit: 1, page: 2 }
+      expect(json[:data][:rows].size).to eq(1)
+      expect(json[:data]).not_to have_key(:more)
+      expect(json[:meta]).to include(page: 2, limit: 1, count: 2, pages: 2)
+      expect(json[:data][:counts]).to include(bills: 2, drafts: 2, issued: 0)
+      get api_v1_school_bill_runs_path(school), params: { academic_year_id: year.id, period_index: 1, q: "ryan" }
+      expect(json[:data][:rows].sole).to include(bill_to: "Tan Family")
+    end
+
+    it "pages Families & Riders (counts) and the riders of a school, 100 a page" do
+      get api_v1_school_families_path(school), params: { limit: 1, q: "lim" }
+      expect(json[:meta]).to include(count: 1, counts: { families: 2, riders: 3 })
+      get api_v1_school_riders_path(school), params: { date: "2027-04-01" }
+      expect(json[:meta]).to include(limit: 100, counts: hash_including(all: 4))
+      get api_v1_school_riders_path(school), params: { date: "2027-04-01", limit: 2 }
+      expect(json[:meta]).to include(limit: 2, pages: 2)
+    end
   end
 end

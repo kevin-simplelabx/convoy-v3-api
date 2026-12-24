@@ -41,6 +41,8 @@ class FamilyGuardian < ApplicationRecord
   belongs_to :family, inverse_of: :guardians
   belongs_to :household_member, optional: true
 
+  normalizes :phone, with: PhoneNormalizer::FREE
+
   validates :relationship, inclusion: { in: RELATIONSHIPS }
   validates :name_order, inclusion: { in: %w[first last] }
   validates :phone, format: { with: PHONE, message: "doesn't look like a phone number" }, allow_blank: true

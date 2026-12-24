@@ -74,7 +74,7 @@ RSpec.describe "Convoy App home, alerts and live tracking" do
       expect(d[:state]).to eq("far")
       expect(d[:buses]).to eq([ { key: "#{f[:route].id}-2026-11-03", date: "2026-11-03", names: [ "Ethan Tan" ], first_names: [ "Ethan" ], plate: "SBA3546K", warn: false } ])
       b = d[:bus]
-      expect(b).to include(title: "SSS AM 1", sub: "SBA3546K · SSS AM 1 · Pick-up", status: { label: "Scheduled", tone: "neutral" }, position: nil, path: nil)
+      expect(b).to include(title: "SSS AM 1", sub: "SBA3546K | SSS AM 1 | Pick-up", status: { label: "Scheduled", tone: "neutral" }, position: nil, path: nil)
       expect(b[:riders]).to eq([ { dependant_id: ethan.id, name: "Ethan Tan", first_name: "Ethan" } ])
       expect(b[:stops].pluck(:name, :meta)).to eq([ [ "Stop 1", nil ], [ "Stop 2", nil ], [ "Blk 412 Bedok North", "Ethan boards here" ], [ "St. Stephen's School", "Arrive" ] ])
       expect(b[:eta]).to include(label: "ETA at Blk 412 Bedok North", at: "07:20", scheduled: "07:20", stops_away: 2)
@@ -229,12 +229,12 @@ RSpec.describe "Convoy App home, alerts and live tracking" do
         expect(AppNotification.count).to eq(0)
         Audited.audit_class.as_user(rachel[0]) { req.update!(status: "Withdrawn") } # Rachel did it herself
         expect(alerts(rachel[0])).to be_empty
-        expect(alerts(david[0]).sole).to have_attributes(kind: "request_update", target: "school_request", target_id: req.id, title: start_with("Ethan Tan ·"))
+        expect(alerts(david[0]).sole).to have_attributes(kind: "request_update", target: "school_request", target_id: req.id, title: start_with("Ethan Tan |"))
 
         bill = SchoolBill.create!(school: f[:school], family:, payer: "family", kind: "period", status: "issued", number: "INV-2026-0901", issued_on: day,
                                   subtotal: 600, total: 600, due_on: Date.new(2026, 11, 17), period_label: "Term 4")
         ConvoyApp::Alerts::Bills.call([ bill ])
-        expect(alerts(rachel[0]).sole).to have_attributes(kind: "bill_issued", title: "Invoice INV-2026-0901 issued", body: "Term 4 · S$600.00 · due 17 Nov.",
+        expect(alerts(rachel[0]).sole).to have_attributes(kind: "bill_issued", title: "Invoice INV-2026-0901 issued", body: "Term 4 | S$600.00 | due 17 Nov.",
                                                           target: "fee_invoice", target_id: bill.id)
         expect(alerts(david[0]).where(kind: "bill_issued")).to be_empty
       end
@@ -244,7 +244,10 @@ RSpec.describe "Convoy App home, alerts and live tracking" do
   describe "Alerts inbox" do
     before do
       rows = [ [ "school_late", "Bus late" ], [ "school_notice", "Notice" ], [ "school_boarded", "Boarded" ] ]
-      rows.each_with_index { |(kind, title), i| rachel[0].notifications.create!(kind:, title:, body: "x", dedupe_key: "t#{i}", created_at: Time.current - i.days) }
+      rows.each_with_index do |(kind, title), i|
+        target = "live" if kind == "school_late" # the morning leg: a tap opens the map
+        rachel[0].notifications.create!(kind:, title:, target:, body: "x", dedupe_key: "t#{i}", created_at: Time.current - i.days)
+      end
       david[0].notifications.create!(kind: "school_late", title: "David's", body: "x", dedupe_key: "d")
     end
 
@@ -291,8 +294,8 @@ RSpec.describe "Convoy App home, alerts and live tracking" do
       api(api_v1_convoy_app_home_path)
       d = json[:data]
       expect(d[:greeting]).to eq(first_name: "Rachel", part_of_day: "morning", text: "Good morning, Rachel")
-      expect(d[:up_next].sole).to include(kind: "school_bus", label: "School Bus · SimpleDrive · SSS AM 1", badge: "Scheduled",
-                                          depart: { time: "07:20", text: "Pick-up · Blk 412 Bedok North" }, foot: "Ethan · SBA3546K",
+      expect(d[:up_next].sole).to include(kind: "school_bus", label: "School Bus | SimpleDrive | SSS AM 1", badge: "Scheduled",
+                                          depart: { time: "07:20", text: "Pick-up | Blk 412 Bedok North" }, foot: "Ethan | SBA3546K",
                                           open: { kind: "live", bus: "#{f[:route].id}-2026-11-03" })
       expect(d[:tiles].map { it.slice(:key, :caption, :badge) }).to eq([
         { key: "school_bus", caption: "1 child", badge: 1 }, { key: "shuttles", caption: "By employer", badge: nil },
@@ -346,7 +349,7 @@ RSpec.describe "Convoy App home, alerts and live tracking" do
       api(api_v1_convoy_app_activity_path)
       d = json[:data]
       expect(d[:services]).to eq([ "school" ])
-      expect(d[:now].sole).to include(service: "school", date: "2026-11-03", time: "07:20", title: "Pick-up · Ethan", sub: "Blk 412 Bedok North · SBA3546K",
+      expect(d[:now].sole).to include(service: "school", date: "2026-11-03", time: "07:20", title: "Pick-up | Ethan", sub: "Blk 412 Bedok North | SBA3546K",
                                       badge: "Started", live: true, open: { kind: "live", bus: "#{f[:route].id}-2026-11-03" })
       expect(d[:upcoming].first).to include(date: "2026-11-04", badge: "Scheduled", open: { kind: "bus_info", dependant_id: ethan.id, session: "am" })
       api(api_v1_convoy_app_activity_path, service: "booking")

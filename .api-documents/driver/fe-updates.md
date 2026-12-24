@@ -2,6 +2,49 @@
 
 Things the app does by itself (no server field or call) and changes the app has to act on. Newest first.
 
+## 23/12/2026 — Phone numbers (V7-G4)
+
+Run `contacts[].phone` and passenger `phone` / `phone2` / `contact2.phone` are formatted with spaces ("+65 9111 2233"); strip spaces for tel: and WhatsApp links. A driver's own number and sign-in are unchanged.
+
+## 23/12/2026 — Wording (V7-M1)
+
+The boarding pass scan `text` and the time-off `label` use " | " instead of " · ".
+
+## 23/12/2026 — Recurring trips (V7-L1)
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | Run card and detail | + `repeat` `{ from, until, days 1..7 }` / null ([runs § 1](runs.md)) | Trip Details: repeat words + "First trip". The prototype calls it `series`; here `series` stays Day n of N of a booking |
+| 2 | `kind_label` of `adhoc` | "Ad Hoc" → "Recurring" when `repeat` is set | Show as is |
+| 3 | Run `status` | + `after` / "Assigned After Start" (was `missed` with `assigned_after_start: true`) | Grey chip, Finished group; do not count it as missed |
+| 4 | Bell + push | A new recurring series: one `run_assigned` "New recurring trip" instead of one per date, also when it starts after tomorrow ([notifications § 1](notifications.md)) | Nothing new: tap opens `run` |
+
+## 23/12/2026 — Completed by the office (V7-A3)
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | Run card and detail | + `office_done` `{ by, at }` / null ([runs § 6](runs.md#6-values-reference)) | When set: "Completed" + "Marked completed by your office"; `status` is `ended`, `ended_at` null |
+| 2 | WebSocket | `runs_changed` when the office turns it on or off | Refetch as usual |
+| 3 | `GET /driver/earnings` `days[].runs[].status`, statement | + `after`, `amount` null (was `running` / `missed`) | Show "Assigned After Start"; not paid |
+
+## 23/12/2026 — Assigned After Start (V7-A2)
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | Run card and detail | + `assigned_at`, `assigned_after_start` ([runs § 6](runs.md#6-values-reference)) | `missed` + `assigned_after_start` = "Assigned After Start" instead of Missed; otherwise no change |
+
+## 23/12/2026 — Missed after 2 hours, `trip_missed` (V7-A1)
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `POST /driver/runs/:id/start` | any time until the planned end → until **120 minutes after `starts_at`** (also past the planned end), then `422` `trip_missed` with `details.start_closed_at` ([driving § 2](driving.md#2-start-the-trip-post-driverrunsidstart)) | Hide the swipe from 120 minutes; banner "can no longer be started here, tell the office if it was driven" |
+| 2 | Offline start | — | Send `at` = the time of the swipe. In time by the phone = accepted, even when the run already shows `missed` |
+| 3 | Run `status` | + `missed` / "Missed" (was `ended` with `started_at: null`; School Bus runs still become `ended` at their end time) | Finished group, red mark |
+| 4 | Any other action on a missed run | `ended` → `trip_missed` | Refresh |
+| 5 | `GET /driver/earnings` `days[].runs[].status`, statement | + `missed`, `amount` null | Show "Missed"; not paid |
+
+"Completed by your office" follows with V7-A3 / L1.
+
 ## 21/12/2026 — API-ISSUES #50: driver status (v8 note) is built
 
 `#50` was written against `a921dba`; the status message is in `5eea223` (V6-B1, section below). Not on staging until the next

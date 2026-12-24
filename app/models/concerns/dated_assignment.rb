@@ -54,6 +54,6 @@ module DatedAssignment
   private
 
   def start_not_too_early
-    errors.add(:starts_on, "can go back up to 1 month, to #{self.class.min_start.strftime('%-d %b %Y')}") if starts_on < self.class.min_start
+    errors.add(:starts_on, "can go back up to 1 month, to #{Company.date_text(self.class.min_start)}") if starts_on < self.class.min_start
   end
 end

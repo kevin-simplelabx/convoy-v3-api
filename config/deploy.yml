@@ -20,6 +20,11 @@ proxy:
   app_port: 80
   healthcheck:
     path: /up
+  # Largest request body: 50 MB (413 above it). The biggest legit request is the public booking form, about 26 MB
+  # (5 files x 5 MB + JSON); other uploads are 10 MB each (ApplicationUploader).
+  buffering:
+    requests: true
+    max_request_body: 52_428_800
 
 # GitHub Container Registry (private package ghcr.io/kevin-simplelabx/convoy-v3-api): the staging server builds and pushes
 # (bin/deploy), the servers pull straight from GitHub. Token: classic PAT with write:packages in .kamal/registry_token.

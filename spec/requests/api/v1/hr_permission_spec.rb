@@ -26,7 +26,7 @@ RSpec.describe "HR permission" do
     get roles_api_v1_users_path
     expect(json.dig(:data, :permissions)).to include(id: "hr", label: "HR & Driver Pay")
     roles = json.dig(:data, :roles)
-    expect(roles.find { |r| r[:id] == "hradmin" }).to include(name: "HR Admin", tag: "Driver pay and HR matters", permissions: %w[hr])
+    expect(roles.find { |r| r[:id] == "hradmin" }).to include(name: "HR Admin", tag: "Driver pay and HR matters", permissions: %w[dash hr])
     expect(roles.select { |r| r[:id].start_with?("fin") }.flat_map { |r| r[:permissions] }).not_to include("hr")
   end
 end

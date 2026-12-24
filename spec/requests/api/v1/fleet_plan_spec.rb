@@ -151,9 +151,9 @@ RSpec.describe "Plan settings, goals, parking and depots" do
       expect(json.dig(:data, :fixed)).to include(total: "3416.67", own: false, band: "s")
       expect(json.dig(:data, :fixed, :parts).map { [ it[:key], it[:source], it[:reason] ] })
         .to eq([ %w[instalment standard not_enough_records], %w[insurance standard not_enough_records], %w[road_tax standard not_enough_records] ])
-      expect(json.dig(:data, :fixed, :parts, 0)).to include(band: "s", window_months: 3, note: "Standard for up to 15 seats · not enough records yet")
+      expect(json.dig(:data, :fixed, :parts, 0)).to include(band: "s", window_months: 3, note: "Standard for up to 15 seats | not enough records yet")
       expect(json.dig(:data, :per_km, :energy)).to include(energy_type: "diesel", rate: "0.35", source: "standard", reason: "not_enough_records",
-                                                          note: "diesel standard for up to 15 seats · not enough records yet")
+                                                          note: "diesel standard for up to 15 seats | not enough records yet")
       expect(json.dig(:data, :per_km, :maintenance)).to include(rate: "0.08", source: "standard", window_days: 182)
       get api_v1_fleet_plan_vehicle_goals_path(f[:big])
       expect(json[:data]).to include(size: "b", target: "10000.0", stretch: "12000.0")
@@ -172,7 +172,7 @@ RSpec.describe "Plan settings, goals, parking and depots" do
       get api_v1_fleet_plan_vehicle_goals_path(f[:bus])
       parking = json.dig(:data, :fixed, :parts).find { it[:key] == "parking" }
       expect(parking).to include(amount: "90.0", source: "records", reason: nil, note: "From this bus's records, last 3 months a month")
-      expect(json.dig(:data, :fixed, :parts).find { it[:key] == "insurance" }).to include(source: "standard", reason: "records_off", note: "Standard for up to 15 seats · Use records is off")
+      expect(json.dig(:data, :fixed, :parts).find { it[:key] == "insurance" }).to include(source: "standard", reason: "records_off", note: "Standard for up to 15 seats | Use records is off")
       expect(json.dig(:data, :per_km, :maintenance)).to include(source: "records", km_window: 2000, visits: 1, rate: (218.to_d / 2000).round(4).to_s,
                                                                note: "from this bus's maintenance records, 2,000 km in 6 months")
       expect(json.dig(:data, :records_summary)).to eq(from_records: 2, lines: 6)

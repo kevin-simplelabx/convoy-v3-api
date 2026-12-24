@@ -9,7 +9,8 @@ with_company("SD") do
   [
     { email: "planner@simpledrive.sg", name: "Priya Nair", permissions: preset["planner"], schools: [ school ].compact },
     { email: "opsmgr@simpledrive.sg", name: "Daniel Koh", permissions: preset["opsmgr"] },
-    { email: "viewer@simpledrive.sg", name: "Aisha Rahman", permissions: [], status: :suspended },
+    { email: "viewer@simpledrive.sg", name: "Aisha Rahman", permissions: preset["viewer"], status: :suspended },
+    { email: "accounts@simpledrive.sg", name: "Siti Aminah", permissions: %w[finance finview] }, # no Company Dashboard
     { email: "left@simpledrive.sg", name: "Kelvin Ong", permissions: preset["fleet"], deleted: true }
   ].each do |attrs|
     user = User.find_or_initialize_by(email: attrs[:email])

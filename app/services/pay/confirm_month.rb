@@ -30,7 +30,7 @@ module Pay
     # Why the month can't be confirmed yet, or nil.
     def self.blocker(out)
       return "#{out.month.strftime('%B %Y')} is already confirmed" if out.confirmed
-      return "The month can be confirmed from #{out.month.next_month.strftime('%-d %b %Y')}" if out.month.next_month > Date.current
+      return "The month can be confirmed from #{Company.date_text(out.month.next_month)}" if out.month.next_month > Date.current
       return "No pay scheme assigned. Pick one in Drivers" if out.result.parts.none?(&:scheme)
 
       held = out.runs.count { |r| r.status == "issue" }

@@ -92,6 +92,10 @@ class Company < ApplicationRecord
   # regions only for letters and digits.
   normalizes :uen, with: ->(v) { Uen.normalize(v)&.delete(" ") }
 
+  before_validation do
+    %i[ops_phone ops_whatsapp].each { self[it] = PhoneNormalizer.free(self[it], region: country) if will_save_change_to_attribute?(it) }
+  end
+
   validates :name, presence: true
   validates :code, presence: true, uniqueness: true, format: { with: /\A[A-Z0-9]{2,6}\z/ }
   validates :short_name, length: { maximum: 12 }
@@ -156,6 +160,11 @@ class Company < ApplicationRecord
 
   # A date in the company's Date Format (messages written by the server; the front end formats its own).
   def format_date(date) = date&.strftime(DATE_PATTERNS.fetch(date_format))
+
+  # The same for code with no company record at hand: the current tenant's format (dmy without one).
+  def self.date_text(date, company = ActsAsTenant.current_tenant)
+    company ? company.format_date(date) : date&.strftime(DATE_PATTERNS["dmy"])
+  end
 
   # A time of day (minutes) in the company's Time Format.
   def format_time(minutes)

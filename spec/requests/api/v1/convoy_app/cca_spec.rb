@@ -80,7 +80,7 @@ RSpec.describe "Convoy App CCA bus" do
     expect(d[:schools].sole).to include(name: "St. Stephen's School")
     expect(d).to include(price: "8.0", days: [ 2, 4 ], days_text: "Tue and Thu", week_of: "2027-01-18", week_text: "Week of Mon 18 Jan", can_pay: true, credit: nil)
     expect(d[:rule]).to eq("Tue and Thu. Book next week by Saturday 23:59 and pay to confirm. After that, a ride can be added if the bus has a seat.")
-    expect(d[:deadline]).to include(open: true, text: "Book and pay by Sat 16 Jan, 23:59 · closes in 3 days", urgent: false)
+    expect(d[:deadline]).to include(open: true, text: "Book and pay by Sat 16 Jan, 23:59 | closes in 3 days", urgent: false)
     expect(Time.zone.parse(d[:deadline][:closes_at])).to eq(Time.zone.local(2027, 1, 16, 23, 59, 59))
     expect(d[:methods].pluck(:key)).to eq(%w[paynow card])
     expect(d[:kids].pluck(:name)).to eq([ "Ethan Tan", "Lucas Tan" ])
@@ -92,10 +92,10 @@ RSpec.describe "Convoy App CCA bus" do
     expect(d).to include(week_of: "2027-01-11", deadline: hash_including(open: false, text: "Closed for changes. A ride can still be added if the bus has a seat."))
     expect(d[:kids].first[:same_days][:shown]).to be(false)
     expect(d[:kids].first[:days].map { [ it[:label], it[:phase], it[:tag] ] }).to eq([ [ "Tue 12 Jan", "past", "Not Booked" ], [ "Thu 14 Jan", "late", nil ] ])
-    expect(d[:kids].first[:days].last).to include(can_pick: true, sub: "After the cut-off · 2 seats left · paid at once")
+    expect(d[:kids].first[:days].last).to include(can_pick: true, sub: "After the cut-off | 2 seats left | paid at once")
 
     api(:get, api_v1_convoy_app_school_path)
-    expect(json.dig(:data, :cca)).to include(title: "CCA Bus · Next Week", booked: false, sub: "Book and pay by Sat 16 Jan, 23:59 · S$8.00 a ride")
+    expect(json.dig(:data, :cca)).to include(title: "CCA Bus | Next Week", booked: false, sub: "Book and pay by Sat 16 Jan, 23:59 | S$8.00 a ride")
   end
 
   it "quotes and pays: credit first, then PayNow or card, never Bank Transfer, one CCA bill per payment" do
@@ -109,9 +109,9 @@ RSpec.describe "Convoy App CCA bus" do
     api(:post, api_v1_convoy_app_cca_payments_path, school_id: f[:school].id, method: "card", picks: [ pick(ethan, "2027-01-19"), pick(ethan, "2027-01-21"), pick(lucas, "2027-01-19") ])
     expect(response).to have_http_status(:created), json.inspect
     expect(json[:data]).to include(rides: 3, paid: "24.48", admin_fee: "0.48", method: "Card")
-    expect(json[:data][:invoice]).to include(period: "CCA Bus · Week of Mon 18 Jan", total: "24.0")
+    expect(json[:data][:invoice]).to include(period: "CCA Bus | Week of Mon 18 Jan", total: "24.0")
     ethan_days = json.dig(:data, :week, :kids).first[:days]
-    expect(ethan_days.map { [ it[:tag], it[:sub] ] }).to eq([ [ "Booked", "Paid 13 Jan 2027 · Card" ], [ "Booked", "Paid 13 Jan 2027 · Card" ] ])
+    expect(ethan_days.map { [ it[:tag], it[:sub] ] }).to eq([ [ "Booked", "Paid 13 Jan 2027 | Card" ], [ "Booked", "Paid 13 Jan 2027 | Card" ] ])
     tenant do
       bill = SchoolBill.sole
       expect(bill).to have_attributes(kind: "cca", family_id: tan.id, total: 24, credit_used: 0, week_of: Date.new(2027, 1, 18))
@@ -139,7 +139,7 @@ RSpec.describe "Convoy App CCA bus" do
     book_lim("2027-01-19", "2027-01-19")
     later(Time.zone.local(2027, 1, 16, 23, 59))
     d = week
-    expect(d[:deadline]).to include(open: true, urgent: true, text: "Book and pay by Sat 16 Jan, 23:59 · closes tonight")
+    expect(d[:deadline]).to include(open: true, urgent: true, text: "Book and pay by Sat 16 Jan, 23:59 | closes tonight")
     expect(d[:kids].first[:days].first).to include(phase: "open", can_pick: true, tag: nil) # the cut-off is not past, so full seats do not matter yet
 
     later(Time.zone.local(2027, 1, 17, 0, 0))
@@ -147,16 +147,16 @@ RSpec.describe "Convoy App CCA bus" do
     expect(d[:deadline]).to include(open: false)
     full, free = d[:kids].first[:days]
     expect(full).to include(phase: "late", can_pick: false, tag: "Full", sub: "No seats left on the CCA bus", seats_left: 0)
-    expect(free).to include(phase: "late", can_pick: true, sub: "After the cut-off · 2 seats left · paid at once")
+    expect(free).to include(phase: "late", can_pick: true, sub: "After the cut-off | 2 seats left | paid at once")
     api(:post, api_v1_convoy_app_cca_payments_path, school_id: f[:school].id, method: "paynow", picks: [ pick(ethan, "2027-01-19") ])
     expect(json.dig(:error, :message)).to eq("The CCA bus on Tue 19 Jan is full")
     api(:post, api_v1_convoy_app_cca_payments_path, school_id: f[:school].id, method: "paynow", picks: [ pick(ethan, "2027-01-21") ])
     expect(response).to have_http_status(:created)
     tenant do
-      expect(SchoolBill.sole.period_label).to eq("CCA Bus · Added Thu 21 Jan")
+      expect(SchoolBill.sole.period_label).to eq("CCA Bus | Added Thu 21 Jan")
       expect(CcaBooking.find_by!(family: tan)).to have_attributes(late: true, method: "PayNow")
     end
-    expect(week[:kids].first[:days].last).to include(tag: "Booked", sub: "Paid 17 Jan 2027 · PayNow · added after the cut-off")
+    expect(week[:kids].first[:days].last).to include(tag: "Booked", sub: "Paid 17 Jan 2027 | PayNow | added after the cut-off")
 
     # Today and the days before can no longer be booked, nor a week further on, nor a day the bus does not run
     api(:post, api_v1_convoy_app_cca_payments_path, school_id: f[:school].id, method: "paynow", picks: [ pick(ethan, "2027-01-26") ])
@@ -175,7 +175,7 @@ RSpec.describe "Convoy App CCA bus" do
     api(:patch, api_v1_convoy_app_cca_booking_not_riding_path(booking), token: @david, not_riding: true)
     expect(json[:data]).to include(id: booking.id, not_riding: true)
     day = week[:kids].first[:days].first
-    expect(day).to include(tag: "Not Riding", tone: "neutral", sub: "Charged · the bus will not wait", not_riding_label: "Riding After All", seats_left: 1)
+    expect(day).to include(tag: "Not Riding", tone: "neutral", sub: "Charged | the bus will not wait", not_riding_label: "Riding After All", seats_left: 1)
 
     # Another family takes the freed seat: Riding After All then needs a seat
     tenant { f[:school].cca_bookings.create!(family: lim, child_name: "Ben Lim", date: "2027-01-19", price: 8, paid_on: "2027-01-12", method: "PayNow", late: true) }
@@ -200,7 +200,7 @@ RSpec.describe "Convoy App CCA bus" do
     kid = week[:kids].first
     expect(kid[:same_days]).to include(on: true, days: [ 2, 4 ])
     expect(kid[:days].pluck(:picked_by_same_days)).to eq([ true, true ])
-    expect(kid[:days].first[:sub]).to eq("S$8.00 · picked by Same Days Every Week")
+    expect(kid[:days].first[:sub]).to eq("S$8.00 | picked by Same Days Every Week")
     expect(week[:kids].last[:same_days][:on]).to be(false)
     expect(week(tab: "this")[:kids].first[:days].pluck(:picked_by_same_days)).to eq([ false, false ])
 

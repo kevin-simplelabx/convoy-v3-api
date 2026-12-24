@@ -2,6 +2,38 @@
 
 Changes to calls the app already uses. Newest first.
 
+## 24/12/2026 — Booking route path (V7-F1)
+
+`POST /app/bookings` (and estimate) take `vias: [{ lat, lng }]` on each of `days[].trips[].points[]` / `back_points[]`: the waypoints of the dragged route path to the next point (white dots; Reset Path = `[]`). `GET /app/bookings/:id` `trips[].points[]` returns `vias`, and `back_points[]` (own way back only) now also `lat`, `lng` and `vias`. Booking Again (copy) keeps them. Rules: [bookings.md](bookings.md).
+
+## 23/12/2026 — Phone numbers (V7-G4)
+
+Every mobile field takes any country (country picker). Singapore needs 8 digits starting with 8 or 9; other countries need a full number (422 "Enter the full mobile number with its country code"). `display` is formatted per country; masked numbers read "+60 **** 789". The booking contact accepts any country and the `contact_phone_format` text changed.
+
+## 23/12/2026 — Wording (V7-M1)
+
+Booking status label "Declined". All server-built labels, lines and push titles use " | " instead of " · " (do not split or match on "·"). Cancellation money and booking-change dates that come from the OS follow the company date format.
+
+## 23/12/2026 — A child with no bus (V7-N1)
+
+No new endpoint or field; values and texts change.
+
+| # | What to change | Doc |
+| --- | --- | --- |
+| 1 | `can_track` (School page, Bus Information) is now also `false` when the route has no bus yet. Hide Track Bus when it is false | school § 2 |
+| 2 | A child on no route: `next_bus_date: null`, legs "Not on a route yet". Home can show "Ethan has no morning route yet" / "… have …", followed by another child's next-step card | school § 2, home § 1 |
+| 3 | A Home `school_bus` card whose route has no bus has `open.kind: "school"`; Activity gives `bus_info` instead of `live` | home § 1, § 3 |
+| 4 | Alert `chip` is `track_bus` only when `target` is `live` (null on the afternoon leg or without a bus) | home § 4 |
+| 5 | A stop with no time: `time: null`, `main` "Pick-up" / "Drop-off"; child status "Pick-up, time to be confirmed"; no dangling separators | school § 2, child § 9 |
+| 6 | Live Tracking `stops` can have fewer than four rows and `vehicle` can be null; do not assume four | home § 6 |
+
+## 23/12/2026 — Run state `missed` (V7-A1)
+
+New value. Docs: [shuttles.md](shuttles.md), [home.md](home.md).
+
+- Shuttle timings (`state`, `status.key`), Activity rows, the Home shuttle badge and Track Buses (`state`) can be `missed` / "Missed": the driver
+  did not start the bus within 2 hours of its start. Treat it like `ended` (past, no live map).
+
 ## 21/12/2026 — Booking vehicle types: ranges and VIP (V6-A3)
 
 Not breaking (new fields). Doc: [bookings.md](bookings.md).

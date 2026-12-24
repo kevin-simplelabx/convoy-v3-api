@@ -59,7 +59,7 @@ in full:
 | `luggage_on`, `luggage_cabin`, `luggage_medium`, `luggage_large`, `luggage_extra_large`, `luggage_oversized` | Luggage by size. **Flat**, the same names as the request and Convoy OS (no nested `luggage`) |
 | `own_way_back` | Two Way: `true` when the way back has its own points, `false` when it is the way there reversed; always a boolean (`false` for other kinds) |
 | `contact_name`, `contact_phone`, `note` | Contact on the Day (else "The coordinator"), Note to the Driver |
-| `points`, `back_points` (`[{ name, address, lat, lng, use, note }]`) | Route: Pick-up, Stop n, Drop-off (way back for Two Way) |
+| `points`, `back_points` (`[{ name, address, lat, lng, use, note, vias }]`) | Route: Pick-up, Stop n, Drop-off (way back for Two Way). `vias` = the dragged path's waypoints (V7-F1): `vias` = the waypoints of the dragged route path between this point and the next one of the same way: `[{ "lat": 1.31, "lng": 103.81 }]` (up to 25; `[]` or missing = Reset Path, the road the router picks; the last point has none). Send every point with its `vias` on each save: the points are rebuilt, and a point that moved (or was added, removed, reordered) drops the `vias` of its own leg and of the point before it unless the same save sends new ones for that leg. A way back without its own points (the way there reversed) has no `vias`. Sent with New Booking and kept on the trip; they reach the Scheduler trip on approval |
 | `vehicles [{ vehicle_type_id, name, seats, count }]`, `seats_requested` | "2 x 13-seater", "26 seats for 20 passengers" |
 | `estimate_lines`, `estimate_amount` | Estimate lines and total |
 | `buses` | Bus Assigned: plates; empty and `confirmed` → "Not yet. <company> assigns it after confirming" |
@@ -84,7 +84,7 @@ Each booking also has `approval` (the client's own approval: progress, who it wa
 | --- | --- |
 | Open the form | `GET /portal/bookings/form` |
 | Live estimate and approval preview (on every change, debounced) | `POST /portal/bookings/estimate { booking }` (nothing saved) |
-| Service For › Add New Customer (main contractors) | `POST /portal/end_customers { name }` → `{ id, name }` (the same name, any case, is reused) |
+| Service For › Add New Customer (main contractors) | `POST /portal/end_customers { name }` → `{ id, name }` (the same name, any case, is reused; it goes on the client's End Customer list, not into Managed Clients) |
 | Submit for Approval / Send to <company> | `POST /portal/bookings { booking }` → `201`, the booking (§ 3) + `approval` |
 
 Only `can.book` roles (not Finance roles). `GET /portal/bookings/form`:

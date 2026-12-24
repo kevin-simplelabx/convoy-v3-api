@@ -15,6 +15,7 @@
 #  discarded_at       :datetime
 #  email              :string
 #  kind               :string           default("company"), not null
+#  managed            :boolean          default(TRUE), not null
 #  name               :string           not null
 #  on_time_allowance  :integer          default(3), not null
 #  payment_terms_days :integer
@@ -25,25 +26,34 @@
 #  updated_at         :datetime         not null
 #  app_account_id     :bigint
 #  company_id         :bigint           not null
+#  main_contractor_id :bigint
+#  operator_id        :bigint
 #  rate_card_id       :bigint
 #
 # Indexes
 #
-#  index_clients_on_app_account_id                      (app_account_id)
-#  index_clients_on_company_id                          (company_id)
-#  index_clients_on_company_id_and_code                 (company_id,code) UNIQUE
-#  index_clients_on_company_id_and_name_not_individual  (company_id,name) UNIQUE WHERE ((discarded_at IS NULL) AND ((kind)::text <> 'individual'::text))
-#  index_clients_on_discarded_at                        (discarded_at)
-#  index_clients_on_rate_card_id                        (rate_card_id)
-#  index_clients_one_individual_per_account             (company_id,app_account_id) UNIQUE WHERE ((app_account_id IS NOT NULL) AND (discarded_at IS NULL))
+#  index_clients_end_customer_name           (main_contractor_id, lower((name)::text)) UNIQUE WHERE ((main_contractor_id IS NOT NULL) AND (discarded_at IS NULL))
+#  index_clients_managed_name                (company_id, lower((name)::text)) UNIQUE WHERE (managed AND (discarded_at IS NULL) AND ((kind)::text <> 'individual'::text))
+#  index_clients_on_app_account_id           (app_account_id)
+#  index_clients_on_company_id               (company_id)
+#  index_clients_on_company_id_and_code      (company_id,code) UNIQUE
+#  index_clients_on_discarded_at             (discarded_at)
+#  index_clients_on_main_contractor_id       (main_contractor_id) WHERE (main_contractor_id IS NOT NULL)
+#  index_clients_on_operator_id              (operator_id) WHERE (operator_id IS NOT NULL)
+#  index_clients_on_rate_card_id             (rate_card_id)
+#  index_clients_one_individual_per_account  (company_id,app_account_id) UNIQUE WHERE ((app_account_id IS NOT NULL) AND (discarded_at IS NULL))
 #
 # Foreign Keys
 #
 #  fk_rails_...  (app_account_id => app_accounts.id) ON DELETE => nullify
 #  fk_rails_...  (company_id => companies.id)
+#  fk_rails_...  (main_contractor_id => clients.id)
+#  fk_rails_...  (operator_id => operators.id)
 #  fk_rails_...  (rate_card_id => rate_cards.id)
 #
 # A Managed Client: a company, an individual, or a transport company that gives us work (we are the sub-contractor).
+# V7-R2: an End Customer (whom a transport-company client serves) is also a row here, with `main_contractor_id` and
+# `managed = false` until Add as Client. Lists of clients use `managed` (ClientPolicy::Scope does by default).
 class Client < ApplicationRecord
   include TenantScoped
   audited
@@ -52,7 +62,16 @@ class Client < ApplicationRecord
 
   has_many :sites, class_name: "ClientSite", dependent: :destroy, inverse_of: :client
   has_many :contacts, -> { kept.order(:name) }, class_name: "ClientContact", dependent: :destroy, inverse_of: :client
-  has_many :end_customers, class_name: "ClientEndCustomer", dependent: :destroy, inverse_of: :client
+  # End Customers: the main contractor's own list (kept rows; a removed one in use is discarded, not deleted).
+  belongs_to :main_contractor, class_name: "Client", optional: true, inverse_of: :end_customers
+  has_many :end_customers, -> { kept }, class_name: "Client", foreign_key: :main_contractor_id,
+           dependent: :restrict_with_error, inverse_of: :main_contractor
+  # Rows of the main contractor tagged with this End Customer (client_end_customer_id).
+  has_many :end_customer_contacts, class_name: "ClientContact", foreign_key: :client_end_customer_id, dependent: :delete_all, inverse_of: :client_end_customer
+  has_many :end_customer_sites, class_name: "ClientSite", foreign_key: :client_end_customer_id, dependent: :nullify, inverse_of: :client_end_customer
+  # V7-R1: the trips this client is a party of (client, End Customer or school).
+  has_many :trip_parties, dependent: :restrict_with_error, inverse_of: :client
+  has_many :end_customer_bookings, class_name: "Booking", foreign_key: :client_end_customer_id, dependent: :restrict_with_error, inverse_of: :client_end_customer
   has_many :pickup_points, class_name: "ClientPickupPoint", dependent: :destroy, inverse_of: :client
   has_many :bookings, dependent: :restrict_with_error
   # Its own cancellation policy (Managed Clients > Cancellation Policy, Own Policy); none = the company's.
@@ -67,6 +86,9 @@ class Client < ApplicationRecord
   has_many :email_domains, class_name: "ClientEmailDomain", dependent: :delete_all, inverse_of: :client
   has_many :teams, class_name: "ClientTeam", dependent: :delete_all
   belongs_to :rate_card, optional: true
+  # V7-G1 (Q8): a transport-company client's own Managed Operator record, which receives the commission we pay it
+  # (Operator Payments source commission) and holds its payment details.
+  belongs_to :operator, optional: true, inverse_of: :clients
   has_many :bill_funds, -> { kept.order(:position, :name) }, class_name: "ClientBillFund", inverse_of: :client
   # Convoy App: the person an Individual client was made for (Personal bookings; one per company).
   belongs_to :app_account, optional: true
@@ -74,9 +96,13 @@ class Client < ApplicationRecord
   # Client Portal › Logo and Colour: the logo (with its width / height for the strip) and a colour line.
   mount_uploader :brand_logo, BrandLogoUploader
 
+  normalizes :phone, with: PhoneNormalizer::FREE
+
   enum :kind, { company: "company", individual: "individual", transport_company: "transport_company" }, validate: true
 
-  accepts_nested_attributes_for :sites, :end_customers, :pickup_points, allow_destroy: true
+  accepts_nested_attributes_for :sites, :pickup_points, allow_destroy: true
+
+  scope :managed, -> { where(managed: true) }
 
   before_validation :assign_code, on: :create
   normalizes :email, with: ->(v) { v.to_s.strip.downcase.presence }
@@ -87,7 +113,10 @@ class Client < ApplicationRecord
 
   # Individuals may share a name (two people called Tan Wei Ming book personally).
   validates :name, presence: true
-  validates :name, uniqueness: { scope: :company_id, conditions: -> { kept.where.not(kind: "individual") } }, unless: :individual?
+  validates :name, uniqueness: { scope: :company_id, case_sensitive: false, conditions: -> { kept.managed.where.not(kind: "individual") } },
+                   if: -> { managed? && !individual? }
+  validates :name, uniqueness: { scope: :main_contractor_id, case_sensitive: false, conditions: -> { kept }, message: "is already on the list" },
+                   if: :main_contractor_id?
   validates :code, presence: true, uniqueness: { scope: :company_id }
   validates :email, format: { with: URI::MailTo::EMAIL_REGEXP }, allow_blank: true
   validates :uen, format: { with: Uen::FORMAT, message: Uen::MESSAGE }, allow_nil: true
@@ -96,6 +125,9 @@ class Client < ApplicationRecord
   validates :payment_timing, inclusion: { in: BookingPayments::TIMINGS.keys }, allow_nil: true
   validates :brand_color, format: { with: /\A#\h{6}\z/, message: "Enter the colour as a hex code like #004F59" }, allow_nil: true
   validate :individual_reachable
+  validate :main_contractor_valid, if: -> { main_contractor_id? && will_save_change_to_main_contractor_id? }
+  validate :operator_valid, if: -> { operator_id? && will_save_change_to_operator_id? }
+  validates :main_contractor, presence: { message: "is needed for an End Customer" }, unless: :managed?
 
   before_save :measure_brand_logo, if: :brand_logo_changed?
 
@@ -113,6 +145,12 @@ class Client < ApplicationRecord
   # Main contractor: the trips we run for them are sub-contracted.
   def main_contractor? = transport_company?
 
+  # A row of a main contractor's End Customer list (managed or not).
+  def end_customer? = main_contractor_id.present?
+
+  # Something points to this End Customer, so Remove discards it instead of deleting it.
+  def end_customer_in_use? = trip_parties.exists? || end_customer_bookings.exists?
+
   # What stops Delete Client: trips still running (not deleted, not ended) and bookings still open (waiting or approved).
   def delete_blockers(today = Date.current)
     trips_left = trips.kept.running_on(today).count
@@ -129,6 +167,18 @@ class Client < ApplicationRecord
 
   def measure_brand_logo
     self.brand_logo_ratio = brand_logo.present? ? BrandLogoUploader.ratio(brand_logo) : nil
+  end
+
+  def main_contractor_valid
+    if main_contractor_id == id || !main_contractor&.main_contractor?
+      errors.add(:main_contractor, "must be a transport company client")
+    end
+  end
+
+  def operator_valid
+    return errors.add(:operator, "is only for a transport company client (it receives the commission)") unless transport_company?
+
+    errors.add(:operator, "must be a named operator on file") if operator.nil? || operator.discarded? || operator.name_unknown?
   end
 
   def individual_reachable

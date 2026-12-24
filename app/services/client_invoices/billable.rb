@@ -1,4 +1,11 @@
 # Client Invoices: what can be billed, by billing entity [client_id, own-billing site_id or nil].
+# Who is billed (V7-R1): the trip's billed parties (trip_parties.billed: the client, the End Customer with Bill To V7-G1, or
+# a School Run's Who Do You Bill? V7-G2). A run is billed once per party (client_invoice_line_runs unique on run + client);
+# with one billed party a run already on an invoice for anyone is not offered again, so runs invoiced before Bill To changed
+# stay with the old party (R1-6). V7-G2 split: each party is billed its share of the run (Trips::PayerSplit, own invoice,
+# line run split_share); a school closed that day is skipped (it pays nothing); a run billed whole before the trip was
+# split (split_share false) stays with that party and is not offered to the others. The site is the trip's own-billing
+# site when it belongs to that party.
 # Month mode (Ready to Invoice): runs of the month up to today. Trip mode (Invoice Now): every run of one trip, also future.
 # A run is billed when it has a client price, no issue raised (month mode) and is not on an invoice that is not void.
 # Cancellation fees (V3 F1, replacing the late-cancellation cut-off):
@@ -16,9 +23,24 @@ module ClientInvoices
   class Billable < ApplicationService
     # A cancellation fee to bill: a run (occ) or a booking cancellation item; trip: the Scheduler trip it belongs to (nil
     # for a booking trip that never got one); amount before GST when prices are quoted before GST.
-    Fee = Struct.new(:occ, :item, :trip, :date, :start_time, :trip_label, :amount, :text, :hours_before, keyword_init: true) do
+    Fee = Struct.new(:occ, :item, :trip, :date, :start_time, :trip_label, :amount, :text, :hours_before, :split, keyword_init: true) do
       def trip_id = trip&.id
       def line_text = "#{Cancellations.fee_line(date, start_time, text)}#{" (#{trip.title})" if trip&.title.present?}"
+    end
+
+    # A run billed to one party: the run (delegated) with that party's amount as its price; split = one share of a split
+    # run (V7-G2).
+    class BillRun < SimpleDelegator
+      attr_reader :party, :price, :split
+
+      def initialize(occ, party, price, split: false)
+        super(occ)
+        @party = party
+        @price = price
+        @split = split
+      end
+
+      def occ = __getobj__
     end
 
     Entity = Struct.new(:client, :site, :bill, :fees, :blocked, keyword_init: true) do
@@ -41,13 +63,22 @@ module ClientInvoices
       @policies = {}
       entities = {}
       runs = scope.to_a
-      billed = ClientInvoiceLineRun.where(active: true, occurrence_id: runs.map(&:id)).pluck(:occurrence_id, :occurrence_date).to_set
+      billed, whole = billed_clients(runs)
+      @context = context_for(runs)
+      splits = {}
       runs.each do |occ|
-        next if billed.include?([ occ.id, occ.date ])
+        split = splits[occ.trip_id] ||= Trips::PayerSplit.new(occ.trip, @context)
+        done = billed[[ occ.id, occ.date ]] || []
+        next if done.any? && (!split.split? || whole.include?([ occ.id, occ.date ]))
 
-        site = occ.trip&.client_site
-        site = nil unless site&.own_billing?
-        classify(entity(entities, occ.client, site), occ)
+        split.call(occ.price, occ.date).each do |part|
+          party = part.party
+          next if part.closed || done.include?(party.client_id) || (@client_id && party.client_id != @client_id)
+
+          site = occ.trip.client_site
+          site = nil unless site&.own_billing? && site.client_id == party.client_id
+          classify(entity(entities, party.client, site), BillRun.new(occ, party, part.amount, split: split.split?))
+        end
       end
       fee_items.each do |item|
         booking = item.cancellation.booking
@@ -64,10 +95,27 @@ module ClientInvoices
 
     def entity(list, client, site) = list[[ client.id, site&.id ]] ||= Entity.new(client:, site:, bill: [], fees: [], blocked: [])
 
+    # [{ [occurrence_id, date] => [client_id, ...] } on an invoice that is not void, Set of runs billed whole (not as a share)].
+    def billed_clients(runs)
+      rows = ClientInvoiceLineRun.where(active: true, occurrence_id: runs.map(&:id)).pluck(:occurrence_id, :occurrence_date, :client_id, :split_share)
+      [ rows.group_by { |id, date, _, _| [ id, date ] }.transform_values { |list| list.map(&:third) },
+        rows.reject(&:last).to_set { |id, date, _, _| [ id, date ] } ]
+    end
+
+    # Calendars for the closed-school check of split School Runs (none loaded when no trip is split).
+    def context_for(runs)
+      split = runs.select { it.trip.school_run? && it.trip.billed_parties.size > 1 }
+      return nil if split.empty?
+
+      dates = split.map(&:date)
+      Calendars::Context.for(ActsAsTenant.current_tenant || split.first.trip.company, from: dates.min, to: dates.max)
+    end
+
     def scope
-      s = TripOccurrence.visible.without_dry_runs.where.not(client_id: nil).includes({ client: { cancellation_policy: :tiers } }, trip: [ :client_site, :booking_trip ]).chronological
+      s = TripOccurrence.visible.without_dry_runs.where.not(client_id: nil).where.not(trip_id: nil)
+                        .includes(trip: [ :client_site, :booking_trip, { parties: { client: { cancellation_policy: :tiers } } } ]).chronological
       s = s.where.not(trip_id: Trip.joins(booking_trip: :booking).where(bookings: { payer: "self" }).select(:id))
-      s = s.where(client_id: @client_id) if @client_id
+      s = s.where(trip_id: TripParty.billed.where(client_id: @client_id).select(:trip_id)) if @client_id
       return s.where(trip_id: Trip.joins(:booking_trip).where(booking_trips: { booking_id: @booking.id }).select(:id)).where(date: ..@today) if @booking
 
       s = s.where.not(trip_id: Trip.joins(booking_trip: { booking: :client }).where("#{Booking::TIMING_SQL} IN (?)", skipped_timings).select(:id))
@@ -101,6 +149,7 @@ module ClientInvoices
       s.where(trip_date: @month..[ @month.end_of_month, @today ].min)
     end
 
+    # occ: a BillRun (the run, priced for its party).
     def classify(e, occ)
       if occ.cancelled?
         fee = cancel_fee(occ)
@@ -117,17 +166,19 @@ module ClientInvoices
     # Hours before the start the run was cancelled, rounded ("cancelled 3 h before").
     def self.hours_before(occ) = occ.cancelled_at && [ ((occ.starts_at - occ.cancelled_at) / 3600.0).round, 0 ].max
 
-    # A run the client cancelled: the fee by the client's policy now, measured from when it was cancelled.
+    # A run the client cancelled: the fee by the billed party's policy now, on its share of the price (V7-R1, cinv.js:154),
+    # measured from when it was cancelled.
     def cancel_fee(occ)
       return unless occ.cancelled_by_client? && occ.cancelled_at && occ.price.to_d.positive?
       return if occ.trip&.booking_trip&.cancelled? # cancelled from the booking: billed from its cancellation
 
-      policy = @policies[occ.client_id] ||= Cancellations::Policy.for_client(occ.client)
+      client = occ.party.client
+      policy = @policies[client.id] ||= Cancellations::Policy.for_client(client)
       f = Cancellations.fee_for(policy.tiers, date: occ.date, time: occ.start_time, price: Cancellations.incl(occ.price, @gst), confirmed: true, at: occ.cancelled_at)
       return unless f.fee.positive?
 
-      Fee.new(occ:, trip: occ.trip, date: occ.date, start_time: occ.start_time, trip_label: occ.trip_label, amount: Cancellations.excl(f.fee, @gst),
-              text: f.text, hours_before: self.class.hours_before(occ))
+      Fee.new(occ: occ.occ, trip: occ.trip, date: occ.date, start_time: occ.start_time, trip_label: occ.trip_label, amount: Cancellations.excl(f.fee, @gst),
+              text: f.text, hours_before: self.class.hours_before(occ), split: occ.split)
     end
   end
 end

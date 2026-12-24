@@ -1,10 +1,16 @@
 # The Family Bills card of Collections (port of fiColVals) for one billing period of a year: who pays (parents get one
 # bill per family; a school paying per rider or per bus gets one bill, to its Managed Client), the periods to pick, the
-# last draft (when, by whom, what it left out) or when Convoy will draft, and the period's bills, drafts first.
+# last draft (when, by whom, what it left out) or when Convoy will draft, and the period's bills, drafts first, paged in
+# SQL (page, limit; `paging` = { page, limit, count, pages } for the response's meta).
 module SchoolBills
   class Board < ApplicationService
-    def initialize(year, index: nil, q: nil, today: Date.current)
+    NAME = "COALESCE(NULLIF(school_bills.bill_to, ''), (SELECT f.name FROM families f WHERE f.id = school_bills.family_id), (SELECT sc.name FROM schools sc WHERE sc.id = school_bills.school_id))".freeze
+
+    def initialize(year, index: nil, q: nil, page: nil, limit: nil, today: Date.current)
       @year = year
+      @page = [ page.to_i, 1 ].max
+      @limit = limit.to_i.clamp(1, 500) if limit.present?
+      @limit ||= 50
       @school = year.school
       @index = index
       @q = q.to_s.strip.downcase.presence
@@ -22,9 +28,11 @@ module SchoolBills
       settings = FinanceSetting.current
       due = SchoolBills.due_on(@school.policy_versions.in_use_on(@today), start)
       run = SchoolBillRun.includes(:drafted_by).find_by(school: @school, academic_year: @year, period_index: i)
-      bills = SchoolBill.where(school: @school, academic_year: @year, kind: "period", period_index: i).includes(:family, :lines).to_a
-      shown = bills.select { @q.nil? || [ it.to_name, it.bill_to_code, *it.lines.filter_map(&:child_name) ].compact.any? { |v| v.downcase.include?(@q) } }
-                   .sort_by { [ it.issued? ? 1 : 0, it.to_name.to_s ] }
+      bills = SchoolBill.where(school: @school, academic_year: @year, kind: "period", period_index: i)
+      total, drafts, issued, amount = bills.pick(Arel.sql("COUNT(*)"), Arel.sql("COUNT(*) FILTER (WHERE status = 'draft')"),
+                                                 Arel.sql("COUNT(*) FILTER (WHERE status = 'issued')"), Arel.sql("COALESCE(SUM(total), 0)"))
+      pager = Pagy.new(count: searched(bills).count, page: @page, limit: @limit)
+      shown = searched(bills).includes(:family, :lines).order(Arel.sql("(school_bills.status = 'issued')"), Arel.sql(NAME), :id).offset(pager.offset).limit(pager.limit)
       payer = { "parents" => "family", "school" => "school", "bus" => "bus" }[table.payer]
       client = @school.client
       { on: true, payer:, academic_year_id: @year.id, period_index: i,
@@ -33,13 +41,23 @@ module SchoolBills
         bill_to: payer == "family" ? nil : { managed_client: client && { id: client.id, name: client.name }, linked: client.present? },
         run: run && { drafted_at: run.drafted_at, by: run.drafted_by&.name || "Convoy", auto: run.auto, label: run.label, due_on: run.due_on,
                       skipped: run.skipped, unlinked: run.unlinked },
-        counts: { bills: bills.size, drafts: bills.count(&:draft?), issued: bills.count(&:issued?), amount: bills.sum(0.to_d, &:total).round(2) },
-        can_issue: bills.any?(&:draft?) && (payer == "family" || client.present?),
+        counts: { bills: total, drafts:, issued:, amount: amount.to_d.round(2) },
+        can_issue: drafts.positive? && (payer == "family" || client.present?),
         settings: { draft_days: settings.school_bill_draft_days, start_rule: settings.school_bill_start_rule },
-        rows: shown.first(150).map { row(it) }, more: [ shown.size - 150, 0 ].max }
+        rows: shown.map { row(it) }, paging: { page: pager.page, limit: pager.limit, count: pager.count, pages: pager.pages } }
     end
 
     private
+
+    # A draft's name, code or a child on its lines.
+    def searched(scope)
+      return scope unless @q
+
+      scope.where(<<~SQL.squish, q: "%#{SchoolBill.sanitize_sql_like(@q)}%")
+        #{NAME} ILIKE :q OR school_bills.bill_to_code ILIKE :q
+        OR EXISTS (SELECT 1 FROM school_bill_lines l WHERE l.school_bill_id = school_bills.id AND l.child_name ILIKE :q)
+      SQL
+    end
 
     def period_label(table, periods, months, j)
       m = "#{FareTables::MONTHS[months[j].month - 1]} #{months[j].year}"

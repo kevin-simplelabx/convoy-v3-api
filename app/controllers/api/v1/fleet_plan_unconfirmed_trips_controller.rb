@@ -53,7 +53,7 @@ module Api
       def save(record, status)
         attrs = permitted_attributes(record)
         raise ApplicationService::Error, "That bus is no longer in use" if attrs[:vehicle_id].present? && !Vehicle.kept.exists?(attrs[:vehicle_id])
-        raise ApplicationService::Error, "That client is not one of yours" if attrs[:client_id].present? && !Client.kept.exists?(attrs[:client_id])
+        raise ApplicationService::Error, "That client is not one of yours" if attrs[:client_id].present? && !Client.kept.managed.exists?(attrs[:client_id])
 
         record.update!(attrs)
         @saved_keys = [ FleetPlan::Unconfirmed.key_for(record.id) ]

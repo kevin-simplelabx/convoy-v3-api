@@ -59,7 +59,7 @@ module Plans
         txt = "#{@c[:session]} from #{fmt(d)}: #{verb ? "#{verb} #{res[:label]}, #{res[:stop]}" : 'off the route'}"
         SchoolPlanChange.create!(school_plan: tgt, bus_request: @request, from_date: d, rid: @c[:rid], op: @c[:op], text: txt, created_at: Time.current)
         n = SchoolPlanChange.where(school_plan_id: tgt.id).count
-        tgt.update!(name: "#{base(tgt.name)} · from #{fmt(d)} · #{n} #{n == 1 ? 'change' : 'changes'}")
+        tgt.update!(name: "#{base(tgt.name)} | from #{fmt(d)} | #{n} #{n == 1 ? 'change' : 'changes'}")
         out = { ok: true, txt:, impact: res[:impact] || [], plans: touched.uniq }
       end
       Plans.resync(*out[:plans]) if out[:ok]
@@ -68,8 +68,9 @@ module Plans
 
     private
 
-    def fmt(d) = d.strftime("%d/%m/%Y")
-    def base(name) = name.split(" · from ").first
+    def fmt(d) = Company.date_text(d)
+    # Also strips the older "·" form of names already saved.
+    def base(name) = name.split(/ [|·] from /).first
 
     # The plan in use from the date: a copy with its routes, stops, riders, vehicles and prices; the original ends the day before.
     def split(cur, d)

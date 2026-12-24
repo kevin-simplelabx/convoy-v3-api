@@ -31,6 +31,7 @@ module Users
       raise Error, "Only a Super Admin can make a Super Admin" if owner && !@user.owner? && !@actor.owner?
 
       perms = @params.key?(:permissions) ? Array(@params[:permissions]).map(&:to_s).uniq : @user.permissions
+      perms = User::DEFAULT_PERMISSIONS if @user.new_record? && !@params.key?(:permissions)
       full = owner || (User::PERMISSIONS - perms).empty?
       if @user.id == @actor.id && @actor.can?(:users) && !(full || perms.include?("users"))
         raise Error, "You can't remove your own Users permission"

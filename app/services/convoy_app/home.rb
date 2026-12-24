@@ -104,16 +104,16 @@ module ConvoyApp
         here = out.count { Bookings::Track.state(it, @now)[:state] == "here" }
         badge = today && st == "live" ? (here == out.size ? "All buses here" : "#{here} of #{out.size} buses here") : card[:status_label]
         n = trip.vehicles_count
-        { kind: "booking", icon: "directions_bus", label: "Booking · #{acc.tc} · #{booking.number}", badge:, tone: card[:tone],
-          depart: { time: trip.start_time_hm, text: "#{today ? 'Depart today' : "Depart #{trip.date.strftime('%a %-d %b')}"} · #{trip.out_points.first&.name}" },
-          arrive: { time: nil, text: "Arrive · #{trip.out_points.last&.name}" },
-          foot: [ card[:title], "#{n} #{n == 1 ? 'bus' : 'buses'}", "#{trip.pax.to_i + trip.adults.to_i} pax", (trip.return_time_hm && "return #{trip.return_time_hm}") ].compact.join(" · "),
+        { kind: "booking", icon: "directions_bus", label: "Booking | #{acc.tc} | #{booking.number}", badge:, tone: card[:tone],
+          depart: { time: trip.start_time_hm, text: "#{today ? 'Depart today' : "Depart #{trip.date.strftime('%a %-d %b')}"} | #{trip.out_points.first&.name}" },
+          arrive: { time: nil, text: "Arrive | #{trip.out_points.last&.name}" },
+          foot: [ card[:title], "#{n} #{n == 1 ? 'bus' : 'buses'}", "#{trip.pax.to_i + trip.adults.to_i} pax", (trip.return_time_hm && "return #{trip.return_time_hm}") ].compact.join(" | "),
           open: { kind: st == "live" ? "track" : "booking", booking_id: booking.id }, occurrence_ids: runs.for(trip).map(&:id) }
       end
     end
 
     def no_booking_card(acc)
-      { kind: "booking_none", icon: "directions_bus", label: "Bookings · #{acc.org}", title: "No upcoming bookings",
+      { kind: "booking_none", icon: "directions_bus", label: "Bookings | #{acc.org}", title: "No upcoming bookings",
         sub: "Book buses for excursions, learning journeys, camps and events. Your approver signs off, then #{acc.tc} confirms.",
         foot: "New Booking", open: { kind: "new_booking", account: acc.key } }
     end
@@ -123,19 +123,21 @@ module ConvoyApp
       return [] unless household
 
       buses = Parents::MorningBuses.call(household)
-      return buses.map { bus_card(it) } if buses.any?
+      cards = buses.map { bus_card(it) }
+      return cards if buses.any?(&:route)
 
       kids = household.dependants.to_a
       if kids.empty?
-        return [ { kind: "school_message", icon: "school", label: "School Bus · #{household.name}", title: "Add your children",
+        return [ { kind: "school_message", icon: "school", label: "School Bus | #{household.name}", title: "Add your children",
                    sub: "Then apply for the bus when their school opens its application window.", foot: "Add a Child", open: { kind: "add_child" } } ]
       end
 
+      # "No route yet" cards keep the next step of another child (request, first invoice) below them.
       waiting = Parents::Page.new(member).call[:children].find { it[:action] }
-      return [] unless waiting
+      return cards unless waiting
 
-      [ { kind: "school_message", icon: "school", label: "School Bus · #{waiting.dig(:company, :name) || 'Application'}", badge: waiting.dig(:badge, :label),
-          tone: waiting.dig(:badge, :tone), title: "#{waiting[:name]} · #{waiting.dig(:school, :name)}", sub: waiting[:line], who: [ { name: waiting[:name] } ],
+      cards + [ { kind: "school_message", icon: "school", label: "School Bus | #{waiting.dig(:company, :name) || 'Application'}", badge: waiting.dig(:badge, :label),
+          tone: waiting.dig(:badge, :tone), title: "#{waiting[:name]} | #{waiting.dig(:school, :name)}", sub: waiting[:line], who: [ { name: waiting[:name] } ],
           foot: waiting.dig(:action, :label) || "School Bus", open: waiting[:action] } ]
     end
 
@@ -144,11 +146,11 @@ module ConvoyApp
       day = bus.today? ? nil : bus.date.strftime("%a %-d %b")
       if bus.route.nil?
         names = bus.no_route.map(&:first_name).join(" and ")
-        return { kind: "school_message", icon: "school", label: "School Bus · #{co}", title: "#{names} has no morning route yet",
+        return { kind: "school_message", icon: "school", label: "School Bus | #{co}", title: "#{names} #{bus.no_route.one? ? 'has' : 'have'} no morning route yet",
                  sub: "#{co} adds the stop and times once the route is planned.", foot: "School Bus", open: { kind: "school" } }
       end
       if bus.kids.empty?
-        return { kind: "school_message", icon: "school", label: "School Bus · #{co}", title: "No pick-up #{day ? "on #{day}" : 'this morning'}",
+        return { kind: "school_message", icon: "school", label: "School Bus | #{co}", title: "No pick-up #{day ? "on #{day}" : 'this morning'}",
                  sub: "#{bus.off.map { it[:dependant].first_name }.join(' and ')} marked not required.", foot: "School Bus", open: { kind: "school" } }
       end
 
@@ -156,12 +158,13 @@ module ConvoyApp
         live = Parents::Live::Detail.new(bus, @now).call[:bus]
         first = bus.kids.first
         off = bus.off.map { it[:dependant].first_name }
-        { kind: "school_bus", icon: "school", label: "School Bus · #{co} · #{bus.route.title}", badge: day || live[:status][:label], tone: live[:status][:tone],
+        { kind: "school_bus", icon: "school", label: "School Bus | #{co} | #{bus.route.title}", badge: day || live[:status][:label], tone: live[:status][:tone],
           changed: live[:change].present?, late_minutes: live[:late_minutes],
-          depart: { time: first[:stop]&.scheduled_time_hm, text: "Pick-up · #{first[:stop]&.name}" },
-          arrive: { time: bus.route.end_time_hm, text: "Arrive · #{bus.school.name}" }, who: bus.kids.map { { name: it[:dependant].name } },
-          foot: [ bus.names.join(" and "), live.dig(:vehicle, :plate), (off.any? ? "#{off.join(', ')} not required" : nil) ].compact.join(" · "),
-          open: { kind: "live", bus: bus.key }, occurrence_ids: [ live[:occurrence_id] ].compact }
+          depart: { time: first[:stop]&.scheduled_time_hm, text: "Pick-up | #{first[:stop]&.name}" },
+          arrive: { time: bus.route.end_time_hm, text: "Arrive | #{bus.school.name}" }, who: bus.kids.map { { name: it[:dependant].name } },
+          foot: [ bus.names.join(" and "), live.dig(:vehicle, :plate), (off.any? ? "#{off.join(', ')} not required" : nil) ].compact.join(" | "),
+          # No bus on the route yet: nothing to track, so the card opens the School Bus page.
+          open: live[:vehicle] ? { kind: "live", bus: bus.key } : { kind: "school" }, occurrence_ids: [ live[:occurrence_id] ].compact }
       end
     end
 
@@ -174,7 +177,7 @@ module ConvoyApp
         trip = usual.present? && Shuttles.trips(employer, today).find_by(id: usual.trip_id)
         run = trip && trip.runs.find { it.id == usual.run_id }
         unless run
-          next { kind: "shuttle_message", icon: "commute", label: "Shuttle · #{co}", title: "Pick your usual shuttle",
+          next { kind: "shuttle_message", icon: "commute", label: "Shuttle | #{co}", title: "Pick your usual shuttle",
                  sub: "Choose your route, timing and stop once. Up Next then shows your next run.", foot: "Choose My Usual Shuttle",
                  open: { kind: "shuttle_usual", employer_id: employer.id } }
         end
@@ -185,16 +188,22 @@ module ConvoyApp
         states = occs.reject(&:cancelled?).map { Portal::RunState.call(it, @now) }
         live = states.any? { Portal::RunState.on_road?(it) }
         badge = { "cancelled" => "Cancelled today", "bus" => "Different bus today", "driver" => "Relief driver today" }[worst] ||
-                (live ? "On the way" : (states.any? && states.all?("ended") ? "Completed" : "Scheduled"))
+                (live ? "On the way" : ended_badge(states))
         stops = trip.stops_in(run.direction)
         board = stops.find { it.id == usual.stop_id } || stops.first
         plate = occs.reject(&:cancelled?).first&.vehicle&.plate
-        { kind: "shuttle", icon: "commute", label: "Shuttle · #{co} · #{trip.title}", badge:, tone: worst == "cancelled" ? "danger" : (worst || live ? "warning" : "neutral"),
-          depart: { time: run.start_time_hm, text: "Board · #{board&.name_in(run.direction)}" },
-          arrive: { time: nil, text: "Alight · #{stops.last&.name_in(run.direction)}" },
-          foot: [ Shuttles::DIRECTIONS[run.direction], plate ].compact.join(" · "),
+        { kind: "shuttle", icon: "commute", label: "Shuttle | #{co} | #{trip.title}", badge:, tone: worst == "cancelled" ? "danger" : (worst || live ? "warning" : "neutral"),
+          depart: { time: run.start_time_hm, text: "Board | #{board&.name_in(run.direction)}" },
+          arrive: { time: nil, text: "Alight | #{stops.last&.name_in(run.direction)}" },
+          foot: [ Shuttles::DIRECTIONS[run.direction], plate ].compact.join(" | "),
           open: { kind: "shuttle_route", employer_id: employer.id, route_id: trip.id }, occurrence_ids: occs.map(&:id) }
       end
+    end
+
+    def ended_badge(states)
+      return "Scheduled" unless states.any? && states.all? { Portal::RunState.over?(it) }
+
+      states.all?("missed") ? "Missed" : "Completed"
     end
 
     def tiles(employers, bookings)
@@ -207,7 +216,7 @@ module ConvoyApp
       else "Set up"
       end
       [ { key: "school_bus", label: "School Bus", caption: school_caption, on: household.present?, badge: due.positive? ? due : nil },
-        { key: "shuttles", label: "Shuttles", caption: employers.any? ? employers.map { it.json[:mark] }.join(" · ") : "By employer", on: employers.any?, badge: nil },
+        { key: "shuttles", label: "Shuttles", caption: employers.any? ? employers.map { it.json[:mark] }.join(" | ") : "By employer", on: employers.any?, badge: nil },
         { key: "bookings", label: "Bookings", caption: bookings.any? ? "#{bookings.size} upcoming" : "Book a bus", on: true, badge: changed.positive? ? changed : nil },
         { key: "discover", label: "Discover", caption: "Coming soon", on: false, badge: nil } ]
     end

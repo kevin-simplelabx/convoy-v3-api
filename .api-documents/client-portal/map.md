@@ -13,7 +13,7 @@ may run for other clients the rest of the day). Poll every 20–30 s while the p
   "activities": [ { "key": "am", "label": "AM", "count": 3, "on_road": 1 }, { "key": "shuttles", "label": "Shuttles", "count": 13, "on_road": 2 } ],
   "activity": "am",
   "schools": [ { "id": 2, "name": "Bright Steps (Punggol)", "lat": 1.4043, "lng": 103.902 } ],
-  "counts": { "scheduled": 7, "on_the_way": 1, "started": 1, "ended": 4 },
+  "counts": { "scheduled": 7, "on_the_way": 1, "started": 1, "ended": 4, "missed": 0 },
   "runs": [ … ] } }
 ```
 
@@ -25,7 +25,7 @@ may run for other clients the rest of the day). Poll every 20–30 s while the p
   list always agree. **School Bus runs have no On the way**: they are `scheduled` until the bus starts, `started` while
   on the road, `ended` once arrived. Bookings and Shuttles also use `on_the_way` (the driver started, or 30 minutes before
   the start when there is no Driver app).
-- **Trip States** counters filter the list: Started, On the way, Scheduled, Ended (`state` of each run).
+- **Trip States** counters filter the list: Started, On the way, Scheduled, Ended, Missed (`state` of each run; `missed` = a Bookings / Shuttles run nobody started within 2 hours of its start, V7-A1).
 - A run with no Driver app events (no `arrived_at` / `departed_at` on its stops) goes `started` at its start and `ended`
   at its planned end by the clock.
 

@@ -52,7 +52,7 @@ module ConvoyApp
     def route(identity)
       clients = ActsAsTenant.without_tenant do
         ClientEmailDomain.where(domain: identity.domain).where.not(status: "declined")
-                         .where(client_id: Client.kept.company.select(:id), company_id: Company.active.select(:id))
+                         .where(client_id: Client.kept.managed.company.select(:id), company_id: Company.active.select(:id))
                          .order(:id).pluck(:company_id, :client_id).uniq(&:first)
       end
       return clients.map { |company_id, client_id| { company_id:, client_id: } } if clients.any?

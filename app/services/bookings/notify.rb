@@ -29,7 +29,7 @@ module Bookings
       event = BookingEvent.create!(booking: @booking, booking_trip: @trip, kind: @kind, message: @message, actor_name: @actor, occurred_at: @at)
       self.class.email_users(@kind).each do |user|
         NotificationEmail.create!(user:, booking_event: event, to: user.email, subject: "#{SUBJECTS[@kind]}: #{@booking.number}",
-                                  body: "#{@message}\n\nBooking #{@booking.number} | #{@booking.client.name}")
+                                  body: "#{@message}\n\nBooking #{@booking.number} | #{@booking.customer_name}")
       end
       event
     end

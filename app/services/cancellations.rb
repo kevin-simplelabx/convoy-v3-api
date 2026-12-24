@@ -23,6 +23,11 @@ module Cancellations
 
     def on? = on
     def added? = on && mode != "incl"
+    # A price as it is before GST (prototype gstOf(x).sub): prices quoted incl. GST lose their GST part, else unchanged.
+    def before_gst(amount)
+      a = Cancellations.r2(amount)
+      on && mode == "incl" ? Cancellations.r2(a - Cancellations.r2(a * rate / (100 + rate))) : a
+    end
   end
 
   # fee (incl. GST), tier (nil = free), text ("50%, less than 48 hours before"), free, hours (whole hours before pick-up).
@@ -38,7 +43,7 @@ module Cancellations
   module_function
 
   def r2(x) = x.to_d.round(2)
-  def money(x) = "S$#{ActiveSupport::NumberHelper.number_to_delimited(format('%.2f', r2(x)))}"
+  def money(x) = MailFormat.money(r2(x))
   def hours_text(h) = h == 1 ? "1 hour" : "#{h} hours"
 
   # A price as the customer pays it: GST added when on and prices are quoted before GST.

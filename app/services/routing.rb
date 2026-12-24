@@ -12,6 +12,15 @@ module Routing
     {}
   end
 
+  # The parameters a school's new route plans start from: the company's saved ones, else (none saved) the school's route
+  # rules from Set Up School Bus (prototype schRuleParams), else none (the engine's defaults).
+  def school_defaults(school)
+    saved = RoutingSetting.first&.params
+    return saved if saved.present?
+
+    school.route_rule&.engine_params(defaults) || {}
+  end
+
   # The engine's bus types (cached from the routing service); none when it cannot be reached.
   def types
     Client.current.meta["types"] || []

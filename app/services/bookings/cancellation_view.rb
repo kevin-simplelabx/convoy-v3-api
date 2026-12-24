@@ -17,7 +17,7 @@ module Bookings
           ids: waiting.map(&:id), requested_by_name: waiting.first.requested_by_name, requested_at: waiting.first.requested_at,
           source: waiting.first.source, trips_count: waiting.sum { it.items.size }, policy_fee: waiting.sum(0.to_d, &:policy_fee),
           text: "#{waiting.first.requested_by_name} asked to cancel #{n_trips(waiting.sum { it.items.size })} on " \
-                "#{waiting.first.requested_at.strftime('%-d %b %Y')} in #{where(waiting.first.source)}. " \
+                "#{Company.date_text(waiting.first.requested_at.to_date, booking.company)} in #{where(waiting.first.source)}. " \
                 "Policy fee #{money(waiting.sum(0.to_d, &:policy_fee), gst.on?)}. The trips stay booked until #{company || 'the company'} confirms."
         } : nil,
         log: booking.cancellations.sort_by { [ it.cancelled_at || it.requested_at, it.id ] }.reverse.map { entry(it, internal:, company:) }
@@ -86,7 +86,7 @@ module Bookings
       else
         tier = i.confirmed ? i.tier_text : "Free, not confirmed yet"
         { status: "cancelled", policy_fee: i.policy_fee, fee: i.final_fee, tier:,
-          text: "Cancelled #{row.cancelled_at.strftime('%-d %b %Y')} by #{row.cancelled_by_name}. Cancellation fee #{money(i.final_fee, gst)} (#{tier})" \
+          text: "Cancelled #{Company.date_text(row.cancelled_at.to_date)} by #{row.cancelled_by_name}. Cancellation fee #{money(i.final_fee, gst)} (#{tier})" \
                 "#{", policy fee #{Cancellations.money(i.policy_fee)}" if i.final_fee.to_d < i.policy_fee}" }
       end
     end

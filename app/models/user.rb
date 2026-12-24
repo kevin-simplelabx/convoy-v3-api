@@ -49,26 +49,28 @@ class User < ApplicationRecord
   include Devise::JWT::RevocationStrategies::Allowlist
   include Discard::Model
 
-  PERMISSIONS = %w[users schools plans planview library vehicles finance finview finset vehfin hr].freeze
+  PERMISSIONS = %w[dash users schools plans planview library vehicles finance finview finset vehfin hr].freeze
   PERMISSION_LABELS = {
-    "users" => "Users", "schools" => "Schools & Riders", "plans" => "Stops & Route Plans", "planview" => "View Route Plans",
-    "library" => "Stop Library", "vehicles" => "Vehicles & Attendants", "finance" => "Fares & Billing",
+    "dash" => "Company Dashboard", "users" => "Users", "schools" => "Schools & Riders", "plans" => "Stops & Route Plans", "planview" => "View Route Plans",
+    "library" => "Stop Library", "vehicles" => "Fleet & People", "finance" => "Fares & Billing",
     "finview" => "Finance Dashboard", "finset" => "Finance Settings", "vehfin" => "Vehicle Financials", "hr" => "HR & Driver Pay"
   }.freeze
+  # A new user gets these when none are sent (Add User starts with them ticked).
+  DEFAULT_PERMISSIONS = %w[dash schools plans].freeze
 
   # Settings > Users > Start From a Role (and the View Role Permissions table).
   ROLE_PRESETS = [
     { id: "owner", name: "Super Admin", tag: "Owns the account. Manages Admins", owner: true, permissions: PERMISSIONS },
     { id: "admin", name: "Admin", tag: "Runs the account", permissions: PERMISSIONS },
-    { id: "opsmgr", name: "Operations Manager", tag: "Runs operations, sees the money", permissions: %w[schools plans planview vehicles finview] },
-    { id: "planner", name: "Planner", tag: "Plans and edits routes", permissions: %w[schools plans planview] },
-    { id: "opsexec", name: "Operations Executive", tag: "Views plans, looks after riders", permissions: %w[schools planview] },
-    { id: "libmgr", name: "Library Manager", tag: "Looks after shared stops", permissions: %w[plans library] },
-    { id: "fleet", name: "Fleet Manager", tag: "Vehicles and staff", permissions: %w[vehicles] },
-    { id: "finmgr", name: "Finance Manager", tag: "Runs billing and finance settings", permissions: %w[finance finview finset vehfin] },
-    { id: "finops", name: "Finance Ops", tag: "Bills, payments and pay runs", permissions: %w[finance finview] },
-    { id: "hradmin", name: "HR Admin", tag: "Driver pay and HR matters", permissions: %w[hr] },
-    { id: "viewer", name: "Viewer", tag: "Looks only", permissions: [] }
+    { id: "opsmgr", name: "Operations Manager", tag: "Runs operations, sees the money", permissions: %w[dash schools plans planview vehicles finview] },
+    { id: "planner", name: "Planner", tag: "Plans and edits routes", permissions: %w[dash schools plans planview] },
+    { id: "opsexec", name: "Operations Executive", tag: "Views plans, looks after riders", permissions: %w[dash schools planview] },
+    { id: "libmgr", name: "Library Manager", tag: "Looks after shared stops", permissions: %w[dash plans library] },
+    { id: "fleet", name: "Fleet Manager", tag: "Vehicles and staff", permissions: %w[dash vehicles] },
+    { id: "finmgr", name: "Finance Manager", tag: "Runs billing and finance settings", permissions: %w[dash finance finview finset vehfin] },
+    { id: "finops", name: "Finance Ops", tag: "Bills, payments and pay runs", permissions: %w[dash finance finview] },
+    { id: "hradmin", name: "HR Admin", tag: "Driver pay and HR matters", permissions: %w[dash hr] },
+    { id: "viewer", name: "Viewer", tag: "Looks only", permissions: %w[dash] }
   ].map(&:freeze).freeze
 
   # Devise without :validatable: the email is unique only among users not deleted (validated below).
@@ -89,7 +91,7 @@ class User < ApplicationRecord
 
   normalizes :email, with: ->(v) { v.to_s.strip.downcase }
   normalizes :display_name, with: ->(v) { v.to_s.squish.presence }
-  normalizes :mobile, with: ->(v) { v.blank? ? nil : Phonelib.parse(v).then { |p| p.valid? ? p.e164 : v.to_s.gsub(/[^\d+]/, "") } }
+  normalizes :mobile, with: ->(v) { v.blank? ? nil : PhoneNormalizer.call(v) }
   normalizes :permissions, with: ->(v) { Array(v).map(&:to_s).uniq }
 
   scope :in_company, ->(company) { where(company:) }

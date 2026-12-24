@@ -90,24 +90,26 @@ module ConvoyApp
         late = not_required? ? 0 : late_minutes
         key, text = if not_required? then [ "not_required", "No bus for you #{part}" ]
         elsif !today? then [ "scheduled", scheduled_text ]
-        elsif on_board? then [ "on_board", am? ? "On the bus · at school about #{hm(school_arrival)}" : "On the bus · home about #{hm(home_at)}" ]
+        elsif on_board? then [ "on_board", [ "On the bus", am? ? about("at school", school_arrival) : about("home", home_at) ].compact.join(" | ") ]
         elsif minutes.nil? then [ "scheduled", scheduled_text ]
         elsif at_stop? || minutes <= 1 then [ "here", "The bus is almost here!" ]
         elsif minutes <= 10 then [ "near", "The bus is #{minutes} min away. Get ready!" ]
-        elsif minutes <= SOON || run&.running? then [ "on_the_way", "Bus on the way · about #{minutes} min" ]
+        elsif minutes <= SOON || run&.running? then [ "on_the_way", "Bus on the way | about #{minutes} min" ]
         else [ "scheduled", scheduled_text ]
         end
-        text += " · running #{late} min late" if late.positive?
+        text += " | running #{late} min late" if late.positive?
         { key:, text:, minutes: today? && !not_required? ? minutes : nil, late_minutes: late }
       end
 
       def time_label
         base = am? ? "Pick-up" : "Bus leaves school"
-        late_minutes.positive? ? "#{base} · usually #{hm(planned_target)}" : base
+        late_minutes.positive? ? "#{base} | usually #{hm(planned_target)}" : base
       end
 
       def where
-        am? ? "At #{stop.name}, to #{school.name}" : "From #{school.name}, home to #{stop.name} around #{hm(planned_home)}"
+        return "At #{stop.name}, to #{school.name}" if am?
+
+        [ "From #{school.name}, home to #{stop.name}", (planned_home && "around #{hm(planned_home)}") ].compact.join(" ")
       end
 
       def vehicle = @vehicle ||= SchoolLeg.vehicle(occ, route, date)
@@ -135,7 +137,7 @@ module ConvoyApp
 
       def bus
         v = vehicle or return nil
-        { plate: v.plate, description: [ SchoolBus.label(route.bus_size(v)), v.seats && "#{v.seats} seats", [ v.make, v.model ].compact_blank.join(" ") ].compact_blank.join(" · "),
+        { plate: v.plate, description: [ SchoolBus.label(route.bus_size(v)), v.seats && "#{v.seats} seats", [ v.make, v.model ].compact_blank.join(" ") ].compact_blank.join(" | "),
           photo: v.decorate.photo_info }
       end
 
@@ -162,13 +164,18 @@ module ConvoyApp
 
       private
 
+      # "home about 14:30"; nil while the stop has no time.
+      def about(what, time) = time && "#{what} about #{hm(time)}"
+
       def at(minutes) = minutes && (date.in_time_zone + minutes.minutes)
 
       def last_drop_off = route.stops.filter_map(&:scheduled_time).max || route.end_time
 
       def scheduled_text
-        what = am? ? "pick-up at #{hm(planned_pickup)}" : "bus leaves school at #{hm(planned_leave)}"
-        today? ? what.upcase_first : "#{day_word} · #{what}"
+        time = planned_target
+        what = am? ? "pick-up" : "bus leaves school"
+        what += time ? " at #{hm(time)}" : ", time to be confirmed"
+        today? ? what.upcase_first : "#{day_word} | #{what}"
       end
     end
   end

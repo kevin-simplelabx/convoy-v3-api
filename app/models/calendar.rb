@@ -55,13 +55,18 @@ class Calendar < ApplicationRecord
   include SyncsOccurrences
 
   has_many :trips, dependent: :restrict_with_error
+  # V7-G2: the schools of School Runs with 2+ schools that follow this calendar.
+  has_many :trip_parties, dependent: :restrict_with_error
 
   after_update_commit if: -> { saved_change_to_observed_holidays? || saved_change_to_morning_time? || saved_change_to_afternoon_time? } do
-    resync_occurrences(trips.kept)
+    resync_occurrences(using_trips)
   end
 
+  # Kept trips that follow the calendar (their own, or one of their schools').
+  def using_trips = Trip.kept.using_calendar(id)
+
   # A calendar in use by a trip can't be deleted.
-  def in_use? = trips.kept.exists?
+  def in_use? = using_trips.exists?
 
   # Fill a school calendar with the MOE holidays.
   def apply_moe_preset!

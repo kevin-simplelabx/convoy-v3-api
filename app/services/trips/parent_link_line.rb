@@ -24,9 +24,8 @@ module Trips
     def points
       trip = @link.trip
       direction = @link.trip_run&.direction || 1
-      vias = trip.route_vias.select { it.direction == direction }.group_by(&:from_position)
       trip.stops_in(direction).flat_map do |s|
-        [ [ s.lat, s.lng ], *Array(vias[s.position]).map { [ it.lat, it.lng ] } ]
+        [ [ s.lat, s.lng ], *s.vias_in(direction).map { it.values_at(:lat, :lng) } ]
       end.filter_map { |lat, lng| [ lat.to_f.round(5), lng.to_f.round(5) ] if lat && lng }
     end
   end

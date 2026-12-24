@@ -124,7 +124,7 @@ module DriverApp
       [ coordinator, requestor,
         ([ "guest", @trip.guest_name, @trip.guest_phone ] if @trip.guest_name.present? && !@trip.guest_is_requestor),
         ([ "main_contractor", @trip.contractor_contact_name, @trip.contractor_contact_phone ] if @trip.contractor_contact_name.present?) ]
-        .compact.map { |role, name, phone, note| { role:, name:, phone:, note: } }
+        .compact.map { |role, name, phone, note| { role:, name:, phone: PhoneNormalizer.display(phone), note: } }
     end
 
     def coordinator_contact
@@ -142,8 +142,8 @@ module DriverApp
       attendant = route.attendant unless route.attendant&.discarded?
       school = route.plan.school
       office = school.client if school.client&.phone.present?
-      [ (attendant && { role: "attendant", name: attendant.name, phone: attendant.phone, note: attendant.notes.presence }),
-        (office && { role: "school_office", name: office.contact_name.presence || school.name, phone: office.phone, note: nil }) ].compact
+      [ (attendant && { role: "attendant", name: attendant.name, phone: PhoneNormalizer.display(attendant.phone), note: attendant.notes.presence }),
+        (office && { role: "school_office", name: office.contact_name.presence || school.name, phone: PhoneNormalizer.display(office.phone), note: nil }) ].compact
     end
 
     def replacement

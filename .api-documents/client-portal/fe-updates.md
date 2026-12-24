@@ -4,6 +4,30 @@ Answers to the front-end's findings (API-ISSUES.md) about the Client Portal, and
 make. Newest first. Each row: the claim, the class, the answer and, for a BE bug, what changed.
 Class: **BE bug** (fixed), **Doc gap** (documented now), **FE answer** (works as designed), **Not valid**. **B** = breaking.
 
+## 24/12/2026 — End Customers are client records (V7-R2)
+
+No change to the Portal calls: `POST /portal/end_customers`, the booking form's `end_customers` and `client_end_customer_id` keep their shape. The ids are new (data moved): re-fetch the form instead of reusing a cached id.
+
+## 24/12/2026 — Booking route path (V7-F1)
+
+`POST /portal/bookings` (and estimate) take `vias: [{ lat, lng }]` on each of `days[].trips[].points[]` / `back_points[]`: the waypoints of the dragged route path to the next point; `[]` or missing = Reset Path. `GET /portal/bookings/:id` `trips[].points[]` / `back_points[]` return `vias`. Rules and what the FE sends: [bookings.md](bookings.md). They reach the Scheduler trip on approval.
+
+## 23/12/2026 — Phone numbers (V7-G4)
+
+Mobile fields have the country picker; `coordinator_phone` and `contact_phone` are answered formatted.
+
+## 23/12/2026 — Wording (V7-M1)
+
+Booking status label "Declined" (value stays `rejected`). Dates in cancellation, payment and invoice text follow the company Date Format; negative amounts are `-S$`.
+
+## 23/12/2026 — Run state `missed` (V7-A1)
+
+New value. Docs: [map.md](map.md), [home.md](home.md).
+
+- `state` of Bookings / Shuttles runs on the Map and of `shuttles_today` can be `missed` (`state_label` "Missed"): the driver did not start
+  the run within 2 hours of its start. Map `counts` gain `missed`. Without the Driver app a run reads `ended` at its planned end, then `missed`
+  at 2 hours. Show the label with the danger tone.
+
 ## 21/12/2026 — Vehicle types by name, ranges and VIP (V6-A3)
 
 Not breaking (new fields). Docs: [bookings.md](bookings.md).

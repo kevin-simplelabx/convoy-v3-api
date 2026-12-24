@@ -6,8 +6,8 @@ class TripOccurrenceDecorator < ApplicationDecorator
   def driver_info(preferred_name: false)
     if driver then { kind: "own", id: driver.id, name: driver.name, phone: driver.phone, photo: driver.decorate.photo_thumb }.merge(preferred(driver, preferred_name))
     elsif operator_driver then { kind: "operator", id: operator_driver.id, name: operator_driver.name, phone: operator_driver.phone, photo: operator_driver.decorate.photo_thumb }.merge(preferred(operator_driver, preferred_name))
-    elsif driver_name.present? then { kind: "replacement", id: nil, name: driver_name, phone: driver_phone, photo: nil }
-    elsif vehicle&.driver_name.present? then { kind: "external", id: nil, name: vehicle.driver_name, phone: vehicle.driver_phone, photo: nil }
+    elsif driver_name.present? then { kind: "replacement", id: nil, name: driver_name, phone: PhoneNormalizer.display(driver_phone), photo: nil }
+    elsif vehicle&.driver_name.present? then { kind: "external", id: nil, name: vehicle.driver_name, phone: PhoneNormalizer.display(vehicle.driver_phone), photo: nil }
     end
   end
 
@@ -32,8 +32,8 @@ class TripOccurrenceDecorator < ApplicationDecorator
   # company's Display Name. Typed names (replacement, external) have no Display Name, so their first name shows.
   def customer_driver_info
     if (d = driver || operator_driver) then { name: d.customer_name, phone: d.phone, photo: d.decorate.customer_photo_thumb }
-    elsif driver_name.present? then { name: driver_name.split.first, phone: driver_phone, photo: nil }
-    elsif vehicle&.driver_name.present? then { name: vehicle.driver_name.split.first, phone: vehicle.driver_phone, photo: nil }
+    elsif driver_name.present? then { name: driver_name.split.first, phone: PhoneNormalizer.display(driver_phone), photo: nil }
+    elsif vehicle&.driver_name.present? then { name: vehicle.driver_name.split.first, phone: PhoneNormalizer.display(vehicle.driver_phone), photo: nil }
     end
   end
 
@@ -45,6 +45,12 @@ class TripOccurrenceDecorator < ApplicationDecorator
   end
 
   def customer = trip ? trip.service_for.presence || client&.name : client&.name
+
+  # Second line of a trip search row: "TID100123 | Client for End Customer".
+  def search_sub
+    names = [ client&.name, trip&.service_for ].compact_blank.uniq.join(" for ")
+    [ trip_label, names ].compact_blank.join(" | ")
+  end
 
   def ends_next_day = end_time >= 1440
   def title = school_route ? school_route.title : trip.title

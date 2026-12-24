@@ -100,10 +100,10 @@ RSpec.describe "Driver app push" do
       end
       expect(response).to have_http_status(:created)
       runs = within_tenant(company) { TripOccurrence.where(trip_id: json.dig(:data, :id)).where(date: [ Date.new(2026, 11, 3), Date.new(2026, 11, 4) ]).order(:date).to_a }
-      expect(fake_push.sent.map { [ it[:body], it[:data].values_at(:kind, :run_id, :run_date) ] }).to contain_exactly(
-        [ "Google Shuttle on today, 08:00. Open it to see the stops.", [ "run_assigned", runs[0].id.to_s, "2026-11-03" ] ],
-        [ "Google Shuttle on tomorrow, 08:00. Open it to see the stops.", [ "run_assigned", runs[1].id.to_s, "2026-11-04" ] ]
-      )
+      # one push for the whole recurring series, not one per date
+      expect(fake_push.sent.map { [ it[:body], it[:data].values_at(:kind, :run_id, :run_date) ] }).to eq([
+        [ "Google Shuttle. First trip Tue 03/11/2026, 08:00. Every weekday | no end date.", [ "run_assigned", runs[0].id.to_s, "2026-11-03" ] ]
+      ])
     end
 
     it "plays the New trip or notice sound (API-ISSUES #46) for new, changed or cancelled trips and Acknowledge notices only" do

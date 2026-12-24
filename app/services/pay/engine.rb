@@ -277,7 +277,7 @@ module Pay
         (row("Counted Towards Guarantee", @basis, text: "#{money(@basis)} of #{money(@g)}") if @has_g),
         (row("Paid on Top of Guarantee", @on_top) if @has_g && @on_top.positive?),
         (row("Guarantee Top-Up", top_up, key: :top_up) if top_up.positive?),
-        (row("Rejection Penalty", nil, text: "Triggered. #{t == 'basic_plus_trips' ? 'No guarantee' : 'Paid as Basic + Trips'}#{@inc ? ', incentives kept' : ', no incentives'}") if @pen)
+        (row("Decline Penalty", nil, text: "Triggered. #{t == 'basic_plus_trips' ? 'No guarantee' : 'Paid as Basic + Trips'}#{@inc ? ', incentives kept' : ', no incentives'}") if @pen)
       ].compact
     end
 
@@ -418,6 +418,6 @@ module Pay
     def by_rate(h) = h.map { |(on_top, rate), units| { rate: rate.round(2), units: units.round(2), on_top: } }.sort_by { |x| -x[:units] }
 
     def num(n) = n.to_d.round(2).to_s("F").delete_suffix(".0")
-    def money(n) = "S$#{format('%.2f', n.to_d.round(2))}"
+    def money(n) = MailFormat.sgd(n)
   end
 end

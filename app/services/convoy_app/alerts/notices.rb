@@ -86,7 +86,7 @@ module ConvoyApp
           setting = Shuttles::AlertSettings.effective(account, trip, Shuttles::UsualOf.new(usuals[account.id]), saved: saved[account.id])
           next unless setting.enabled && setting.notices && (notice.all_runs? || notice.runs.any? { setting.run_ids.include?(it.trip_run_id) })
 
-          base(notice).merge(app_account_id: account.id, kind: "shuttle_notice", title: "Notice · #{trip.title}", trip_id: trip.id,
+          base(notice).merge(app_account_id: account.id, kind: "shuttle_notice", title: "Notice | #{trip.title}", trip_id: trip.id,
                              target: "shuttle_route", target_id: rider.id)
         end, push: notice.push?)
       end
@@ -97,7 +97,7 @@ module ConvoyApp
         return 0 unless booking
 
         ids = Bookings.new(booking:, kind: "notice").accounts
-        Alerts.write(Alerts.rows_for(ids, **base(notice), kind: "trip_notice", title: "Notice · #{notice.trip.title}", trip_id: notice.trip_id,
+        Alerts.write(Alerts.rows_for(ids, **base(notice), kind: "trip_notice", title: "Notice | #{notice.trip.title}", trip_id: notice.trip_id,
                                           target: "booking", target_id: booking.id), push: notice.push?)
       end
 

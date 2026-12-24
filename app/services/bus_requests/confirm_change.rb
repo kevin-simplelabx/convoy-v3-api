@@ -19,7 +19,7 @@ module BusRequests
       raise Error, "Enter the new pick-up point" if @req.kind == "adr" && @stop.empty?
 
       up = @amount > @req.current_fare.to_d
-      when_txt = "from #{@req.effective_on&.strftime('%d/%m/%Y')}"
+      when_txt = "from #{Company.date_text(@req.effective_on)}"
       text = if @req.kind == "adr"
                "New pick-up #{@stop}, S$#{format('%.2f', @amount)} a month #{when_txt}#{up ? '. Waiting for the parent to agree' : '. Applies from the move date'}"
       else

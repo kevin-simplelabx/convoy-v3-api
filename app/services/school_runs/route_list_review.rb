@@ -123,11 +123,14 @@ module SchoolRuns
       am? ? "pu" : "do"
     end
 
+    # Both sides the same way: the file has digits, the saved list E.164.
+    def shown(phone) = PhoneNormalizer.display(PhoneNormalizer.free(phone))
+
     # Changes From the Current List: added, removed, and students whose time, stop or phone changed.
     def changes(groups)
-      now = @trip.outbound_stops.flat_map { |s| s.students.map { |st| [ st.name.downcase, { name: st.name, time: s.scheduled_time_hm, stop: s.name, phone: st.phone } ] } }.to_h
+      now = @trip.outbound_stops.flat_map { |s| s.students.map { |st| [ st.name.downcase, { name: st.name, time: s.scheduled_time_hm, stop: s.name, phone: shown(st.phone) } ] } }.to_h
       stops = groups.map.with_index { |g, k| stop_for(g, k) }
-      fresh = stops.flat_map { |s| s[:rows].map { |r| [ r[:name].downcase, { name: r[:name], time: r[:time], stop: s[:name], phone: r[:phone] } ] } }.to_h
+      fresh = stops.flat_map { |s| s[:rows].map { |r| [ r[:name].downcase, { name: r[:name], time: r[:time], stop: s[:name], phone: shown(r[:phone]) } ] } }.to_h
       changed = (fresh.keys & now.keys).filter_map do |k|
         diff = %i[time stop phone].select { |f| fresh[k][f] != now[k][f] }
         { name: fresh[k][:name], changed: diff, before: now[k].slice(*diff), after: fresh[k].slice(*diff) } if diff.any?

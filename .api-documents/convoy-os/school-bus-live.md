@@ -140,7 +140,9 @@ The bus's GPS track for the map comes from Live Map: `GET /live_map/runs/:id/tra
 
 `GET /schools/:school_id/dashboard?bin=tier|1|2`
 
-`data`: `{ school, finance_allowed, operations }`.
+`data`: `{ school, finance_allowed, setup_wizard, can_continue_setup, operations }`. `setup_wizard` = `{ step, done, total,
+finished, hidden }` of Set Up School Bus (`null` when the school was not added by it); show the Continue Setup strip when it
+is not `finished` / `hidden` and `can_continue_setup` ([school-bus-setup.md § 11](school-bus-setup.md#11-set-up-school-bus)).
 
 **`operations`:**
 

@@ -1,6 +1,6 @@
-# Send / Send N Selected on the Bus Change Notices page and Send in the bell: every pending notice among `ids` (the company's
-# own; others are not found). Returns { sent: [notices], skipped: [ids] }: skipped = not pending any more (already sent,
-# dropped, or closed by Convoy) or unknown.
+# Send / Send N Selected on the Bus Change Notices page and Send in the bell: every pending notice among `ids`, and Don't Send
+# ones whose first run has not started (the company's own; others are not found). One message per person. Returns
+# { sent: [notices], skipped: [ids] }: skipped = already sent, closed by Convoy, over, or unknown.
 module BusChangeNotices
   class SendMany < ApplicationService
     MAX = 200
@@ -15,10 +15,10 @@ module BusChangeNotices
       raise Error, "Pick the notices to send" if @ids.empty?
       raise Error, "Send at most #{MAX} notices at a time" if @ids.size > MAX
 
-      found = BusChangeNotice.where(id: @ids).includes(:trip, :from_vehicle, :to_vehicle).order(:first_run_at).to_a
-      results = found.map { |n| [ n, Deliver.call(notice: n, as: "sent", user: @user, now: @now) ] }
-      sent = results.filter_map { |n, r| n if r&.sent? }
-      { sent:, skipped: @ids - sent.map(&:id) }
+      done = Deliver.call(ids: @ids, as: "sent", user: @user, resend: true, now: @now)
+      ids = done.select(&:sent?).map(&:id)
+      sent = BusChangeNotice.where(id: ids).includes(:trip, :from_vehicle, :to_vehicle, :created_by, :decided_by).order(:first_run_at, :id).to_a
+      { sent:, skipped: @ids - ids }
     end
   end
 end

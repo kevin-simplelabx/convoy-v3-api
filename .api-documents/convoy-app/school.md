@@ -51,11 +51,11 @@ show "Set Up Your Family").
     "school": { "id": 1, "name": "St. Stephen's School" }, "company": { "id": 1, "name": "SimpleDrive", "mark": "SD" },
     "next_bus_date": "2026-11-16", "today": true, "can_track": true,
     "legs": [
-      { "session": "am", "label": "Pick-up", "main": "Pick-up · 06:55", "time": "06:55", "status": "Ended", "tone": "neutral",
+      { "session": "am", "label": "Pick-up", "main": "Pick-up | 06:55", "time": "06:55", "status": "Ended", "tone": "neutral",
         "route": "SSS AM 1", "stop": "Blk 32 Siglap", "school_time": "07:30" },
       { "session": "pm", "label": "Drop-off", "main": "Not on a route yet", "time": null, "status": "Not on a route", "tone": "neutral" } ] } ],
   "children": [ {
-    "dependant_id": 2, "name": "Lucas Tan", "first_name": "Lucas", "meta": "Primary 1 · St. Stephen's School",
+    "dependant_id": 2, "name": "Lucas Tan", "first_name": "Lucas", "meta": "Primary 1 | St. Stephen's School",
     "school": { "id": 40, "name": "St. Stephen's School" },
     "badge": { "label": "Fee Unpaid", "tone": "warning" },
     "line": "Requested 16 Nov 2026 for AY2027, est. S$420.00 a month. SimpleDrive replies within 1 to 2 weeks",
@@ -74,7 +74,10 @@ show "Set Up Your Family").
 - **`riders`** — one card per child on a rider list (today or from a later start), once no first invoice is owed.
   `next_bus_date` is today or the next day with a bus (up to 15 days ahead); when `today` is false show
   "Next bus day · <date>" over the legs. Leg `status`: `Scheduled`, `On the way`, `Ended`, `Not Required` (+ `note`, the
-  reason from Bus Not Required), or `Not on a route` (`main` "Not on a route yet"). **Track Bus** only when `can_track` → Live Tracking `GET /app/school/live` ([home.md § 6](home.md#6-live-tracking-get-appschoollive)).
+  reason from Bus Not Required), or `Not on a route` (`main` "Not on a route yet"). A stop with no time yet gives `time: null`
+  and `main` "Pick-up" / "Drop-off" (no separator). **Track Bus** only when `can_track` → Live Tracking `GET /app/school/live` ([home.md § 6](home.md#6-live-tracking-get-appschoollive)).
+  `can_track` = a morning route today, **with a bus on it**, not Not Required. A child with no route yet, or only a ride
+  home, has `can_track: false`; with no route at all `next_bus_date` is `null` (show the legs without "Next bus day").
   Card tap → [Bus Information](#3-bus-information).
 - **`children`** — every other child: `school { id, name }` (`id` = Convoy's school directory, as on the Household; `null`
   for a typed name not on the list), `badge` (No Bus Yet, Requested, Under Review, Fee Unpaid, Accepted, Waitlisted,
@@ -177,7 +180,7 @@ Same body as Submit without `agree` ([§ 4.3](#43-submit-post-appschoolapply)); 
                   "dropoff": { "home": true, "address": "Blk 412 Bedok North Ave 2, #08-123", "postal": "460412" },
                   "cca": false, "cca_from": null,
                   "estimate": { "shown": true, "amount": "840.0", "fare": "840.0", "cca": null, "cca_per_ride": null, "unit": "semester",
-                                "km": "1.1", "text": "About 1.1 km from school · two ways S$840.00 a semester" } } ],
+                                "km": "1.1", "text": "About 1.1 km from school | two ways S$840.00 a semester" } } ],
   "riders": 1, "total": "840.0", "registration_fee": { "each": "50.0", "total": "50.0" },
   "note": "SimpleDrive reviews in 1 to 2 weeks and sends the final quote. Once accepted, the first invoice is issued here"
 } }
@@ -332,20 +335,20 @@ service", "Pick the date from the calendar".
   "badge": { "label": "Fee Unpaid", "tone": "warning" }, "submitted_at": "2026-11-16T19:41:55.000+08:00",
   "school": { "id": 1, "name": "St. Stephen's School" }, "company": { "id": 1, "name": "SimpleDrive", "mark": "SD" }, "year": "2027",
   "child": { "dependant_id": 2, "name": "Lucas Tan", "first_name": "Lucas" }, "level": "P2", "student_id": null,
-  "service": "both", "service_text": "Two Ways · To School and Home", "cca": false, "cca_from": null,
+  "service": "both", "service_text": "Two Ways | To School and Home", "cca": false, "cca_from": null,
   "start": { "when": "first", "on": "2027-01-04", "text": "From the first school day, 4 Jan 2027" },
   "pickup": { "address": "Blk 412 Bedok North Ave 2, #08-123", "postal": "460412" },
   "dropoff": { "address": "Blk 412 Bedok North Ave 2, #08-123", "postal": "460412" },
   "fare": { "estimate": "420.0", "km": "1.1", "quote": null, "unit": "month", "note": null, "current": null },
   "offer": null, "message": null, "line": "Sent to SimpleDrive on 16 Nov 2026",
-  "timeline": [ { "name": "Requested", "meta": "Submitted 16 Nov 2026 · registration fee unpaid", "state": "done" },
-                { "name": "Under Review", "meta": "Waiting for SimpleDrive to open it · usually 1 to 2 weeks", "state": "current" },
-                { "name": "Accepted", "meta": "Final quote and first invoice issued · pay to confirm", "state": "todo" },
-                { "name": "Active", "meta": "Service starts 4 Jan 2027 · pick-up point and bus shared before then", "state": "todo" } ],
+  "timeline": [ { "name": "Requested", "meta": "Submitted 16 Nov 2026 | registration fee unpaid", "state": "done" },
+                { "name": "Under Review", "meta": "Waiting for SimpleDrive to open it | usually 1 to 2 weeks", "state": "current" },
+                { "name": "Accepted", "meta": "Final quote and first invoice issued | pay to confirm", "state": "todo" },
+                { "name": "Active", "meta": "Service starts 4 Jan 2027 | pick-up point and bus shared before then", "state": "todo" } ],
   "change": null,
   "can": { "withdraw": true, "agree": false, "pay_first_invoice": false, "pay_registration": true },
   "registration_fee": { "paid": false, "amount": "50.0",
-                        "bill": { "id": 22, "number": "INV-2026-000022", "period": "Registration · AY2027", "total": "54.5",
+                        "bill": { "id": 22, "number": "INV-2026-000022", "period": "Registration | AY2027", "total": "54.5",
                                   "due_on": "2026-11-16", "due_at": "2026-11-16T19:41:55.000+08:00", "paid": false } },
   "first_invoice": null }
 ```
@@ -385,7 +388,7 @@ Quick action **Bus Not Required** (`actions.bus_not_required`) and the child car
 on a rider list (`riders` on the School page). The days are saved for the transport company: Convoy OS (Scheduler
 passengers, School Live Ops), the Client Portal and the Driver app show the child as Bus Not Required on those runs (the
 driver sees it on the run's passenger list; nothing is pushed, except for today's afternoon below). The School page leg shows `status: "Not Required"` with
-`note` "Sick · Fever".
+`note` "Sick | Fever".
 
 Rules (enforced by the API):
 - Only **school bus days** of the child: not weekends, public holidays, school holidays, days between terms or other
@@ -421,7 +424,7 @@ Both parameters optional (first riding child; this month). `month` is clamped to
                   "text": "Ethan asked to skip this afternoon's bus. You can set Bus Not Required for this afternoon until 13:50, when the bus leaves school." },
   "upcoming": [
     { "id": 7, "date": "2026-11-04", "label": "Wed 4 Nov", "trip": "am", "trip_label": "Pick-up only", "reason": "sick",
-      "note": "Fever", "meta": "Sick · Fever", "locked": false, "can_remove": true, "closes_at": "2026-11-03T20:00:00.000+08:00",
+      "note": "Fever", "meta": "Sick | Fever", "locked": false, "can_remove": true, "closes_at": "2026-11-03T20:00:00.000+08:00",
       "reported_by": "Rachel Tan" } ],
   "options": {
     "trips": [ { "value": "both", "label": "Both" }, { "value": "am", "label": "Pick-up" }, { "value": "pm", "label": "Drop-off" } ],
@@ -444,7 +447,7 @@ Both parameters optional (first riding child; this month). `month` is clamped to
   | `beyond` | past the 120 days | no |
 
 - `upcoming` = "Upcoming for {first_name}" (today on, every month). `label` is "Today" for today. `locked` = past the
-  cut-off: show the lock ("Past the cut-off") instead of the Remove button. `meta` = the reason line ("Sick · Fever").
+  cut-off: show the lock ("Past the cut-off") instead of the Remove button. `meta` = the reason line ("Sick | Fever").
 - The 20:00 note under the calendar: `cutoff.text`.
 - `today_open` (null unless the child asked and the bus has not left): show `text` above the calendar; when today is
   picked, offer only Drop-off. The parent's alert "{first} asked to skip the afternoon bus today" opens this page
@@ -497,11 +500,11 @@ holidays. Parameters (optional): `school_id` (from `schools`, when the children 
   "days": [
     { "date": "2026-11-09", "kind": "school_holiday", "label": "Mid-term Break", "sub": "School holiday", "bus": "No bus", "today": false },
     { "date": "2026-11-11", "kind": "public_holiday", "label": "Deepavali", "sub": "Public holiday", "bus": "No bus", "today": false },
-    { "date": "2026-11-13", "kind": "changed", "label": "Early Dismissal", "sub": "School ends 11:30 · Prize Giving Day",
+    { "date": "2026-11-13", "kind": "changed", "label": "Early Dismissal", "sub": "School ends 11:30 | Prize Giving Day",
       "bus": "The afternoon bus leaves earlier", "today": false } ],
   "coming_up": [
     { "from": "2026-11-20", "to": "2026-12-24", "kind": "school_holiday", "label": "School Holidays", "sub": "Between terms",
-      "title": "School Holidays · Nov", "range": "20 Nov to 24 Dec 2026", "resumes_on": "2027-01-04",
+      "title": "School Holidays | Nov", "range": "20 Nov to 24 Dec 2026", "resumes_on": "2027-01-04",
       "bus": "No bus. Service resumes Mon 4 Jan 2027" } ],
   "note": "From the school's calendar, kept by SimpleDrive. Afternoon buses move with Early Dismissal; morning buses move with Late Arrival."
 } }
@@ -532,7 +535,7 @@ holidays. Parameters (optional): `school_id` (from `schools`, when the children 
   "companies": [ { "id": 1, "name": "SimpleDrive", "mark": "SD", "phone": "+65 6333 1234", "hours": "Mon to Fri, 06:00 to 19:00",
                    "text": "For anything about today's trip, call the office. The crew is reached through SimpleDrive while driving." } ],
   "crew": [ { "role": "Bus Attendant", "name": "Mdm Rosnah", "phone": "+6591112233", "relief": false, "session": "am",
-              "plate": "SBA3546K", "label": "SBA3546K · morning", "children": [ "Ethan" ] } ],
+              "plate": "SBA3546K", "label": "SBA3546K | morning", "children": [ "Ethan" ] } ],
   "form": {
     "children": [ { "dependant_id": 1, "name": "Ethan Tan", "company_id": 1 } ],
     "trips": [ { "value": "am", "label": "Pick-up" }, { "value": "pm", "label": "Drop-off" }, { "value": "other", "label": "Other" } ],
@@ -563,8 +566,8 @@ Fields: `dependant_id`, `trip` (`am` / `pm` / `other`), `category` (a `form.cate
 ```
 Show the done card "Issue reported · {code}" + `reply`; New Report clears the form. `422`: "Choose the child", "Choose a
 child who rides the school bus", "Choose Pick-up, Drop-off or Other", "Choose what happened", "Add a few details", "Keep the
-details under 2000 characters", or a photo error. The sender gets an inbox line, already read: "Issue reported · IS-0001" ·
-"Bus was late · Ethan Tan · Pick-up. SimpleDrive replies within 1 working day." (`kind: issue_reported`, `target: contact`).
+details under 2000 characters", or a photo error. The sender gets an inbox line, already read: "Issue reported | IS-0001" ·
+"Bus was late | Ethan Tan | Pick-up. SimpleDrive replies within 1 working day." (`kind: issue_reported`, `target: contact`).
 The report is saved for the company (code per company); Convoy OS has no screen for it yet, so no reply arrives for now.
 
 ## 13. Stop Photos

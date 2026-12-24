@@ -4,7 +4,7 @@
 module Api
   module V1
     class FamiliesController < BaseController
-      # GET /schools/:school_id/families?q=&page=
+      # GET /schools/:school_id/families?q=&page=&limit= — paged; meta.counts = families (whole list, the search does not change it) and riders on the list today.
       def index
         school = find_school
         authorize Family
@@ -14,7 +14,8 @@ module Api
         on_list = SchoolRider.of_school_on(school, Date.current).pluck(:rid)
         unlinked = on_list.size - FamilyRider.where(school:, rid: on_list).count
         render json: { data: list.map { row(it, school, names) },
-                       meta: { page: pagy.page, limit: pagy.limit, count: pagy.count, pages: pagy.pages, unlinked_riders: unlinked } }
+                       meta: { page: pagy.page, limit: pagy.limit, count: pagy.count, pages: pagy.pages, unlinked_riders: unlinked,
+                               counts: { families: school.families.count, riders: on_list.size } } }
       end
 
       def show
@@ -117,7 +118,7 @@ module Api
         attrs
       end
 
-      def guardian_row(g) = g.slice(:id, :first_name, :last_name, :name_order, :relationship, :phone, :email, :app_joined_at, :app_joined_how).merge(name: g.name)
+      def guardian_row(g) = g.slice(:id, :first_name, :last_name, :name_order, :relationship, :email, :app_joined_at, :app_joined_how).merge(name: g.name, phone: PhoneNormalizer.display(g.phone))
 
       def row(f, school, names)
         kids = f.family_riders.select { it.school_id == school.id }

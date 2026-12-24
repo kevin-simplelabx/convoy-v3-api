@@ -83,18 +83,18 @@ RSpec.describe "Booking payments" do
     expect(invoice).to have_attributes(status: "issued", issued_on: Date.new(2026, 11, 2), due_on: Date.new(2026, 11, 9), terms_days: 7, issued_by: staff,
                                        client_site_id: nil, period_from: Date.new(2026, 11, 20))
     expect(invoice.lines.map(&:source)).to eq(%w[booking_trip booking_trip])
-    expect(invoice.lines.first).to have_attributes(ref: booking.number, description: "Ad Hoc / Charter, 20 Nov 2026 09:00", details: "Changi to Marina",
+    expect(invoice.lines.first).to have_attributes(ref: booking.number, description: "Ad Hoc / Charter, 20/11/2026 09:00", details: "Changi to Marina",
                                                    amount: first.estimate_amount)
     expect(invoice.total).to eq(((first.estimate_amount + second.estimate_amount) * 1.09).round(2))
     money = ->(x) { Cancellations.money(x) }
     expect(show(booking)).to include(key: "awaiting", label: "Awaiting Payment", tone: "info", can_issue_invoice: false, invoice_id: invoice.id,
-                                     record_payment_open: true, sub: "Invoice #{invoice.number} #{money.(invoice.total)}, due 9 Nov 2026")
+                                     record_payment_open: true, sub: "Invoice #{invoice.number} #{money.(invoice.total)}, due 09/11/2026")
 
     get api_v1_bookings_path(tab: "approved")
     expect(json[:data].find { it[:id] == booking.id }[:payment]).to include(key: "awaiting", label: "Awaiting Payment")
 
     pay(invoice.id, 100)
-    expect(show(booking)).to include(key: "part", label: "Partly Paid", sub: "#{money.(invoice.total - 100)} left on invoice #{invoice.number}, due 9 Nov 2026",
+    expect(show(booking)).to include(key: "part", label: "Partly Paid", sub: "#{money.(invoice.total - 100)} left on invoice #{invoice.number}, due 09/11/2026",
                                      invoice_text: "Invoice #{invoice.number}: #{money.(invoice.total)}, paid S$100.00, #{money.(invoice.total - 100)} to pay")
     pay(invoice.id, invoice.total - 100)
     expect(show(booking)).to include(key: "paid", tone: "success", sub: "Invoice #{invoice.number}", record_payment_open: false)
@@ -126,7 +126,7 @@ RSpec.describe "Booking payments" do
                                      invoices: [ hash_including(id: one.id), hash_including(id: two.id) ])
 
     travel_to Time.zone.local(2026, 11, 3, 9, 0)
-    expect(show(booking)).to include(key: "overdue", tone: "danger", sub: "Invoices #{one.number}, #{two.number} was due 2 Nov 2026")
+    expect(show(booking)).to include(key: "overdue", tone: "danger", sub: "Invoices #{one.number}, #{two.number} was due 02/11/2026")
 
     # Void frees the trips: Issue Invoice again
     post void_api_v1_finance_invoice_path(two)

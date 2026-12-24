@@ -23,7 +23,7 @@ module ConvoyApp
           limits: { days: ::Booking::MAX_DAYS, span_days: ::Booking::MAX_SPAN_DAYS, trips_a_day: ::Booking::MAX_TRIPS_A_DAY,
                     vehicles_a_trip: BookingTrip::MAX_VEHICLES, stops: BookingTrip::MAX_STOPS, short_notice_days: SHORT_NOTICE_DAYS },
           kinds: BookingTrip::KIND_NAMES.map { |k, v| { key: k, label: v } }, disposal_hours: [ 3, 4, 5, 6, 8, 10, 12 ],
-          contact_phone_format: "8 digits starting with 8 or 9" }
+          contact_phone_format: "Singapore: 8 digits starting with 8 or 9. Other countries: with the country code" }
       end
 
       private
@@ -31,7 +31,7 @@ module ConvoyApp
       def client_payer
         user = @account.client_user
         base = ::Portal::BookingForm.call(client_user: user)
-        { key: "client", label: @account.client.name, sub: "Invoiced after the trip · approver signs off", prepaid: false,
+        { key: "client", label: @account.client.name, sub: "Invoiced after the trip | approver signs off", prepaid: false,
           vehicle_types: base[:vehicle_types], funds: @account.client.bill_funds.map { { id: it.id, name: it.name } },
           fund_required: @account.client.bill_funds.any?, sites: base[:sites].map { it.slice(:id, :name) }, site_required: base[:site_required],
           default_po: @account.client.default_po, methods: [], cancellation_policy_text: policy_text(@account.client) }
@@ -49,7 +49,7 @@ module ConvoyApp
         pricer = ::Bookings::Estimate.pricer_for(Bookings.individual_of(@account.app_account))
         types = VehicleType.enabled_for(@account.company).order(:seats, :name).select { pricer&.priced?(it) }
                            .map(&:brief)
-        { key: "self", label: "Pay Myself", sub: @account.personal? ? "Card or PayNow" : "Pay now by card or PayNow · no approval", prepaid: true,
+        { key: "self", label: "Pay Myself", sub: @account.personal? ? "Card or PayNow" : "Pay now by card or PayNow | no approval", prepaid: true,
           vehicle_types: types, funds: [], fund_required: false, sites: [], site_required: false, default_po: nil,
           methods: Bookings.payment_options.map { it.json.merge(fee_text: it.fee_kind == "pct" ? "+#{it.fee.to_s('F').delete_suffix('.0')}% card fee" : "No fee") },
           cancellation_policy_text: policy_text(Bookings.individual_of(@account.app_account)),

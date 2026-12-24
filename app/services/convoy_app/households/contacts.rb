@@ -4,7 +4,6 @@
 module ConvoyApp
   module Households
     class Contacts < ApplicationService
-      MOBILE = /\A\+65[89]\d{7}\z/
       MAX = 50 # contacts per call: picked by hand, never a whole address book (no lookup of who is on Convoy in bulk)
 
       def initialize(household:, contacts:)
@@ -29,7 +28,7 @@ module ConvoyApp
 
       def phone_of(contact)
         phone = AppIdentity.normalize_mobile(contact[:phone])
-        phone if phone.match?(MOBILE)
+        phone if AppIdentity.valid_mobile?(phone)
       end
 
       def taken_ids(account_ids)

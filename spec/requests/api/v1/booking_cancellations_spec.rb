@@ -132,7 +132,7 @@ RSpec.describe "Booking cancellations" do
     sign_in_as(staff)
     get api_v1_booking_path(data[:id])
     expect(json.dig(:data, :cancellation, :request_waiting)).to include(ids: [ request_id ], requested_by_name: "Mo", source: "portal",
-                                                                        text: a_string_starting_with("Mo asked to cancel 1 trip on 2 Nov 2026 in the Client Portal."))
+                                                                        text: a_string_starting_with("Mo asked to cancel 1 trip on 02/11/2026 in the Client Portal."))
     get preview_api_v1_booking_cancellations_path(data[:id]), params: { request_id:, fee_kind: "reduce", amount: 10 }
     expect(json[:data]).to include(title: "Confirm Cancellation", policy_fee: policy_fee.to_s, fee: "10.0", billing: "next_invoice", action: "Confirm Cancellation",
                                    billing_text: "Billed after the trip: the fee goes on Google’s next invoice; the cancelled trips come off.")
@@ -219,7 +219,7 @@ RSpec.describe "Booking cancellations" do
     sign_in_as(staff)
     get api_v1_booking_path(data[:id])
     expect(json.dig(:data, :cancellation, :request_waiting)).to include(
-      trips_count: 2, policy_fee: "30.0", text: a_string_starting_with("Jason Lee asked to cancel 2 trips on 2 Nov 2026 in the office. Policy fee S$30.00")
+      trips_count: 2, policy_fee: "30.0", text: a_string_starting_with("Jason Lee asked to cancel 2 trips on 02/11/2026 in the office. Policy fee S$30.00")
     )
   end
 

@@ -36,7 +36,7 @@ data, and Convoy OS can add an application on a parent's behalf.
 
 | Call | What it does |
 | --- | --- |
-| `GET /schools/:school_id/families?q=&page=` | The list, with search and the count of riders not in a family (`meta.unlinked_riders`) |
+| `GET /schools/:school_id/families?q=&page=&limit=` | The list (50 a page), with search and the count of riders not in a family (`meta.unlinked_riders`); `meta.counts` = `{ families, riders }` of the whole school (the search does not change them) |
 | `POST /schools/:school_id/families` | Add a family: `{ family: { code, name, name_mode }, guardian: { first_name, last_name, relationship, phone, email } }` |
 | `GET /families/:id` | One family, with its guardians and its riders (sessions, dates, the routes they ride) |
 | `PATCH /families/:id` | Change the family: `{ family: { code, name, name_mode } }` |

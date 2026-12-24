@@ -66,4 +66,66 @@ RSpec.describe "External vehicles and the Share Form" do
     expect(response).to have_http_status(:not_found)
     expect(json.dig(:error, :message)).to eq("This link no longer works. Ask for a new one")
   end
+
+  describe "company not known" do
+    let(:company) { create(:company, name: "SimpleDrive", external_vehicle_cap: 10) }
+
+    def unnamed(plate, **extra) = add(plate, company: { name: "" }, **extra)
+    def operator_of(plate) = within_tenant(company) { Vehicle.kept.find_by!(plate:).operator }
+
+    it "gives each bus a record of its own, with make and model, renamed with the plate and reused" do
+      unnamed("pa1x", make: "Toyota", model: "Coaster")
+      expect(response).to have_http_status(:created), json.inspect
+      expect(json[:data]).to include(make: "Toyota", model: "Coaster")
+      expect(json.dig(:data, :operator)).to include(name: "Company Not Known (PA1X)", name_unknown: true)
+      first = json[:data]
+      post external_api_v1_vehicles_path, params: { plate: "PB2X" }, as: :json
+      expect(json.dig(:data, :operator, :id)).not_to eq(first.dig(:operator, :id))
+
+      unnamed("PA1X", vehicle_id: first[:id])
+      expect(json.dig(:data, :operator, :id)).to eq(first.dig(:operator, :id))
+      expect(json.dig(:data, :make)).to eq("Toyota") # make left out: kept
+
+      patch api_v1_vehicle_path(first[:id]), params: { vehicle: { plate: "PA9X" } }, as: :json
+      expect(operator_of("PA9X")).to have_attributes(name: "Company Not Known (PA9X)", name_unknown: true)
+
+      delete api_v1_vehicle_path(first[:id])
+      unnamed("PA9X")
+      expect(json.dig(:data, :operator, :id)).to eq(first.dig(:operator, :id))
+
+      second = within_tenant(company) { Vehicle.kept.find_by!(plate: "PB2X").id }
+      patch api_v1_vehicle_path(second), params: { vehicle: { operator_id: first.dig(:operator, :id) } }, as: :json
+      expect(json.dig(:error, :details, :operator_id)).to eq([ "Operator is the record of another bus. Name that company first" ])
+    end
+
+    it "takes the name on the same record, or moves to the company already on file" do
+      unnamed("PA1X")
+      id, record = json[:data].values_at(:id, :operator).then { [ it.first, it.last[:id] ] }
+      add("PA1X", vehicle_id: id, company: { name: "Kallang Bus" })
+      expect(json.dig(:data, :operator)).to include(id: record, name: "Kallang Bus", name_unknown: false)
+
+      unnamed("PB2X")
+      other = json[:data]
+      add("PB2X", vehicle_id: other[:id], company: { name: "kallang bus" })
+      expect(json.dig(:data, :operator, :id)).to eq(record)
+      expect(within_tenant(company) { Operator.find(other.dig(:operator, :id)) }).to be_discarded
+    end
+
+    it "keeps the company of a named bus when the company is left out of an edit" do
+      add("PA1X")
+      id, record = json.dig(:data, :id), json.dig(:data, :operator, :id)
+      post external_api_v1_vehicles_path, params: { plate: "PA1X", vehicle_id: id }, as: :json
+      expect(json.dig(:data, :operator, :id)).to eq(record)
+    end
+
+    it "takes make and model on the Share Form, where the company is still needed" do
+      get api_v1_external_share_link_path
+      token = json.dig(:data, :token)
+      post api_v1_public_share_form_path(token), params: { submission: { plate: "PA7", driver_name: "Ali", driver_phone: "91234567", make: "Hino", model: "RK8" } }, as: :json
+      expect(json.dig(:error, :message)).to eq("Enter the company you drive for")
+      post api_v1_public_share_form_path(token), params: { submission: { plate: "PA7", driver_name: "Ali", driver_phone: "91234567", company_name: "Ali Bus", make: "Hino", model: "RK8" } }, as: :json
+      get api_v1_external_vehicle_submissions_path
+      expect(json[:data].first).to include(make: "Hino", model: "RK8")
+    end
+  end
 end

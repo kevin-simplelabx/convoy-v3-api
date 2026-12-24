@@ -41,7 +41,7 @@ module SchoolLive
       d = @r.occ.decorate.driver_info
       a = @r.route.attendant
       [ d && { role: "Driver", name: d[:name], phone: d[:phone], photo: d[:photo] },
-        a && { role: "Bus Attendant", name: a.name, phone: a.phone, photo: a.decorate.photo_thumb } ].compact
+        a && { role: "Bus Attendant", name: a.name, phone: PhoneNormalizer.display(a.phone), photo: a.decorate.photo_thumb } ].compact
     end
 
     # What happened so far, newest first: trip started, arrived at each stop, boarded / dropped off there, children not at the

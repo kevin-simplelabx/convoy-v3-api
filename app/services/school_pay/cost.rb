@@ -167,6 +167,6 @@ module SchoolPay
     end
 
     def name_of(seg) = seg[:operator]&.name || (seg[:key] == "own" ? "Our buses" : "Not assigned")
-    def fmt(d) = d.strftime("%d/%m/%Y")
+    def fmt(d) = Company.date_text(d)
   end
 end

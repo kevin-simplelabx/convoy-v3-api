@@ -31,7 +31,7 @@ with_company("SD") do
       })
     end
   end
-  Occurrences::Complete.call
+  complete_past_runs
 
   confirmed = this_month << 2
   unless DriverPayMonth.exists?(driver: eric, month: confirmed)

@@ -19,7 +19,7 @@ module Cancellations
     end
 
     def for_client(client)
-      own = client.cancellation_policy
+      own = client&.cancellation_policy
       return Resolved.new(tiers: own.rules, source: "client", copied: false) if own&.tiers&.any?
 
       company

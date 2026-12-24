@@ -57,6 +57,10 @@ RSpec.describe "Driver app sample accounts seed" do
 
         expect(Driver.where("invited_at > joined_at")).to be_none
         expect(OperatorDriver.where("invited_at > joined_at")).to be_none
+        # the Missed (99zq) and Assigned After Start (99zr) samples; every other past run counts as driven
+        expect(TripOccurrence.missed.joins(:trip).pluck("trips.label", :date))
+          .to contain_exactly([ MISSED_SAMPLE, Date.current - 1 ], [ AFTER_SAMPLE, Date.current - 1 ])
+        expect(TripOccurrence.where(TripOccurrence::AFTER_START_SQL).joins(:trip).pluck("trips.label")).to eq([ AFTER_SAMPLE ])
         expect(Occurrences::Verify.call).to be_empty
       end
     end

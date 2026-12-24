@@ -6,15 +6,20 @@ module Bookings
                 signboard_name pax adults luggage_on luggage_cabin luggage_medium luggage_large luggage_extra_large luggage_oversized
                 contact_name contact_phone note distance_km return_distance_km].freeze
     POINT_FIELDS = %i[name address lat lng use note].freeze
+    # V7-F1: road pins to the next point of the same way, [{ lat, lng }]; empty = the road the router picks (Reset Path).
+    POINT_PERMIT = [ *POINT_FIELDS, { vias: %i[lat lng] } ].freeze
     STANDBY_FIELDS = %i[same location minutes lat lng note].freeze
-    PERMIT = [ *FIELDS, { points: POINT_FIELDS }, { back_points: POINT_FIELDS }, { standby: STANDBY_FIELDS },
+    PERMIT = [ *FIELDS, { points: POINT_PERMIT }, { back_points: POINT_PERMIT }, { standby: STANDBY_FIELDS },
                { return_standby: STANDBY_FIELDS }, { vehicles: %i[vehicle_type_id count] } ].freeze
 
-    def self.call(trip, params) = new(trip, params.to_h.deep_symbolize_keys).call
+    # old_points: the trip's points before this edit (copies, Save deletes the rows first). A leg whose points changed
+    # loses its pins unless the same edit sends new ones.
+    def self.call(trip, params, old_points: []) = new(trip, params.to_h.deep_symbolize_keys, old_points).call
 
-    def initialize(trip, params)
+    def initialize(trip, params, old_points = [])
       @trip = trip
       @params = params
+      @old_points = old_points
     end
 
     def call
@@ -24,6 +29,7 @@ module Bookings
       @trip.hours = nil unless @trip.disposal?
       points("out", @params[:points])
       points("back", @params[:back_points]) if @trip.two_way?
+      clear_stale_paths
       standby("out", @params[:standby])
       standby("back", @params[:return_standby]) if @trip.two_way?
       Array(@params[:vehicles]).each do |v|
@@ -36,7 +42,19 @@ module Bookings
 
     def points(leg, list)
       Array(list).each_with_index do |p, i|
-        @trip.points.build(p.slice(*POINT_FIELDS).merge(leg:, position: i, name: p[:name].to_s.strip, use: p[:use].presence || "both"))
+        @trip.points.build(p.slice(*POINT_FIELDS, :vias).merge(leg:, position: i, name: p[:name].to_s.strip, use: p[:use].presence || "both"))
+      end
+    end
+
+    # Points are rebuilt each save: match the old and new ones by way and position (V7-R6 RoutePath rules).
+    def clear_stale_paths
+      %w[out back].each do |leg|
+        old = @old_points.select { it.leg == leg }.sort_by(&:position)
+        now = @trip.points.select { it.leg == leg }.sort_by(&:position)
+        next if now.empty?
+
+        legs = RoutePath.legs(old)
+        RoutePath.clear_stale(now, now.zip(old).to_h { |n, o| [ n, o && legs[o] ] }.compare_by_identity)
       end
     end
 

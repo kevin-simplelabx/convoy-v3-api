@@ -1,4 +1,4 @@
-# Trip History: every run that has run, was cancelled or was skipped by the calendar, up to today, between two dates
+# Trip History: every run that has run, was missed, was cancelled or was skipped by the calendar, up to today, between two dates
 # (at most MAX_DAYS). Filters are lists (any value matches): client_id[], vehicle_id[], driver[] (names), operator[]
 # (own | none | operator id), kind[], outcome[], on_time[]; needs_look; q; sort (new | old | id | client).
 # #facets gives each filter's values with counts (every other filter applied), as the filter chips show them.
@@ -19,6 +19,7 @@ class TripHistoryQuery
 
   OUTCOME_SQL = <<~SQL.squish.freeze
     CASE trip_occurrences.status WHEN 'skipped' THEN 'skipped'
+      WHEN 'missed' THEN CASE WHEN #{TripOccurrence::AFTER_START_SQL} THEN 'after' ELSE 'missed' END
       WHEN 'cancelled' THEN CASE WHEN trip_occurrences.driver_end = 'skipped' THEN 'skipped_by_driver'
         WHEN trip_occurrences.cancelled_by_client THEN 'cancelled_by_client' ELSE 'cancelled_by_us' END
       ELSE COALESCE(occurrence_corrections.outcome, 'completed') END
@@ -82,7 +83,7 @@ class TripHistoryQuery
 
   def base
     @scope.left_joins(:client, :vehicle, :driver, :operator_driver, :operator, :trip, :correction, :trip_summary, school_route: { plan: :school })
-          .where(date: @from..@to, status: %w[completed cancelled skipped])
+          .where(date: @from..@to, status: %w[completed missed cancelled skipped])
   end
 
   def filtered(skip: nil)

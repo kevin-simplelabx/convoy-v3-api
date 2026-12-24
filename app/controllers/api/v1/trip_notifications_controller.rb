@@ -79,14 +79,21 @@ module Api
         detail = if pending
           left = notice.minutes_left
           [ notice.message, "Tell: #{notice.audience_text.downcase_first}", left && "Trip in #{duration([ left, 1 ].max)}",
-            "Convoy sends it by itself at #{notice.auto_send_at.in_time_zone.strftime('%H:%M')}" ].compact.join(". ")
+            goes_out_text(notice) ].compact.join(". ")
         else
           "#{notice.message}. Told: #{notice.audience_text.downcase_first}"
         end
         { id: "bus_change-#{notice.id}", kind: pending ? "bus_change_pending" : "bus_change_auto",
           message: pending ? "Bus Changes to Tell | #{notice.title}" : "Sent automatically: #{notice.title}", detail:,
           occurred_at: at, unseen: @pref.trips_seen_at.nil? || at > @pref.trips_seen_at, bus_change_notice_id: notice.id, trip_id: notice.trip_id,
-          source: notice.source, first_run_at: notice.first_run_at, minutes_left: notice.minutes_left, auto_send_at: notice.auto_send_at, urgent: notice.urgent }
+          source: notice.source, first_run_at: notice.first_run_at, minutes_left: notice.minutes_left, send_at: notice.send_at, auto_send_at: notice.auto_send_at, urgent: notice.urgent }
+      end
+
+      def goes_out_text(notice)
+        return "Convoy sends it by itself at #{notice.auto_send_at.in_time_zone.strftime('%H:%M')}" unless notice.send_at
+
+        at = notice.send_at.in_time_zone
+        "Goes out #{ActsAsTenant.current_tenant.format_date(at.to_date)} #{at.strftime('%H:%M')}"
       end
 
       def item(occ)

@@ -30,6 +30,7 @@ RSpec.describe "Trip History" do
       runs = TripOccurrence.joins(:trip).where(trips: { title: "Office Shuttle" })
       Occurrences::Edit.new(runs.find_by(date: "2026-10-29"), user).cancel!(by_client: true)
       Occurrences::Edit.new(runs.find_by(date: "2026-10-30"), user).cancel!
+      runs.scheduled.where(starts_at: ..Time.current).find_each { it.update_columns(started_at: it.starts_at) } # driven in the app
       Occurrences::Complete.call
     end
   end

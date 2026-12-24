@@ -57,7 +57,7 @@ module AcademicYears
       raise Error, "#{name} CCA / ASA must be inside AY #{@year.key} (#{span})" if from < @year.starts_on || to > @year.ends_on
     end
 
-    def span = "#{@year.starts_on.strftime('%-d %b %Y')} to #{@year.ends_on.strftime('%-d %b %Y')}"
+    def span = "#{Company.date_text(@year.starts_on)} to #{Company.date_text(@year.ends_on)}"
 
     def date(value, name)
       value.present? ? Date.iso8601(value.to_s) : nil

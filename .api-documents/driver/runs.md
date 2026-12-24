@@ -40,9 +40,9 @@ cards, [vehicle.md § 2](vehicle.md#2-the-switch-vehicle-card-on-drive)). A card
 { "id": 812, "date": "2026-11-03", "start_time": "06:30", "end_time": "07:20",
   "starts_at": "2026-11-03T06:30:00+08:00", "ends_at": "2026-11-03T07:20:00+08:00",
   "trip_label": "TID260921", "title": "SSS AM 1", "label": "AM 1",
-  "kind": "school", "kind_label": "School Bus", "direction": "To School",
+  "kind": "school", "kind_label": "School Bus", "repeat": null, "direction": "To School",
   "client": { "name": "St. Stephen's School", "via": null },
-  "status": "scheduled", "status_label": "Scheduled", "seen": false, "started_at": null, "ended_at": null, "gps_off_at": null, "early_min": null, "late_min": null, "driver_end": null,
+  "status": "scheduled", "status_label": "Scheduled", "seen": false, "assigned_at": "2026-11-01T17:20:00+08:00", "assigned_after_start": false, "started_at": null, "ended_at": null, "gps_off_at": null, "early_min": null, "late_min": null, "driver_end": null, "office_done": null,
   "points_count": 4, "first_point": "Blk 123 Tampines St 11", "last_point": "St. Stephen's School",
   "standby": null, "expected_pax": 13, "requires": "attendance", "contractor": null, "vehicle": { "id": 7, "plate": "PD997M" }, "replaced_by": null, "dry_run": null,
   "time_change": { "from": "07:15", "to": "06:30", "note": "Early dismissal for Sports Day", "by": "Rachel Tan", "at": "2026-11-02T10:02:00+08:00" } }
@@ -55,6 +55,11 @@ cards, [vehicle.md § 2](vehicle.md#2-the-switch-vehicle-card-on-drive)). A card
   All stops move by the same time.", **Why** `note`, **Changed by** `by`. Every stop time already includes the change.
 
 - `dry_run`: `null`, or on a Dry Run (`kind: "dry_run"`) `{ goal, goal_name, asked_stop_ids, due_at, note, briefed_at, done_at, results_updated_at }`; `client.name` can be `null` there ([driving § 15](driving.md#15-dry-runs-post-driverrunsiddrybriefed--dryphotos--drydone-put-driverrunsiddrystopsstop_id)).
+- `repeat` (V7-L1): a trip that runs more than once, else `null` (one-off, School Bus): `{ "from": "2026-12-22", "until": null,
+  "days": [1, 2, 3, 4, 5] }`. `days` 1 = Monday … 7 = Sunday; `until: null` = no end date. Trip Details: "Every weekday | no
+  end date" (12345; "Every day" = all seven; else the day names; then "until `until`") and "First trip `from`". On the card and
+  the detail. Not the same as the detail's `series` (Day n of N of a booking).
+- `kind_label` of `adhoc` is **Recurring** when `repeat` is set, else **Ad Hoc**. Other kinds keep their own name.
 - `seen: false` → the New badge (until Trip Details is opened, § 5; it comes back when the run's time, bus or driver changes).
 - `client.via`: on a sub-contracted trip, the main contractor ("Google Asia Pacific · via ABC Transport").
 - `standby`: the standby this run needs, or null (none on the trip, a shuttle run not ticked for it, a way back without
@@ -82,7 +87,7 @@ cards, [vehicle.md § 2](vehicle.md#2-the-switch-vehicle-card-on-drive)). A card
   sub-contracted, not only when the app is required. See [driving § 12](driving.md#12-main-contractor-app-post-driverrunsidapp_choice).
 - `status: "replaced"` → `replaced_by: { driver_name, vehicle_plate }` ("Replaced by Siti · PD4472H"); the run is read-only.
   **Drive list** (V2 27/11): the app groups the day as a one-line **Finished** group on top (`done / total`, "n completed ·
-  n handed over · n skipped or cancelled", a progress bar, collapsible), then the runs still to drive. Finished = `ended`,
+  n handed over · n skipped or cancelled", a progress bar, collapsible), then the runs still to drive. Finished = `ended`, `missed`, `after`,
   `skipped`, `cancelled` and **`replaced`**, which the app labels **Handed Over** (grey chip, "Handed to {`replaced_by.driver_name`}",
   no standby / report line, never counted as done, left out of the "of n" total; the chip text is the app's, `status_label`
   stays "Replaced"). Once per run the app shows the note "{time} {name} is now with {driver} · You do not need to drive it."
@@ -249,16 +254,19 @@ Send when Trip Details opens → the card with `seen: true`.
 
 | Field | Values |
 | --- | --- |
-| `kind` / `kind_label` | `school` School Bus, `school_run` School Run, `shuttle` Shuttle, `disposal` Disposal, `airport` Airport Transfer, `adhoc` Ad Hoc, `dry_run` Dry Run ([driving § 15](driving.md#15-dry-runs-post-driverrunsiddrybriefed--dryphotos--drydone-put-driverrunsiddrystopsstop_id)) |
-| `status` / `status_label` | `scheduled` Scheduled, `on_the_way` On the Way (started, first point not left yet), `started` Started, `ended` Ended, `skipped` Skipped (the driver skipped the trip), `replaced` Replaced, `cancelled` Cancelled |
+| `kind` / `kind_label` | (`adhoc`: `Ad Hoc`, or `Recurring` when `repeat` is set) `school` School Bus, `school_run` School Run, `shuttle` Shuttle, `disposal` Disposal, `airport` Airport Transfer, `adhoc` Ad Hoc, `dry_run` Dry Run ([driving § 15](driving.md#15-dry-runs-post-driverrunsiddrybriefed--dryphotos--drydone-put-driverrunsiddrystopsstop_id)) |
+| `status` / `status_label` | `scheduled` Scheduled, `on_the_way` On the Way (started, first point not left yet), `started` Started, `ended` Ended, `missed` Missed (not started 120 minutes after `starts_at`, V7-A1), `after` Assigned After Start (the same, but `assigned_after_start`; V7-L1), `skipped` Skipped (the driver skipped the trip), `replaced` Replaced, `cancelled` Cancelled |
+| `office_done` | `{ by, at }` when the office marked the run Completed (V7-A3), else null. Show **Completed** (green, under Finished) and "Marked completed by your office" with who and when; it wins over Missed and Assigned After Start. `status` is `ended`, `ended_at` null, no swipe. `runs_changed` is sent when it is set or removed |
+| `assigned_at` / `assigned_after_start` | When this driver got the run (null on a `replaced` card). `assigned_after_start` true = after `starts_at`, a swap from another driver included (Scheduler trips only). Such a run has `status: "after"` instead of `missed` 2 hours after its start: it does not count against the driver. Before the 2 hours are up it is a normal late run that can be started |
 | `direction` | `To School`, `To Home` (School Bus, School Run), `Outbound`, `Return` (shuttle, ad hoc return), `One Way`, `Arrival`, `Departure`, `As Directed` |
 | `requires` | `attendance`, `count`, null (Ad Hoc / Charter, Airport, Disposal) |
 | `passenger.state` | `expected`, `bus_not_required` (from the parent), `not_boarding` (marked before the trip), `boarded`, `not_boarded` (ticked as not there), `alighted` |
 | `contact.role` | `coordinator` Coordinator (disposals), `requestor` Requester, `guest` Guest, `main_contractor` Main Contractor, `attendant` School Attendant, `school_office` School Office |
 | `airport.direction` | `arrival`, `departure` |
 
-`ended` with `started_at: null` = **the run was not driven in the app**: its end time passed without a Start (the office
-counts it as done for pay and invoices), or the office ended it. It cannot be started or driven any more (every action
+`ended` with `started_at: null` = **the run was not driven in the app**: a School Bus run whose end time passed without a Start
+(the office counts it as done for pay and invoices), or the office ended it. Every other run becomes `missed` instead, 2 hours after
+its start (also when its end time is earlier: until then it can still be started). It cannot be started or driven any more (every action
 answers `422` code `ended`, [driving § 13](driving.md#13-errors-and-reasons)) and never shows in `on_going` (§ 3). Show
 it as Ended with no times; the app has no separate "not driven" status.
 

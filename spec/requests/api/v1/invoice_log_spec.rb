@@ -76,11 +76,11 @@ RSpec.describe "Invoice Log" do
                                         can_issue_invoice: false, record_payment_open: false)
 
     list = items
-    expect(list.sole).to include(kind: "invoice", kind_label: "New Invoice", title: "Invoice booking #{booking.number}, due 9 Nov 2026", sub: "Pay before the trip",
+    expect(list.sole).to include(kind: "invoice", kind_label: "New Invoice", title: "Invoice booking #{booking.number}, due 09/11/2026", sub: "Pay before the trip",
                                  amount: invoice.total.to_s, needs_number: true, reference_label: "Invoice Number in Your Software", status: "open",
                                  client: { id: f[:google].id, name: "Google" }, booking: { id: booking.id, number: booking.number },
                                  client_invoice: { id: invoice.id, kind: "invoice", number: nil, status: "todo" })
-    expect(list.sole[:lines].sole).to start_with("#{booking.number} Ad Hoc / Charter, 20 Nov 2026 09:00 (Changi to Marina): S$")
+    expect(list.sole[:lines].sole).to start_with("#{booking.number} Ad Hoc / Charter, 20/11/2026 09:00 (Changi to Marina): S$")
     expect(items(q: booking.number).size).to eq(1)
     expect(items(q: "nothing like it")).to be_empty
     get api_v1_finance_invoices_path(tab: "in_log")
@@ -94,7 +94,7 @@ RSpec.describe "Invoice Log" do
     expect(json.dig(:error, :message)).to eq("Enter the invoice number from your software")
     done(id, " INV-0042 ", "Made in Xero")
     expect(response).to have_http_status(:ok), response.body
-    expect(json[:data]).to include(status: "done", reference: "INV-0042", done_by: "Ops Amy", done_text: "Done by Ops Amy on 2 Nov 2026 | INV-0042 | Made in Xero",
+    expect(json[:data]).to include(status: "done", reference: "INV-0042", done_by: "Ops Amy", done_text: "Done by Ops Amy on 02/11/2026 | INV-0042 | Made in Xero",
                                    client_invoice: hash_including(number: "INV-0042", status: "issued"))
     expect(json[:meta]).to include(open_count: 0, done_count: 1)
     expect(payment(booking)).to include(key: "awaiting", sub: a_string_starting_with("Invoice INV-0042 "), in_invoice_log: false)
@@ -127,7 +127,7 @@ RSpec.describe "Invoice Log" do
     draft = json.dig(:data, :id)
     post issue_api_v1_finance_invoice_path(draft)
     expect(json[:data]).to include(status: "todo", number: nil, display_status: "in_log", log_item: hash_including(status: "open"))
-    expect(items.sole).to include(kind: "invoice", title: "Invoice Google, 20 Nov 2026")
+    expect(items.sole).to include(kind: "invoice", title: "Invoice Google, 20/11/2026")
     expect(payment(booking)).to include(key: "after", sub: "In the Invoice Log for finance to make", in_invoice_log: true)
 
     done(items.sole[:id], "G-1001")

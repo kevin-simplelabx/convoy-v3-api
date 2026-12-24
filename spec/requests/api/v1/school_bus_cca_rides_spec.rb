@@ -35,12 +35,12 @@ RSpec.describe "School Bus CCA rides" do
     expect { pay(f[:tan], [ pick("Ethan Tan", "2026-11-17") ]) }.to raise_error(ApplicationService::Error, "Only next week can be booked")
     expect { pay(f[:tan], [ pick("Ethan Tan", "2026-11-11") ]) }.to raise_error(ApplicationService::Error, "The CCA bus does not run on Wednesdays")
     bill = pay(f[:tan], [ pick("Ethan Tan", "2026-11-10"), pick("Ethan Tan", "2026-11-12"), pick("Lucas Tan", "2026-11-12") ])
-    expect(bill).to have_attributes(kind: "cca", total: 24, period_label: "CCA Bus · Week of Mon 9 Nov")
-    expect(bill.lines.map(&:description)).to eq([ "CCA Bus · 2 rides × S$8.00 · Tue 10 Nov, Thu 12 Nov", "CCA Bus · 1 ride × S$8.00 · Thu 12 Nov" ])
+    expect(bill).to have_attributes(kind: "cca", total: 24, period_label: "CCA Bus | Week of Mon 9 Nov")
+    expect(bill.lines.map(&:description)).to eq([ "CCA Bus | 2 rides × S$8.00 | Tue 10 Nov, Thu 12 Nov", "CCA Bus | 1 ride × S$8.00 | Thu 12 Nov" ])
     # After the Saturday cut-off: late adds only while seats are left
     late = Date.new(2026, 11, 8)
     expect { pay(f[:lim], [ pick("Amelia Lim", "2026-11-12") ], late) }.to raise_error(ApplicationService::Error, "The CCA bus on Thu 12 Nov is full")
-    expect(pay(f[:lim], [ pick("Amelia Lim", "2026-11-10") ], late)).to have_attributes(period_label: "CCA Bus · Added Tue 10 Nov")
+    expect(pay(f[:lim], [ pick("Amelia Lim", "2026-11-10") ], late)).to have_attributes(period_label: "CCA Bus | Added Tue 10 Nov")
 
     get path
     d = json[:data]

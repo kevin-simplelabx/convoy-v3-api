@@ -21,7 +21,7 @@ module ConvoyApp
 
           badge = Parents::Present.badge(req)
           body = Parents::Present.line(req, req.live_status, company.name)
-          Alerts.write(Alerts.rows_for(ids, kind: "request_update", title: "#{req.child_name} · #{badge[:label]}", body:, company_id: company.id,
+          Alerts.write(Alerts.rows_for(ids, kind: "request_update", title: "#{req.child_name} | #{badge[:label]}", body:, company_id: company.id,
                                             dependant_id: req.dependant_id, target: "school_request", target_id: req.id,
                                             dedupe_key: "request:#{req.id}:#{req.status}:#{req.updated_at.to_i}"))
         end

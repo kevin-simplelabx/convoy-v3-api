@@ -5,10 +5,8 @@ module Api
       # GET /pay/audit_log?q=&action_type=&item=&page=
       def index
         authorize :pay, :index?
-        entries = Pay::AuditLog.call(q: params[:q], action: params[:action_type], item: params[:item])
-        pagy, rows = pagy_array(entries)
-        render json: { data: rows, meta: { page: pagy.page, limit: pagy.limit, count: pagy.count, pages: pagy.pages,
-                                           actions: Pay::AuditLog::ACTIONS, items: Pay::AuditLog::ITEM_LABELS } }
+        audits = PayAuditLogQuery.new(q: params[:q], action: params[:action_type], item: params[:item]).rows
+        render_page(audits, meta: { actions: Pay::AuditLog::ACTIONS, items: Pay::AuditLog::ITEM_LABELS }) { Pay::AuditLog.call(it) }
       end
     end
   end

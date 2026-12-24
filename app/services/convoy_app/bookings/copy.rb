@@ -39,7 +39,7 @@ module ConvoyApp
       end
 
       def trip(t)
-        point = ->(p) { { name: p.name, address: p.address, lat: p.lat&.to_f, lng: p.lng&.to_f, use: p.use, note: p.note } }
+        point = ->(p) { { name: p.name, address: p.address, lat: p.lat&.to_f, lng: p.lng&.to_f, use: p.use, note: p.note, vias: p.vias } }
         { kind: t.kind, start_time: t.start_time_hm, return_time: t.return_time_hm, hours: t.hours, airport_direction: t.airport_direction,
           terminal: t.terminal, pax: t.pax, adults: t.adults, note: t.note, distance_km: t.distance_km, return_distance_km: t.return_distance_km,
           points: t.out_points.map(&point), back_points: t.own_way_back? ? t.points.select { it.leg == "back" }.sort_by(&:position).map(&point) : [],

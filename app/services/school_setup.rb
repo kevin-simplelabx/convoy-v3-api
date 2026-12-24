@@ -1,7 +1,7 @@
 # School Bus Year Setup steps: Save & Lock and Unlock to Edit (setup_locks), and the guard that stops changes to a
 # locked step. Typing the year key or UNLOCK before unlocking is the screen's job.
 module SchoolSetup
-  LABELS = { "calendar" => "Terms & Semesters", "sessions" => "Bus Sessions", "levels" => "School Levels", "attendants" => "Bus Attendants",
+  LABELS = { "calendar" => "Terms & Semesters", "sessions" => "Bus Sessions", "levels" => "School Levels", "attendants" => "Attendant Rules",
              "fares" => "Bus Fares", "operator_pay" => "Operator Pay" }.freeze
 
   module_function

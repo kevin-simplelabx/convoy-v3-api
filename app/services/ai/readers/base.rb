@@ -52,7 +52,9 @@ module Ai
       # Digits only; a Singapore number with +65 loses the country code.
       def phone(v)
         d = v.to_s.gsub(/\D/, "")
-        d = d[2..] if d.length == 10 && d.start_with?("65")
+        return d[2..] if d.length == 10 && d.start_with?("65")
+
+        d = "+#{d}" if d.present? && v.to_s.strip.start_with?("+")
         d.presence
       end
     end

@@ -4,6 +4,8 @@
 #   a run that loses its driver     → run_unassigned (another driver took it) to the old one
 #   a new time or bus, same driver  → run_changed
 #   a run no longer planned         → run_removed
+# A driver who gains a recurring trip (runs on 2+ dates in one write, none held before) gets one run_assigned line for the
+# whole series instead, opening its first run, also when that run is after tomorrow.
 # Office cancel / restore, a one-date time change (time_changed, any date in the horizon) and a new bus from a time
 # (vehicle switch) are class methods.
 module DriverApp
@@ -19,7 +21,10 @@ module DriverApp
 
     def inserted(company_id, ids_and_rows)
       ids_and_rows.each do |id, row|
-        @changes << { company_id:, id:, date: row.date, after: pick(row.to_h) } if self.class.window?(row.date, row.starts_at, @now)
+        next if row.skip_reason || row.starts_at <= @now || !(row.driver_id || row.operator_driver_id)
+
+        window = self.class.window?(row.date, row.starts_at, @now)
+        @changes << { company_id:, id:, date: row.date, after: pick(row.to_h), trip_id: row.trip_id, window: } if window || row.trip_id
       end
     end
 
@@ -27,24 +32,32 @@ module DriverApp
 
     # A run's driver, time or bus before and after a change.
     def changed(occ, before, after)
-      return unless self.class.window?(occ.date, after[:starts_at], @now)
+      window = self.class.window?(occ.date, after[:starts_at], @now)
+      gained = occ.trip_id && after[:starts_at] > @now && before.values_at(*DRIVER) != after.values_at(*DRIVER)
+      return unless window || gained
 
-      @changes << { company_id: occ.company_id, id: occ.id, date: occ.date, before: pick(before), after: pick(after) }
+      @changes << { company_id: occ.company_id, id: occ.id, date: occ.date, before: pick(before), after: pick(after), trip_id: occ.trip_id, window: }
     end
 
     def removed(occ)
       return unless self.class.window?(occ.date, occ.starts_at, @now) && (occ.driver_id || occ.operator_driver_id)
 
-      @changes << { company_id: occ.company_id, id: occ.id, date: occ.date, before: pick(occ.attributes.symbolize_keys),
+      @changes << { company_id: occ.company_id, id: occ.id, date: occ.date, before: pick(occ.attributes.symbolize_keys), window: true,
                     source: occ.slice(:trip_id, :school_route_id, :trip_label), gone: true }
     end
 
     def flush
       return if @changes.empty?
 
-      runs = TripOccurrence.where(id: @changes.reject { it[:gone] }.map { it[:id] }).includes(:trip, :vehicle, school_route: { plan: :school }).index_by(&:id)
+      series = new_series
+      wanted = @changes.select { it[:window] && !it[:gone] } + series.values.map(&:first)
+      runs = TripOccurrence.where(id: wanted.map { it[:id] }).includes(:trip, :vehicle, school_route: { plan: :school }).index_by(&:id)
       titles = removed_titles
-      rows = @changes.flat_map { |c| lines(c.merge(title: c[:gone] ? titles[c[:source].values_at("trip_id", "school_route_id")] || c[:source]["trip_label"] : nil), runs[c[:id]]) }
+      covered = series.values.flatten.to_set(&:object_id)
+      rows = series_lines(series, runs) + @changes.select { it[:window] }.flat_map do |c|
+        title = c[:gone] ? titles[c[:source].values_at("trip_id", "school_route_id")] || c[:source]["trip_label"] : nil
+        lines(c.merge(title:, in_series: covered.include?(c.object_id)), runs[c[:id]])
+      end
       return if rows.empty?
 
       ids = DriverNotification.insert_all!(rows, returning: :id).rows.flatten
@@ -102,6 +115,35 @@ module DriverApp
 
     def pick(h) = h.slice(:driver_id, :operator_driver_id, :starts_at, :vehicle_id, :replacement_id)
 
+    # [driver_id, operator_driver_id, trip_id] => that driver's new runs (first run first), for recurring trips they did not
+    # have. A replacement is temporary cover, not a series.
+    def new_series
+      gained = @changes.select do |c|
+        c[:trip_id] && !c[:gone] && !c[:after][:replacement_id] && c[:after].values_at(*DRIVER).any? &&
+          c[:before]&.values_at(*DRIVER) != c[:after].values_at(*DRIVER)
+      end
+      groups = gained.group_by { [ *it[:after].values_at(*DRIVER), it[:trip_id] ] }.select { |_, cs| cs.uniq { it[:date] }.size > 1 }
+      return groups if groups.empty?
+
+      trips = Trip.where(id: groups.keys.map(&:last)).index_by(&:id)
+      held = TripOccurrence.visible.where(trip_id: trips.keys, starts_at: @now..).where.not(id: @changes.map { it[:id] })
+                           .distinct.pluck(:driver_id, :operator_driver_id, :trip_id).to_set
+      groups.select { |key, _| Runs.repeat(trips[key.last]) && !held.include?(key) }
+            .transform_values { |cs| cs.sort_by { it[:after][:starts_at] } }
+    end
+
+    def series_lines(series, runs)
+      companies = Company.where(id: series.values.map { it.first[:company_id] }).index_by(&:id)
+      series.map do |_, changes|
+        first = changes.first
+        occ = runs.fetch(first[:id])
+        company = companies.fetch(first[:company_id])
+        body = "#{self.class.title_of(occ)}. First trip #{Runs.date_text(occ.date, company)}, #{occ.start_time_hm}. " \
+               "#{Runs.repeat_text(Runs.repeat(occ.trip), company)}."
+        line(first[:after], "run_assigned", "New recurring trip", body, first)
+      end
+    end
+
     # [trip_id, school_route_id] => title, for runs that are gone (loaded together).
     def removed_titles
       sources = @changes.select { it[:gone] }.map { it[:source] }
@@ -121,7 +163,7 @@ module DriverApp
       if change[:gone]
         out << line(was, "run_removed", "Trip removed", "#{title} on #{at_text(change, before)} is no longer planned.", change)
       elsif was != now
-        out << line(now, "run_assigned", "New trip assigned", "#{title} on #{at}. Open it to see the stops.", change) if now.any?
+        out << line(now, "run_assigned", "New trip assigned", "#{title} on #{at}. Open it to see the stops.", change) if now.any? && !change[:in_series]
         out << line(was, "run_unassigned", "Trip given to another driver", "#{title} on #{at} is now driven by another driver.", change) if was.any?
       elsif now.any? && (before[:starts_at] != after[:starts_at] || before[:vehicle_id] != after[:vehicle_id])
         what = before[:starts_at] == after[:starts_at] ? "is now on #{occ.vehicle&.plate}" : "now starts at #{occ.start_time_hm}"

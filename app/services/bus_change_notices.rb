@@ -1,14 +1,20 @@
-# Bus Change Notices (V4-E1): the rule (prototype `logic/plan.js` notice(hours)), who is told, and the wording.
-# Hours are counted to the start of the first changed run:
-#   under 1 hour   auto  sent at once by Convoy
-#   1 h – 7 days   ask   Send Now | Keep Pending | Don't Send (a pending one is sent by Convoy 1 hour before)
-#   over 7 days    opt   nothing unless Notify Now is ticked
+# Bus Change Notices (V4-E1, V7-B1): the rule (prototype `logic/plan.js` notice / sendLater / sendHours), who is told, the wording.
+# The window is counted to the start of the first changed run:
+#   soon  under 1 hour   Send Now (picked) | Don't Send
+#   ask   1 h – 7 days   Send Later (picked) | Send Now | Keep Pending | Don't Send
+#   opt   over 7 days    nothing unless Notify Now is ticked
+# Send Later goes out on a full hour (`send_at`); Keep Pending (no send_at) is sent by Convoy 1 hour before the run.
 # Only recurring trips moved in the Scheduler (and Plan applies, V4-F3). One-off trips, dry runs and School Bus routes moved
-# in the Scheduler get no notice (rule "none").
+# in the Scheduler get no notice (window "none").
 module BusChangeNotices
   ASK_FROM = 1.hour
   OPT_AFTER = 7.days
-  # Rows for trips this close are flagged (orange edge on the page).
+  CHOICES = %w[send_now send_later keep_pending dont_send].freeze
+  SOON_CHOICES = %w[send_now dont_send].freeze
+  CHOICES_TEXT = "Choose Send Now, Send Later, Keep Pending or Don't Send".freeze
+  # Send Later: an hour less than this away is skipped, and the hours offered reach this far.
+  SEND_LATER_LEAD = 15.minutes
+  SEND_LATER_SPAN = 14.days
   URGENT = 6.hours
   AUDIENCE_TEXT = { "driver" => "driver", "riders" => "riders", "parents" => "parents", "client" => "client" }.freeze
 
@@ -19,7 +25,46 @@ module BusChangeNotices
     return "opt" if hours > OPT_AFTER.in_hours
     return "ask" if hours >= ASK_FROM.in_hours
 
-    "auto"
+    "soon"
+  end
+
+  # The next full hour (company time zone) 15 minutes or more away; nil when that is under 1 hour before `first`.
+  def send_later(now, first = nil)
+    at = now.in_time_zone.beginning_of_hour + 1.hour
+    at += 1.hour if at - now < SEND_LATER_LEAD
+    at unless first && at > first - ASK_FROM
+  end
+
+  # Every hour Send Later can use.
+  def send_hours(now, first)
+    from = send_later(now, first)
+    return [] unless from
+
+    to = [ from + SEND_LATER_SPAN, first && (first - ASK_FROM) ].compact.min
+    (0..((to - from) / 1.hour).floor).map { from + it.hours }
+  end
+
+  def parse_send_at(value)
+    return value unless value.is_a?(String)
+
+    value.present? ? Time.zone.iso8601(value) : nil
+  rescue ArgumentError
+    raise ApplicationService::Error, "Pick a valid time to send"
+  end
+
+  # Why `at` cannot be used for a first run at `first` (nil = no run to check against); nil when it can.
+  def send_at_error(at, now:, first: nil)
+    from = send_later(now)
+    return "Send Later goes out on the hour" unless at == at.in_time_zone.beginning_of_hour
+    return "Pick #{from.strftime('%H:%M')} or a later hour" if at < from
+    return "Pick an hour that is at least 1 hour before the trip" if first && at > first - ASK_FROM
+
+    "Pick an hour within #{SEND_LATER_SPAN.in_days.to_i} days" if at > from + SEND_LATER_SPAN
+  end
+
+  def check_send_at!(at, now:, first: nil)
+    error = send_at_error(at, now:, first:)
+    raise ApplicationService::Error, error if error
   end
 
   def hours_until(at, now = Time.current) = (at - now) / 1.hour
@@ -57,13 +102,16 @@ module BusChangeNotices
   # What the move dialog shows (MovePreview) for a drop of `occ` on `vehicle`.
   def preview(occ, vehicle, members, now: Time.current)
     trip = occ.trip
-    return { rule: "none" } unless applies?(trip, occ.vehicle_id, vehicle&.id)
+    return { window: "none" } unless applies?(trip, occ.vehicle_id, vehicle&.id)
 
     first = members.min_by(&:starts_at)
     hours = hours_until(first.starts_at, now)
     who = audience(trip:)
-    { rule: rule(hours), hours: hours.round(2), first_run_at: first.starts_at, audience: who, audience_text: audience_text(who),
-      no_fixed_bus: trip.no_fixed_bus, auto_send_at: rule(hours) == "ask" ? first.starts_at - ASK_FROM : nil,
+    window = rule(hours)
+    ask = window == "ask"
+    { window:, hours: hours.round(2), first_run_at: first.starts_at, audience: who, audience_text: audience_text(who),
+      no_fixed_bus: trip.no_fixed_bus, auto_send_at: ask ? first.starts_at - ASK_FROM : nil,
+      send_later_default: ask ? send_later(now, first.starts_at) : nil, send_hours: ask ? send_hours(now, first.starts_at) : [],
       messages: %w[one later].index_with do |scope|
         message(company: occ.company, title: trip.title, scope:, date: first.date, start_time: first.start_time, from_plate: occ.vehicle&.plate, to_plate: vehicle.plate)
       end }

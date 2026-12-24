@@ -109,7 +109,7 @@ class ClientInvoice < ApplicationRecord
   def period_label
     return nil unless period_from
 
-    period_from == period_to || period_to.nil? ? period_from.strftime("%-d %b %Y") : "#{period_from.strftime('%-d %b')} to #{period_to.strftime('%-d %b %Y')}"
+    period_from == period_to || period_to.nil? ? Company.date_text(period_from) : "#{Company.date_text(period_from)} to #{Company.date_text(period_to)}"
   end
 
   # Subtotal / GST / total from the lines (late cancellation lines count their runs not waived).

@@ -110,7 +110,7 @@ module ConvoyApp
       def timing_json(t)
         first = t.occurrences.first
         { run_id: t.run.id, time: first.start_time_hm, shift_minutes: first.start_time - t.run.start_time, state: t.state,
-          state_label: Portal::RunState::LABELS[t.state] || "Cancelled", live: Portal::RunState.on_road?(t.state), past: t.state == "ended",
+          state_label: Portal::RunState::LABELS[t.state] || "Cancelled", live: Portal::RunState.on_road?(t.state), past: Portal::RunState.over?(t.state),
           usual: @usual.run?(t.run), change: t.change, buses: t.occurrences.size, occurrence_ids: t.occurrences.map(&:id) }
       end
 
@@ -147,14 +147,14 @@ module ConvoyApp
         if nxt && position && nxt[:lat] && nxt[:lng]
           out[:next_stop][:eta_at] = @now + LiveMap.eta_minutes([ position.lat.to_f, position.lng.to_f ], [ nxt[:lat].to_f, nxt[:lng].to_f ]).minutes
         end
-        out[:arrived] = { stop: last[:name], at: events[last[:position]]&.arrived_at || lead.ended_at } if timing.state == "ended"
+        out[:arrived] = { stop: last[:name], at: events[last[:position]]&.arrived_at || lead.finished_at } if timing.state == "ended"
         out[:next_bus] = next_bus(timing, timings) if timing.state == "cancelled"
         out
       end
 
       # The next timing after a cancelled one that still runs: "Next bus 08:40 from <stop>".
       def next_bus(timing, timings)
-        after = timings.select { it.run.id != timing.run.id && !%w[cancelled ended].include?(it.state) && it.occurrences.first.start_time > timing.occurrences.first.start_time }
+        after = timings.select { it.run.id != timing.run.id && !%w[cancelled ended missed].include?(it.state) && it.occurrences.first.start_time > timing.occurrences.first.start_time }
         nxt = after.min_by { it.occurrences.first.start_time } or return
         { run_id: nxt.run.id, time: nxt.occurrences.first.start_time_hm, from: @trip.stops_in(@direction).first.name_in(@direction) }
       end

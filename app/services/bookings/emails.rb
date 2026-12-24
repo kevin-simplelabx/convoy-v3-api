@@ -5,6 +5,7 @@
 #   E10 approval to the people the booking's current Client Portal approval step waits for.
 #   E14 cancellation update to the person who booked: a request, or trips cancelled (BookingCancellation row).
 #   E15 cancellation notice to the company's booking staff who chose Also by Email, when the customer acted.
+#   E16 public request copy to the person who sent a Public Booking Form request (V7-E2; no link: they have no account).
 # Bookings made in Convoy OS for the client have no booker: no E9 / E14.
 module Bookings
   module Emails
@@ -15,6 +16,13 @@ module Bookings
       to = booker(booking) or return
       trip = Array(trips).min_by { [ it.date, it.start_time ] } or return
       later { BookingMailer.update(booking, trip, status, to[:email], to[:name], reason:).deliver_later }
+    end
+
+    # E16 (interim design on the shared layout, V7-E2): a copy of a Public Booking Form request to the person who sent it.
+    def public_request(booking)
+      return unless booking.from_public? && booking.coordinator_email.present?
+
+      later { BookingMailer.public_request(booking).deliver_later }
     end
 
     # E10 to whoever the current step waits for (after Submit, or when an approval moves on to the next step).

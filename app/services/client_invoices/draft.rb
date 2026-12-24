@@ -60,24 +60,26 @@ module ClientInvoices
     def add_line(invoice, trip, runs, position)
       prices = runs.map { |o| o.price.to_d }.uniq
       dates = runs.map(&:date)
-      period = dates.min == dates.max ? dates.min.strftime("%-d %b %Y") : "#{dates.min.strftime('%-d %b')} to #{dates.max.strftime('%-d %b %Y')}"
+      period = dates.min == dates.max ? Company.date_text(dates.min) : "#{Company.date_text(dates.min)} to #{Company.date_text(dates.max)}"
       t = trip.decorate
       line = invoice.lines.create!(position:, source: "trip", trip:, ref: t.trip_id, period_text: period, quantity: runs.size,
                                    unit_price: prices.one? ? prices.first : nil, amount: runs.sum { |o| o.price.to_d },
                                    description: "#{trip.title} (#{trip.kind_name})",
                                    details: [ t.route_text.presence, t.vehicles_required_text.presence ].compact.join(" | "))
       runs.each do |o|
-        line.runs.create!(occurrence_id: o.id, occurrence_date: o.date, start_time: o.start_time, trip_label: o.trip_label, amount: o.price)
+        line.runs.create!(occurrence_id: o.id, occurrence_date: o.date, start_time: o.start_time, trip_label: o.trip_label, amount: o.price,
+                          split_share: o.split)
       end
     end
 
     # One cancellation fee: the line text says the trip, the tier and the title; its run (or booking item) is billed once.
     def add_fee_line(invoice, fee, position)
       line = invoice.lines.create!(position:, source: "late_cancel", trip: fee.trip, ref: fee.trip&.decorate&.trip_id || fee.item&.cancellation&.booking&.number,
-                                   period_text: fee.date.strftime("%-d %b %Y"), quantity: 1, unit_price: fee.amount, amount: fee.amount,
+                                   period_text: Company.date_text(fee.date), quantity: 1, unit_price: fee.amount, amount: fee.amount,
                                    description: fee.line_text, details: fee.trip&.decorate&.route_text.presence)
       line.runs.create!(occurrence_id: fee.occ&.id, occurrence_date: fee.occ&.date, booking_cancellation_item: fee.item, start_time: fee.start_time,
-                        trip_label: fee.trip_label, amount: fee.amount, fee_text: fee.text, cancelled_hours_before: fee.hours_before)
+                        trip_label: fee.trip_label, amount: fee.amount, fee_text: fee.text, cancelled_hours_before: fee.hours_before,
+                        split_share: fee.split || false)
     end
   end
 end

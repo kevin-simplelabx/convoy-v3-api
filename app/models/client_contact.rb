@@ -26,7 +26,7 @@
 #
 # Foreign Keys
 #
-#  fk_rails_...  (client_end_customer_id => client_end_customers.id)
+#  fk_rails_...  (client_end_customer_id => clients.id)
 #  fk_rails_...  (client_id => clients.id)
 #  fk_rails_...  (company_id => companies.id)
 #
@@ -36,7 +36,7 @@ class ClientContact < ApplicationRecord
   audited associated_with: :client
 
   belongs_to :client, inverse_of: :contacts
-  belongs_to :client_end_customer, optional: true, inverse_of: :contacts
+  belongs_to :client_end_customer, class_name: "Client", optional: true, inverse_of: :end_customer_contacts
 
   normalizes :name, :role, with: ->(v) { v.to_s.squish.presence }
   normalizes :phone, with: ->(v) { v.blank? ? nil : PhoneNormalizer.call(v) }
@@ -64,6 +64,6 @@ class ClientContact < ApplicationRecord
   end
 
   def customer_of_client
-    errors.add(:client_end_customer, "is not a customer of this client") if client_end_customer && client_end_customer.client_id != client_id
+    errors.add(:client_end_customer, "is not a customer of this client") if client_end_customer && client_end_customer.main_contractor_id != client_id
   end
 end

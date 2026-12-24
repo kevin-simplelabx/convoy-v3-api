@@ -15,7 +15,7 @@ RSpec.describe "Profile" do
     expect(json.dig(:data, :avatar, :thumb_url)).to start_with("/api/v1/downloads/")
 
     get api_v1_session_path
-    expect(json.dig(:data, :user)).to include(shown_name: "Rach", role_label: "Viewer")
+    expect(json.dig(:data, :user)).to include(shown_name: "Rach", role_label: "Custom")
 
     patch api_v1_profile_path, params: { profile: { display_name: "", remove_avatar: true } }, as: :json
     expect(json[:data]).to include(display_name: nil, shown_name: "Rachel Tan", avatar: nil)

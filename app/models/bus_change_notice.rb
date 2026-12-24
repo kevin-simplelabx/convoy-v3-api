@@ -1,7 +1,8 @@
 # A notice about a bus change on a fixed (recurring) trip (V4-E1), made when a Scheduler move puts runs on another bus (and,
-# from V4-F3, when a Plan draft is applied). Status: pending (waits in the bell, BusChangeNoticesJob sends it 1 hour before the
-# first changed run), sent (Send Now / Send on the page, decided_by), auto (sent by Convoy: under 1 hour, or a pending one at
-# 1 hour), not_sent (Don't Send by decided_by, or closed by Convoy with closed_reason changed_again | run_over).
+# from V4-F3, when a Plan draft is applied). Status: pending (to send: at `send_at` = Send Later, or with no send_at = Keep
+# Pending, sent by Convoy 1 hour before the first changed run), sent (By Admin: Send Now / Send / Send Later), auto (by Convoy:
+# a Keep Pending one at 1 hour), not_sent (Don't Send by decided_by, or closed by Convoy with closed_reason changed_again |
+# moved_back | run_over).
 # Delivery (BusChangeNotices::Deliver): driver bell + push, Convoy App alert + push to riders; parents (School Run) and the
 # client are recorded only. Written only by BusChangeNotices services.
 # == Schema Information
@@ -21,6 +22,7 @@
 #  occurrence_date     :date
 #  occurrence_ids      :bigint           default([]), not null, is an Array
 #  scope               :string           default("one"), not null
+#  send_at             :timestamptz
 #  sent_at             :timestamptz
 #  source              :string           default("scheduler"), not null
 #  status              :string           default("pending"), not null
@@ -43,7 +45,8 @@
 #  index_bus_change_notices_on_school_route_id       (school_route_id)
 #  index_bus_change_notices_on_trip_id               (trip_id)
 #  index_bus_change_notices_pending_due              (first_run_at) WHERE ((status)::text = 'pending'::text)
-#  index_bus_change_notices_sent_by_trip             (trip_id,effective_from) WHERE ((status)::text = ANY ((ARRAY['sent'::character varying, 'auto'::character varying])::text[]))
+#  index_bus_change_notices_pending_send_at          (send_at) WHERE (((status)::text = 'pending'::text) AND (send_at IS NOT NULL))
+#  index_bus_change_notices_sent_by_trip             (trip_id,effective_from) WHERE ((status)::text = ANY (ARRAY[('sent'::character varying)::text, ('auto'::character varying)::text]))
 #
 # Foreign Keys
 #
@@ -87,4 +90,7 @@ class BusChangeNotice < ApplicationRecord
 
   def pending? = status == "pending"
   def sent? = SENT.include?(status)
+
+  # Can still be sent or delayed by the office: pending, or Don't Send while the first run has not started.
+  def sendable?(now = Time.current) = pending? || (status == "not_sent" && closed_reason.nil? && first_run_at > now)
 end

@@ -12,13 +12,15 @@ module OpsControl
       @now = now
       @session = session
       @last_seen = last_seen
-      @hits = done? ? [] : find_hits.sort_by { -it.severity }
+      # Assigned After Start: entered late, so no late / no-show alerts until the driver starts it.
+      @hits = done? || occ.after_start? ? [] : find_hits.sort_by { -it.severity }
     end
 
     # 0 = nothing needs doing (an Info hit such as "early" doesn't count).
     def severity = hits.first&.severity.to_i
     def first_pickup_at = @occ.starts_at
-    def done? = @occ.ended_at.present? || @occ.completed? || @occ.ends_at <= @now
+    def done? = @occ.ended?(@now)
+    def missed? = @occ.missed_run?(@now)
     def account? = (@occ.driver_id || @occ.operator_driver_id).present?
     def logged_in? = @session.present?
     def arrived_at = first_event&.arrived_at
@@ -49,6 +51,8 @@ module OpsControl
     def eta_late_minutes = eta_at && ((eta_at - first_pickup_at) / 60).round
 
     def state
+      return "after" if @occ.after_start?
+      return "missed" if missed?
       return "completed" if done?
       return "action_now" if severity == 2
       return "at_risk" if severity == 1
@@ -90,7 +94,7 @@ module OpsControl
     private
 
     def app_status
-      return "ended" if done?
+      return "ended" if done? && !missed?
       return "running" if arrived?
       return "started" if started?
       return "no_account" unless account?

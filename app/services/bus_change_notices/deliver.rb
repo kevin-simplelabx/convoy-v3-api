@@ -1,8 +1,10 @@
-# Sends a pending notice (decision Q3, 2026-12-15): as "sent" (a user: Send Now, Notify Now, Send on the page) or "auto"
-# (Convoy: under 1 hour, or BusChangeNoticesJob 1 hour before). Inside the company's tenant. Returns the notice, or nil when it
-# was no longer pending (another send or the job got there first: the row lock makes this safe to call twice).
-#   driver   one bell line (run_changed) + push for each driver of the moved runs on the first date. Left out when the move was
-#            made while that run was in the Drive tabs window (today / tomorrow, not started): Sync already told them.
+# Sends notices (decision Q3, 2026-12-15; grouped V7-B1): as "sent" (By Admin: Send Now, Notify Now, Send on the page, and
+# Send Later at its hour) or "auto" (Keep Pending, 1 hour before). `as` nil = worked out per notice (the job). Inside the
+# company's tenant. Returns the notices it sent or closed; one already decided is left out (another send or the job got there
+# first: the row locks make this safe to call twice). `resend` also takes Don't Send ones whose first run has not started.
+# One message per person per call, listing every change, opening the earliest run:
+#   driver   bell line (run_changed) + push for each driver of the moved runs on the first date. A change is left out when the
+#            move was made while that run was in the Drive tabs window (today / tomorrow, not started): Sync already told them.
 #   riders   Corporate Shuttle: a Convoy App alert (bus_change_notice) + push to every rider with a live link whose Alert
 #            Settings for the route are on with Bus Change ticked for a moved timing (and, for one date, that weekday), while
 #            alerts are not paused. Never on a No Fixed Bus route (the audience has no riders).
@@ -13,90 +15,130 @@
 module BusChangeNotices
   class Deliver < ApplicationService
     AS = %w[sent auto].freeze
+    MAX_LINES = 5
 
-    def initialize(notice:, as:, user: nil, now: Time.current)
-      @notice = notice
-      @as = as.to_s
+    # One notice and its runs still on the new bus, earliest first.
+    Change = Data.define(:notice, :runs) do
+      def first = runs.first
+    end
+
+    def initialize(ids:, as: nil, user: nil, resend: false, now: Time.current)
+      @ids = ids
+      @as = as&.to_s
       @user = user
+      @resend = resend
       @now = now
     end
 
     def call
-      raise ArgumentError, "as: #{@as}" unless AS.include?(@as)
+      raise ArgumentError, "as: #{@as}" if @as && !AS.include?(@as)
+      return [] if @ids.empty?
 
       BusChangeNotice.transaction do
-        @notice.lock!
-        next unless @notice.pending?
-
-        closed = closed_reason
-        next close(closed) if closed
-
-        drivers = tell_drivers
-        accounts = tell_riders
-        @notice.update!(status: @as, sent_at: @now, decided_by: @as == "sent" ? @user : nil, decided_at: @now, drivers_told: drivers, accounts_told: accounts)
-        @notice
+        notices = BusChangeNotice.where(id: @ids).order(:id).lock.includes(:trip, :from_vehicle, :to_vehicle).to_a
+        notices.select! { @resend ? it.sendable?(@now) : it.pending? }
+        changes = open_changes(notices)
+        drivers = tell_drivers(changes.sort_by { sort_key(it) })
+        accounts = tell_riders(changes.sort_by { sort_key(it) })
+        changes.each { |c| mark_sent(c.notice, drivers.fetch(c.notice.id, 0), accounts.fetch(c.notice.id, 0)) }
+        notices
       end
     end
 
     private
 
-    def runs
-      @runs ||= if @notice.occurrence_ids.empty? then []
-      else TripOccurrence.where(id: @notice.occurrence_ids, date: @notice.occurrence_date).includes(:trip_run, trip: :runs).to_a
+    def mark_sent(notice, drivers, accounts)
+      as = @as || (notice.send_at && notice.send_at <= @now ? "sent" : "auto")
+      notice.update!(status: as, sent_at: @now, decided_by_id: as == "sent" ? (@user&.id || notice.created_by_id) : nil, decided_at: @now,
+                     closed_reason: nil, drivers_told: drivers, accounts_told: accounts)
+    end
+
+    # Closes the stale ones and returns a Change for each of the others.
+    def open_changes(notices)
+      all = runs_of(notices)
+      notices.filter_map do |notice|
+        runs = notice.occurrence_ids.filter_map { all[[ it, notice.occurrence_date ]] }
+        live = runs.reject { it.cancelled? || it.removed? || it.skipped? || it.ended?(@now) }
+        on_new_bus = live.select { it.vehicle_id == notice.to_vehicle_id }.sort_by(&:starts_at)
+        # A Plan notice past the horizon (V4-F3) has no run ids.
+        reason = if notice.occurrence_ids.empty? then nil
+        elsif live.empty? then "run_over"
+        elsif on_new_bus.empty? then "changed_again"
+        end
+        next Change.new(notice:, runs: on_new_bus) unless reason
+
+        notice.update!(status: "not_sent", closed_reason: reason, send_at: nil, decided_at: @now)
+        nil
       end
     end
 
-    def live_runs = runs.reject { it.cancelled? || it.removed? || it.skipped? || it.ended_at || it.ends_at <= @now }
+    def runs_of(notices)
+      ids = notices.flat_map(&:occurrence_ids)
+      return {} if ids.empty?
 
-    def on_new_bus = live_runs.select { it.vehicle_id == @notice.to_vehicle_id }
-
-    def closed_reason
-      return nil if @notice.occurrence_ids.empty? # a Plan notice (V4-F3) has no run ids
-      return "run_over" if live_runs.empty?
-
-      "changed_again" if on_new_bus.empty?
+      TripOccurrence.where(id: ids, date: notices.filter_map(&:occurrence_date).uniq).includes(:trip_run, trip: :runs).index_by { [ it.id, it.date ] }
     end
 
-    def close(reason)
-      @notice.update!(status: "not_sent", closed_reason: reason, decided_at: @now)
-      @notice
-    end
+    def sort_key(change) = [ change.notice.first_run_at, change.notice.id ]
 
-    def tell_drivers
-      return 0 unless @notice.audience.include?("driver")
+    # { notice_id => drivers told }
+    def tell_drivers(changes)
+      told = {}
+      people = {}
+      changes.each do |change|
+        notice, first = change.notice, change.first
+        next unless notice.audience.include?("driver") && first && !DriverApp::RunNotifications.window?(notice.occurrence_date, first.starts_at, notice.created_at)
 
-      first = on_new_bus.min_by(&:starts_at)
-      return 0 if first.nil? || DriverApp::RunNotifications.window?(@notice.occurrence_date, first.starts_at, @notice.created_at)
-
-      members = on_new_bus.filter_map { |o| o.driver_id ? { driver_id: o.driver_id } : (o.operator_driver_id && { operator_driver_id: o.operator_driver_id }) }.uniq
-      members.each do |m|
-        DriverNotification.create!(company_id: @notice.company_id, **m, kind: "run_changed", title: "Bus change", body: driver_body(first),
-                                   occurrence_id: first.id, occurrence_date: first.date, vehicle_id: @notice.to_vehicle_id)
+        members = change.runs.filter_map { |o| o.driver_id ? { driver_id: o.driver_id } : (o.operator_driver_id && { operator_driver_id: o.operator_driver_id }) }.uniq
+        told[notice.id] = members.size
+        members.each { (people[it] ||= []) << change }
       end
-      members.size
+      people.each { |member, list| notify_driver(member, list) }
+      told
     end
 
-    def driver_body(first)
-      day = DriverApp::RunNotifications.when_text(first)
-      "#{@notice.title} #{@notice.scope == 'later' ? 'from' : 'on'} #{day}: now on #{@notice.to_vehicle&.plate}#{was_text}."
+    def notify_driver(member, list)
+      notice, first = list.first.notice, list.first.first
+      DriverNotification.create!(company_id: notice.company_id, **member, kind: "run_changed", title: title_for(list, "Bus change"),
+                                 body: lines(list.map { driver_body(it) }), occurrence_id: first.id, occurrence_date: first.date, vehicle_id: notice.to_vehicle_id)
     end
 
-    def was_text = @notice.from_vehicle ? " (was #{@notice.from_vehicle.plate})" : ""
+    def title_for(list, single) = list.one? ? single : "#{list.size} bus changes"
 
-    def tell_riders
-      trip = @notice.trip
-      return 0 unless @notice.audience.include?("riders") && trip&.corporate_shuttle? && !trip.no_fixed_bus
+    def lines(texts)
+      more = texts.size - MAX_LINES
+      (texts.first(MAX_LINES) + [ ("and #{more} more" if more.positive?) ]).compact.join("\n")
+    end
 
-      moved = on_new_bus
-      run_ids = moved.filter_map(&:trip_run_id).uniq
-      return 0 if run_ids.empty?
+    def driver_body(change)
+      notice = change.notice
+      day = DriverApp::RunNotifications.when_text(change.first)
+      was = notice.from_vehicle ? " (was #{notice.from_vehicle.plate})" : ""
+      "#{notice.title} #{notice.scope == 'later' ? 'from' : 'on'} #{day}: now on #{notice.to_vehicle&.plate}#{was}."
+    end
 
-      rows = riders(trip, run_ids).map { |link| rider_row(link, trip, moved.min_by(&:starts_at)) }
-      ConvoyApp::Alerts.write(rows)
+    # { notice_id => accounts told }
+    def tell_riders(changes)
+      told = {}
+      people = {}
+      changes.each do |change|
+        notice = change.notice
+        trip = notice.trip
+        next unless notice.audience.include?("riders") && trip&.corporate_shuttle? && !trip.no_fixed_bus
+
+        run_ids = change.runs.filter_map(&:trip_run_id).uniq
+        next if run_ids.empty?
+
+        links = riders(notice, trip, run_ids)
+        told[notice.id] = links.size
+        links.each { (people[it.app_account_id] ||= []) << [ change, it ] }
+      end
+      ConvoyApp::Alerts.write(people.values.map { rider_row(it) }) if people.any?
+      told
     end
 
     # Live links of the trip's client whose Alert Settings for this route want bus changes on a moved timing.
-    def riders(trip, run_ids)
+    def riders(notice, trip, run_ids)
       links = ClientRider.live.where(client_id: trip.client_id).to_a
       return [] if links.empty?
 
@@ -110,16 +152,27 @@ module BusChangeNotices
 
         setting = ConvoyApp::Shuttles::AlertSettings.effective(account, trip, ConvoyApp::Shuttles::UsualOf.new(usuals[account.id]), saved: saved[account.id])
         setting.enabled && setting.bus_change && setting.run_ids.intersect?(run_ids) &&
-          (@notice.scope == "later" || setting.weekdays.include?(@notice.occurrence_date.wday))
+          (notice.scope == "later" || setting.weekdays.include?(notice.occurrence_date.wday))
       end
     end
 
-    def rider_row(link, trip, first)
-      when_text = "#{@notice.scope == 'later' ? 'From' : 'On'} #{trip.company.format_date(first.date)}, the #{first.start_time_hm} #{trip.title} shuttle"
-      { app_account_id: link.app_account_id, company_id: @notice.company_id, kind: "bus_change_notice", title: "Bus change: #{@notice.to_vehicle.plate}",
-        body: "#{when_text} runs on #{@notice.to_vehicle.plate}#{@notice.from_vehicle ? " instead of #{@notice.from_vehicle.plate}" : ''}.",
-        trip_id: trip.id, occurrence_id: first.id, occurrence_date: first.date, target: "shuttle_route", target_id: link.id,
-        banner_until: @notice.scope == "one" ? first.ends_at : nil, dedupe_key: "bus_notice:#{@notice.id}" }
+    # One rider's row for the changes [[Change, ClientRider]] that concern them, earliest first.
+    def rider_row(list)
+      change, link = list.first
+      notice, first = change.notice, change.first
+      ids = list.map { |c, _| c.notice.id }
+      ends = list.map { |c, _| c.first.ends_at if c.notice.scope == "one" }
+      { app_account_id: link.app_account_id, company_id: notice.company_id, kind: "bus_change_notice",
+        title: title_for(list, "Bus change: #{notice.to_vehicle.plate}"), body: lines(list.map { |c, _| rider_body(c) }),
+        trip_id: notice.trip_id, occurrence_id: first.id, occurrence_date: first.date, target: "shuttle_route", target_id: link.id,
+        banner_until: (ends.max if ends.all?),
+        dedupe_key: list.one? ? "bus_notice:#{notice.id}" : "bus_notices:#{Digest::SHA1.hexdigest(ids.sort.join(','))}" }
+    end
+
+    def rider_body(change)
+      notice, first, trip = change.notice, change.first, change.notice.trip
+      when_text = "#{notice.scope == 'later' ? 'From' : 'On'} #{trip.company.format_date(first.date)}, the #{first.start_time_hm} #{trip.title} shuttle"
+      "#{when_text} runs on #{notice.to_vehicle.plate}#{notice.from_vehicle ? " instead of #{notice.from_vehicle.plate}" : ''}."
     end
   end
 end

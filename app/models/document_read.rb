@@ -43,7 +43,8 @@ class DocumentRead < ApplicationRecord
     "route_list" => "Ai::Readers::RouteList",
     "fuel_receipt" => "Ai::Readers::FuelReceipt",
     "vehicle_loan_schedule" => "Ai::Readers::VehicleLoanSchedule",
-    "rental_agreement" => "Ai::Readers::RentalAgreement"
+    "rental_agreement" => "Ai::Readers::RentalAgreement",
+    "school_calendar" => "Ai::Readers::SchoolCalendar"
   }.freeze
 
   # Limits on Claude spend (each read is one paid call; see also Ai::Extract::MAX_INPUT_TOKENS and the per-user limits in

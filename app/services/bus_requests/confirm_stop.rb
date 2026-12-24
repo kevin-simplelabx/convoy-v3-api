@@ -17,7 +17,7 @@ module BusRequests
       pay_to = @req.earliest_on && @last < @req.earliest_on ? @req.earliest_on : @last
       ApplicationRecord.transaction do
         @req.update!(status: "Stopping", last_on: @last, confirmed_at: Time.current, confirmed_by: @user, confirm_note: @note.presence, pay_to:)
-        @req.log!("Confirmed. Last day #{@last.strftime('%d/%m/%Y')}. Fees charged up to #{pay_to.strftime('%d/%m/%Y')}" \
+        @req.log!("Confirmed. Last day #{Company.date_text(@last)}. Fees charged up to #{Company.date_text(pay_to)}" \
                   "#{". Note to the parent: #{@note}" if @note.present?}", by: @user)
       end
       PlanSync.call(@req, user: @user)

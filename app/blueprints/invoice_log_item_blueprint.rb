@@ -15,7 +15,7 @@ class InvoiceLogItemBlueprint < ApplicationBlueprint
   field(:done_text) do |i|
     next nil unless i.done?
 
-    [ "Done by #{i.done_by&.shown_name || 'Convoy'} on #{i.done_at.in_time_zone.strftime('%-d %b %Y')}", i.reference, i.note ].compact_blank.join(" | ")
+    [ "Done by #{i.done_by&.shown_name || 'Convoy'} on #{Company.date_text(i.done_at.in_time_zone.to_date)}", i.reference, i.note ].compact_blank.join(" | ")
   end
   # The Mark Done dialog's hint for an item that stands for an invoice record.
   field(:hint) do |i|

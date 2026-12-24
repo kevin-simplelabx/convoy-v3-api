@@ -63,7 +63,7 @@ RSpec.describe "Company settings" do
   it "picks the country once, then locks it" do
     sign_in_as(editor)
     patch api_v1_company_path(company), params: { company: { country: "TW" } }, as: :json
-    expect(json.dig(:error, :details, :country)).to eq([ "Country is not open yet" ])
+    expect(json.dig(:error, :details, :country)).to eq([ "Region is not open yet" ])
 
     patch api_v1_company_path(company), params: { company: { country: "MY" } }, as: :json
     expect(json[:data]).to include(country: "MY", country_locked: true, country_set_by: { id: editor.id, name: "Uma Users" })
@@ -76,7 +76,7 @@ RSpec.describe "Company settings" do
     company.update!(country_set_at: 1.year.ago)
     sign_in_as(editor)
     post api_v1_country_requests_path, params: { country_request: { to_country: "SG", reason: "" } }, as: :json
-    expect(json.dig(:error, :details)).to include(to_country: [ "To country is where the company is already (Singapore)" ], reason: [ "Reason can't be blank" ])
+    expect(json.dig(:error, :details)).to include(to_country: [ "Region is where the company is already (Singapore)" ], reason: [ "Reason can't be blank" ])
 
     post api_v1_country_requests_path, params: { country_request: { to_country: "my", reason: "Moving to KL" } }, as: :json
     expect(response).to have_http_status(:created)

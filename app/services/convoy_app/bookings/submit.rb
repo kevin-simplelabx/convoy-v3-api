@@ -1,5 +1,5 @@
 # Convoy App › New Booking › Send for Approval / Pay. Needs the charter terms agreed and the contact on the day (the booker,
-# or a name and an SG mobile; written on every trip as the trip contact).
+# or a name and a mobile of any country; written on every trip as the trip contact).
 #   payer client (a school / company account): Portal::SubmitBooking as the client user (the client's rules, Bill To
 #     fund when the client has funds, its approval flow decides; no flow = straight to the company), source "app".
 #   payer self (Personal, or Pay Myself on a school account): a booking of the person's Individual client at the account's
@@ -10,8 +10,6 @@
 module ConvoyApp
   module Bookings
     class Submit < ApplicationService
-      PHONE = /\A[89]\d{7}\z/
-
       def self.payer!(account, payer)
         payer = payer.presence || (account.personal? ? "self" : "client")
         raise Error, "Pick who pays" unless %w[client self].include?(payer)
@@ -57,10 +55,10 @@ module ConvoyApp
         c = @params[:contact] || {}
         return { name: booker[:name], phone: booker[:phone] } if c.blank? || ActiveModel::Type::Boolean.new.cast(c[:me])
 
-        digits = c[:phone].to_s.gsub(/\D/, "").delete_prefix("65")
-        raise Error, "Enter the contact name and an 8-digit mobile number" if c[:name].to_s.squish.blank? || !digits.match?(PHONE)
+        phone = AppIdentity.normalize_mobile(c[:phone].to_s.sub(/\A\s*65(?=\s*[89])/, "+65"))
+        raise Error, "Enter the contact name and a valid mobile number" if c[:name].to_s.squish.blank? || !AppIdentity.valid_mobile?(phone)
 
-        { name: c[:name].to_s.squish, phone: "+65 #{digits[0, 4]} #{digits[4, 4]}" }
+        { name: c[:name].to_s.squish, phone: }
       end
 
       def copied_from

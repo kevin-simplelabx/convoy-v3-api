@@ -165,6 +165,8 @@ class BusRequest < ApplicationRecord
   has_many :events, -> { order(:at, :id) }, class_name: "BusRequestEvent", dependent: :delete_all, inverse_of: :bus_request
   has_many :answer_moves, -> { order(:moved_at, :id) }, class_name: "BusRequestAnswerMove", dependent: :delete_all, inverse_of: :bus_request
 
+  normalizes :parent_phone, with: PhoneNormalizer::FREE
+
   validates :code, presence: true, uniqueness: { scope: :company_id }
   validates :kind, inclusion: { in: KINDS }
   validates :source, inclusion: { in: SOURCES }

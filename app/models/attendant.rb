@@ -30,7 +30,7 @@ class Attendant < ApplicationRecord
 
   mount_uploader :photo, ImageUploader
 
-  normalizes :phone, with: ->(v) { v.to_s.gsub(/[^\d+]/, "").presence }
+  normalizes :phone, with: PhoneNormalizer::FREE
 
   validates :name, presence: true
 

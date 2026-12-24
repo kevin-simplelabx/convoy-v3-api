@@ -8,15 +8,14 @@ module LiveViews
     end
 
     def call
-      clients = Client.kept.company.order(:name).includes(:sites).to_a
+      clients = Client.kept.managed.company.order(:name).includes(:sites).to_a
       schools = School.where(client_id: clients.map(&:id)).pluck(:id, :client_id)
       by_route = route_counts
-      own = base.where.not(trip_id: nil).joins(:trip).group("trips.client_id").count
-      sub = base.joins(:trip).where(trips: { subcontracted: true }).group("lower(btrim(trips.service_for))").count
+      own = base.joins("JOIN trip_parties tp ON tp.trip_id = trip_occurrences.trip_id").group("tp.client_id").count
       clients.map do |c|
         school_ids = (schools.filter_map { |id, cid| id if cid == c.id } + c.sites.filter_map(&:school_id)).uniq
         { id: c.id, name: c.name, school: school_ids.any?, sites: c.sites.size,
-          trips_today: own[c.id].to_i + sub[c.name.to_s.strip.downcase].to_i + school_ids.sum { by_route[it].to_i } }
+          trips_today: own[c.id].to_i + school_ids.sum { by_route[it].to_i } }
       end
     end
 

@@ -81,11 +81,10 @@ module Occurrences
       return school_stop_details(stop) if stop.is_a?(SchoolRouteStop)
 
       direction = occ.trip_run&.direction || 1
-      vias = occ.trip.route_vias.select { |v| v.direction == direction && v.from_position == stop.position }
       use = stop.use_in(direction)
       { address: stop.address, school: false, pickup: use.in?(%w[pu both]), dropoff: use.in?(%w[do both]), waypoint: use == "via",
         photos: stop.photos.map { it.decorate.file_info(:photo, versions: [ :thumb ]) }, street_view_url: stop.street_view_url,
-        vias: vias.map { { lat: it.lat&.to_f, lng: it.lng&.to_f } } }
+        vias: stop.vias_in(direction) }
     end
 
     # A School Bus stop's photo and Street View come from the Stop Library (the point the route uses, else the stop's

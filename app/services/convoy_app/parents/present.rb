@@ -5,7 +5,7 @@
 module ConvoyApp
   module Parents
     module Present
-      SERVICE = { "both" => "Two Ways · To School and Home", "am" => "One Way · Morning", "pm" => "One Way · Afternoon" }.freeze
+      SERVICE = { "both" => "Two Ways | To School and Home", "am" => "One Way | Morning", "pm" => "One Way | Afternoon" }.freeze
       SHORT = { "both" => "Two Ways", "am" => "Morning Only", "pm" => "Afternoon Only" }.freeze
       BADGE = { "Active" => %w[Active success], "Accepted" => %w[Accepted success], "Lapsed" => [ "Offer Lapsed", "neutral" ],
                 "Waitlisted" => %w[Waitlisted warning], "Declined" => %w[Declined danger], "Withdrawn" => %w[Withdrawn neutral],
@@ -110,15 +110,15 @@ module ConvoyApp
       # Requested -> Under Review -> Accepted -> Active, with the HTML's notes.
       def timeline(req, st, tc)
         stage = st == "Active" ? 3 : st == "Accepted" ? 2 : 1
-        fee = req.registration_bill_id ? (req.fee_paid ? " · registration fee paid" : " · registration fee unpaid") : ""
-        review = if req.acked_at && st == "Under Review" then "Acknowledged #{long(req.acked_at.to_date)} · answer by #{long(req.answer_by)}"
-        elsif req.mid && st == "Requested" then "Waiting for #{tc} to acknowledge · within #{req.academic_year&.registration&.ack_days || 3} working days"
+        fee = req.registration_bill_id ? (req.fee_paid ? " | registration fee paid" : " | registration fee unpaid") : ""
+        review = if req.acked_at && st == "Under Review" then "Acknowledged #{long(req.acked_at.to_date)} | answer by #{long(req.answer_by)}"
+        elsif req.mid && st == "Requested" then "Waiting for #{tc} to acknowledge | within #{req.academic_year&.registration&.ack_days || 3} working days"
         elsif st == "Under Review" then "#{tc} is checking the route and seats"
-        else "Waiting for #{tc} to open it · usually 1 to 2 weeks"
+        else "Waiting for #{tc} to open it | usually 1 to 2 weeks"
         end
         starts = req.start_when == "asap" && !req.quote_amount ? "Service starts as soon as there is a seat" : "Service starts #{long(req.start_on)}"
         [ [ "Requested", "Submitted #{long(req.submitted_at.to_date)}#{fee}" ], [ "Under Review", review ],
-          [ "Accepted", "Final quote and first invoice issued · pay to confirm" ], [ "Active", "#{starts} · pick-up point and bus shared before then" ] ]
+          [ "Accepted", "Final quote and first invoice issued | pay to confirm" ], [ "Active", "#{starts} | pick-up point and bus shared before then" ] ]
           .each_with_index.map { |(name, meta), i| { name:, meta:, state: i < stage ? "done" : i == stage ? "current" : "todo" } }
       end
 
@@ -166,8 +166,8 @@ module ConvoyApp
         case req.kind
         when "svc" then "#{SHORT[service(req)]}#{' + CCA Bus' if req.cca} from #{long(req.effective_on)}"
         when "stop" then "Last day #{long(req.last_on)}"
-        when "adr" then "Move from #{long(req.effective_on)} · #{[ req.address, ("S#{req.postal}" if req.postal) ].compact.join(', ')}"
-        else "Renewal for #{req.academic_year&.key} · #{SHORT[service(req)]}#{' + CCA Bus' if req.cca}"
+        when "adr" then "Move from #{long(req.effective_on)} | #{[ req.address, ("S#{req.postal}" if req.postal) ].compact.join(', ')}"
+        else "Renewal for #{req.academic_year&.key} | #{SHORT[service(req)]}#{' + CCA Bus' if req.cca}"
         end
       end
     end

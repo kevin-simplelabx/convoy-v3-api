@@ -119,7 +119,7 @@ Peak, Coach …". The rule for which period pays is in [§ 9](#9-how-pay-is-work
 | **Shift** | `shift_salary`, `shift_start_time`, `shift_end_time` ("HH:MM"), `shift_working_days` (`mon`…`sun`), `shift_overtime_pay_type` (`trip_rates` / `hourly_rate`), `shift_overtime_hourly_rate` | 0, 08:00, 18:00, Mon–Fri, trip_rates, 0 |
 | **School Routes** | `school_routes_pay` (Monthly Route Retainer), `route_bands [{ up_to_minutes, monthly_amount }]` (last band `up_to_minutes: null` = Longer Routes), `school_routes_count`, `school_routes_in_guarantee` | off, —, off, on |
 | **Guarantee** (Basic + Trips) | `has_guarantee`, `guaranteed_amount`, `on_top_ph`, `on_top_sat`, `on_top_sun`, `has_post_guarantee_boost`, `post_guarantee_boost_type` (`percentage` / `flat` / `fixed_rate`), `post_guarantee_boost_value` | off, 2200, off ×3, off, percentage, 50 |
-| **Rejection Penalty** | `has_rejection_penalty`, `rejection_allowed_jobs`, `rejection_fallback_basic`, `rejection_keeps_incentives` | off, 0, 0, on |
+| **Decline Penalty** | `has_rejection_penalty`, `rejection_allowed_jobs`, `rejection_fallback_basic`, `rejection_keeps_incentives` | off, 0, 0, on |
 | **Daily Volume Incentive** | `has_daily_volume_incentive`, `daily_volume_in_guarantee`, `volume_tiers [{ from_trip, to_trip (null = no limit), boost_type (flat / percentage / fixed_rate), boost_value }]` | off |
 | **Weekly Target Incentive** | `has_weekly_target_incentive`, `weekly_target_in_guarantee`, `weekly_tiers [{ target_trips, pay_as (lump_sum / per_trip), amount }]` | off |
 | **Monthly Target Incentive** | `has_monthly_target_incentive`, `monthly_target_in_guarantee`, `monthly_tiers [...]` | off |
@@ -303,12 +303,12 @@ Driver (`GET /pay/earnings/:driver_id`, and the answer of Confirm / Reopen) adds
 | Field | |
 | --- | --- |
 | `schemes` | `[{ from, to, id, name, rate_plan }]` — "<scheme> \| <rate plan>" (two when the scheme changed mid-month) |
-| `counts` | `{ completed, issue, cancelled, upcoming, running }` (KPIs) |
+| `counts` | `{ completed, issue, after, missed, cancelled, upcoming, running }` (KPIs) |
 | `can_confirm`, `why` | `why`: "The month can be confirmed from 1 Dec 2026", "No pay scheme assigned. Pick one in Drivers", "1 trip has an issue raised. Clear them first" |
 | `breakdown` | Per part of the month: `{ from, to, scheme, rows, amounts, weeks }` (same rows as the simulator; a confirmed month: the frozen rows) |
 | `runs` | `[{ id, date, start_time, end_time, trip_id, trip_label, title, kind, plate, trip_value, hours, status, issue { reason, at }, amount, rate_from }]` (`title`: the trip's title or the school route). `rate_from { kind as \| min, vehicle_type { id, name } }` on a completed run whose rate a Pay Rate Override set (`as` always; `min` only when the override rate was higher), else `null`: add " \| paid as <name>" / " \| at least <name>" to the line. A confirmed month keeps it as frozen (`vehicle_type.id` is `null` there) |
 
-Run `status`: `completed` (Completed), `issue` (Issue Raised: pay held), `running`, `upcoming`, `cancelled`. `amount` = what the
+Run `status`: `completed` (Completed), `issue` (Issue Raised: pay held), `missed` (Missed: the driver did not start it within 2 hours of its start; not paid, does not block Confirm Month), `after` (Assigned After Start, V7-A3: not paid, does not block Confirm Month; both become `completed` once the office turns the Completed switch on, [scheduler § 5.2](scheduler.md)), `running`, `upcoming`, `cancelled`. `amount` = what the
 run earned (completed runs only). `hours` is set for runs paid by the hour (disposal, or trips priced by the hour), to the
 quarter hour (rounded as the trip says: up by default); others show `trip_value`.
 
@@ -450,7 +450,8 @@ under 2 MB, kept at most 480 px), `reward[remove_photo]=true`. Only active rewar
 ## 8. Audit Log
 
 `GET /pay/audit_log?q=&action_type=&item=&page=` — every change to rate plans, pay schemes, bonuses, rewards, driver
-assignments, points and confirmed months, newest first (the latest 500 changes). Entries can't be edited.
+assignments, points and confirmed months, newest first, paged (`page`, `limit` 50; every change can be reached; `meta.count`
+is the total under the filters). Entries can't be edited. An unknown `item` or `action_type` gives an empty list.
 
 ```json
 { "data": [ { "id": 62, "at": "2026-11-02T09:00:00+08:00", "user": "Olivia Owner", "action": "award", "item": "points",
@@ -464,8 +465,12 @@ assignments, points and confirmed months, newest first (the latest 500 changes).
 - Pay Rate Override entries (`item` `driver_assignment`): "Added a pay rate override from 16 Dec 2026: Paid as Coach, Bus in the workshop",
   "Override changed to At least Coach", "Reason: Relief or standby driver", "Note: …", "Ended the override on 18 Dec 2026",
   "Removed the override from 16 Dec 2026".
-- Filters: `q` (user, name or details), `action_type` (one of `meta.actions`; labels Created, Updated, Deleted, Locked, Unlocked,
+- Filters: `q` (who did it, the record's name, the entry's note and the saved values; see below), `action_type` (one of `meta.actions`; labels Created, Updated, Deleted, Locked, Unlocked,
   Awarded, Deducted, Confirmed, Reopened), `item` (a key of `meta.items`).
+- `q` searches what is stored: the user's name, the record's name (rate plan, scheme, bonus, reward; the driver for driver
+  entries), the note saved with the entry ("Awarded 20 points: Good conduct", "Locked") and the saved field values. It does
+  **not** search sentences the server builds when the page is read ("Assigned a scheme from …", "Added a pay rate override
+  from …", "Created", "Deleted"): use the Action and Item filters for those.
 - Columns: When (`at`, local date and HH:MM) | Who | Action (chip) | Item (`item_label` + `name`) | Details.
 
 ## 9. How pay is worked out
@@ -481,7 +486,7 @@ weekday. A range past midnight belongs to its start day. Where periods overlap, 
 otherwise the first in the list. No period → S$0.
 
 **Which runs are paid (Earnings).** Runs the driver drives on an own bus in the month. Completed (ended, or past their end
-time) and with no issue raised → paid; issue → held; cancelled, skipped, upcoming → nothing. Hourly runs (disposal, or trips
+time) and with no issue raised → paid; issue → held; missed (V7-A1), cancelled, skipped, upcoming → nothing. An unstarted Scheduler trip is no longer "completed" at its end time. Hourly runs (disposal, or trips
 priced by the hour) are paid by the hour at the rate plan's per-hour rate; others by trip value × per-trip rate. The vehicle
 type is the type of the run's bus (by seats: the same seats, else the smallest bigger type); a Pay Rate Override in force
 that day pays `as` its type, or at `min` the higher of the two rates (§ 3.1). The Salary Simulator still takes one type. School route runs under a route

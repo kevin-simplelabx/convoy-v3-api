@@ -1,0 +1,11 @@
+{
+  "name": "Grace Koh",
+  "company": "SimpleDrive",
+  "booking_ref": "SD26000142",
+  "trips": [
+    { "trip_date": "15 Jan 2027", "pickup_time": "08:30", "route": "1 Fusionopolis Way to Changi Airport T3", "vehicles": "1 x 13-seater", "price": "S$180.00" },
+    { "trip_date": "16 Jan 2027", "pickup_time": "18:00, back 22:00", "route": "Raffles Hotel to Marina Bay Sands", "vehicles": "2 x Coach", "price": "" }
+  ],
+  "estimate": "S$180.00",
+  "price_note": "Not every trip has a price yet. This is an estimate. SimpleDrive confirms the final price before the trip."
+}

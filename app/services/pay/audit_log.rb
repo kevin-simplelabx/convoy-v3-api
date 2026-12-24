@@ -1,5 +1,5 @@
-# HR > Audit Log: changes to rate plans, pay schemes, bonuses, rewards, driver assignments, points and confirmed months,
-# read from `audits` (only the current company's records), newest first, with an action, an item and a sentence.
+# HR > Audit Log: one page of changes to rate plans, pay schemes, bonuses, rewards, driver assignments, points and
+# confirmed months (PayAuditLogQuery reads them from `audits`), each with an action, an item and a sentence.
 module Pay
   class AuditLog < ApplicationService
     ITEMS = { "PayRatePlan" => "rate_plan", "PayScheme" => "pay_scheme", "PayBonus" => "campaign_bonus", "PayReward" => "reward",
@@ -8,33 +8,18 @@ module Pay
     ITEM_LABELS = { "rate_plan" => "Rate Plan", "pay_scheme" => "Pay Scheme", "campaign_bonus" => "Bonus", "reward" => "Reward",
                     "driver_assignment" => "Driver", "driver_pay" => "Driver Pay", "points" => "Points", "driver_app" => "Driver App" }.freeze
     ACTIONS = %w[create update delete lock unlock award deduct confirm reopen].freeze
-    LIMIT = 500
 
-    def initialize(q: nil, action: nil, item: nil)
-      @q = q.to_s.strip.downcase.presence
-      @action = action.presence
-      @item = item.presence
+    def initialize(audits)
+      @audits = audits
     end
 
     def call
-      types = ITEMS.select { |_t, i| @item.nil? || i == @item }.keys
-      rows = company_scope(types).includes(:user).order(created_at: :desc, id: :desc).limit(LIMIT).to_a
+      rows = @audits.to_a
       names = names_for(rows)
-      rows.map { |a| entry(a, names) }.select { |e| (@action.nil? || e[:action] == @action) && matches?(e) }
+      rows.map { |a| entry(a, names) }
     end
 
     private
-
-    # Only audits of records of the current company (the audits table has no company).
-    def company_scope(types)
-      company = ActsAsTenant.current_tenant
-      types.map do |t|
-        next Audited::Audit.where(auditable_type: t, auditable_id: company.id, action: "update") if t == "Company" # the pay setting only
-
-        ids = t.constantize.unscoped.where(company_id: company.id).select(:id)
-        Audited::Audit.where(auditable_type: t, auditable_id: ids)
-      end.reduce(:or)
-    end
 
     # { [type, id] => name } of the records (deleted ones keep their name in the audit).
     def names_for(rows)
@@ -119,10 +104,6 @@ module Pay
       end
     end
 
-    def fmt(value) = value && (Date.parse(value.to_s).strftime("%-d %b %Y") rescue value.to_s) # rubocop:disable Style/RescueModifier
-
-    def matches?(e)
-      @q.nil? || [ e[:user], e[:name], e[:details] ].compact.any? { |s| s.to_s.downcase.include?(@q) }
-    end
+    def fmt(value) = value && (Company.date_text(Date.parse(value.to_s)) rescue value.to_s) # rubocop:disable Style/RescueModifier
   end
 end

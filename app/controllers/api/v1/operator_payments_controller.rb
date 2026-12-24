@@ -10,7 +10,8 @@ module Api
         authorize :finance, :index?
         items = OperatorPay::Due.call
         groups = items.group_by(&:operator).sort_by { |op, _| op.name }.map do |op, list|
-          { operator: { id: op.id, name: op.name }, pays_by: op.decorate.pays_by,
+          # V7-G1: a commission payee with no Managed Operator linked has operator id null and the client_id to link.
+          { operator: { id: op.id, name: op.name }, client_id: op.try(:client)&.id, pays_by: op.decorate.pays_by,
             to_approve: list.select(&:ready).sum(0.to_d) { |i| i.amount.to_d }, not_ready: list.count { !it.ready },
             items: list.map { |i| i.to_h.except(:operator) } }
         end

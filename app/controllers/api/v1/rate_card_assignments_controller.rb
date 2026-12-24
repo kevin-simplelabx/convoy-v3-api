@@ -47,8 +47,8 @@ module Api
       end
 
       def cards(default)
-        assigned = Client.kept.joins(:rate_card).merge(RateCard.active).group(:rate_card_id).count
-        unassigned = Client.kept.count - assigned.values.sum
+        assigned = Client.kept.managed.joins(:rate_card).merge(RateCard.active).group(:rate_card_id).count
+        unassigned = Client.kept.managed.count - assigned.values.sum
         RateCard.active.order(default_card: :desc, name: :asc).map do |c|
           { id: c.id, name: c.name, default_card: c.default_card, clients_count: assigned.fetch(c.id, 0) + (c.id == default&.id ? unassigned : 0) }
         end

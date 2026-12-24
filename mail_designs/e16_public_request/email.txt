@@ -1,0 +1,12 @@
+Hi {{name}},
+
+{{company}} has received your booking request {{booking_ref}}. They will check it and reply to this email address. Nothing is booked until {{company}} confirms it.
+
+<!-- each trips -->
+{{trip_date}}, {{pickup_time}}: {{route}} | {{vehicles}} {{price}}
+<!-- end each -->
+<!-- if estimate -->
+Estimate: {{estimate}}
+<!-- end if -->
+
+{{price_note}}

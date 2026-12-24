@@ -33,7 +33,7 @@ module ConvoyApp
         w = Child.quiet_window(pickup)
         from = Child.hm(w[:from])
         to = Child.hm(w[:to])
-        { from:, to:, text: "Quiet time #{from} to #{to} · Pop-ups still show, with no sound." }
+        { from:, to:, text: "Quiet time #{from} to #{to} | Pop-ups still show, with no sound." }
       end
 
       private

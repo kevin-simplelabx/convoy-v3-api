@@ -59,7 +59,7 @@ class RateCard < ApplicationRecord
 
   # Clients priced by this card: assigned to it, or (the default card) assigned to none.
   def clients_using
-    default_card? ? Client.kept.where(rate_card_id: [ id, nil ]) : Client.kept.where(rate_card_id: id)
+    default_card? ? Client.kept.managed.where(rate_card_id: [ id, nil ]) : Client.kept.managed.where(rate_card_id: id)
   end
 
   def self.for_client(client) = client&.rate_card&.then { |c| c.archived_at ? nil : c } || active.find_by(default_card: true) || active.first

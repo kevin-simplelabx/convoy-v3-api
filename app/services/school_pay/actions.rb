@@ -104,6 +104,7 @@ module SchoolPay
     end
 
     def pay(p)
+      raise Error, Operator::NAME_FIRST if @operator.name_unknown?
       raise Error, "Approve the pay run before paying it" unless payout.status == "approved"
       if (b = SchoolPay.batched([ payout ])[payout.id])
         raise Error, "This pay run is in payment batch #{b[:number]}. Record its payment in Finance, Operator Payments"

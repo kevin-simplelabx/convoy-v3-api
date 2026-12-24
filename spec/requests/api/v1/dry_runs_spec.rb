@@ -20,11 +20,10 @@ RSpec.describe "Dry runs (V4-D1)" do
         pax: 20, price: 300, trip_value: 40, days: [], notes: "Client notes stay on the trip",
         stops_attributes: [
           { position: 0, name: "Labrador Park MRT", use: "pu", lat: 1.2722, lng: 103.8026, address: "Exit A", driver_note: "Wait at the taxi stand",
-            street_view_url: "https://maps.google.com/sv1", scheduled_time: "08:00" },
+            street_view_url: "https://maps.google.com/sv1", scheduled_time: "08:00", vias: [ { lat: 1.2750, lng: 103.8020 } ] },
           { position: 1, name: "Alexandra Road", use: "both", lat: 1.2779, lng: 103.8009, scheduled_time: "08:20" },
           { position: 2, name: "Mapletree Business City", use: "do", lat: 1.2747, lng: 103.7993, scheduled_time: "09:00" }
         ],
-        route_vias_attributes: [ { direction: 1, from_position: 0, position: 0, lat: 1.2750, lng: 103.8020 } ],
         vehicle_requirements_attributes: [ { vehicle_type_id: type.id, count: 1 } ],
         vehicle_slots_attributes: [ { slot_no: 1, vehicle_id: own.id } ]
       }).trip
@@ -62,7 +61,7 @@ RSpec.describe "Dry runs (V4-D1)" do
         { name: "Mapletree Business City", scheduled_time: "11:30", driver_note: nil, photo_asked: true }
       ])
       expect(data[:stops].first).to include(street_view_url: "https://maps.google.com/sv1", address: "Exit A", photos: [])
-      expect(data[:route_vias].size).to eq(1)
+      expect(data[:stops].map { it[:vias] }).to eq([ [ { lat: 1.275, lng: 103.802 } ], [], [] ])
       expect(data[:dry_run]).to include(goal: "time", goal_name: "Record the Times", photo_mode: "missing", note: "Note where to stop safely",
                                         source: { trip_id: f[:source].id, trip_no: f[:source].decorate.trip_id, title: "MBC Charter", discarded: false })
       expect(data[:dry_run][:photo_stops].map { it[:name] }).to eq([ "Alexandra Road", "Mapletree Business City" ])

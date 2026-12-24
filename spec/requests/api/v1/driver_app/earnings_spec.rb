@@ -19,7 +19,7 @@ RSpec.describe "Driver app earnings" do
       trip = create(:trip, title: "Office Shuttle")
       occ = ->(date, from, to, **attrs) do
         TripOccurrence.create!({ trip:, date:, start_time: from, end_time: to, starts_at: date.in_time_zone.change(hour: from / 60),
-                                 ends_at: date.in_time_zone.change(hour: to / 60), kind: "ad_hoc", trip_label: "TID-#{date.day}-#{from}",
+                                 ends_at: date.in_time_zone.change(hour: to / 60), started_at: date < Date.new(2026, 11, 20) ? date.in_time_zone.change(hour: from / 60) : nil, kind: "ad_hoc", trip_label: "TID-#{date.day}-#{from}",
                                  vehicle: bus, driver: eric, trip_value: 1, run_key: "r#{date}#{from}", slot_no: from }.merge(attrs))
       end
       runs = [ occ.(Date.new(2026, 10, 6), 480, 540), occ.(Date.new(2026, 10, 7), 480, 540, trip_value: 1.5),

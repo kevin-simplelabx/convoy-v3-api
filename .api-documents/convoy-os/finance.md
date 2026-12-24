@@ -77,9 +77,9 @@ range); one-off trips can be invoiced any time, before or after the trip (Invoic
 | Action | Call |
 | --- | --- |
 | Month picker → Ready to Invoice | `GET /finance/invoices/ready?month=2026-10` |
-| Ad Hoc Trips | `GET /finance/invoices/ad_hoc` |
+| Ad Hoc Trips | `GET /finance/invoices/ad_hoc` (one row per billed party of a trip; `client` = the party billed) |
 | Create Draft | `POST /finance/invoices { client_id, client_site_id, month: "2026-10" }` |
-| Invoice Now | `POST /finance/invoices { trip_id }` |
+| Invoice Now | `POST /finance/invoices { trip_id, client_id? }` (`client_id` = a billed party, e.g. the Ad Hoc Trips row's `client.id`; default the first billed party; another client → `422` "This client is not billed for the trip") |
 | Tabs Drafts / In Invoice Log / Unpaid / Paid / Void / Credit Notes | `GET /finance/invoices?tab=drafts\|in_log\|unpaid\|paid\|void\|credit_notes&client_id=&q=` (`meta { page, limit, count, pages, tab, counts }`; a missing or unknown `tab` = `drafts`) |
 | Open an invoice | `GET /finance/invoices/:id` |
 | Save Draft | `PATCH /finance/invoices/:id { invoice: {...} }` |
@@ -90,6 +90,16 @@ range); one-off trips can be invoiced any time, before or after the trip (Invoic
 
 ### 2.1 Which runs are billed
 
+- **Who is billed** (V7-R1): the trip's billed parties (`parties[]` with `billed: true` on the trip, [trips.md § Trip
+  parties](trips.md#trip-parties-v7-r1)): the trip's client, the End Customer with Bill To (V7-G1), or the parties ticked
+  under Who Do You Bill? on a School Run (V7-G2). A run is billed once per party. While a trip has one billed party, a run
+  already on an invoice (not void) is not offered again, even to a different party, so runs invoiced before the client
+  changed stay with the old one. The trip's own-billing site counts only for the party it belongs to.
+- **Split School Run** (V7-G2, [trips.md § School Run with several schools](trips.md#school-run-with-several-schools-v7-g2)):
+  each payer is billed **its share** of each run on its own invoice (Ready to Invoice shows one row per payer); a school
+  closed that day pays nothing (per trip / day, or per month with Charge for No School Days off) and the run is simply not
+  on its invoice. A run invoiced **whole** before the trip was split stays with that party (not offered to the others). A
+  cancellation fee is charged to each payer by its own policy on its share (one fee line on each payer's invoice).
 - Runs of the month up to today (Invoice Now: every run of the trip, also future ones), not skipped / removed, not on an
   invoice that is not void.
 - A run with no client price → not billed ("No client price on the trip"); with an issue raised → not billed ("An issue is
@@ -279,20 +289,34 @@ The bank CSV lists only operators with something left to pay; Payment Type is `P
 
 ### 4.1 Requests
 
-`data`: one group per operator `{ operator { id, name }, pays_by { method, to, warn }, to_approve, not_ready, items }`.
-Item: `{ ref, source: trip | replacement | item | school, description, details, item_on, amount, ready, why, editable, item_id }`.
+`data`: one group per operator `{ operator { id, name }, client_id, pays_by { method, to, warn }, to_approve, not_ready, items }`.
+`client_id` is `null` except for a commission group whose transport company has no Managed Operator linked yet (V7-G1):
+then `operator.id` is `null`, `operator.name` is the client's name, `pays_by` says "Add payment details in Managed Operators"
+(`warn`), and every item waits with `why` "Link <client> to its Managed Operator (Managed Clients > Edit) to pay the
+commission" → link it with `PATCH /clients/:client_id { client: { operator_id } }`.
+Item: `{ ref, source: trip | commission | replacement | item | school, description, details, item_on, amount, ready, why, editable, item_id }`.
 `item_id` is the id of a manual item (`source: item`, `null` otherwise): use it for `DELETE /finance/operator_pay/items/:id`.
 `ref` is an opaque key: send it back as is (`refs`, `PUT …/costs`), never parse it. Today it looks like `run:<id>:<date>`,
-`replacement:<id>`, `item:<id>` or `school_payout:<id>`.
+`commission:<id>:<date>`, `replacement:<id>`, `item:<id>` or `school_payout:<id>`.
 
 - `trip`: a run on the operator's bus (3 months back to the end of this month) at its operator cost: the pay agreed on the
   assignment (split per run for day / month pay), else the trip's operator cost, else the external operator's cost per trip,
   or the cost set here (`editable`). Cancelled runs count only when the trip pays operators in full for cancellations.
   `why`: "Set the cost", "Not run yet".
+- `commission` (V7-G1): our commission to a transport company for one run of its trip billed to the End Customer
+  ([trips.md § Bill To and commission](trips.md#bill-to-and-commission-v7-g1)), paid to the Managed Operator linked to that
+  client. **GST included**: never add GST to it. Amount: a percent of the run's price before GST; S$ per trip = that amount
+  for each run (each bus); S$ per day / month = spread like the price (each run its share). One line per run that is not
+  cancelled (none for the second half of a handover), 3 months back to the end of this month; ready once the run is past or
+  ended (Missed runs too), else `why` "Not run yet". `description` "Commission | <trip name>" (+ " (bus 2 of 3)"),
+  `details` "<Trip ID> | <time> | Billed to <End Customer> | 10% of S$200.00 (or agreed amount) | GST included". Not `editable`.
 - `replacement`: a replacement bus we arranged for the operator: its deduction and premium, taken off (negative).
 - `item`: a manual item (negative = deduction).
 - `school`: a school's pay run for the operator's month (School Finance, [school-bus-finance.md](school-bus-finance.md)):
   what is left to pay; ready once the pay run is sent to Finance.
+- A company that is not known yet (External Vehicles, [fleet.md § 4.2](fleet.md#42-add--edit--remove)): `pays_by.warn` with
+  "Add the company name in External Vehicles", and every item of it has `ready: false` with the same `why`. Ad Hoc Payment and
+  paying a school pay run of it answer `422` with that message.
 - `meta`: `{ waiting, waiting_items, waiting_operators, approved_unpaid, approved_batches, next_pay { date, number, amount, overdue } | null, can_approve }`
   (Waiting for Approval, Approved Not Paid, Next Pay Date; `can_approve` false → the note for non-approvers).
 
@@ -326,7 +350,7 @@ batch"; approvers only). Taken out, every item of the operator goes back to the 
 
 | Action | Call |
 | --- | --- |
-| List, type filter, search, one school | `GET /finance/documents?type=&q=&school_id=` |
+| List, type filter, search, one school | `GET /finance/documents?type=&q=&school_id=&page=&limit=` |
 | Print a client invoice / credit note | `GET /finance/invoices/:id` |
 | Print a payment notice | `GET /finance/documents/payment_notices/:id` |
 | Header / footer of every printed document | `GET /finance/documents/brand` |
@@ -337,8 +361,7 @@ number (payment notices) and the school name.
 
 Row: `{ type, id, number, date, to, amount, status, batch_id }`; `type`: `invoice`, `credit_note`, `payment_notice`, and the School Bus
 types `school_invoice`, `school_credit_note`, `debit_note`, `receipt`, `payment_voucher` (rows add `school_id`, `school`, `school_type`;
-they open from School Finance, see [school-bus-finance § 6](school-bus-finance.md#6-company-finance-pages)). `meta { count, shown, counts { per type }, types }`; the latest 300 are listed
-("Showing the latest 300 of N documents…"). Status: invoices as `display_status`; credit notes `issued` / `void`; payment notices
+they open from School Finance, see [school-bus-finance § 6](school-bus-finance.md#6-company-finance-pages)). `meta { page, limit, count, pages, counts { per type }, types }`: paged (50), no cap; `counts` are of the whole list; `count` = documents matching the filters (no `shown`, no `total`). Status: invoices as `display_status`; credit notes `issued` / `void`; payment notices
 `issued`, `part_paid`, `paid`; School Bus documents as in School Finance.
 
 Brand: `{ name, uen, gst_reg_no (when GST is on), address, phone, email, note, logo, payment { bank, account_number, account_name, paynow, note } }`.

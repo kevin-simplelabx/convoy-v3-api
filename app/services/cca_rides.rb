@@ -74,7 +74,7 @@ module CcaRides
       n = rows.count { !it.not_riding }
       status = if o then "Bus Not Running"
       elsif ns then "No School"
-      else { "open" => "Open until #{label(cutoff(date))}, 23:59", "late" => "Closed · late adds while seats last", "today" => "Today" }.fetch(ph, "Done")
+      else { "open" => "Open until #{label(cutoff(date))}, 23:59", "late" => "Closed | late adds while seats last", "today" => "Today" }.fetch(ph, "Done")
       end
       { date:, label: label(date), phase: ph, status:, riders: rows.size, taken: n, seats: s.seats, full: n >= s.seats,
         off: o && { reason: o.reason, by: o.by_name, at: o.created_at, credit: rows.sum(0.to_d, &:price) }, no_school: ns, calendar: (cal if cal&.dig(:run)),

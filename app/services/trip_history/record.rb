@@ -3,6 +3,7 @@
 # corrections, notes and a log in time order. Corrected values are shown; `was` holds what was recorded.
 module TripHistory
   class Record
+    VIA_TEXT = Hash.new("").merge("force_end" => " (force ended)", "office" => " (marked done by the office)").freeze
     INCLUDES = [ :vehicle, :original_vehicle, :driver, :operator_driver, :operator, :client, :cancelled_by, :issue_raised_by,
                  { history_notes: :author, driver_report: :photos, correction: [ :vehicle, :driver, :stops, { logs: :user } ],
                    stop_events: [], trip_summary: [], company: [], replacement: %i[vehicle driver operator_driver], disposal: %i[runs extensions],
@@ -42,6 +43,8 @@ module TripHistory
 
     private
 
+    def attendant_info(a) = a && a.slice(:id, :name).merge(phone: PhoneNormalizer.display(a.phone))
+
     # A run the main contractor wanted in its own driver app: what the driver picked after Start (stay on Convoy Driver App,
     # or contractor = driven and completed in the contractor's app, so no stop was recorded here).
     def contractor_app
@@ -60,6 +63,8 @@ module TripHistory
     # Why it did not run: the calendar's reason, or who cancelled it and for whom.
     def not_run
       if @occ.skipped? then { kind: "skipped", reason: @occ.skip_reason }
+      elsif @occ.after_start? then { kind: "after", at: @occ.vehicle_assigned_at }
+      elsif @occ.missed? then { kind: "missed", at: @occ.missed_at }
       elsif @occ.cancelled?
         { kind: "cancelled", by_client: @occ.cancelled_by_client, by: @occ.cancelled_by&.name, at: @occ.cancelled_at }
       end
@@ -74,7 +79,7 @@ module TripHistory
       info = @occ.decorate.driver_info
       c = @occ.correction
       info = { kind: c.driver ? "own" : "corrected", id: c.driver&.id, name: c.driver_name, phone: c.driver&.phone } if c&.driver_name
-      { driver: info, attendant: @occ.school_route&.attendant&.slice(:id, :name, :phone) }
+      { driver: info, attendant: attendant_info(@occ.school_route&.attendant) }
     end
 
     # Recorded values that Correct Record changed: { outcome_label, plate, driver_name } (only those corrected).
@@ -191,8 +196,8 @@ module TripHistory
     def point_of_contact
       return nil unless @trip
 
-      { requestor: { name: @trip.requestor_name, email: @trip.requestor_email, phone: @trip.requestor_phone },
-        guest: @trip.guest_is_requestor ? nil : { name: @trip.guest_name, phone: @trip.guest_phone } }
+      { requestor: { name: @trip.requestor_name, email: @trip.requestor_email, phone: PhoneNormalizer.display(@trip.requestor_phone) },
+        guest: @trip.guest_is_requestor ? nil : { name: @trip.guest_name, phone: PhoneNormalizer.display(@trip.guest_phone) } }
     end
 
     def driver_report
@@ -250,8 +255,10 @@ module TripHistory
       audits.select { |a| a.action == "update" }.each { |a| items << { at: a.created_at, text: "Run changed: #{a.audited_changes.keys.join(', ')}", by: a.user&.name } }
       items << { at: @occ.replacement.created_at, text: "Replacement arranged", by: nil } if @occ.replacement
       items << { at: @occ.cancelled_at, text: @occ.cancelled_by_client ? "Cancelled at the client's request" : "Cancelled", by: @occ.cancelled_by&.name } if @occ.cancelled?
-      items << { at: @occ.starts_at, text: "Planned start", by: nil } if @occ.completed?
-      items << { at: @occ.ended_at || @occ.ends_at, text: "Run completed", by: nil } if @occ.completed?
+      items << { at: @occ.missed_at, text: "Missed: the driver did not start the run within #{TripOccurrence::MISSED_AFTER.in_hours.to_i} hours", by: nil } if @occ.missed? && !@occ.after_start?
+      items << { at: @occ.vehicle_assigned_at, text: "Assigned after start: the run got its bus after its start time", by: nil } if @occ.after_start?
+      items << { at: @occ.starts_at, text: "Planned start", by: nil } if @occ.completed? || @occ.missed?
+      items << { at: @occ.ended_at || @occ.ends_at, text: "Run completed#{VIA_TEXT[@occ.completed_via]}", by: @occ.ended_by&.name } if @occ.completed?
       items << { at: @occ.gps_off_at, text: "Started without GPS at #{@occ.gps_off_at.in_time_zone.strftime('%H:%M')}", by: nil } if @occ.gps_off_at
       items.concat(stop_log)
       items << { at: @occ.driver_report.submitted_at, text: "Driver's report sent", by: @occ.driver_report.driver_name } if @occ.driver_report

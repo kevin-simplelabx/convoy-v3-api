@@ -2,8 +2,9 @@
 class BookingTripBlueprint < ApplicationBlueprint
   fields :position, :kind, :kind_name, :status, :label, :hours, :airport_direction, :flight_number, :terminal, :wait_minutes,
          :meet_and_greet, :signboard_name, :pax, :adults, :luggage_on, :luggage_cabin, :luggage_medium, :luggage_large,
-         :luggage_extra_large, :luggage_oversized, :contact_name, :contact_phone, :note, :distance_km, :return_distance_km,
+         :luggage_extra_large, :luggage_oversized, :contact_name, :note, :distance_km, :return_distance_km,
          :estimate_amount, :estimate_lines
+  field(:contact_phone) { |r| PhoneNormalizer.display(r.contact_phone) }
   field(:date) { |t| t.day.date }
   field(:locked) { |t| t.locked? }
   field(:status_label) { |t| t.status_label }
@@ -42,7 +43,7 @@ class BookingTripBlueprint < ApplicationBlueprint
     "#{t.pax} passengers but only #{seats} seats requested. Add a vehicle or a bigger bus" if seats.positive? && t.pax > seats
   end
 
-  def self.point(p) = p.slice(:name, :address, :lat, :lng, :use, :note)
+  def self.point(p) = p.slice(:name, :address, :lat, :lng, :use, :note, :vias)
 
   def self.standby(s)
     s && { same: s.same, location: s.location, minutes: s.minutes, lat: s.lat, lng: s.lng, note: s.note }

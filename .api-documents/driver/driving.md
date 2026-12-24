@@ -42,9 +42,9 @@ Every action is `POST /driver/runs/:id/<action>` (Edit Route: `PATCH /driver/run
   `meta: { replayed }`. Refresh the screen from it (points `record`, passengers `state`, `status`).
 - `position` names a point: the `position` of `points` in Trip Details (not the number shown).
 - Only the run's driver can act: a replaced trip answers `422` code `replaced`; cancelled `cancelled`; after the end
-  `ended` (attendance can still be corrected). A run whose end time passed without a Start (`status: "ended"`,
+  `ended` (attendance can still be corrected). A School Bus run whose end time passed without a Start (`status: "ended"`,
   `started_at: null`, [runs § 6](runs.md#6-values-reference)) answers `ended` to every action, attendance and disposal
-  actions included. A started run stays drivable after its end time until Complete / Force End.
+  actions included; any other run not started within 2 hours of its start is `missed` and answers `trip_missed`. A started run stays drivable after its end time until Complete / Force End.
 
 The usual order for each point: arrive → (attendance or count) → leave. At the last point: arrive → complete.
 With a separate standby area: start → standby_arrive → standby_leave (or standby_skip) → arrive at Point 1 … (§ 14).
@@ -54,8 +54,12 @@ With a separate standby area: start → standby_arrive → standby_leave (or sta
 Swipe to start (On the Way). `{ client_id, at }`.
 
 - Allowed from 60 minutes before the start: `422` code `too_early` "You can start this trip from 07:00" (show the
-  countdown until then). Starting more than 30 minutes late is allowed (the app shows its warning from `starts_at`; the
+  countdown until then). Starting more than 30 minutes late is allowed, up to 120 minutes after `starts_at` (the app shows its warning from `starts_at`; the
   "more than 30 min late, confirm" dialog is the app's own, the server does not ask).
+- **More than 120 minutes after `starts_at`** (V7-A1): `422` code `trip_missed` "This trip can no longer be started here. If it was
+  driven, tell your office", `details.start_closed_at`. Judged by `at` (the swipe on the phone), not by when the server gets it: a
+  swipe made in time while offline still starts the trip, even when the run already shows `missed`. `starts_at` is the current start:
+  when the office moves the trip, the 120 minutes count from the new time. Skip Trip on an unstarted run follows the same rule.
 - **Start Trip Early** (⋮ menu → Start Trip Early → Confirm after its 5-second countdown): send `early: true` with the start. It is
   accepted before the 60-minute window with **no office approval**; without `early: true` the same call answers `too_early`.
   Inside the window the flag is ignored. Not for a disposal (`422` `early_not_offered`: its Start sheet has "Now · early start"),
@@ -149,7 +153,7 @@ can check it, so each scan is one call (no `client_id`; nothing is saved, so sen
 `{ "code": "<the QR text>", "mode": "board" | "alight", "position": 2 }` → `200`
 
 ```json
-{ "data": { "result": "boarded_other_point", "tone": "warning", "text": "Ethan Tan · Boarded here. Usually gets on at Point 3",
+{ "data": { "result": "boarded_other_point", "tone": "warning", "text": "Ethan Tan | Boarded here. Usually gets on at Point 3",
             "passenger_id": "E-1", "name": "Ethan Tan", "set": "boarded" } }
 ```
 
@@ -282,6 +286,7 @@ continue using {name} and return to Convoy Driver App when the trip is completed
 | `call_operations` | force end without `called_operations` | tick the box |
 | `not_required` | `app_choice` on a run whose main contractor does not require its app | — |
 | `choose_contractor_first` | `complete` with `on_contractor_app: true` before `app_choice` `contractor` | ask Continue on {name} |
+| `trip_missed` | start or Skip Trip more than 120 minutes after `starts_at` (by `at`), or any other action on a `missed` run | no swipe; tell the driver to tell the office if it was driven |
 | `replaced`, `cancelled`, `ended` | the trip is no longer the driver's to drive (`ended`: after Complete / Force End, or the end time passed without a Start — then before `not_started` too) | refresh |
 | `disposal_not_started`, `disposal_end_needed`, `not_disposal`, `tell_operations` | disposal actions ([disposal.md](disposal.md)) | — |
 | `standby_open` | arrive at Point 1 while the separate standby area is open | Go to Point 1 / Skip first |

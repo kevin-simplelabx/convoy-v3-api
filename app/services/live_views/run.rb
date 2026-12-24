@@ -3,7 +3,7 @@
 # driver started is Running and one they ended is Ended, whatever the clock says.
 module LiveViews
   class Run
-    STATUSES = %w[scheduled on_the_way running ended cancelled].freeze
+    STATUSES = %w[scheduled on_the_way running ended missed cancelled].freeze
     OPEN = %w[scheduled on_the_way running].freeze
 
     attr_reader :occ
@@ -18,11 +18,12 @@ module LiveViews
     def key = occ.decorate.key
     def kind_name = KIND_NAMES[occ.kind]
 
-    # cancelled (or skipped) > ended (driver ended, completed, or past its end and never started) > running (started, or its
+    # cancelled (or skipped) > missed (nobody started it in time) > ended (driver ended, completed, or past its end and never started) > running (started, or its
     # start passed) > on_the_way (starts within 30 min) > scheduled.
     def status
       @status ||=
         if occ.cancelled? || occ.skipped? then "cancelled"
+        elsif occ.missed_run?(@now) then "missed"
         elsif occ.completed? || occ.ended_at || (occ.started_at.nil? && @now > occ.ends_at) then "ended"
         elsif occ.started_at || @now >= occ.starts_at then "running"
         elsif @now >= occ.starts_at - ON_THE_WAY then "on_the_way"
@@ -60,7 +61,7 @@ module LiveViews
       d = occ.decorate
       { id: occ.id, key:, date: occ.date, trip_label: occ.trip_label, title: d.title, route:, kind: occ.kind, kind_name:,
         site: site && { id: site.id, name: site.name }, start_time_hm: occ.start_time_hm, end_time_hm: occ.end_time_hm,
-        starts_at: occ.starts_at, ends_at: occ.ends_at, started_at: occ.started_at, ended_at: occ.ended_at,
+        starts_at: occ.starts_at, ends_at: occ.ends_at, started_at: occ.started_at, ended_at: occ.finished_at,
         vehicle: occ.vehicle && { id: occ.vehicle.id, plate: occ.vehicle.plate, ownership: occ.vehicle.ownership },
         driver: driver&.slice(:kind, :id, :name), status:, attention: }
     end

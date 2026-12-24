@@ -1,0 +1,68 @@
+# Standard Dashboard of each role (V7-C2), copied from the prototype logic/dash-roles.js LAY (22/12/2026).
+# role id (User::ROLE_PRESETS) => period + pages; an item is a card key (its default size) or [key, cols, rows].
+# Cards the person may not see (NEED in Dashboard::Catalogue) are left out when the layout is built. A company may
+# save its own version per role (dashboard_role_layouts); a person's own layout always wins. "custom" (a person with
+# their own mix of permissions) is built from the permissions: Dashboard::Roles.custom.
+owner: &own
+  period: d7
+  pages:
+    - name: Overview
+      items: [[profit, 4, 3], cinv, coll, alerts, unas, [otp, 4, 2], late, clrisk, bkreq, schreq, docs, pay]
+    - name: Operations
+      items: [alerts, unas, today, bkreq, [otp, 4, 2], late, noshow, [clotp, 4, 2], clrisk]
+    - name: School Bus
+      items: [[schs, 4, 2], schreq, libreq, [schplan, 4, 2], coll]
+    - name: Fleet and People
+      items: [[util, 4, 2], "off", maint, docs, fuel, duty, away, noshow, payset]
+    - name: Money
+      items: [[profit, 4, 3], [topbot, 2, 3], rev, cinv, coll, opp, loans, pay]
+admin: *own
+opsmgr:
+  period: today
+  pages:
+    - name: Overview
+      items: [alerts, unas, bkreq, late, today, "off", away, noshow, [otp, 4, 2], clrisk, schreq]
+    - name: Fleet and People
+      items: [[util, 4, 2], docs, maint, fuel, duty]
+    - name: School Bus
+      items: [[schs, 4, 2], schreq, [schplan, 4, 2]]
+planner:
+  period: today
+  pages:
+    - name: Overview
+      items: [[schplan, 4, 2], schreq, [schs, 4, 2], alerts, late, today, [otp, 4, 2]]
+opsexec:
+  period: today
+  pages:
+    - name: Overview
+      items: [schreq, [schplan, 4, 2], [schs, 4, 2], late, today, [otp, 4, 2]]
+libmgr:
+  period: d7
+  pages:
+    - name: Overview
+      items: [libreq, [schplan, 4, 2], today]
+fleet:
+  period: d7
+  pages:
+    - name: Overview
+      items: ["off", docs, maint, fuel, [util, 4, 2], duty, away, noshow, unas, alerts]
+finmgr:
+  period: month
+  pages:
+    - name: Overview
+      items: [cinv, coll, opp, loans, [profit, 4, 3], [topbot, 2, 3], rev, clrisk]
+finops:
+  period: month
+  pages:
+    - name: Overview
+      items: [cinv, coll, opp, today]
+hradmin:
+  period: month
+  pages:
+    - name: Overview
+      items: [pay, payset, away, duty, noshow]
+viewer:
+  period: d7
+  pages:
+    - name: Overview
+      items: [today, [otp, 4, 2], util, [clotp, 4, 2]]

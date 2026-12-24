@@ -81,12 +81,12 @@ module Bookings
                                       **ClientInvoices::Draft.bill_to(booking.client, site), po: booking.po_number.presence || booking.client.default_po,
                                       period_from: first, period_to: trips.map(&:date).max, terms_days: (due - today).to_i,
                                       gst_on: settings.gst_on, gst_rate: settings.gst_rate, gst_mode: settings.gst_mode,
-                                      notes: "Pay before the trip: due #{due.strftime('%-d %b %Y')}.#{' More trips on this booking.' if extra}")
+                                      notes: "Pay before the trip: due #{Company.date_text(due)}.#{' More trips on this booking.' if extra}")
       trips.each_with_index { |t, i| add_line(invoice, booking, t, i + 1) }
       invoice.lines.reset
       invoice.recalculate!
       ClientInvoices::Issue.call(invoice:, user:, date: today, due_on: due, settings:, sub: "Pay before the trip",
-                                 title: "#{extra ? 'Invoice the extra trips on booking' : 'Invoice booking'} #{booking.number}, due #{due.strftime('%-d %b %Y')}",
+                                 title: "#{extra ? 'Invoice the extra trips on booking' : 'Invoice booking'} #{booking.number}, due #{Company.date_text(due)}",
                                  audit: extra ? "Issued for the extra trips on #{booking.number}" : "Issued for #{booking.number}")
     end
 
@@ -94,8 +94,8 @@ module Bookings
       points = trip.out_points
       route = [ points.first&.name, (points.last&.name if points.size > 1 && !trip.disposal?) ].compact.join(" to ")
       line = invoice.lines.create!(position:, source: "booking_trip", ref: booking.number, quantity: 1, unit_price: trip.estimate_amount, amount: trip.estimate_amount,
-                                   description: "#{trip.kind_name}, #{trip.date.strftime('%-d %b %Y')} #{Clock.hm(trip.start_time)}",
-                                   details: route.presence, period_text: trip.date.strftime("%-d %b %Y"))
+                                   description: "#{trip.kind_name}, #{Company.date_text(trip.date)} #{Clock.hm(trip.start_time)}",
+                                   details: route.presence, period_text: Company.date_text(trip.date))
       line.runs.create!(booking_trip: trip, start_time: trip.start_time, trip_label: trip.label, amount: trip.estimate_amount)
     end
   end

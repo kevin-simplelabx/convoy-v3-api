@@ -50,7 +50,7 @@ RSpec.describe "Replacements" do
     id = create_trip
     r = replace(occurrence_id: run_id(id, "2026-11-04"), kind: "drv", driver_name: "Ah Kow", driver_phone: "91112222")
     expect(response).to have_http_status(:created)
-    expect(r[:data]).to include(summary: "Ah Kow (+6591112222) drives PD3318K. This trip on 04/11/2026.",
+    expect(r[:data]).to include(summary: "Ah Kow (+65 9111 2222) drives PD3318K. This trip on 04/11/2026.",
                                 pay_text: "Trip value goes to Ah Kow, the replacement driver")
 
     day = runs(id, "2026-11-03", "2026-11-04")
@@ -63,7 +63,7 @@ RSpec.describe "Replacements" do
   it "normalises the replacement driver's phone to E.164 (Singapore default); an invalid number keeps its digits" do
     id = create_trip
     r = replace(occurrence_id: run_id(id, "2026-11-04"), kind: "drv", driver_name: "Ah Kow", driver_phone: "9111 2222")
-    expect(r.dig(:data, :driver_phone)).to eq("+6591112222")
+    expect(r.dig(:data, :driver_phone)).to eq("+65 9111 2222")
     delete api_v1_replacement_path(r.dig(:data, :id))
 
     r = replace(occurrence_id: run_id(id, "2026-11-04"), kind: "drv", driver_name: "Ah Kow", driver_phone: "12-34")

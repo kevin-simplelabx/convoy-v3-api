@@ -66,7 +66,7 @@ module ConvoyApp
       def after_school(shown, after, parents)
         return unless shown.am? && after && !after.am? && after.date == shown.date
 
-        { title: "After school: bus leaves at #{after.hm(after.planned_leave)}", sub: [ "Home around #{after.hm(after.planned_home)}", after.vehicle&.plate ].compact.join(" · "),
+        { title: "After school: bus leaves at #{after.hm(after.planned_leave)}", sub: [ (after.planned_home && "Home around #{after.hm(after.planned_home)}"), after.vehicle&.plate ].compact.join(" | "),
           not_required: after.not_required?, date: after.date, ask: (AskParent.card(@child, after, parents) if shown.today?) }
       end
 

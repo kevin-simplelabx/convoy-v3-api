@@ -105,7 +105,7 @@ RSpec.describe "Notice audiences (V5-B3)" do
     expect(json.dig(:data, :sent).map { it.slice(:audience, :delivered, :recipients) })
       .to eq([ { audience: "contact", delivered: false, recipients: 2 }, { audience: "riders", delivered: true, recipients: 1 } ])
     alert = account.notifications.sole
-    expect(alert).to have_attributes(kind: "trip_notice", title: "Notice · ad_hoc trip", target: "booking", target_id: 77, trip_id: f[:ad_hoc].id,
+    expect(alert).to have_attributes(kind: "trip_notice", title: "Notice | ad_hoc trip", target: "booking", target_id: 77, trip_id: f[:ad_hoc].id,
                                      body: "Road works today", banner_until: Time.current + 30.minutes)
   end
 

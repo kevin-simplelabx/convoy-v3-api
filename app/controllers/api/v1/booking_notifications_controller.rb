@@ -61,7 +61,7 @@ module Api
         b = event.booking
         { id: event.id, kind: event.kind, message: event.message, actor_name: event.actor_name, occurred_at: event.occurred_at,
           unseen: @pref.seen_at.nil? || event.occurred_at > @pref.seen_at, booking_id: b.id, booking_trip_id: event.booking_trip_id,
-          booking_number: b.number, client_name: b.client.name, tab: b.tab }
+          booking_number: b.number, client_name: b.customer_name, tab: b.tab }
       end
 
       # Follow-ups due, most overdue first (company users only: Convoy Admin has no bookings of its own).
@@ -77,10 +77,10 @@ module Api
       def follow_up_item(booking, result)
         last = booking.follow_ups.last
         status = [ result.status.label, result.status.sub.presence ].compact.join(": ")
-        { id: "follow_up-#{booking.id}", kind: "follow_up", message: "Follow up: #{booking.number} | #{booking.client.name}",
+        { id: "follow_up-#{booking.id}", kind: "follow_up", message: "Follow up: #{booking.number} | #{booking.customer_name}",
           detail: "#{status}#{". Last: #{last.note}" if last}", status: result.status.label, last_note: last&.note, due_on: booking.follow_up_on,
           since: booking.follow_up_on < Date.current, actor_name: nil, occurred_at: nil, unseen: true, booking_id: booking.id, booking_trip_id: nil,
-          booking_number: booking.number, client_name: booking.client.name, tab: booking.tab }
+          booking_number: booking.number, client_name: booking.customer_name, tab: booking.tab }
       end
 
       def render_preferences

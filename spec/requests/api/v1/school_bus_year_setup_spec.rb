@@ -19,7 +19,7 @@ RSpec.describe "School Bus year setup" do
   let(:am) { { name: "AM Arrival", direction: "to_school", service: "d2d", max_journey_minutes: 60, days: [ 1, 2, 3, 4, 5 ], arrive_from: "07:00", arrive_to: "07:25" } }
   let(:pm) do
     { name: "PM Departure", direction: "to_home", service: "d2d", max_journey_minutes: 60, days: [ 1, 2, 3, 4, 5 ], dismissal: "13:30", depart: "13:45",
-      arrive_from: "14:00", arrive_to: "15:00", variants: [ { days: [ 3 ], dismissal: "12:00", depart: "12:15", arrive_from: "12:30", arrive_to: "13:30" } ] }
+      arrive_from: "13:15", arrive_to: "13:35", variants: [ { days: [ 3 ], dismissal: "12:00", depart: "12:15", arrive_from: "11:45", arrive_to: "12:05" } ] }
   end
 
   before do
@@ -57,12 +57,14 @@ RSpec.describe "School Bus year setup" do
     expect(json.dig(:error, :message)).to eq("AM Arrival: pick operating days only")
     put api_v1_academic_year_sessions_path(year), params: { sessions: [ pm.merge(depart: "13:00") ] }, as: :json
     expect(json.dig(:error, :message)).to eq("PM Departure: departure must be at or after dismissal")
+    put api_v1_academic_year_sessions_path(year), params: { sessions: [ pm.merge(arrive_from: "13:50", arrive_to: "14:10") ] }, as: :json
+    expect(json.dig(:error, :message)).to eq("PM Departure: buses must arrive before departure")
     put api_v1_academic_year_sessions_path(year), params: { sessions: [ am, am ] }, as: :json
     expect(json.dig(:error, :message)).to eq("Session names must be different")
 
     put api_v1_academic_year_sessions_path(year), params: { sessions: [ am, pm ] }, as: :json
     expect(json[:data].map { |s| s[:name] }).to eq([ "AM Arrival", "PM Departure" ])
-    expect(json.dig(:data, 1, :variants)).to eq([ { days: [ 3 ], arrive_from: "12:30", arrive_to: "13:30", dismissal: "12:00", depart: "12:15" } ])
+    expect(json.dig(:data, 1, :variants)).to eq([ { days: [ 3 ], arrive_from: "11:45", arrive_to: "12:05", dismissal: "12:00", depart: "12:15" } ])
     expect(json.dig(:meta, :locked)).to be_present
 
     other = within_tenant(company) { AcademicYears::Create.call(school:, start_year: 2027, start_month: 1).tap { it.update!(operating_days: [ 1, 2, 4, 5 ]) } }

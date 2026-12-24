@@ -25,7 +25,7 @@ with_company("SD") do
     eastern.contacts.find_or_create_by!(name: "Mr Goh") { |c| c.assign_attributes(role: "Main contractor contact", phone: "+65 6345 6789", email: "ops@easterncoaches.sg") }
     mapletree = eastern.end_customers.find_by(name: "Mapletree Investments")
     if mapletree
-      mapletree.contacts.find_or_create_by!(name: "Grace Tay", client: eastern) { |c| c.assign_attributes(role: "Facilities", phone: "+65 6377 6111", email: "grace.tay@mapletree.com.sg") }
+      mapletree.end_customer_contacts.find_or_create_by!(name: "Grace Tay", client: eastern) { |c| c.assign_attributes(role: "Facilities", phone: "+65 6377 6111", email: "grace.tay@mapletree.com.sg") }
       eastern.sites.find_or_create_by!(name: "Mapletree Business City") { |s| s.assign_attributes(client_end_customer: mapletree, address: "10 Pasir Panjang Road, Singapore 117438", lat: 1.2747, lng: 103.7993) }
     end
     app = PartnerApp.find_by!(name: "Eastern Coaches Driver")

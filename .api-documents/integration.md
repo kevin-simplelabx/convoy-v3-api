@@ -182,7 +182,7 @@ page always opens the School Dashboard, so Route Costs live on the School Dashbo
 | Account menu → Profile | Profile dialog | `/profile` | [screen-map](convoy-os/screen-map.md#sign-in-and-app-shell) |
 | `paydrv`, `payearn`, `payschemes`, `payrates`, `paybon`, `paypts`, `payrew`, `paysim`, `paylog` | HR pages | `/pay/...` | [screen-map](convoy-os/screen-map.md#hr) |
 | `companies`, `terms`, `discover`, `leads` | Convoy Admin pages | `/companies`, `/message_terms`, `/discover/...`, `/leads` | [screen-map](convoy-os/screen-map.md#convoy-admin) |
-| `codash` | Dashboard | `/dashboard`, `/dashboard/widgets`, `/dashboard/layout` | [screen-map](convoy-os/screen-map.md#dashboard) |
+| `codash` | Dashboard | `/dashboard`, `/dashboard/widgets`, `/dashboard/layout`, `/dashboard/roles` (View As) | [screen-map](convoy-os/screen-map.md#dashboard) |
 | `reports` | Reports (Shuttle Report) | `/reports/shuttle/...` | [screen-map](convoy-os/screen-map.md#reports) |
 | `schools`, `school`, `levels`, `calendar`, `holidays`, `sessions`, `baset`, `fares`, `policy`, `pay`, `aysum`, `setup` | School Bus: Schools & Year Setup | `/schools`, `/academic_years` (+ `/fares`, `/extra_charges`), `/schools/:id/policy`, `/payment_methods`, `/operator_pay` | [screen-map](convoy-os/screen-map.md#school-bus-schools--year-setup) |
 | `plans`, `feas` | School Bus: Route Plans, Feasibility Studies | `/routing/settings`, `/schools/:id/routing_runs`, `/schools/:id/plans`, `/plans/:id`, `/routes/:id`, `/feasibility_studies` | [screen-map](convoy-os/screen-map.md#school-bus-schools--year-setup) |
@@ -237,6 +237,14 @@ so a field that was always empty in the examples may be typed loosely).
 - Never render user-typed text as HTML.
 
 ---
+
+**Phone numbers (all apps).** One field everywhere: country picker + number, starting on the company's country. Send the
+country code with the number ("+65 9188 2045"; spaces and dashes are fine). A number without a code is read in the
+company's country (Convoy App: Singapore). The API stores E.164 and answers contact fields formatted ("+65 9188 2045"):
+trip requestor / guest / main contractor contact, booking contacts, external driver and company, attendants, students,
+guardians, parents, clients, operators, workshops, company ops phone / WhatsApp. Account numbers keep the pair `phone`
+(E.164) + `phone_display` (drivers, Driver accounts) or `mobile` + `mobile_display` (users). A contact number the API
+can't read is kept as typed. An empty number is `null`.
 
 ## 9. When the API and the docs disagree
 

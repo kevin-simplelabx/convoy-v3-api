@@ -347,9 +347,10 @@ Rail icon `dashboard` (Company Dashboard).
 
 | Screen / element | API | Doc |
 | --- | --- | --- |
-| Widget tray, sections | `GET /dashboard/widgets` | [dashboard § 1](dashboard.md#1-widgets-and-layout) |
-| Pages, drag / resize / add / remove widgets, Save, Reset | `GET` / `PUT` / `DELETE /dashboard/layout` | [dashboard § 1](dashboard.md#1-widgets-and-layout) |
-| Period select, every widget's figures (Open Ops Control Alerts is live) | `GET /dashboard?period=` | [dashboard § 2](dashboard.md#2-figures) |
+| Card tray, sections (Open button by `can_open`) | `GET /dashboard/widgets` | [dashboard § 1](dashboard.md#1-cards-roles-and-layout) |
+| Pages (the role's start until the user arranges their own), drag / resize / add / remove cards, Save, Reset | `GET` / `PUT` / `PATCH` / `DELETE /dashboard/layout` | [dashboard § 1](dashboard.md#1-cards-roles-and-layout) |
+| View As (beside the title), Customise a role, back to standard | `GET /dashboard/roles`, `GET` / `PUT` / `DELETE /dashboard/roles/:role`, `?as_role=` | [dashboard § 2](dashboard.md#2-view-as-and-customise-a-role) |
+| Period select, every card's figures (Open Ops Overview Alerts is live; locked cards have none) | `GET /dashboard?period=` | [dashboard § 3](dashboard.md#3-figures) |
 | How It Works, ⓘ explainers, charts | FE only | — |
 
 ---
@@ -637,10 +638,11 @@ Plan & Dispatch › Dispatch › Bus Change Notices (n). Every company user; a C
 | Screen / element | API | Doc |
 | --- | --- | --- |
 | Menu badge (n) = pending notices | `GET /bus_change_notices` → `meta.pending_total` | [bus-change-notices § 3](bus-change-notices.md#3-the-list) |
-| Filters Status / From / Trip date, search, rows (trip + date / time, message, who is told, from, decided by / when, time left, orange edge) | `GET /bus_change_notices?status=&source=&window=&q=` | [bus-change-notices § 3](bus-change-notices.md#3-the-list) |
-| Send, Select All + Send N Selected | `POST /bus_change_notices/send { ids }` | [bus-change-notices § 4](bus-change-notices.md#4-send-and-dont-send) |
-| Don't Send | `POST /bus_change_notices/:id/drop` | [bus-change-notices § 4](bus-change-notices.md#4-send-and-dont-send) |
-| Scheduler move dialog: Send Now / Keep Pending / Don't Send, Notify Now tick | `move_preview` → `notice`; `move { notice, notify_now }` | [scheduler § 3](scheduler.md#3-drag-and-drop) |
+| Tabs To Send / Sent / Not Sent / All, Sent by, From / Trip date, search, rows (trip + date / time, message, who is told, from, decided by / when, time left, orange edge) | `GET /bus_change_notices?tab=&sent_by=&source=&window=&q=` | [bus-change-notices § 3](bus-change-notices.md#3-the-list) |
+| Send Now, Select All + Send N Selected | `POST /bus_change_notices/send { ids }` | [bus-change-notices § 4](bus-change-notices.md#4-send-delay-to-and-dont-send) |
+| Goes Out day + hour / Keep Pending, Delay To | `POST /bus_change_notices/delay { ids, send_at }` | [bus-change-notices § 4](bus-change-notices.md#4-send-delay-to-and-dont-send) |
+| Don't Send | `POST /bus_change_notices/:id/drop` | [bus-change-notices § 4](bus-change-notices.md#4-send-delay-to-and-dont-send) |
+| Scheduler move dialog: Send Later / Send Now / Keep Pending / Don't Send, Notify Now tick | `move_preview` → `notice`; `move { notice, send_at, notify_now }` | [scheduler § 3](scheduler.md#3-drag-and-drop) |
 | The bell: Bus Changes to Tell (`bus_change_pending`), Sent automatically (`bus_change_auto`) | `GET /trip_notifications` | [bus-change-notices § 5](bus-change-notices.md#5-the-bell) |
 | Plan board Notices button | `GET /bus_change_notices?source=plan` (V4-F4) | — |
 

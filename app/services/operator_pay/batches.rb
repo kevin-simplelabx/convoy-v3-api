@@ -24,6 +24,8 @@ module OperatorPay
     end
 
     def ad_hoc!(operator:, pay_date:, refs: [], extra: nil)
+      raise Error, Operator::NAME_FIRST if operator.name_unknown?
+
       date = date!(pay_date)
       items = pick(refs).select { |i| i.operator.id == operator.id }
       OperatorPayBatch.transaction do
@@ -47,7 +49,7 @@ module OperatorPay
       date = date!(pay_date)
       other = OperatorPayBatch.kind_batch.where(pay_date: date).where.not(id: batch.id).find(&:open?)
       if other && batch.kind_batch?
-        raise Error, "#{other.number} already pays on #{date.strftime('%-d %b %Y')}. Pool #{batch.number} into it?" unless merge
+        raise Error, "#{other.number} already pays on #{Company.date_text(date)}. Pool #{batch.number} into it?" unless merge
 
         OperatorPayBatch.transaction do
           batch.batch_operators.each { |bo| move_lines(bo, other) }
@@ -208,6 +210,6 @@ module OperatorPay
       { "PayNow UEN" => "PayNow", "Bank Transfer" => bo.operator_pay_batch.transfer_type || "Bank Transfer" }.fetch(bo.pay_method || bo.operator.decorate.pays_by[:method], "Bank Transfer")
     end
 
-    def money(v) = "S$#{format('%.2f', v)}"
+    def money(v) = MailFormat.sgd(v)
   end
 end

@@ -1,7 +1,7 @@
 # Emails
 
 The API sends these emails (SendGrid; on staging only to `MAIL_ONLY_TO` domains). Designs: `mail_designs/` (the design
-team's MJML, built with `bin/rails mail:build`). Business emails (E9–E15) are sent as **"<Company> via Convoy"** from the
+team's MJML, built with `bin/rails mail:build`). Business emails (E9–E16) are sent as **"<Company> via Convoy"** from the
 Convoy address, and replies go to the company's Ops Email (Company Settings).
 
 ## Pages the links open
@@ -39,3 +39,4 @@ Each front end must serve these paths. The hosts are server settings: `OS_WEB_UR
 | E13c | Same | On the 1st (09:00): last month's statement, when the month had a bill, payment or note, or money is owed |
 | E14 | The person who booked | A cancellation request sent, or trips cancelled (by them, or by the company for them, or a request confirmed) |
 | E15 | Convoy OS users with bookings access who chose Also by Email for Cancellation request / Cancelled by the client | The customer asked to cancel confirmed trips, or cancelled trips not confirmed yet |
+| E16 | The person who sent a Public Booking Form request (V7-E2) | Their request reached the company: reference, each trip (date, time, route, vehicles), the estimate when the form shows it. No link (they have no account). Interim design on the shared layout until the design team sends one |

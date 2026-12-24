@@ -77,7 +77,7 @@ it has both a mobile and a personal email.
 | `+65 9166 7720` or `priya_nair@moe.edu.sg` (Work tab) | Priya Nair (St. Stephen's teacher) | a mobile and a work email (a Work-tab log-in on a new phone sends the second code to the mobile); **Bookings**: St. Stephen's account (accepted) with a booking waiting for Ms Lim's approval, a confirmed one and one changed by SimpleDrive (Accept / Can't Accept); also Personal |
 
 | `meilin.ong@gmail.com` / `Convoy123!` | Mei Lin Ong | signed up by email, no mobile (Secure your account: "Add a mobile number…") |
-| `+65 9122 6688` or `daniel.lim@gmail.com` | Daniel Lim | a mobile and a personal email but **no password**: the Email tab answers `no_password`, Forgot Password sets one (Secure your account: "Set a password…") |
+| `+65 9122 6688` or `daniel.lim@gmail.com` | Daniel Lim | a mobile and a personal email but **no password**: the Email tab answers `no_password`, Forgot Password sets one (Secure your account: "Set a password…"); **no bus** cases: Dylan has only the ride home, Emma is not on a route yet |
 
 Any other mobile or personal email can **Create Account** (`profile_complete` is `false` until Your Name is saved); any
 other work email creates an account on the **Work** tab. Log In with something no account has answers `no_account`.

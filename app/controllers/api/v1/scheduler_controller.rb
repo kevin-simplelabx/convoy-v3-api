@@ -31,14 +31,33 @@ module Api
         }
       end
 
-      # GET /scheduler/assign_summary — Assign Trips: every running shuttle with how many run slots are assigned.
+      # GET /scheduler/trip_search?q=&date= (&to= in Week view) — trips found by text: the days shown first, then other days, with
+      # what the grid needs to filter itself to the buses serving them (SchedulerTripSearch).
+      def trip_search
+        authorize :scheduler
+        from = summary_date
+        to = params[:to].present? ? iso_date(params[:to]) : from
+        search = SchedulerTripSearch.new(policy_scope(TripOccurrence), policy_scope(Vehicle).kept, q: params[:q], from:, to:)
+        found = search.call
+        render json: {
+          data: {
+            day: TripSearchRowBlueprint.render_as_hash(found.day.map(&:decorate)),
+            other: TripSearchRowBlueprint.render_as_hash(found.other.map(&:decorate)),
+            occurrence_ids: found.occurrence_ids, unassigned_ids: found.unassigned_ids, vehicle_ids: found.vehicle_ids
+          },
+          meta: { q: search.q, from:, to:, day_total: found.day_total, other_total: found.other_total, horizon: Occurrences::Sync.horizon }
+        }
+      end
+
+      # GET /scheduler/assign_summary?date= — Assign Shuttle Runs: every shuttle not ended by that day (default today)
+      # with how many run slots are assigned on it (on its first day when it starts later).
       def assign_summary
         authorize :scheduler, :show?
-        today = Date.current
-        trips = Trip.kept.corporate_shuttle.where("trips.end_mode = 'never' OR trips.ends_on >= ? OR trips.starts_on >= ?", today, today)
+        date = summary_date
+        trips = Trip.kept.corporate_shuttle.where("trips.end_mode = 'never' OR trips.ends_on >= ? OR trips.starts_on >= ?", date, date)
                     .includes(:client, :vehicle_slots, runs: :slots, assignments: :slots).order(:title)
         rows = trips.map do |t|
-          slots = Assignments::Board.call(t, [ today, t.starts_on ].max)
+          slots = Assignments::Board.call(t, date)
           done = slots.count { |s| s.vehicle_id || s.operator_id }
           { trip_id: t.id, title: t.title, client_name: t.client.name, runs: t.runs.size, vehicles: t.vehicles_count,
             assigned: done, total: slots.size, status: done == slots.size ? "all" : (done.zero? ? "none" : "some") }
@@ -47,6 +66,16 @@ module Api
       end
 
       private
+
+      def summary_date
+        params[:date].present? ? iso_date(params[:date]) : Date.current
+      end
+
+      def iso_date(value)
+        Date.iso8601(value.to_s)
+      rescue Date::Error
+        raise ApplicationService::Error, "Date must look like 2026-11-02"
+      end
 
       # Previous and next dates that have unassigned runs (stored rows).
       def unassigned_nav(from, to)

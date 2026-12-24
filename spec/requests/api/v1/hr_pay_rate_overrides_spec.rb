@@ -22,6 +22,7 @@ RSpec.describe "HR pay rate overrides" do
       run = ->(day) do
         date = Date.new(2026, 10, day)
         TripOccurrence.create!(trip:, date:, start_time: 480, end_time: 540, starts_at: date.in_time_zone.change(hour: 8), ends_at: date.in_time_zone.change(hour: 9),
+                               started_at: date.in_time_zone.change(hour: 8),
                                kind: "ad_hoc", trip_label: "T-#{day}", vehicle: bus, driver: eric, trip_value: 1, run_key: "r#{day}", slot_no: 480)
       end
       { van:, coach:, decker:, eric:, runs: [ run.(5), run.(6) ] }
@@ -69,10 +70,10 @@ RSpec.describe "HR pay rate overrides" do
                                                                                { mode: "as", starts_on: "2026-11-02", ends_on: "2026-11-02" } ])
 
     add(vehicle_type_id: data[:coach].id, mode: "as", reason: "relief", starts_on: "2026-11-03")
-    expect(json[:error]).to include(code: "same_start", message: "Another assignment already starts on 3 Nov 2026. Only one can apply on a day")
+    expect(json[:error]).to include(code: "same_start", message: "Another assignment already starts on 03/11/2026. Only one can apply on a day")
 
     add(vehicle_type_id: data[:coach].id, mode: "as", reason: "relief", starts_on: "2026-09-01")
-    expect(json.dig(:error, :details, :starts_on)).to eq([ "Starts on can go back up to 1 month, to 2 Oct 2026" ])
+    expect(json.dig(:error, :details, :starts_on)).to eq([ "Starts on can go back up to 1 month, to 02/10/2026" ])
   end
 
   it "ends a current override yesterday and an upcoming one on its start day" do
@@ -155,9 +156,9 @@ RSpec.describe "HR pay rate overrides" do
 
     get api_v1_pay_audit_log_path, params: { item: "driver_assignment" }
     expect(json[:data].map { |e| [ e[:action], e[:name], e[:details] ] }).to eq([
-      [ "update", "Eric Pang", "Ended the override on 1 Nov 2026" ],
+      [ "update", "Eric Pang", "Ended the override on 01/11/2026" ],
       [ "update", "Eric Pang", "Reason: Relief or standby driver" ],
-      [ "create", "Eric Pang", "Added a pay rate override from 20 Oct 2026: Paid as Coach, Bus in the workshop" ]
+      [ "create", "Eric Pang", "Added a pay rate override from 20/10/2026: Paid as Coach, Bus in the workshop" ]
     ])
   end
 

@@ -1,6 +1,6 @@
 # Live Ops (V5-D1): views that each watch one corporate or school client today. A client's runs today are
-# - our own trips for the client,
-# - sub-contracted trips whose Service For is the client (by name: Service For is typed text, not a link),
+# - the trips the client is a party of (V7-R1 trip_parties, any role: our own trips for it, trips where it is the
+#   End Customer of a main contractor, schools),
 # - the School Bus routes of the client's school (`schools.client_id`) or of a school linked to one of its sites
 #   (`client_sites.school_id`, "This Site Is a School").
 # Left out: removed runs, Dry Runs, the second part of a handover (one row per run, as the prototype).
@@ -25,11 +25,10 @@ module LiveViews
 
   # The client's runs on a date (not loaded).
   def occurrences(client, date)
-    trips = Trip.where(client_id: client.id)
-                .or(Trip.where(subcontracted: true).where("lower(btrim(trips.service_for)) = ?", client.name.to_s.strip.downcase))
+    trips = TripParty.where(client_id: client.id).select(:trip_id)
     routes = SchoolRoute.joins(:plan).where(school_plans: { school_id: school_ids(client) })
     base = TripOccurrence.where(date:, part: 1).where.not(status: "removed").where.not(kind: "dry_run")
-    base.where(trip_id: trips.select(:id)).or(base.where(school_route_id: routes.select(:id)))
+    base.where(trip_id: trips).or(base.where(school_route_id: routes.select(:id)))
   end
 
   # The client's runs today as Live Ops runs, by start time.

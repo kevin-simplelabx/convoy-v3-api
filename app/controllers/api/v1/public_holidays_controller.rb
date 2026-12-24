@@ -3,9 +3,11 @@ module Api
   module V1
     class PublicHolidaysController < BaseController
       # GET /public_holidays?year=2026 — with year: meta for the card title and the Add MOM [year] Dates button.
+      # GET /public_holidays?next=3 — the next holidays from today, across years (Change a Day).
       def index
         authorize PublicHoliday
         scope = policy_scope(PublicHoliday).order(:date)
+        return render_list(scope.upcoming(params[:next].to_i.clamp(1, 50)), PublicHolidayBlueprint) if params[:next].present?
         return render_list(scope, PublicHolidayBlueprint) if params[:year].blank?
 
         year = params[:year].to_i

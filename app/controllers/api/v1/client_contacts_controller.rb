@@ -30,7 +30,7 @@ module Api
       private
 
       def set_client
-        @client = Client.kept.find(params[:client_id])
+        @client = policy_scope(Client).kept.find(params[:client_id])
       end
 
       def contact_params = params.expect(client_contact: %i[name role phone email client_end_customer_id])

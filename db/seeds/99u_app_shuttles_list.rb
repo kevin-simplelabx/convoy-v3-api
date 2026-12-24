@@ -112,7 +112,7 @@ end
 ActsAsTenant.with_tenant(taipei) do
   Time.use_zone(taipei.timezone) do
     admin = User.find_by!(email: "ops@taipeistar.tw")
-    client = Client.kept.find_or_initialize_by(name: "Google Taiwan").tap do |c|
+    client = Client.kept.managed.find_or_initialize_by(name: "Google Taiwan").tap do |c|
       c.update!(kind: :company, contact_name: "Lin Mei-Hua", email: "transport-tw@google.com", billing_address: "No. 66, Sec. 1, Zhongxiao W. Rd., Taipei")
     end
     tpkd = client.sites.find_or_initialize_by(name: "TPKD").tap { it.update!(address: "Banqiao District, New Taipei City", lat: 25.013, lng: 121.468) }

@@ -2,13 +2,15 @@
 # Params: from, to, q, kind, operator (own | none | <operator id>), status_group, sort (date | date_desc).
 class RunSearch
   MAX_DAYS = 183
-  STATUS_GROUPS = %w[unassigned assigned live completed cancelled].freeze
+  STATUS_GROUPS = %w[unassigned assigned live completed missed after cancelled].freeze
   INCLUDES = [ *OccurrenceWindow::INCLUDES, :operator, :client, { trip: { vehicle_requirements: :vehicle_type } } ].freeze
 
   # Same order as TripOccurrence#status_group.
   STATUS_SQL = <<~SQL.squish.freeze
     CASE WHEN trip_occurrences.status = 'cancelled' THEN 'cancelled'
-         WHEN trip_occurrences.status = 'completed' OR trip_occurrences.ended_at IS NOT NULL OR trip_occurrences.ends_at <= :now THEN 'completed'
+         WHEN #{TripOccurrence::AFTER_START_SQL} THEN 'after'
+         WHEN #{TripOccurrence::MISSED_SQL} THEN 'missed'
+         WHEN #{TripOccurrence::ENDED_SQL} THEN 'completed'
          WHEN trip_occurrences.vehicle_id IS NULL THEN 'unassigned'
          WHEN trip_occurrences.starts_at <= :now THEN 'live'
          ELSE 'assigned' END

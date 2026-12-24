@@ -32,7 +32,7 @@ module Api
         end
 
         def submission_params
-          params.expect(submission: %i[plate seats driver_name driver_phone company_name company_phone paynow])
+          params.expect(submission: %i[plate seats make model driver_name driver_phone company_name company_phone paynow])
         end
       end
     end

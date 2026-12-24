@@ -34,7 +34,7 @@ them ("Road travel times could not be loaded…").
 
 | Call | What it does |
 | --- | --- |
-| `GET /routing/settings` | The engine's metadata and the company's saved parameters (below) |
+| `GET /routing/settings[?school_id=]` | The engine's metadata and the company's saved parameters (below); with `school_id`, `school_params` (the company's, else the school's route rules from Set Up School Bus) and `route_rule` ([school-bus-setup.md § 11.4](school-bus-setup.md#114-route-rules)) |
 | `PUT /routing/settings { params: {…} }` | Save Parameters. `{}` resets to Convoy Defaults |
 
 The `GET` response:

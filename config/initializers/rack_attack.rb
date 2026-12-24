@@ -202,6 +202,39 @@ class Rack::Attack
     req.path[TRACKING, 1] if req.get?
   end
 
+  # Public Booking Form page (V7-E2, Q12: throttles only, no bot check; on production only, or PUBLIC_BOOKING_LIMITS=1).
+  # Per IP: page 60 / min, estimate 120 / min (priced as the visitor types), requests 5 / 10 min and 20 / day.
+  # Per short name (any IP, so a flood can't fill one company's Bookings): requests 60 / hour.
+  PUBLIC_BOOKING = %r{\A/api/v1/public/booking_forms/([^/]+)(?:/(estimate|requests))?\z}
+  def self.public_booking_limits? = Rails.env.production? || ENV["PUBLIC_BOOKING_LIMITS"] == "1"
+
+  # [slug, step] of a public booking call (step nil = the page), else nil.
+  def self.public_booking(req)
+    return unless public_booking_limits?
+
+    m = req.path.match(PUBLIC_BOOKING) or return
+    step = m[2]
+    [ m[1].downcase, step ] if step ? req.post? : req.get?
+  end
+
+  throttle("public_booking_page/ip", limit: 60, period: 60) do |req|
+    call = public_booking(req)
+    req.ip if call && call.last.nil?
+  end
+  throttle("public_booking_estimate/ip", limit: 120, period: 60) do |req|
+    req.ip if public_booking(req)&.last == "estimate"
+  end
+  throttle("public_booking_requests/ip", limit: 5, period: 600) do |req|
+    req.ip if public_booking(req)&.last == "requests"
+  end
+  throttle("public_booking_requests/ip_day", limit: 20, period: 1.day) do |req|
+    req.ip if public_booking(req)&.last == "requests"
+  end
+  throttle("public_booking_requests/slug", limit: 60, period: 1.hour) do |req|
+    slug, step = public_booking(req)
+    slug if step == "requests"
+  end
+
   # Throttle general API: 300 per minute per IP
   throttle("api/ip", limit: 300, period: 60) do |req|
     req.ip if req.path.start_with?("/api/")

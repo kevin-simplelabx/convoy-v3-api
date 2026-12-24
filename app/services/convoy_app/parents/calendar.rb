@@ -57,7 +57,7 @@ module ConvoyApp
       def run(r, cal)
         resumes = r[:kind] == "changed" ? nil : (1..60).map { r[:to] + it }.find { cal.bus_day?(it) }
         long = resumes && r[:to] - r[:from] >= 7
-        r.merge(title: "#{r[:label]} · #{r[:from].strftime('%b')}",
+        r.merge(title: "#{r[:label]} | #{r[:from].strftime('%b')}",
                 range: r[:to] > r[:from] ? "#{r[:from].strftime('%-d %b')} to #{r[:to].strftime('%-d %b %Y')}" : nil,
                 resumes_on: resumes,
                 bus: long ? "No bus. Service resumes #{resumes.strftime('%a %-d %b %Y')}" : r[:bus])

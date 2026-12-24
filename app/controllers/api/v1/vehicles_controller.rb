@@ -41,8 +41,9 @@ module Api
         head :no_content
       end
 
-      # POST /vehicles/external { plate, seats, driver_name, driver_phone, company: {name, phone, paynow_uen} }
-      # New External Vehicle from the Scheduler: the hiring company is matched by name or created.
+      # POST /vehicles/external { plate, seats, make, model, driver_name, driver_phone, company: {name, phone, paynow_uen} }
+      # New External Vehicle from the Scheduler: the hiring company is matched by name or created; with no name the bus
+      # gets a record of its own until it is named.
       def create_external
         authorize Vehicle, :create_external?
         vehicle = ExternalVehicles::Create.call(params: external_params, company: current_company, user: current_user)
@@ -74,12 +75,14 @@ module Api
         Vehicle.transaction do
           Vehicles::ApplyRental.call(vehicle:, params: params.fetch(:rental, {}).permit(*Vehicles::ApplyRental::PERMITTED), document_read: read,
                                      use_anyway: ActiveModel::Type::Boolean.new.cast(params[:use_anyway]))
+          previous = (Operator.find_by(id: vehicle.operator_id_was) if vehicle.operator_id_changed?)
           vehicle.save!
+          ExternalVehicles::NameCompany.call(from: previous, into: vehicle.operator) if previous&.name_unknown? && vehicle.operator
         end
       end
 
       def external_params
-        params.permit(:plate, :seats, :driver_name, :driver_phone, :vehicle_id, :submission_id,
+        params.permit(:plate, :seats, :make, :model, :driver_name, :driver_phone, :vehicle_id, :submission_id,
                       company: %i[name phone paynow_uen cost_per_trip cost_per_day valid_until])
       end
     end

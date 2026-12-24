@@ -49,8 +49,12 @@ Screens: V2 `Convoy App.dc.html` (`v.signin`, `v.signup`, `v.otp`, `v.setup`, `v
 
 `{ mobile }` → `{ "data": { "kind": "mobile", "value": "+6591882045", "display": "+65 9188 2045", "expires_in": 600 } }`
 
-- `mobile` may be typed with or without `+65` and spaces. Only Singapore mobiles (8 digits starting with 8 or 9):
-  `422` "Enter an 8-digit Singapore mobile number".
+- `mobile`: a mobile of **any country**, with its country code (country picker), spaces and dashes allowed. Without a
+  code it is a Singapore number. Singapore needs 8 digits starting with 8 or 9 (`422` "Enter an 8-digit Singapore mobile
+  number"); other countries need a full number (`422` "Enter the full mobile number with its country code").
+- `value` is E.164 (`+6591882045`, `+60123456789`); `display` is formatted ("+65 9188 2045", "+60 12-345 6789"). Masked
+  numbers read "+65 **** 2045", other countries "+60 **** 789". This applies to every mobile field of the app (Create
+  Account, Change Mobile, Confirm it is you, Family invites, booking contact).
 - `422 no_account` when no account has it (no code is made).
 - `422` "Too many codes asked for. Try again in an hour" (5 an hour per mobile, § 13).
 

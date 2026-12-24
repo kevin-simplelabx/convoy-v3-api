@@ -8,8 +8,8 @@ module Trips
     RETURN_COPY = %w[client_id client_site_id kind label starts_on days end_mode ends_on occurrence_count skip_public_holidays
                      calendar_id pax luggage_on luggage_cabin luggage_medium luggage_large luggage_extra_large luggage_oversized
                      vehicles_count requestor_name requestor_email requestor_phone guest_is_requestor guest_name guest_phone notes
-                     business_unit project booking_ref price price_per price_set price_basis trip_value trip_value_mode
-                     trip_value_rounding operator_cost operator_cost_basis operator_cancel_rule subcontracted client_end_customer_id service_for
+                     business_unit project booking_ref price price_per price_set price_basis commission_kind commission_value trip_value trip_value_mode
+                     trip_value_rounding operator_cost operator_cost_basis operator_cost_way operator_cancel_rule subcontracted service_for
                      contractor_contact_name contractor_contact_phone require_contractor_app partner_app_id
                      contractor_app_name contractor_app_android contractor_app_ios].freeze
     # Way back stops within this distance of a stop on the way there keep it one two-way trip for billing.
@@ -70,6 +70,8 @@ module Trips
       raise Error, "Only a new Ad Hoc / Charter trip can have a return" unless @trip.ad_hoc?
 
       ret = Trip.new(@trip.attributes.slice(*RETURN_COPY))
+      ret.client_end_customer_id = @trip.client_end_customer_id # V7-R1: a party row, not a column
+      ret.bill_to = @trip.bill_to # V7-G1: the billed party row
       ret.assign_attributes(@return_attributes.except(:return_billing))
       check_standby_place!(ret, "Enter the standby area for the return, or turn it off")
       ret.title = "#{@trip.title} (Return)"

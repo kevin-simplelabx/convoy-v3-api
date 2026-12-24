@@ -137,7 +137,7 @@ RSpec.describe "Plan unconfirmed trips" do
 
     # Apply writes the trip move only; the unconfirmed trip stays where it is and never reaches the Scheduler
     patch "/api/v1/fleet_plan/drafts/#{draft[:id]}/items/#{CGI.escape("trip:#{f[:trip].id}:run:0:slot:1")}", params: { vehicle_id: f[:pd3].id, lock_version: draft[:lock_version] }, as: :json
-    post apply_api_v1_fleet_plan_draft_path(draft[:id]), params: { notice: "pending" }, as: :json
+    post apply_api_v1_fleet_plan_draft_path(draft[:id]), params: { notice: "keep_pending" }, as: :json
     expect(response).to have_http_status(:ok), json.inspect
     expect(json[:meta][:written] + json[:meta][:waiting]).to eq(1)
     expect(within_tenant(company) { FleetPlanUnconfirmedTrip.find(p[:id]).vehicle_id }).to be_nil

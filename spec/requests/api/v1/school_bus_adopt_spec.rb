@@ -29,7 +29,7 @@ RSpec.describe "School Bus plan adoption" do
     expect(runs).to eq(2)
 
     post adopt_api_v1_plan_path(second), params: { from: "2026-11-01" }
-    expect(json.dig(:error, :message)).to match(/was only adopted on 2 Nov 2026. Pick that day or later\z/)
+    expect(json.dig(:error, :message)).to match(/was only adopted on 02\/11\/2026. Pick that day or later\z/)
     pudo_plans = -> { within_tenant(company) { school.rider_assignments.distinct.pluck(:school_plan_id) } }
     expect(pudo_plans.()).to eq([ first ])
     post adopt_api_v1_plan_path(second), params: { from: "2026-11-16" }

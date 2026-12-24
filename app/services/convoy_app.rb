@@ -30,10 +30,17 @@ module ConvoyApp
 
   # "+65 **** 2045" / "r***n@gmail.com": where a code went when the person has not proved who they are yet.
   def masked(identity)
-    return identity.display.sub(/\d{4}(?=\s\d{4}\z)/, "****") if identity.mobile?
+    return masked_mobile(identity.value) if identity.mobile?
 
     name, domain = identity.value.split("@", 2)
     "#{name[0]}***#{name[-1] if name.size > 1}@#{domain}"
+  end
+
+  # "+65 **** 2045"; other countries "+886 **** 678": the country code and the last digits only.
+  def masked_mobile(value)
+    return "+65 **** #{value.last(4)}" if value.start_with?("+65")
+
+    "+#{Phonelib.parse(value).country_code} **** #{value.last(3)}"
   end
 
   # Personal mail providers: never a work email (Mobile and Emails › Add Work Email).

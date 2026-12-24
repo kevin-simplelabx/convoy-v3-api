@@ -78,7 +78,7 @@ module ConvoyApp
       def special(date, year)
         sp = year.special_days.find { it.date == date } or return
         label, lead, bus = SPECIAL.fetch(sp.kind)
-        sub = [ (lead && sp.time && "#{lead} #{sp.time_hm}"), sp.description.presence ].compact.join(" · ")
+        sub = [ (lead && sp.time && "#{lead} #{sp.time_hm}"), sp.description.presence ].compact.join(" | ")
         Day.new(date:, kind: "changed", label:, sub:, bus:)
       end
     end

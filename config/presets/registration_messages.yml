@@ -100,7 +100,7 @@
 - key: rej
   name: "Not Successful"
   audience: "Applicant"
-  event: "When rejected"
+  event: "When declined"
   adjustable: false
   manual: false
   subject: "Your application for [Child Name]"

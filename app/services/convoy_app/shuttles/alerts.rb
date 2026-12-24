@@ -144,7 +144,8 @@ module ConvoyApp
 
       # Sent Bus Change Notices of these routes in force today / tomorrow: { trip_id => [[scope, effective_from, to_vehicle_id, occurrence_ids]] }.
       def told(trip_ids, today)
-        BusChangeNotice.sent.where(trip_id: trip_ids, effective_from: ..(today + 1))
+        sent = BusChangeNotice.sent.where(trip_id: trip_ids)
+        sent.where(scope: "later", effective_from: ..(today + 1)).or(sent.where(scope: "one", effective_from: today..(today + 1)))
                        .pluck(:trip_id, :scope, :effective_from, :to_vehicle_id, :occurrence_ids).group_by(&:first).transform_values { it.map { |r| r.drop(1) } }
       end
 

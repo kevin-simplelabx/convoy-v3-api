@@ -37,6 +37,18 @@ RSpec.describe "Bookings" do
     json[:data]
   end
 
+  it "stores phone numbers as E.164, answers them formatted and finds them however they are typed (V7-G4)" do
+    data = record([ { date: "2026-11-04", trips: [ one_way(contact_name: "Ann", contact_phone: "9123 4567") ] } ], coordinator_phone: "9678 3393")
+    expect(data[:coordinator_phone]).to eq("+65 9678 3393")
+    expect(data.dig(:days, 0, :trips, 0, :contact_phone)).to eq("+65 9123 4567")
+    within_tenant(company) { expect(Booking.find(data[:id]).coordinator_phone).to eq("+6596783393") }
+
+    [ "9678 3393", "+65 9678", "96783393" ].each do |q|
+      get api_v1_bookings_path, params: { q: }
+      expect(json[:data].pluck(:id)).to eq([ data[:id] ]), q
+    end
+  end
+
   it "records a booking with its days and trips, numbers it and estimates each trip from the rate card" do
     data = record([
       { date: "2026-11-04", trips: [
@@ -135,7 +147,7 @@ RSpec.describe "Bookings" do
     patch api_v1_booking_path(data[:id]), params: { lock_version: data[:lock_version], booking: booking([ { date: "2026-11-04", trips: [ one_way ] } ]) }, as: :json
     expect(response).to have_http_status(:conflict)
     patch api_v1_booking_path(data[:id]), params: { lock_version: data[:lock_version] + 1, booking: booking([ { id: d1[:id], date: "2026-11-05", trips: [ one_way ] } ]) }, as: :json
-    expect(json.dig(:error, :message)).to eq("An approved or rejected trip can't be removed")
+    expect(json.dig(:error, :message)).to eq("An approved or declined trip can't be removed")
   end
 
   it "puts bookings in tabs by their trips" do

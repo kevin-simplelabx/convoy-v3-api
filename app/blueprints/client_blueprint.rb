@@ -1,10 +1,13 @@
 class ClientBlueprint < ApplicationBlueprint
-  fields :code, :kind, :name, :uen, :contact_name, :phone, :email, :billing_address, :on_time_allowance
+  fields :code, :kind, :name, :operator_id, :uen, :contact_name, :email, :billing_address, :on_time_allowance
+  field(:phone) { |r| PhoneNormalizer.display(r.phone) }
 
   # List: pass users_count: { client_id => n } (Users column).
   field(:users_count, if: ->(_name, _c, options) { options.key?(:users_count) }) { |c, options| options[:users_count][c.id].to_i }
 
   view :full do
+    # V7-G1: the Managed Operator that receives this transport company's commission (null = not linked yet).
+    field(:operator) { |c| c.operator && { id: c.operator.id, name: c.operator.name } }
     field(:school) { |c| c.school && { id: c.school.id, name: c.school.name } }
     field(:school_calendar) { |c| c.school&.calendar && { id: c.school.calendar.id, name: c.school.calendar.name } }
     # Bookable Vehicles: [] = All Vehicle Types.

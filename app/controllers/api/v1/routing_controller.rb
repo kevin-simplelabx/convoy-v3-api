@@ -3,13 +3,21 @@
 module Api
   module V1
     class RoutingController < BaseController
-      # GET /routing/settings — { defaults, types, presets, effort, max_effort, engines } from the engine and the company's params.
+      # GET /routing/settings[?school_id=] — { defaults, types, presets, effort, max_effort, engines } from the engine and the
+      # company's params; with a school, school_params = what its new plans start from (the company's params, else the
+      # school's route rules from Set Up School Bus) and route_rule { max_ride_minutes, free_seats_pct }.
       def settings
         authorize Stop, :index?
         meta = Routing::Client.current.meta
         # The bus types shown are the engine's defaults (the prototype's RE.DEFAULTS.types, Fewest Buses), not its base table.
         meta = meta.merge("types" => meta.dig("defaults", "types")) if meta.dig("defaults", "types").present?
-        render json: { data: meta.merge(params: RoutingSetting.first&.params || {}) }
+        data = meta.merge(params: RoutingSetting.first&.params || {})
+        if params[:school_id].present?
+          school = policy_scope(School).includes(:route_rule).find(params[:school_id])
+          rule = school.route_rule
+          data = data.merge(school_params: Routing.school_defaults(school), route_rule: rule&.slice(:max_ride_minutes, :free_seats_pct))
+        end
+        render json: { data: }
       end
 
       # PUT /routing/settings { params: { …engine parameters… } } — Save Parameters ({} = Convoy Defaults).

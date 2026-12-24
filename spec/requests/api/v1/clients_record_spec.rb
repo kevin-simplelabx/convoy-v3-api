@@ -66,6 +66,7 @@ RSpec.describe "Client record" do
     put bookable_vehicle_types_api_v1_client_path(client), params: { vehicle_type_ids: [] }, as: :json
     expect(json.dig(:data, :bookable_vehicle_type_ids)).to eq([])
 
+    within_tenant(company) { client.update!(kind: "transport_company") } # End Customers belong to transport companies (V7-R2)
     post api_v1_client_end_customers_path(client), params: { client_end_customer: { name: "NUS" } }, as: :json
     post api_v1_client_end_customers_path(client), params: { client_end_customer: { name: " nus " } }, as: :json
     expect(json.dig(:error, :details, :name)).to eq([ "Name is already on the list" ])

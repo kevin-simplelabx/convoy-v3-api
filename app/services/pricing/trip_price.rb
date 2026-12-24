@@ -33,6 +33,18 @@ module Pricing
       cents(cell.amount.to_d / (per_route ? @trip.vehicles_count : 1) / [ runs_in_row(by, run), 1 ].max)
     end
 
+    # V7-G1: the agreed figure a run's price is spread from, before it is shared over vehicles, runs or the month's days
+    # (a commission amount per day / month follows the run's share of it): a shuttle's price table cell (the whole cell
+    # when priced per route), else the trip's price for a price per route, else the slot's own price.
+    def agreed_amount(slot:, run: nil)
+      if @trip.corporate_shuttle? && run
+        per_route = @trip.vehicles_count == 1 || @trip.price_per_route?
+        by = @trip.price_by_direction? && !@trip.shuttle_return? ? "all" : @trip.price_by
+        return find_cell(by, run, per_route ? nil : slot)&.amount.to_d || 0.to_d
+      end
+      @trip.vehicles_count > 1 && @trip.price_per_route? ? @trip.price.to_d : slot_price(slot)
+    end
+
     # Price of vehicle slot n: a whole-route price is shared over the vehicles, else the slot's own price or the trip's.
     def slot_price(slot)
       n = @trip.vehicles_count

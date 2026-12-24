@@ -40,6 +40,7 @@ class PublicHoliday < ApplicationRecord
 
   scope :between, ->(from, to) { where(date: from..to) }
   scope :in_year, ->(year) { where(date: Date.new(year)..Date.new(year, 12, 31)) }
+  scope :upcoming, ->(count) { where(date: Date.current..).order(:date).limit(count) }
 
   def self.ransackable_attributes(_auth = nil) = %w[date name observed]
 

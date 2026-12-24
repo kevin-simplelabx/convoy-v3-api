@@ -4,6 +4,314 @@ Changes to existing Convoy OS endpoints made while building other apps (Convoy D
 on (renamed, removed or changed fields and endpoints). New optional fields are not listed here; they are in the menu
 documents. Newest first. Each item: what changed, before → after, and what the front-end has to do.
 
+## 24/12/2026 — Download links and Public Booking Form old short names
+
+| What changed | Before → after | Front-end |
+| --- | --- | --- |
+| `/api/v1/downloads/:token` (every file `url`) | Every file opened in the tab (`inline`) → only PDF and images open; other types (xlsx, csv, docx, txt, svg) download as `attachment`. Header `X-Content-Type-Options: nosniff` added | Nothing for `<img src>` / PDF preview. A "view" button on a spreadsheet / Word file now downloads it instead of showing it |
+| `PUT /public_booking_form` `old_slugs` | Every replaced short name kept → only the last 10 (oldest dropped and free for any company) | Show at most 10 old names; a dropped one stops redirecting |
+
+## 24/12/2026 — School Run with several schools (V7-G2)
+
+A School Run can serve several schools (own calendar each) and bill several parties (Who Do You Bill?). Details:
+[trips.md § School Run with several schools](trips.md#school-run-with-several-schools-v7-g2),
+[finance.md § 2.1](finance.md#21-which-runs-are-billed).
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | Trip form (School Run) / full trip JSON | + `schools [{ client_id, calendar_id, charge_no_school_days }]`, `payers [{ client_id, share_value }]`, `payer_split_by` (`amount` \| `percent`); JSON + `schools`, `payers` (with `name`) | Add School under Trip Information (School Calendar + Charge for No School Days per school with 2+ schools); Who Do You Bill? card (tick boxes, S$ / %, Split Equally, summary line) sends `payers` |
+| 2 | School Run under us | `client_id` = the first school of `schools` (sent `client_id` is overwritten) | Send the list; the first school is the client |
+| 3 | School Run under a main contractor | the school was the `end_customer` party row → now a `school` row; `client_end_customer_id` = the first school | Schools from `GET /clients/:id/end_customers`; a billed school must be a Managed Client (Add as Client) |
+| 4 | 2+ schools | trip `calendar_id` saved `null` (each school has its own); bus times no longer move for one school's Early Dismissal / Late Arrival | Hide the trip's calendar picker; show the hint "Bus times do not shift … move the time for that date in the Scheduler" |
+| 5 | `stops[]`, `stops[].students[]` (in + out) | + `school_client_id` | School picker per stop and per student (student `null` = the first school) |
+| 6 | `parties[]` | + `position`, `share_value`, `calendar_id`, `charge_no_school_days` | None |
+| 7 | Trip save errors | + [`schools`] "Pick every school, or remove the empty one" / "The same school is on the list twice" / "<name> is not one of this main contractor's schools" / not managed; [`payers`] "Enter the Client Price before sharing it between 2 bills" / "The amounts under Who Do You Bill? must add up to S$2,000.00, with an amount for each" / "can only be the main contractor or a school of this trip" | Show under the Who Do You Bill? card |
+| 8 | Client Invoices (Ready to Invoice, Ad Hoc Trips, Invoice Now) | a split School Run was blocked "Split billing is not set up yet" → each payer gets its share on its own invoice; a closed school's day is left out | None |
+| 9 | `GET /trips/:trip_id/school_run_bill` | + per month `payers [{ client_id, name, amount }]` when 2+ payers | Show each payer's amount in Next 12 Months |
+| 10 | `GET /calendars` `trips_count`, `GET /calendars/:id/trips` | + School Runs whose schools follow the calendar | None |
+
+## 24/12/2026 — Bill To + Commission (V7-G1)
+
+A trip with an End Customer can bill the End Customer instead of the transport company, and pay the transport company a
+commission. Details: [trips.md § Bill To and commission](trips.md#bill-to-and-commission-v7-g1),
+[finance.md § 4.1](finance.md#41-requests), [clients.md § 1.2](clients.md#12-add--edit-details).
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | Trip form / full trip JSON | + `bill_to` (`client` \| `end_customer`), `commission_kind` (`null` \| `amount` \| `percent`), `commission_value` | Bill To (shown with an End Customer) and Commission None / S$ / % (shown when the End Customer is billed). Hint: "GST is already included" |
+| 2 | Trip save, client is a Transport Company and we are the main contractor (`subcontracted: false`) | End Customer was cleared → **kept** | Show Add End Customer for a Transport Company client (prototype); still cleared for any other client |
+| 3 | Trip save errors | + `bill_to` "needs an End Customer: pick one first" / "can't be the End Customer on a School Run"; `client_end_customer` "<name> is not in Managed Clients, so it cannot be invoiced. Add it as a client first"; `commission_value` "Enter the commission" / "Commission cannot be over 100%" | On the not-managed error offer Add as Client (`POST /clients/:client_id/end_customers/:id/add_as_client`) |
+| 4 | `bill_to: "client"` or no End Customer | commission cleared by the server | Clear the commission fields when switching back |
+| 5 | `GET /finance/operator_pay/requests` | + item `source: "commission"` (ref `commission:<id>:<date>`, GST included, not editable); + group `client_id` (non-null only for a transport company with no Managed Operator linked: `operator.id` null, items wait) | Label the source "Commission"; never add GST to it; for a group with `client_id` show "Link <client> to its Managed Operator" (Managed Clients > Edit) |
+| 6 | Clients (`PATCH /clients/:id`, list, record) | + `operator_id` (transport company only); record + `operator { id, name }` | Managed Operator picker on Edit Details of a Transport Company client |
+| 7 | Client Invoices | the End Customer is billed for the trip's runs when Bill To = End Customer (runs already invoiced stay with the old payer) | None |
+
+## 24/12/2026 — Trip parties (V7-R1)
+
+Each trip now keeps its parties (client, End Customer, school) and who is billed in one list. Nothing to send differently:
+`client_id` and `client_end_customer_id` work as before. Details: [trips.md § Trip parties](trips.md#trip-parties-v7-r1),
+[finance.md § 2.1](finance.md#21-which-runs-are-billed).
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | Full trip JSON | + `parties[] { id, client_id, name, role client \| end_customer \| school, billed }` | None yet (Bill To V7-G1, done: `bill_to`; Who Do You Bill V7-G2 will use it) |
+| 2 | `GET /finance/invoices/ad_hoc` | one row per trip → one row per billed party; `client` = the party billed (was always the trip's client) | Show `client.name` as the bill-to |
+| 3 | `POST /finance/invoices { trip_id }` (Invoice Now) | + optional `client_id` (a billed party) | Send the Ad Hoc Trips row's `client.id` |
+| 4 | Live Ops (`/live_views`, client picker `trips_today`) | sub-contracted trips matched by Service For name → by End Customer party | A Managed Client sees another contractor's runs only when it is that trip's End Customer |
+
+## 24/12/2026 — Public Booking Form page API (V7-E2)
+
+The public page `convoy.sg/<slug>/booking` (Booking Form) now has its API, no sign-in. Details: [public-booking-form.md § Public page](public-booking-form.md#public-page-booking-form-v7-e2).
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | New `GET /public/booking_forms/:slug` | — | Build the page from it: company name / logo / initials, `vehicle_types` (offered only), `show_estimate`, `limits`, `luggage_sizes`. `closed` → "Online booking is closed"; `redirect_to` (old short name) → go to `/<redirect_to>/booking`; 404 → "This booking page does not exist" |
+| 2 | New `POST /public/booking_forms/:slug/estimate` | — | Price the trips (debounced): per trip `amount` / `priced`, `total`, `note`. 422 `estimate_hidden` when the form hides it |
+| 3 | New `POST /public/booking_forms/:slug/requests` (multipart `booking` JSON + `files[]`) | — | Send Request from the review page. 201 → "Request sent", `sent_text`, "Reference <reference>". Show 422 `error.message` at the trip it names |
+| 4 | Preview | — | Open in New Tab / the settings frame: add `?preview=1` and the staff Bearer token to all three; a preview request is checked but never saved (`{ preview: true, saved: false }`) |
+| 5 | 429 on the public page (production only) | — | Show "Too many tries. Try again in N seconds" from `details.retry_after` |
+| 6 | Bookings | Public requests come from the page priced on the form's card, with files, PO / cost centre / notes and a bell line "New booking request from … on the public form" | None (R8c already handles `client: null`) |
+| 7 | `GET /public_booking_form` `requests_count` | — | Now counts real requests |
+
+## 24/12/2026 — End Customers are client records (V7-R2)
+
+An End Customer (whom a Transport Company client serves) is now a client record with a main contractor. Paths and field names are kept; only the ids are new (data was moved: re-fetch, don't reuse cached End Customer ids). Details: [clients.md § 2.2](clients.md#22-their-customers-main-contractor).
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `GET /clients/:id/end_customers`, `GET /clients/:id` `end_customers[]` | `{ id, client_id, name, created_at }` → adds `managed` | Show "Managed Client" on managed rows; offer **Add as Client** on the others |
+| 2 | New `POST /clients/:id/end_customers/:ec_id/add_as_client` | — | Bill To End Customer (V7-G1) needs `managed`. Use the returned `id` (a merge returns the existing Managed Client's id) |
+| 3 | `POST /clients/:id/end_customers` | any client → Transport Company clients only | `422 main_contractor` on other kinds |
+| 4 | `DELETE /clients/:id/end_customers/:ec_id` | refused when used → deleted when unused, hidden (kept) when trips / bookings use it; `422 managed` for a Managed Client | Remove the row on 204 |
+| 5 | `POST` / `PATCH /trips`, `/bookings` `client_id` | any client → Managed Clients only | `422 client` "… is not in Managed Clients" |
+| 6 | Name check | Managed Client names were case-sensitive → any case ("google" = "Google") | None |
+
+## 24/12/2026 — Lists paged by the server (V7-D1)
+
+Every list below is paged in the database with `page` and `limit` (50 a page; riders of a school 100; `limit` up to 500). `meta` = `{ page, limit, count, pages }` plus the list's own parts; `count` = rows matching the filters. Tab `counts` are of the whole list. There is no `meta.total` and no `shown` any more: tell "nothing yet" from "nothing matches" with your own filter state and the tab counts (Q15). The caps (150, 200, 300) are gone.
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `GET /schools/:id/documents` (Fare Documents) | latest 300, `meta.count` + `shown` → paged; `shown` gone; `counts` (per type + `all`) of the whole list | Show page numbers; stop reading `shown` |
+| 2 | `GET /finance/documents` | latest 300, `meta.count` + `shown` → paged; `shown` gone; `counts` per type of the whole list | Same |
+| 3 | `GET /finance/school_collections` | latest 200 → paged; `shown` gone; `kpis`, `by_school`, `counts` still of every bill | Same |
+| 4 | `GET /schools/:id/bill_runs` (bill drafts) | `rows` up to 150 + `data.more` → `rows` is one page, `data.more` gone, paging in `meta` (`page`, `limit`, `count`, `pages`; `data.counts` is of the whole period) | Page numbers; send `page` / `limit` / `q`. Draft Now / Issue answers still return page 1 |
+| 5 | `GET /schools/:id/families` | paged → also `meta.counts { families, riders }` (whole school, not changed by `q`) | Optional |
+| 6 | `GET /schools/:id/riders` | `limit` 50 → 100 by default | Nothing, or send `limit` |
+| 7 | `POST /schools/:id/bills/pay` | `bill_ids` only → or `all_matching: true` + `academic_year_id`, `period_index`, `status`, `q` (Tick All across pages: every matching bill that still owes money is paid) | Send `all_matching` when Tick All is on and the person did not untick; `bill_ids` otherwise |
+
+Trips (`GET /occurrences/list`) already paged with whole-list chip counts including `missed`: no change. Details: [school-bus-finance.md](school-bus-finance.md), [finance.md](finance.md), [school-bus-parents.md](school-bus-parents.md), [school-bus-setup.md](school-bus-setup.md).
+
+## 24/12/2026 — Booking route path (V7-F1)
+
+New optional field, no break: every booking point (`points[]`, `back_points[]`) takes and returns `vias: [{ lat, lng }]`, the waypoints of the dragged route path to the next point (Reset Path = `[]`). Details: [trips.md](trips.md) (Bookings). Approving a trip copies the pins to the Scheduler trip (`stops[].vias`) and so to the Driver route.
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `POST` / `PATCH /bookings` (and `estimate`), `days[].trips[].points[]` / `back_points[]` | no waypoints → `vias` per point | Send every point with its `vias` on each save (omitted = Reset). A moved / added / removed / reordered point drops the `vias` of its own leg and the point before it unless you send new ones |
+| 2 | `GET /bookings/:id` `points[]` / `back_points[]` | no `vias` → `vias` (`[]` when none; a way back that is the way there reversed has none) | Draw them on the map |
+
+## 23/12/2026 — Dashboard: all schools (V7-C3)
+
+Details: [dashboard.md § 3](dashboard.md).
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `GET /dashboard` (+ `/dashboard/widgets`, layouts) | new card `schs` (Riders by School, section `sch`, default 4 x 2): `riders`, `by_school [{ school, riders, routes, without_bus, not_on_route, requests, owed }]` for all schools the person may open, one call | Add the card; each row opens that school's Dashboard (page `dashboard`) |
+| 2 | `schreq`, `coll` | — → `by_school` when the person may open 2 or more schools | By School block in the card details |
+| 3 | Starting layouts | `schs` was dropped before; now in the School Bus page of Super Admin / Admin and in Planner and Operations Executive | Nothing, comes with the layout |
+
+## 23/12/2026 — School calendar AI reader (V7-K2)
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `POST /document_reads` | — → `kind: "school_calendar"` (file or `input_text`); `result` `{ label, year, terms, holidays }` | Wire Upload a Calendar (Convoy AI) on step 2: show `result` for review, then save it as the step's `terms` / `holidays` / `label` with `calendar: "ai"`. Details: [school-bus-setup.md § 11](school-bus-setup.md#11-set-up-school-bus) |
+
+## 23/12/2026 — Set Up School Bus (V7-K1)
+
+Details: [school-bus-setup.md § 11](school-bus-setup.md#11-set-up-school-bus).
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | New | `GET /schools/setup_defaults`, `POST /schools/wizard`, `GET` / `PATCH /schools/:id/wizard`, `PUT /schools/:id/wizard/steps/:n` | Build the welcome, New School and the six steps on these; each Next is one call |
+| 2 | `GET /schools`, `GET /schools/:id`, `GET /schools/:id/dashboard` | — → `setup_wizard { step, done, total, finished, hidden }` (dashboard also `can_continue_setup`) | Continue Setup strip on Schools and the School Bus Dashboard |
+| 3 | `GET` / `PATCH /schools/:id/bus_attendants` | — → `handover_adult`, `handover_levels`, `levels` | Hand Over to an Adult card on Attendant Rules |
+| 4 | `PUT /academic_years/:id/sessions` (To Home / CCA) | the arrival window had to start at or after departure ("arrival home cannot start before departure") → it is when buses arrive at the school, at or before departure ("buses must arrive before departure"), the prototype's rule | Send the window before `depart` |
+| 5 | `GET /routing/settings` | — → `?school_id=` adds `school_params` and `route_rule` | Fill the Parameters panel of a school from `school_params` |
+
+## 23/12/2026 — Dashboard by role (V7-C2)
+
+Details: [dashboard.md](dashboard.md).
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | Card permissions | most cards open to everyone with `dash` → each card needs one of its permissions (prototype `NEED`); `rev` now needs `vehfin` only (was finance / finview / vehfin) | Build the tray and pages from the response only |
+| 2 | `GET /dashboard/layout` | default = one Overview page with every card → the role's start (`role { id, name }`, `follows_role`, `role_saved`); `period` = the user's pick, else the role's (`today`, `d7` or `month`) | Show "company \| role.name \| period" under the title |
+| 3 | `PATCH /dashboard/layout` | stored the default pages with the period (`saved: true`) → stores only period / page (`saved` stays `false`, `follows_role: true`) | Use `saved` / `follows_role`, not "a row exists" |
+| 4 | Layout items, `GET /dashboard/widgets` | — → each item / card has `locked`; cards have `can_open` | Hide Open when `can_open` is false |
+| 5 | `GET /dashboard` | every allowed widget → the cards of the role's view; a card the viewer may not see is `{ locked: true }` (View As only); a company with no school has no School Bus cards (incl. `coll`) | Draw a locked card without figures |
+| 6 | New | 10 cards `bkreq`, `schreq`, `schplan`, `libreq`, `maint`, `fuel`, `away`, `pay`, `payset`, `cinv`; sections `sch`, `hr` | Add the cards (fields in dashboard.md § 3) |
+| 7 | New | View As / Customise: `GET /dashboard/roles`, `GET` / `PUT` / `DELETE /dashboard/roles/:role`, `as_role=` on `GET /dashboard` and `/dashboard/widgets` (`users` permission) | Show View As for people with `users`; Customise there saves the role |
+
+## 23/12/2026 — Route path pins sit on the stop (V7-R6)
+
+Details: [scheduler.md § 7.4](scheduler.md#74-nested-lists-send-the-whole-list-existing-rows-with-id-_destroy-true-to-remove).
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `GET /trips/:id`, `POST` / `PATCH /trips` response | `route_vias [{ id, direction, from_position, position, lat, lng }]` → removed; each stop has `vias [{ lat, lng }]` (pins to the next stop, numbers) | Draw the path from `stops[].vias` |
+| 2 | `POST` / `PATCH /trips` (and `return_trip`) | `route_vias_attributes` → removed (ignored); send `vias: [{ lat, lng }]` inside each `stops_attributes` item, `[]` = Reset Path | Send the pins with the stop they follow |
+| 3 | Moving a stop's pin, adding, removing or reordering stops | pins kept as sent → the server clears the pins of each changed leg (the stop's own and the stop before it) unless that save sends different `vias` for the stop | Re-read `vias` from the response after a save |
+
+## 23/12/2026 — External vehicle without a company (V7-H1)
+
+Details: [fleet.md § 4](fleet.md#4-external-vehicles-and-the-share-form).
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `POST /vehicles/external` `company.name` | required (`422` "Enter the company the bus is hired from") → optional | Company Name optional; add Make and Model (also on the Share Form page) |
+| 2 | Operator (vehicle rows, `GET /operators`) | — → `name_unknown` | Show "Company not known"; leave these out of company pickers |
+| 3 | Edit External Vehicle | company always sent → a blank name now means "not known" | Send the name already on the bus, or leave `company.name` out to keep it |
+| 4 | Operator Payments (requests, Ad Hoc, school pay) | — → items of an unnamed company are not ready, `why` "Add the company name in External Vehicles" | Show `why` / `pays_by.to` as for other blockers |
+
+## 23/12/2026 — Public requests have no client until the office picks one (V7-R8c)
+
+Details: [trips.md § Bookings](trips.md#4-bookings).
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | Booking `client` (`GET /bookings`, `GET /bookings/:id`, every booking action) | always an object → `null` on a public request with no client | Handle `null`; show the new `client_name` |
+| 2 | Booking `source` | `console` / `portal` / `app` → also `public` | Treat unknown-client rows as "(public form)"; Edit Booking starts with no client picked |
+| 3 | Booking `payment.timing`, `timing_label`, `timing_text`, `terms_days` | always set → `null` while there is no client | Hide the When They Pay line |
+| 4 | `POST /booking_trips/:id/approve`, cancellation preview / create | — → `422` `client_required` without a client | Show the message; offer Decline, not Cancel |
+| 5 | `PATCH /bookings/:id` with another `client_id` | allowed any time → `422` `client_locked` once a trip was approved | Disable the Client select when a trip is approved |
+
+## 23/12/2026 — Long lists paged by the server (V7-R8b)
+
+Response shapes are unchanged. Details: [hr § 8](hr.md#8-audit-log).
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `GET /pay/audit_log` | the latest 500 changes → every change, paged; `meta.count` is no longer capped | Show page numbers from `meta.pages` |
+| 2 | `GET /pay/audit_log?q=` | matched the sentence in `details` → matches stored values: user, record name, the entry's note and saved values. "Assigned a scheme" and "Created" no longer match | Nothing; point people to the Action and Item filters |
+| 3 | `GET /pay/audit_log?item=<unknown>` | `500` → empty list | Nothing |
+| 4 | `GET /finance/invoices`, `GET /schools/:school_id/bills` | same filters, rows, counts and totals; now paged in the database | Nothing |
+
+## 23/12/2026 — Phone numbers (V7-G4)
+
+Send the country code with every number ("+65 9188 2045"; spaces fine). Contact fields are stored as E.164 and answered formatted: trip `requestor_phone` / `guest_phone` / `contractor_contact_phone`, booking `coordinator_phone` / `contact_phone`, external vehicle and Share Form `driver_phone` / `company_phone`, replacement `driver_phone`, attendant / student / guardian `phone`, `parent_contact`, `parent_phone`, client / operator / workshop `phone`, company `ops_phone` / `ops_whatsapp`, typed driver phones on runs. A number that can't be read stays as typed. Drivers' `phone` + `phone_display` and users' `mobile` are unchanged.
+
+## 23/12/2026 — Operator Budget way, Scheduler trip search, wording (V7-G3, I1, M1)
+
+Details: [trips.md](trips.md), [scheduler.md](scheduler.md).
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `POST` / `PATCH /trips`, `GET /trips/:id` | + `operator_cost_way` (`one` / `both`; default shuttle `both`, others `one`); a recurring non-shuttle trip may send `operator_cost_basis` `trip` / `day` / `month` (one-off `trip`, per-hour Disposal `hour`) | Budget Is For + Covers selects. Send the typed amount as `operator_cost` (not a halved one); the server spreads it over runs. Work out Per Trip / Day / Month figures on screen |
+| 2 | Assign page `budget`, move preview `cost` | — | They are this trip's share (half on a two-way pair covering both ways) |
+| 3 | `GET /scheduler/trip_search?q=&date=` (`to=` in Week view) (new) | — | Needs `vehicles` (Convoy Admin may read). Returns `day` (max 8), `other` (max 6), `occurrence_ids`, `unassigned_ids`, `vehicle_ids`, `meta.day_total` / `other_total`. While searching, do not send `q` to `GET /scheduler`; filter the grid with these ids. Empty `vehicle_ids` with `day_total` > 0 = keep every bus |
+| 4 | Server text | "Rejected" → "Declined" (values stay `rejected`); " · " → " \| "; negative money `-S$`; full dates follow the company Date Format | Do not split or match on "·" or on the old words |
+| 5 | Labels | "Attendant Rules", "Fleet & People", "Open Ops Overview Alerts", "Decline Penalty", "When declined"; country errors say "Region" | Use the same names on screen |
+
+## 23/12/2026 — V7-E1: Public Booking Form settings
+
+New endpoints. Doc: [public-booking-form.md](public-booking-form.md). The public page API is not built yet (V7-E2).
+
+| # | Endpoint / field | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `GET` / `PATCH /public_booking_form` (new) | — | Settings of the form: `enabled`, `slug` (unique across companies; old names kept in `old_slugs`), `rate_card_id` (null = default), `show_estimate`, `vehicle_type_ids`. `GET` also returns `rate_cards[].priced_vehicle_type_ids`, `vehicle_types[].offered` / `priced`, `requests_count`, `set_by` / `set_at`, `can_edit`. 422 codes: `slug_required`, `slug_taken`, `vehicle_type_required`, `invalid` |
+
+## 23/12/2026 — V7-J1: Change a Day and Assign Shuttle Runs
+
+| # | Endpoint / field | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `GET /public_holidays?next=3` (new param) | by `year` or all → the next holidays from today, across years | Change a Day: add "Public Holidays (every trip)" first in the Calendar list (picked when there is no other calendar), show these three, and add a day with `POST /public_holidays { public_holiday: { date, name } }` |
+| 2 | `GET /scheduler/assign_summary?date=YYYY-MM-DD` (new param) | always as of today → as of `date` (optional; without it, today). `422` on an invalid date | Send the day on screen and reload when it changes |
+| 3 | Same call, `meta.open` | no change in meaning | Toolbar "Assign" moved to More > **Assign Shuttle Runs** with "N to assign" from `meta.open` (hide at 0); the shuttle drawer button is **Assign Runs** |
+
+Details: [scheduler.md § 2](scheduler.md#2-toolbar), [§ 10](scheduler.md#10-change-a-day-calendars).
+
+## 23/12/2026 — Company Dashboard permission (V7-C1)
+
+Details: [dashboard.md](dashboard.md), [settings § 1.1](settings.md#11-roles-and-permissions-get-usersroles).
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | Every `/dashboard*` call | Any company user → needs `dash` (`403` without it) | Show Dashboard in the menu only with `dash` in `session.user.permissions` |
+| 2 | Sign-in | — | Land on the Dashboard with `dash`, else the first page the user can open (Ops Overview, School Bus, Driver Pay, Client Invoices, Users); Convoy Admin still starts on Transport Companies. Forget the last page on sign-in, not on refresh |
+| 3 | `GET /users/roles` | + permission `dash` (first), in every role; + `default_permissions` | New switch Company Dashboard; Add User starts with `default_permissions` |
+| 4 | `POST` / `PATCH /users` | `permissions` is saved as sent | Include `dash`; a list without it removes the Dashboard |
+
+## 23/12/2026 — Bus change notices: Send Later (V7-B1)
+
+Details: [bus-change-notices.md](bus-change-notices.md).
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `notice` on `POST /occurrences/:id/move`, Plan apply, request approve | `send` \| `pending` \| `skip` → `send_now` \| `send_later` \| `keep_pending` \| `dont_send`, + `send_at` (full hour) | Four choices, Send Later first with a day + hour picker. The move default is now Send Later, not Send Now |
+| 2 | `move_preview` `notice`, Plan compare `notice` | `rule` (`auto`) → `window` (`soon`); compare `counts.notices` keys likewise; preview + `send_later_default`, `send_hours` | Rename; under 1 h ask "Send now?" (Send Now / Don't Send) instead of sending without asking |
+| 3 | Move under 1 h | `status: "auto"` → `"sent"`, or `"not_sent"` with `dont_send`; `keep_pending` / `send_later` → `422` | — |
+| 4 | `POST /fleet_plan/drafts/:id/apply` | + `notice_soon` (`send_now` default \| `dont_send`) for the changes under 1 h; `meta.notices.auto` removed | Ask the under-1-hour question separately, as the prototype does |
+| 5 | `GET /bus_change_notices` | `status=pending\|sent\|auto\|not_sent\|all` → `tab=to_send\|sent\|not_sent\|all` + `sent_by=admin\|automatic`; `meta.status` → `meta.tab`, `counts { to_send, sent, not_sent, all }` | New tabs and Sent filter |
+| 6 | Rows | + `send_at`, `can_send`, `send_later_default`; `closed_reason` + `moved_back` | Goes Out picker per row; label `moved_back` "Moved back, nothing to send" |
+| 7 | New `POST /bus_change_notices/delay` `{ ids, send_at }` | — | Delay To for ticked rows, Goes Out / Keep Pending per row |
+| 8 | `POST /bus_change_notices/send` | pending only → also Not Sent until the trip starts | Send Now button and tick box on `can_send` |
+| 9 | Driver app / Convoy App bus change message | one per notice → one per person per send time ("3 bus changes") | Body may have several lines |
+
+## 23/12/2026 — Completed switch (V7-A3)
+
+Details: [scheduler § 5.1–5.2](scheduler.md).
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | Run drawer | + `office_done` `{ by, at }`, `can_office_done`; new `PATCH /occurrences/:id/office_done` `{ done, lock_version }` | Completed switch on Missed / Assigned After Start runs |
+| 2 | HR Earnings run `status`, `counts` | + `after` (was `running`, then `missed`) | Show "Assigned After Start", not paid |
+| 3 | `PATCH /occurrences/:id/end` | Assigned After Start runs were accepted → `422` | Show Force End only on `grid_status: "live"` |
+
+## 23/12/2026 — Assigned After Start (V7-A2)
+
+A Scheduler trip that got its bus after its start time (or was entered after it) shows **Assigned After Start**. Details:
+[scheduler § 5.1](scheduler.md). The Completed switch for these runs: V7-A3 above.
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | Run rows (grid, drawer, Trips) | + `assigned_after_start` | — |
+| 2 | Run `grid_status` | + `after` (wins over `missed` / `done`; `status` stays `scheduled` / `missed`) | Grey stripes, label "Assigned After Start", legend |
+| 3 | `GET /occurrences/list` `status_group`, `meta.counts` | + `after` | Chip / filter "Assigned After Start" |
+| 4 | `POST /occurrences/:id/move` on a run whose start has passed | one-off trips and From This Date On answered 200 but left the run as it was → the run changes | Show the new `422` messages: driver already started, pay confirmed, in a payment batch ([scheduler § 3.2](scheduler.md)) |
+| 5 | Trip History `outcome` (+ facet), `not_run.kind` | + `after` | Label and tone come from the API |
+| 6 | Ops Overview `state` | + `after` | Chip "Assigned After Start" (neutral) |
+
+## 23/12/2026 — Missed runs (V7-A1)
+
+A Scheduler trip with a bus that the driver has not started **2 hours after its start time** is now **Missed**. Before, it became
+Completed at its planned end. School Bus routes and runs with no bus are unchanged. Details: [scheduler § 5.1](scheduler.md).
+
+| # | Where | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | Run `status` | + `missed`, + `missed_at` (null otherwise) | Accept the new value |
+| 2 | Run `grid_status` | + `missed` | Red block, label "Missed". An unstarted run past its planned end now stays `live` until the 2 hours are up (was `done`) |
+| 3 | `GET /occurrences/list` `status_group`, `meta.counts` | + `missed` | Missed tab / chip (danger) |
+| 4 | `GET /pay/earnings/:id` `runs[].status`, `counts` | + `missed` (`amount` null) | Show "Missed". **The driver is not paid for it**, so month totals drop where drivers do not press Start |
+| 5 | Trip History `outcome` (+ facet), `not_run.kind` | + `missed` | Label and tone come from the API; no Correct Record |
+| 6 | Live Ops run `status` | + `missed` (in the Ended tab) | Badge Missed (danger) |
+| 7 | Ops Overview `state` | + `missed` | Chip Missed; `app.status` / `trip_status.step` stay `not_started` |
+| 8 | Dashboard `today` | + `missed` | Optional |
+| 9 | Force End Trip / Raise an Issue on a missed run | `422` with the reason | Hide both on `grid_status: "missed"` |
+
+Client invoices and operator payments count missed runs as before. The Completed switch in the drawer comes with V7-A3.
+
+## 23/12/2026 — `completed_via` on runs (V7-R4)
+
+New optional drawer field `completed_via`: `driver` | `force_end` | `office` | `auto` | null (not completed). `ended_by` is
+unchanged (the office user of a Force End Trip, null when the driver ended it). Trip History's "Run completed" line now says
+"(force ended)" for a force end. Front-end: nothing is required; show the value if you want a "how it ended" label.
+
+## 23/12/2026 — One "run is over" rule (V7-R3)
+
+Server-side tidy-up only: driver pay, operator payments, the Scheduler grid status and the Trips status chips now read one
+shared rule (completed, ended in the Driver app, or past its planned end). No field, value or endpoint changed. Front-end: nothing.
+
 ## 21/12/2026 — API-ISSUES #50: v8 notes are built
 
 `#50` was written against `a921dba`; all six parts are in `5eea223` (V6-A1 … V6-E3, the 21/12 sections below). Not on staging

@@ -20,7 +20,7 @@ with_company("ICS") do
   types = SeedFiles.vehicle_types(ics).order(:seats).to_a
   coach = types.find { |t| t.seats >= 40 } || types.last
   RateCard.find_by(name: "Standard Rates") || RateCards::Save.call(card: RateCard.new, params: RateCards::Standard.params(name: "Standard Rates", types: [ coach ]))
-  client = Client.kept.find_or_create_by!(name: "Mapletree Investments") do |c|
+  client = Client.kept.managed.find_or_create_by!(name: "Mapletree Investments") do |c|
     c.assign_attributes(uen: "200205151R", payment_timing: "before", billing_address: "10 Pasir Panjang Road, #13-01, Singapore 117438",
                         contact_name: "Jasmine Koh", phone: "+65 6377 6111", email: "events@mapletree.example")
   end

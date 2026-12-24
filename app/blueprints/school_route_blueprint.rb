@@ -6,7 +6,7 @@ class SchoolRouteBlueprint < ApplicationBlueprint
   field(:fill) { |r| r.fill&.to_f } # a ratio, a number like the plan summary's avgFill
   field(:start_time) { |r| r.start_time_hm }
   field(:end_time) { |r| r.end_time_hm }
-  field(:attendant) { |r| r.attendant&.slice(:id, :name, :phone) }
+  field(:attendant) { |r| r.attendant&.slice(:id, :name)&.merge(phone: PhoneNormalizer.display(r.attendant.phone)) }
   field(:regular_vehicle_id) { |r| r.regular_vehicle_id(Date.current) }
   # Bus History and the price history (id to remove one; by = who set it: "Set by …").
   def self.vehicle_row(c) = { id: c.id, from: c.effective_from, vehicle_id: c.vehicle_id, plate: c.vehicle&.plate, by: c.created_by&.shown_name }

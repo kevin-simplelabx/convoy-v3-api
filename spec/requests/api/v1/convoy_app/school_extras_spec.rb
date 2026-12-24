@@ -91,8 +91,8 @@ RSpec.describe "Convoy App School Bus: Bus Not Required, calendar, contact, stop
       expect(response).to have_http_status(:created)
       d = json[:data]
       expect(d[:message]).to eq("Saved. Driver and bus attendant notified")
-      expect(d[:upcoming].pluck(:date, :trip_label, :meta, :locked)).to eq([ [ "2026-11-04", "Pick-up only", "Sick · Fever", false ],
-                                                                             [ "2026-11-05", "Pick-up only", "Sick · Fever", false ] ])
+      expect(d[:upcoming].pluck(:date, :trip_label, :meta, :locked)).to eq([ [ "2026-11-04", "Pick-up only", "Sick | Fever", false ],
+                                                                             [ "2026-11-05", "Pick-up only", "Sick | Fever", false ] ])
       expect(d[:days].find { it[:date] == "2026-11-04" }).to include(state: "not_required", trip: "am")
       rows = absences
       expect(rows.map { [ it.date.iso8601, it.trip, it.reason, it.note, it.reported_by, it.app_account_id ] })
@@ -112,7 +112,7 @@ RSpec.describe "Convoy App School Bus: Bus Not Required, calendar, contact, stop
       travel_to Time.zone.local(2026, 11, 4, 5, 0)
       api(api_v1_convoy_app_school_path, token: app_token(mobile: "9188 2045"))
       leg = json.dig(:data, :riders, 0, :legs, 0)
-      expect(leg).to include(status: "Not Required", note: "Sick · Fever")
+      expect(leg).to include(status: "Not Required", note: "Sick | Fever")
       within_tenant(company) do
         Occurrences::Sync.call(routes: [ f[:route] ])
         occ = TripOccurrence.find_by!(school_route_id: f[:route].id, date: Date.new(2026, 11, 4))
@@ -183,7 +183,7 @@ RSpec.describe "Convoy App School Bus: Bus Not Required, calendar, contact, stop
       )
       expect(d[:days].pluck(:date)).not_to include("2026-11-07", "2026-11-04")
       up = d[:coming_up]
-      expect(up.first).to include(from: "2026-11-09", to: "2026-11-10", title: "Mid-term Break · Nov", range: "9 Nov to 10 Nov 2026", bus: "No bus", resumes_on: "2026-11-12")
+      expect(up.first).to include(from: "2026-11-09", to: "2026-11-10", title: "Mid-term Break | Nov", range: "9 Nov to 10 Nov 2026", bus: "No bus", resumes_on: "2026-11-12")
       expect(up.find { it[:label] == "School Holidays" }).to include(from: "2026-11-20", to: "2027-01-01", resumes_on: "2027-01-04",
                                                                       bus: "No bus. Service resumes Mon 4 Jan 2027")
       expect(d[:note]).to start_with("From the school's calendar, kept by SimpleDrive.")
@@ -201,8 +201,8 @@ RSpec.describe "Convoy App School Bus: Bus Not Required, calendar, contact, stop
       d = json[:data]
       expect(d[:companies]).to eq([ { id: company.id, name: "SimpleDrive", mark: "SD", phone: "+65 6333 1234", hours: "Mon to Fri, 06:00 to 19:00",
                                       text: "For anything about today's trip, call the office. The crew is reached through SimpleDrive while driving." } ])
-      expect(d[:crew]).to eq([ { role: "Bus Attendant", name: "Mdm Rosnah", phone: "+6591112233", relief: false, session: "am", plate: "SBA3546K",
-                                 label: "SBA3546K · morning", children: [ "Ethan" ] } ])
+      expect(d[:crew]).to eq([ { role: "Bus Attendant", name: "Mdm Rosnah", phone: "+65 9111 2233", relief: false, session: "am", plate: "SBA3546K",
+                                 label: "SBA3546K | morning", children: [ "Ethan" ] } ])
       expect(d[:form][:children]).to eq([ { dependant_id: ethan.id, name: "Ethan Tan", company_id: company.id } ])
       expect(d[:form][:categories].size).to eq(7)
 
@@ -225,7 +225,7 @@ RSpec.describe "Convoy App School Bus: Bus Not Required, calendar, contact, stop
       expect(r).to have_attributes(school_id: f[:school].id, household_id: home.id, dependant_id: ethan.id, rid: "E-1", reported_by_name: "Rachel Tan")
       expect(r.photo).to be_present
       line = rachel[0].notifications.order(:id).first
-      expect(line).to have_attributes(kind: "issue_reported", title: "Issue reported · IS-0001", body: "Bus was late · Ethan Tan · Pick-up. SimpleDrive replies within 1 working day.")
+      expect(line).to have_attributes(kind: "issue_reported", title: "Issue reported | IS-0001", body: "Bus was late | Ethan Tan | Pick-up. SimpleDrive replies within 1 working day.")
       expect(line.read_at).to be_present
       expect(david[0].notifications).to be_empty
 

@@ -13,7 +13,7 @@ module BusRequests
       ApplicationRecord.transaction do
         rider.update!(ends_on: e[:end])
         @req.update!(ended_on: e[:end], ended_at: Time.current, ended_by: @user)
-        @req.log!("Rider #{rider.rid} ended #{e[:end].strftime('%d/%m/%Y')}. Off the rider list from the next day", by: @user)
+        @req.log!("Rider #{rider.rid} ended #{Company.date_text(e[:end])}. Off the rider list from the next day", by: @user)
       end
       @req
     end

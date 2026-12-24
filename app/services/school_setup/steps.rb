@@ -5,7 +5,7 @@ module SchoolSetup
   class Steps
     STEPS = [
       [ "levels", "School Levels", :school ], [ "calendar", "Terms & Semesters", :year ], [ "sessions", "Bus Sessions", :year ],
-      [ "fares", "Bus Fares", :year ], [ "policy", "Payment & Refund Policy", :school ], [ "attendants", "Bus Attendants", :school ],
+      [ "fares", "Bus Fares", :year ], [ "policy", "Payment & Refund Policy", :school ], [ "attendants", "Attendant Rules", :school ],
       [ "operator_pay", "Operator Pay", :school ]
     ].freeze
     PENDING = [].freeze
@@ -39,7 +39,7 @@ module SchoolSetup
       @locks.find { |l| l.section == key && (scope == :year ? @year && l.academic_year_id == @year.id : l.academic_year_id.nil?) }
     end
 
-    def locked(lock) = "Locked#{" #{lock.locked_at.strftime('%d/%m/%Y')}" if lock.locked_at}"
+    def locked(lock) = "Locked#{" #{Company.date_text(lock.locked_at.to_date)}" if lock.locked_at}"
 
     def detail(key, lock, policy, calendar_ok)
       case key
@@ -55,10 +55,10 @@ module SchoolSetup
 
     # No version in use today but one is scheduled: say so (the step stays not done, the Registration rule).
     def policy_detail(policy)
-      return "Version #{policy.version} from #{policy.effective_on.strftime('%d/%m/%Y')}" if policy
+      return "Version #{policy.version} from #{Company.date_text(policy.effective_on)}" if policy
 
       next_version = @school.policy_versions.select { it.effective_on > @today }.min_by { [ it.effective_on, it.version ] }
-      next_version ? "Version #{next_version.version} from #{next_version.effective_on.strftime('%d/%m/%Y')} (scheduled)" : "Not set up yet"
+      next_version ? "Version #{next_version.version} from #{Company.date_text(next_version.effective_on)} (scheduled)" : "Not set up yet"
     end
 
     def levels(lock)

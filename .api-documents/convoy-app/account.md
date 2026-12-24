@@ -194,7 +194,7 @@ Codes: same rules as log-in ([auth.md § 13](auth.md#13-codes-and-rate-limits));
 
 | Case | Message |
 | --- | --- |
-| Not an 8-digit SG mobile / not an email | "Enter an 8-digit Singapore mobile number" / "Enter a valid email address" |
+| Not a mobile (§ auth.md 2.1) / not an email | "Enter an 8-digit Singapore mobile number" or, for another country's code, "Enter the full mobile number with its country code" / "Enter a valid email address" |
 | `tag` not personal / work | "Choose personal or work" |
 | Work email at Gmail, Outlook, Yahoo, iCloud ... | "Gmail, Outlook and other personal providers can't be a work email. Add it as your personal email instead" |
 | A second work email at the same domain | "You already have a work email at google.com" |

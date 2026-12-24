@@ -1,17 +1,20 @@
-# Bus Change Notices page (V4-E1). Filters: status pending (default) | sent | auto | not_sent | all; source all | plan |
-# scheduler; window (trip date, company time zone) all | today | next_2_days | next_7_days | past; q = words in the trip name,
-# the message or who is told. Pending and upcoming rows soonest first; Past newest first.
-# counts: rows per status under the other filters (the status chips); pending_total: every pending notice (the menu badge);
-# total: every listed notice, no filter ("No notices yet" vs "No notices match").
+# Bus Change Notices page (V4-E1, V7-B1). Tabs: to_send (default: Send Later and Keep Pending) | sent (sent_by = admin |
+# automatic; blank = both) | not_sent | all. Filters: source all | plan | scheduler; window (trip date, company time zone)
+# all | today | next_2_days | next_7_days | past; q = words in the trip name, the message or who is told. Soonest first (all:
+# to send on top); Past newest first.
+# counts: rows per tab under the other filters; pending_total: every pending notice (the menu badge); total: every listed
+# notice, no filter ("No notices yet" vs "No notices match").
 class BusChangeNoticesQuery
-  STATUSES = %w[pending sent auto not_sent all].freeze
+  TABS = { "to_send" => %w[pending], "sent" => BusChangeNotice::SENT, "not_sent" => %w[not_sent], "all" => BusChangeNotice::STATUSES }.freeze
+  SENT_BY = { "admin" => "sent", "automatic" => "auto" }.freeze
   SOURCES = %w[all plan scheduler].freeze
   WINDOWS = %w[all today next_2_days next_7_days past].freeze
 
-  attr_reader :status, :source, :window
+  attr_reader :tab, :sent_by, :source, :window
 
   def initialize(params = {}, now: Time.current)
-    @status = params[:status].presence_in(STATUSES) || "pending"
+    @tab = params[:tab].presence_in(TABS.keys) || "to_send"
+    @sent_by = params[:sent_by].presence_in(SENT_BY.keys) if @tab == "sent"
     @source = params[:source].presence_in(SOURCES) || "all"
     @window = params[:window].presence_in(WINDOWS) || "all"
     @q = params[:q].to_s.strip
@@ -20,20 +23,23 @@ class BusChangeNoticesQuery
 
   def rows
     scope = filtered.includes(:trip, :from_vehicle, :to_vehicle, :created_by, :decided_by)
-    scope = scope.where(status: @status) unless @status == "all"
-    @window == "past" ? scope.order(first_run_at: :desc, id: :desc) : scope.order(:first_run_at, :id)
+    scope = scope.where(status: @sent_by ? SENT_BY.fetch(@sent_by) : TABS.fetch(@tab)) unless @tab == "all"
+    return scope.order(first_run_at: :desc, id: :desc) if @window == "past"
+
+    scope = scope.order(Arel.sql("bus_change_notices.status <> 'pending'")) if @tab == "all"
+    scope.order(:first_run_at, :id)
   end
 
   def counts
     by = filtered.group(:status).count
-    BusChangeNotice::STATUSES.index_with { by.fetch(it, 0) }.merge("all" => by.values.sum)
+    TABS.transform_values { |statuses| statuses.sum { by.fetch(it, 0) } }
   end
 
   def pending_total = BusChangeNotice.listed.pending.count
 
   def total = BusChangeNotice.listed.count
 
-  def meta = { status:, source:, window:, counts:, pending_total:, total: }
+  def meta = { tab:, sent_by:, source:, window:, counts:, pending_total:, total: }
 
   private
 

@@ -2,7 +2,7 @@
 # School Bus school and the MOE calendar.
 with_company("SD") do
   school = School.find_by!(name: "St. Stephen's School")
-  sss = Client.find_or_initialize_by(name: "St. Stephen's School")
+  sss = Client.managed.find_or_initialize_by(name: "St. Stephen's School")
   sss.update!(kind: :company, uen: "T08GB0047K", contact_name: "Mrs Lee (Admin Office)", phone: "+65 6241 1243",
               email: "transport@ststephens.edu.sg", billing_address: "20 Siglap View, Singapore 455789")
   school.update!(client: sss) if school.client_id.nil?

@@ -50,7 +50,7 @@ module Api
       end
 
       def find
-        policy_scope(TripOccurrence).where(status: %w[completed cancelled skipped]).includes(*TripHistory::Record::INCLUDES).find(params[:id])
+        policy_scope(TripOccurrence).where(status: %w[completed missed cancelled skipped]).includes(*TripHistory::Record::INCLUDES).find(params[:id])
       end
     end
   end

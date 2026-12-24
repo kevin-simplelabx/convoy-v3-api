@@ -24,6 +24,7 @@ module Api
         render json: {
           data: {
             permissions: User::PERMISSIONS.map { |id| { id:, label: User::PERMISSION_LABELS.fetch(id) } },
+            default_permissions: User::DEFAULT_PERMISSIONS,
             roles: User::ROLE_PRESETS.map do |r|
               r.slice(:id, :name, :tag, :permissions).merge(owner: !!r[:owner], all_permissions: r[:permissions].size == User::PERMISSIONS.size)
             end

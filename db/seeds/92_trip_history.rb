@@ -1,9 +1,9 @@
-# Trip History: past runs marked completed (the 5-minute job does this in production), a run cancelled at the client's
+# Trip History: past runs marked completed (complete_past_runs), a run cancelled at the client's
 # request and one by us, notes on runs worth a second look, drivers' reports with photos (the driver app sends
 # these later) and a corrected record. Keyed by the note text / report / correction, so it runs once.
 with_company("SD") do
   Time.use_zone(ActsAsTenant.current_tenant.timezone) do
-    Occurrences::Complete.call
+    complete_past_runs
     ops = User.find_by!(email: "ops@simpledrive.sg")
     past = TripOccurrence.where(date: (Date.current - 30)..Date.yesterday).where.not(trip_id: nil)
     shuttle = Trip.kept.find_by!(label: "seed-mbc-shuttle")

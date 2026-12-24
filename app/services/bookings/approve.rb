@@ -18,6 +18,8 @@ module Bookings
     end
 
     def call
+      # A public request: the trip and its invoice need a client (V7-R8c).
+      raise Error.new("Pick or add the client of this booking first (Edit Booking)", code: "client_required") if @booking.client_id.nil?
       raise Error, "Enter the trip value" if !@value.positive? || (@trip.two_way? && !@return_value.positive?)
 
       BookingTrip.transaction do
@@ -90,14 +92,14 @@ module Bookings
 
     def notes
       vehicles = @trip.vehicles.map { |v| "#{v.count} x #{v.vehicle_type.name}" }.join(", ")
-      contact = @trip.contact_name.present? ? "Trip contact: #{[ @trip.contact_name, @trip.contact_phone ].compact_blank.join(' ')}" : nil
+      contact = @trip.contact_name.present? ? "Trip contact: #{[ @trip.contact_name, PhoneNormalizer.display(@trip.contact_phone) ].compact_blank.join(' ')}" : nil
       [ @trip.note, "Vehicles requested: #{vehicles}", contact, @booking.po_number.presence && "PO #{@booking.po_number}",
         "Booking #{@booking.number}" ].compact_blank.join("\n")
     end
 
     def stops(points)
       points.each_with_index.map do |p, i|
-        { direction: 1, position: i, name: p.name, address: p.address, lat: p.lat, lng: p.lng, use: p.use, driver_note: p.note }
+        { direction: 1, position: i, name: p.name, address: p.address, lat: p.lat, lng: p.lng, use: p.use, driver_note: p.note, vias: p.vias }
       end
     end
 

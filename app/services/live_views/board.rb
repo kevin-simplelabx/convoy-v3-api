@@ -5,7 +5,7 @@ module LiveViews
   class Board < ApplicationService
     TABS = {
       "all" => ->(_r) { true }, "attention" => ->(r) { r.attention.any? }, "running" => ->(r) { r.status.in?(%w[running on_the_way]) },
-      "not_started" => ->(r) { r.status == "scheduled" }, "ended" => ->(r) { r.status.in?(%w[ended cancelled]) }
+      "not_started" => ->(r) { r.status == "scheduled" }, "ended" => ->(r) { r.status.in?(%w[ended missed cancelled]) }
     }.freeze
     FILTERS = %i[kinds routes vehicle_ids site_ids].freeze
 

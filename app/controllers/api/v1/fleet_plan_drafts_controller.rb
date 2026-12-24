@@ -78,9 +78,10 @@ module Api
         render json: { data: FleetPlan::Drafts::Compare.call(draft: @draft, user: current_user) }
       end
 
-      # POST /fleet_plan/drafts/:id/apply { notice: send|pending|skip, notify_now, pay: { key => amount }, force, lock_version }
+      # POST /fleet_plan/drafts/:id/apply { notice: send_now|send_later|keep_pending|dont_send, send_at, notice_soon: send_now|dont_send, notify_now, pay: { key => amount }, force, lock_version }
       def apply
-        result = FleetPlan::Apply.call(draft: @draft, user: current_user, notice: params[:notice], notify_now: params[:notify_now],
+        result = FleetPlan::Apply.call(draft: @draft, user: current_user, notice: params[:notice], send_at: params[:send_at],
+                                         notice_soon: params[:notice_soon], notify_now: params[:notify_now],
                                        pay: params.fetch(:pay, {}).permit!.to_h, force: params[:force], lock_version: params[:lock_version])
         render json: { data: FleetPlanDraftBlueprint.render_as_hash(result.draft.reload),
                        meta: { written: result.written, waiting: result.requests.size, request_ids: result.requests.map(&:id), drivers: result.drivers,

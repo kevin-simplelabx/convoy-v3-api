@@ -80,7 +80,7 @@ class DriverTimeOff < ApplicationRecord
 
   def timed? = TIMED.include?(kind)
   def group = KINDS.dig(kind, 0)
-  def label = "#{group} · #{KINDS.dig(kind, 1)}"
+  def label = "#{group} | #{KINDS.dig(kind, 1)}"
   def person = driver || operator_driver
 
   # Minutes of the day it covers: [start, end] (end 1440 = to midnight).

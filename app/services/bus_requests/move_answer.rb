@@ -19,7 +19,7 @@ module BusRequests
       ApplicationRecord.transaction do
         @req.answer_moves.create!(from_date: current, to_date: @answer_by, reason: @reason, moved_at: Time.current, moved_by: @user)
         @req.update!(answer_by: @answer_by, acked_at: @req.acked_at || Time.current, acked_by: @req.acked_by || @user)
-        @req.log!("Answer date moved to #{@answer_by.strftime('%d/%m/%Y')}. Reason: #{@reason}", by: @user)
+        @req.log!("Answer date moved to #{Company.date_text(@answer_by)}. Reason: #{@reason}", by: @user)
       end
       @req
     rescue Date::Error

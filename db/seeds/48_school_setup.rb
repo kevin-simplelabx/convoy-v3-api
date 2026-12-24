@@ -36,9 +36,9 @@ with_company("SD") do
     BusSessions::Save.call(ay, [
       { name: "AM Arrival", direction: "to_school", service: "d2d", max_journey_minutes: 60, days: [ 1, 2, 3, 4, 5 ], arrive_from: "07:00", arrive_to: "07:20" },
       { name: "PM Departure", direction: "to_home", service: "d2d", max_journey_minutes: 60, days: [ 1, 2, 3, 4, 5 ], dismissal: "13:30", depart: "13:40",
-        arrive_from: "13:55", arrive_to: "14:40", variants: [ { days: [ 3 ], dismissal: "12:30", depart: "12:40", arrive_from: "12:55", arrive_to: "13:40" } ] },
+        arrive_from: "13:10", arrive_to: "13:30", variants: [ { days: [ 3 ], dismissal: "12:30", depart: "12:40", arrive_from: "12:10", arrive_to: "12:30" } ] },
       { name: "CCA Home", direction: "to_home", cca: true, service: "p2p", max_journey_minutes: 45, days: [ 2, 4 ], dismissal: "16:30", depart: "16:40",
-        arrive_from: "16:50", arrive_to: "17:30" }
+        arrive_from: "16:10", arrive_to: "16:30" }
     ], user: admin)
   end
   unless school.attendant_policy

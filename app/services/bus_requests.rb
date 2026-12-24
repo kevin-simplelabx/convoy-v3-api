@@ -70,7 +70,7 @@ module BusRequests
   def answer_default(today, set, days) = days.next_working(today + (set.plan_weeks * 7))
 
   def start_text(req)
-    d = req.start_on&.strftime("%d/%m/%Y")
+    d = Company.date_text(req.start_on)
     why = req.fixed_why
     case req.start_when
     when "asap" then "As soon as possible"
@@ -88,7 +88,7 @@ module BusRequests
   def start_error(req, date)
     return unless req.start_when == "fixed" && req.start_on && date && date < req.start_on
 
-    "The family needs the bus from #{req.start_on.strftime('%d/%m/%Y')}, not earlier#{" (#{req.fixed_why})" if req.fixed_why.present?}"
+    "The family needs the bus from #{Company.date_text(req.start_on)}, not earlier#{" (#{req.fixed_why})" if req.fixed_why.present?}"
   end
 
   def tags(req, set)
@@ -107,7 +107,7 @@ module BusRequests
     last = req.events.last
     { id: req.id, code: req.code, kind: req.kind, source: req.source, status: req.live_status, tone: BusRequest::TONES[req.live_status],
       child_name: req.child_name, level: req.level, am: req.am, pm: req.pm, cca: req.cca, parent_name: req.parent_name,
-      parent_phone: req.parent_phone, parent_email: req.parent_email, postal: req.postal, lat: req.lat, lng: req.lng, located: !req.lat.nil?,
+      parent_phone: PhoneNormalizer.display(req.parent_phone), parent_email: req.parent_email, postal: req.postal, lat: req.lat, lng: req.lng, located: !req.lat.nil?,
       submitted_at: req.submitted_at,
       tags: tags(req, set), renew: req.renew, start_when: req.start_when, start_on: req.start_on, start_text: start_text(req), reason: req.reason,
       deadline: clock, check: check&.except(:sessions), offer_by: req.offer_by, quote_amount: req.quote_amount,

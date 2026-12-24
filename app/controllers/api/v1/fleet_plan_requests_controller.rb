@@ -16,10 +16,10 @@ module Api
                                                 approver_kinds: kinds }
       end
 
-      # POST /fleet_plan/requests/:id/approve { note, notice: send|pending|skip (default pending), notify_now }
+      # POST /fleet_plan/requests/:id/approve { note, notice: send_now|send_later|keep_pending (default)|dont_send, send_at, notify_now }
       def approve
         request = find_request
-        result = FleetPlan::DecideRequest.call(request:, user: current_user, approve: true, note: params[:note], notice: params[:notice],
+        result = FleetPlan::DecideRequest.call(request:, user: current_user, approve: true, note: params[:note], notice: params[:notice], send_at: params[:send_at],
                                                notify_now: params[:notify_now])
         render json: { data: FleetPlanRequestBlueprint.render_as_hash(result.request, user: current_user), meta: { written: result.written, notices: result.notices } }
       end

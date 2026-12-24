@@ -168,13 +168,13 @@ morning / afternoon** (no CCA bus in child mode). The server picks the leg; the 
   "unread": 2,
   "leg": {
     "session": "am", "label": "Morning bus", "date": "2026-11-03", "day": "Today", "occurrence_id": 5012,
-    "status": { "key": "on_the_way", "text": "Bus on the way · about 16 min · running 6 min late", "minutes": 16, "late_minutes": 6 },
+    "status": { "key": "on_the_way", "text": "Bus on the way | about 16 min | running 6 min late", "minutes": 16, "late_minutes": 6 },
     "not_required": null,
-    "time": "07:26", "time_label": "Pick-up · usually 07:20",
+    "time": "07:26", "time_label": "Pick-up | usually 07:20",
     "where": "At Blk 412 Bedok North, to St. Stephen's School",
     "stop": { "name": "Blk 412 Bedok North" }, "school_name": "St. Stephen's School",
     "route_label": "AM 1",
-    "bus": { "plate": "SBA3546K", "description": "40-seater · 40 seats · Yutong ZK6107", "photo": { "url": "…", "thumb_url": "…" } },
+    "bus": { "plate": "SBA3546K", "description": "40-seater | 40 seats | Yutong ZK6107", "photo": { "url": "…", "thumb_url": "…" } },
     "crew": [
       { "role": "Driver", "name": "Keith Lee", "photo": { "url": "…" }, "covering_today": true },
       { "role": "Bus Attendant", "name": "Mdm Siti", "photo": null, "covering_today": false }
@@ -184,7 +184,7 @@ morning / afternoon** (no CCA bus in child mode). The server picks the leg; the 
   },
   "coming_up": { "when": "This afternoon", "kind": "bus", "title": "You will take a different bus", "big": "PC7475L",
                  "sub": "Instead of SBA3546K. Same PM 1 and driver.", "photo": null, "date": "2026-11-03", "session": "pm" },
-  "after_school": { "title": "After school: bus leaves at 13:50", "sub": "Home around 14:30 · SBA3546K", "not_required": false, "date": "2026-11-03",
+  "after_school": { "title": "After school: bus leaves at 13:50", "sub": "Home around 14:30 | SBA3546K", "not_required": false, "date": "2026-11-03",
                     "ask": { "open": true, "asked": null,
                              "reasons": [ { "value": "family", "label": "Going home with family" }, { "value": "activity", "label": "After-school activity" },
                                           { "value": "unwell", "label": "Not feeling well" }, { "value": "other", "label": "Something else" } ] } },
@@ -197,14 +197,17 @@ morning / afternoon** (no CCA bus in child mode). The server picks the leg; the 
 
   | `key` | When | Strip (HTML colour) |
   | --- | --- | --- |
-  | `scheduled` | leg on a later day, or more than 30 min away and the run has not started | "Pick-up at 07:20" / "Tomorrow · pick-up at 07:20" / "Bus leaves school at 13:50" (teal). Not in the HTML: avoids "about 600 min" |
-  | `on_the_way` | 30 min or less, or the run started | "Bus on the way · about N min" (teal) |
+  | `scheduled` | leg on a later day, or more than 30 min away and the run has not started | "Pick-up at 07:20" / "Tomorrow \| pick-up at 07:20" / "Bus leaves school at 13:50" (teal). Not in the HTML: avoids "about 600 min" |
+  | `on_the_way` | 30 min or less, or the run started | "Bus on the way \| about N min" (teal) |
   | `near` | 10 min or less | "The bus is N min away. Get ready!" (green) |
   | `here` | 1 min or less, or the bus is at the stop | "The bus is almost here!" (green) |
-  | `on_board` | morning: the child is marked on board / the bus left the stop; afternoon: the run started | "On the bus · at school about 07:41" / "On the bus · home about 14:30" (teal; not in the HTML) |
+  | `on_board` | morning: the child is marked on board / the bus left the stop; afternoon: the run started | "On the bus \| at school about 07:41" / "On the bus \| home about 14:30" (teal; not in the HTML) |
   | `not_required` | a parent set Bus Not Required for this leg | "No bus for you this morning" (grey) + `not_required.text` under it; hide time, Watch Live, the pass |
 
-  `text` already ends with " · running N min late" when late. `minutes` is null on a later day and for `not_required`.
+  A stop with no time yet: `time: null`, the status reads "Pick-up, time to be confirmed", and `where` / `after_school.sub`
+  leave the time out.
+
+  `text` already ends with " | running N min late" when late. `minutes` is null on a later day and for `not_required`.
   Afternoon: the countdown is to the bus leaving school (as the HTML).
 - **Time block:** big `time`, small `time_label`, then `where`.
 - **Vehicle and crew:** the teal ROUTE tile = `route_label` (bigger than the plate), `bus.plate`, `bus.description`,
@@ -235,10 +238,10 @@ morning / afternoon** (no CCA bus in child mode). The server picks the leg; the 
     { "kind": "home", "label": "Home stop", "text": "Get on in the morning, get off in the afternoon", "name": "Blk 412 Bedok North",
       "where_to_wait": "At the sheltered bay beside the letterboxes", "photos": [ { "url": "…", "thumb_url": "…" } ],
       "lat": 1.3236, "lng": 103.93, "street_view_url": "https://maps.google.com/…",
-      "times": [ { "label": "Morning · get on", "value": "07:20" }, { "label": "Afternoon · get off", "value": "about 14:30" } ] },
+      "times": [ { "label": "Morning | get on", "value": "07:20" }, { "label": "Afternoon | get off", "value": "about 14:30" } ] },
     { "kind": "school", "label": "At school", "text": "Get off in the morning, get on after school", "name": "Gate 2 bus bay",
       "where_to_wait": "Under the canopy by Gate 2", "photos": [], "lat": 1.3138, "lng": 103.9283, "street_view_url": null,
-      "times": [ { "label": "Morning · get off", "value": "about 07:40" }, { "label": "After school · get on", "value": "13:50" } ] }
+      "times": [ { "label": "Morning | get off", "value": "about 07:40" }, { "label": "After school | get on", "value": "13:50" } ] }
   ],
   "footer": "Stop changed? Your parent and the bus company will tell you. Photos are from the bus company."
 } }
@@ -265,7 +268,7 @@ morning / afternoon** (no CCA bus in child mode). The server picks the leg; the 
   "signed_in": { "by": "Rachel Tan", "since": "2026-11-30T07:12:03+08:00", "device": "iPhone 13",
                  "text": "Rachel signed you in on this phone. Rachel and David can sign you out, from their Convoy app." },
   "notifications": { "notify_near": true, "notify_changes": true },
-  "quiet_time": { "from": "21:00", "to": "06:35", "text": "Quiet time 21:00 to 06:35 · Pop-ups still show, with no sound." }
+  "quiet_time": { "from": "21:00", "to": "06:35", "text": "Quiet time 21:00 to 06:35 | Pop-ups still show, with no sound." }
 } }
 ```
 
@@ -359,11 +362,11 @@ The child's own **morning** bus on a real map (the HTML's drawn map is a mock-up
 
 ```json
 { "data": {
-  "state": "near", "label": "Morning bus · Route AM 1", "title": "Your Bus Is Coming", "text": null, "occurrence_id": 5012,
+  "state": "near", "label": "Morning bus | Route AM 1", "title": "Your Bus Is Coming", "text": null, "occurrence_id": 5012,
   "stop": { "name": "Blk 412 Bedok North", "lat": 1.3236, "lng": 103.93 },
   "look_for": { "route_label": "AM 1", "plate": "SBA3546K", "photo": { "url": "…", "thumb_url": "…" } },
   "eta": { "minutes": 3, "minutes_text": "3 min", "minutes_sub": "until the bus reaches your stop", "stops_before": 1,
-           "arrives_at": "07:20", "stops_text": "1 stop before yours · arrives about 07:20", "go_now": true },
+           "arrives_at": "07:20", "stops_text": "1 stop before yours | arrives about 07:20", "go_now": true },
   "position": { "lat": 1.329, "lng": 103.926, "speed_kmh": 30, "heading": 90, "recorded_at": "…" },
   "path": [ [1.329, 103.926], [1.3236, 103.93] ]
 } }

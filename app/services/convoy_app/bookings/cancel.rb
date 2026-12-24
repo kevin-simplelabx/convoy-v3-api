@@ -19,14 +19,14 @@ module ConvoyApp
         if items.size > 1 && booking.days.size > 1
           booking.days.each_with_index do |d, i|
             list = items.select { it.booking_day_id == d.id }
-            out << Scope.new(key: "day-#{d.id}", label: "Day #{i + 1} · #{d.date.strftime('%a %-d %b')}", trips: list) if list.any?
+            out << Scope.new(key: "day-#{d.id}", label: "Day #{i + 1} | #{d.date.strftime('%a %-d %b')}", trips: list) if list.any?
           end
         end
         if items.size > 1
           items.each do |t|
             next unless t.day.trips.size > 1 || booking.days.size == 1
 
-            out << Scope.new(key: "trip-#{t.id}", label: "#{t.kind_name} · #{t.date.strftime('%a %-d %b')} #{t.start_time_hm}", trips: [ t ])
+            out << Scope.new(key: "trip-#{t.id}", label: "#{t.kind_name} | #{t.date.strftime('%a %-d %b')} #{t.start_time_hm}", trips: [ t ])
           end
         end
         out
@@ -52,7 +52,7 @@ module ConvoyApp
         end
         { fee:, fee_text: "#{::Cancellations.money(fee)}#{' incl. GST' if gst.on?}", confirmed: confirmed.any?, note:,
           policy_text: policy.text(gst: gst.on?), policy_copied: policy.copied,
-          rows: items.map { { trip_id: it.trip.id, label: "#{it.trip.kind_name} · #{it.trip.date.strftime('%a %-d %b')} #{it.trip.start_time_hm}",
+          rows: items.map { { trip_id: it.trip.id, label: "#{it.trip.kind_name} | #{it.trip.date.strftime('%a %-d %b')} #{it.trip.start_time_hm}",
                               tier: it.confirmed ? it.text : "Free, not confirmed yet", fee: it.fee } } }
       end
 

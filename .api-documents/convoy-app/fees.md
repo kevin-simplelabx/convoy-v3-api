@@ -46,7 +46,7 @@ two decimals ("S$54.50"). Dates are the transport company's (Singapore time).
 { "data": {
   "family": { "name": "Tan Family" },
   "outstanding": { "total": "512.3", "count": 2, "pay_first_id": 22,
-    "items": [ { "id": 22, "number": "INV-2026-000022", "period": "Registration · AY2027", "due_on": "2026-11-16", "owed": "54.5",
+    "items": [ { "id": 22, "number": "INV-2026-000022", "period": "Registration | AY2027", "due_on": "2026-11-16", "owed": "54.5",
                  "school": { "id": 1, "name": "St. Stephen's School" }, "company": { "id": 1, "name": "SimpleDrive", "mark": "SD" } } ] },
   "invoices": [ { "id": 24, "number": "INV-2026-000024", "kind": "period", "period": "Term 4 | Sep 2026",
                   "school": { "id": 1, "name": "St. Stephen's School" }, "company": { "id": 1, "name": "SimpleDrive", "mark": "SD" },
@@ -137,11 +137,11 @@ bus **per ride** (OS CCA Rides on, price above 0) and the Family has a child rid
   "rule": "Tue and Thu. Book next week by Saturday 23:59 and pay to confirm. After that, a ride can be added if the bus has a seat.",
   "credit": { "amount": "8.0", "text": "S$8.00 credit", "sub": "From rides the bus did not run. Used first when you pay." },
   "tab": "next", "week_of": "2026-11-23", "week_text": "Week of Mon 23 Nov",
-  "deadline": { "open": true, "closes_at": "2026-11-21T23:59:59.000+08:00", "urgent": false, "text": "Book and pay by Sat 21 Nov, 23:59 · closes in 5 days" },
+  "deadline": { "open": true, "closes_at": "2026-11-21T23:59:59.000+08:00", "urgent": false, "text": "Book and pay by Sat 21 Nov, 23:59 | closes in 5 days" },
   "kids": [ { "dependant_id": 1, "school_rider_id": 67, "name": "Ethan Tan", "class": "P4",
     "same_days": { "shown": true, "on": true, "days": [2, 4], "text": "Tue and Thu are picked for Ethan each week. Still pay by Saturday 23:59 to confirm" },
     "days": [ { "date": "2026-11-24", "label": "Tue 24 Nov", "phase": "open", "seats_left": 40, "can_pick": true, "picked_by_same_days": true,
-                "tag": null, "tone": "neutral", "sub": "S$8.00 · picked by Same Days Every Week", "booking": null,
+                "tag": null, "tone": "neutral", "sub": "S$8.00 | picked by Same Days Every Week", "booking": null,
                 "can_not_riding": false, "not_riding_label": null } ] } ],
   "methods": [ { "key": "paynow", "label": "PayNow", "icon": "qr_code_2", "fee_kind": "none", "fee": "0.0", "fee_text": "No fee" } ],
   "can_pay": true,
@@ -162,11 +162,11 @@ bus **per ride** (OS CCA Rides on, price above 0) and the Family has a child rid
   - `can_pick`: **Add Ride** / **Riding** pill (the FE keeps what is picked locally). `picked_by_same_days`: start it as
     Riding (the child's Same Days Every Week) and show `sub` as is.
   - `tag` + `tone` + `sub`: the badge and the grey line when the day is not pickable: **Not Running** (warning: the bus did
-    not run, "<why> · S$8.00 credit" when booked), **No School** (holiday, "No Service" day, outside CCA periods), **Booked**
-    (success, "Paid 13 Jan 2027 · PayNow", " · added after the cut-off"), **Not Riding** (neutral, "Charged · the bus will
+    not run, "<why> \| S$8.00 credit" when booked), **No School** (holiday, "No Service" day, outside CCA periods), **Booked**
+    (success, "Paid 13 Jan 2027 | PayNow", " | added after the cut-off"), **Not Riding** (neutral, "Charged | the bus will
     not wait"), **Rode** / **Did Not Ride** (the day is past), **Closed** (today), **Not Booked** (past), **Full** (danger,
     seats gone), **No Bus Yet** (the day is before the child's bus starts, "Ethan's bus starts on 21 Jan", or after their
-    last bus day, "Ethan's last bus day is 19 Jan"). A pickable day has `tag: null`; after the cut-off its `sub` is "After the cut-off · 2 seats left · paid at once".
+    last bus day, "Ethan's last bus day is 19 Jan"). A pickable day has `tag: null`; after the cut-off its `sub` is "After the cut-off | 2 seats left | paid at once".
   - `booking { id, paid_on, method, late, not_riding, price, bill_id }` when booked. `can_not_riding` shows the ghost button
     labelled `not_riding_label` ("Not Riding" / "Riding After All"). `phase`: `past`, `today`, `late`, `open`. `seats_left`
     counts riders who did not say Not Riding.
@@ -199,7 +199,7 @@ message to show (below).
 
 ```json
 { "data": { "rides": 3, "paid": "16.32", "admin_fee": "0.32", "method": "Card",
-  "invoice": { "id": 31, "number": "INV-2026-000031", "period": "CCA Bus · Week of Mon 23 Nov", "total": "16.0" },
+  "invoice": { "id": 31, "number": "INV-2026-000031", "period": "CCA Bus | Week of Mon 23 Nov", "total": "16.0" },
   "week": { "...": "the Next Week page of GET /app/cca" } } }
 ```
 
@@ -217,7 +217,7 @@ dates); "Pick a child who rides this school's bus" (also a child whose first inv
 
 **`PATCH /app/cca/bookings/:id/not_riding`** `{ "not_riding": true }` (any adult) → `{ "data": { "id", "date", "not_riding" } }`.
 Tells the bus not to wait and frees the seat (the ride is still charged). `false` = **Riding After All** (needs a seat).
-Reload the week, or flip the day locally (`tag` "Not Riding", `sub` "Charged · the bus will not wait"). `422`: "A ride that has
+Reload the week, or flip the day locally (`tag` "Not Riding", `sub` "Charged | the bus will not wait"). `422`: "A ride that has
 gone cannot be changed"; "The CCA bus is not running on <day>"; "The CCA bus on <day> is full, so the seat cannot be taken
 back". Another Family's booking is `404`.
 
@@ -229,8 +229,8 @@ school's `days` when none is.
 
 ## 8. Home card and badges
 
-`GET /app/school` → `cca` is `null` or `{ "title": "CCA Bus · Next Week", "booked": true, "school_id": 1, "sub": "Booked: Ethan Tue, Ethan Thu" }`
-(or `sub` "Book and pay by Sat 21 Nov, 23:59 · S$8.00 a ride" when nothing is booked; green when `booked`, orange when not;
+`GET /app/school` → `cca` is `null` or `{ "title": "CCA Bus | Next Week", "booked": true, "school_id": 1, "sub": "Booked: Ethan Tue, Ethan Thu" }`
+(or `sub` "Book and pay by Sat 21 Nov, 23:59 | S$8.00 a ride" when nothing is booked; green when `booked`, orange when not;
 tap opens CCA Bus on `school_id`). The Pay Registration Fee / View First Invoice / **Pay S$x** buttons of
 [school.md](school.md) open the Invoice with the `bill_id` they carry (Billing Contact only).
 

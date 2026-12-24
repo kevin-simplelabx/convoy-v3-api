@@ -35,7 +35,7 @@
 #  booked_via_client_user_id :bigint
 #  client_bill_fund_id       :bigint
 #  client_end_customer_id    :bigint
-#  client_id                 :bigint           not null
+#  client_id                 :bigint
 #  client_site_id            :bigint
 #  company_id                :bigint           not null
 #  copied_from_booking_id    :bigint
@@ -64,7 +64,7 @@
 #
 #  fk_rails_...  (booked_via_client_user_id => client_users.id)
 #  fk_rails_...  (client_bill_fund_id => client_bill_funds.id)
-#  fk_rails_...  (client_end_customer_id => client_end_customers.id)
+#  fk_rails_...  (client_end_customer_id => clients.id)
 #  fk_rails_...  (client_id => clients.id)
 #  fk_rails_...  (client_site_id => client_sites.id)
 #  fk_rails_...  (company_id => companies.id)
@@ -84,9 +84,11 @@ class Booking < ApplicationRecord
   TABS = %w[pending approved rejected cancelled completed].freeze
   WAITING = %w[pending awaiting_ack awaiting_client].freeze
 
-  belongs_to :client
+  # None only on a Public Booking Form request the office has not given a client yet (V7-R8c, CHECK
+  # bookings_client_or_public): no approve or cancel until then, only decline.
+  belongs_to :client, optional: true
   belongs_to :client_site, optional: true
-  belongs_to :client_end_customer, optional: true
+  belongs_to :client_end_customer, class_name: "Client", optional: true, inverse_of: :end_customer_bookings
   belongs_to :created_by, class_name: "User", optional: true
   # Convoy App: the Bill To fund; the client-user link a Pay Myself booking was made from; Book Again's source.
   belongs_to :bill_fund, class_name: "ClientBillFund", foreign_key: :client_bill_fund_id, optional: true
@@ -109,13 +111,16 @@ class Booking < ApplicationRecord
   # Payment follow-ups (V3 F4), oldest first; follow_up_on = the latest one's "follow up again on" date.
   has_many :follow_ups, -> { order(:created_at, :id) }, class_name: "BookingFollowUp", dependent: :delete_all, inverse_of: :booking
 
-  enum :source, { console: "console", portal: "portal", app: "app" }, prefix: :from, validate: true
+  enum :source, { console: "console", portal: "portal", app: "app", public: "public" }, prefix: :from, validate: true
   # client: billed to the client (invoiced after the trip); self: paid in the Convoy App when sent (Personal, Pay Myself).
   enum :payer, { client: "client", self: "self" }, prefix: :paid_by, validate: true
 
+  normalizes :coordinator_phone, with: PhoneNormalizer::FREE
   normalizes :title, with: ->(v) { v.to_s.squish.presence }
   normalizes :receipt_uen, with: ->(v) { Uen.normalize(v) }
 
+  validates :client, presence: { message: :required }, unless: :from_public?
+  validate :client_managed, if: -> { client && will_save_change_to_client_id? }
   validates :number, presence: true
   validates :coordinator_name, presence: true
   validates :coordinator_email, format: { with: URI::MailTo::EMAIL_REGEXP }, allow_blank: true
@@ -151,9 +156,13 @@ class Booking < ApplicationRecord
   scope :search, lambda { |q|
     next all if q.blank?
 
+    term = q.to_s.strip
+    # A number typed with spaces or "+" matches the stored E.164 by its digits.
+    digits = term.match?(/\A\+?[\d\s-]+\z/) ? term.delete("^0-9") : ""
     left_joins(:client).where(
       "bookings.number ILIKE :q OR bookings.coordinator_name ILIKE :q OR bookings.coordinator_email ILIKE :q " \
-      "OR bookings.coordinator_phone ILIKE :q OR clients.name ILIKE :q", q: "%#{sanitize_sql_like(q.to_s.strip)}%"
+      "OR bookings.coordinator_phone ILIKE :q OR bookings.coordinator_org ILIKE :q OR clients.name ILIKE :q#{' OR bookings.coordinator_phone LIKE :digits' if digits.length >= 3}",
+      q: "%#{sanitize_sql_like(term)}%", digits: "%#{digits}%"
     )
   }
 
@@ -202,6 +211,9 @@ class Booking < ApplicationRecord
     approved.map { |t| t.day.date }.max < today ? "completed" : "approved"
   end
 
+  # Who the booking is for, in lists and alerts: the client, else who filled in the public form.
+  def customer_name = client&.name || "#{coordinator_org.presence || coordinator_name} (public form)"
+
   # A customer's cancellation request waits for us (V3 F1).
   def cancellation_requested? = cancellations.any?(&:open?)
 
@@ -216,7 +228,7 @@ class Booking < ApplicationRecord
     return "Ready for Approval" if statuses.include?("pending")
 
     case tab(today)
-    when "rejected" then "Rejected"
+    when "rejected" then "Declined"
     when "completed" then "Completed"
     else trips.select(&:approved?).any?(&:unassigned) ? "Unassigned" : "Assigned"
     end
@@ -224,8 +236,9 @@ class Booking < ApplicationRecord
 
   # When They Pay and the Payment Terms copied when it was made (V3 F2); older bookings use the client's setting now.
   def payment_copied? = payment_timing.present?
-  def payment_timing_now = payment_timing.presence || client.payment_timing_now
-  def payment_terms_now = payment_copied? ? payment_terms_days.to_i : client.terms_days
+  # Both nil while there is no client (a public request): nothing is billed until one is picked.
+  def payment_timing_now = payment_timing.presence || client&.payment_timing_now
+  def payment_terms_now = payment_copied? ? payment_terms_days.to_i : client&.terms_days
   # Pay before the trip on an invoice (not paid in the Convoy App).
   def pay_before? = paid_by_client? && payment_timing_now == "before"
 
@@ -236,5 +249,12 @@ class Booking < ApplicationRecord
   def self.next_number(company, date = Date.current)
     yy = date.strftime("%y")
     "#{company.code.upcase}#{yy}#{CompanySequence.next!("booking_#{yy}").to_s.rjust(6, '0')}"
+  end
+
+  private
+
+  # V7-R2: an End Customer that is not a Managed Client can't be the booking's client.
+  def client_managed
+    errors.add(:client, "#{client.name} is not in Managed Clients. Add it as a client first") unless client.managed?
   end
 end

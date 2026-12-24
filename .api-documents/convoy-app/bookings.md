@@ -69,11 +69,11 @@ Card:
   "tone": "success", "tab": "current", "payer": "client", "amount": "276.0", "note": null, "warm": false }
 ```
 
-- Date block from `first_date` (orange when `warm`, grey on Past); meta "`number` · N days · N trips · N buses"; "`pax` pax ·
+- Date block from `first_date` (orange when `warm`, grey on Past); meta "`number` \| N days \| N trips \| N buses"; "`pax` pax \|
   `start_time` to `return_time`"; chip `status_label` / `tone`; `amount`; `note` under the card when set (orange when `warm` or
-  in progress). Notes: "Under way today · 1 of 2 buses at the pick-up", "Changes from SimpleDrive waiting for your acceptance" /
-  "You replied. SimpleDrive is sending another option", "With Lim Hui Ling for approval", "S$114.07 paid by Card · SimpleDrive to
-  confirm", "Cancellation sent · SimpleDrive confirms it", "2 trips cancelled", "Paid personally".
+  in progress). Notes: "Under way today | 1 of 2 buses at the pick-up", "Changes from SimpleDrive waiting for your acceptance" /
+  "You replied. SimpleDrive is sending another option", "With Lim Hui Ling for approval", "S$114.07 paid by Card | SimpleDrive to
+  confirm", "Cancellation sent | SimpleDrive confirms it", "2 trips cancelled", "Paid personally".
 - Statuses: `pending` (with the approver, or sent and waiting for the company), `approved` (approver signed off, company to
   confirm), `confirmed`, `ongoing` ("In Progress": a bus on the road today), `changed` (the company changed it: accept or
   reply), `cxreq` (a cancellation of the whole booking waits for the company), `completed`, `cancelled`, `rejected`.
@@ -96,24 +96,24 @@ The card fields plus:
                "airport_direction": null, "vehicles": [ { "vehicle_type_id": 2, "name": "40-seater", "seats": 40, "count": 1 } ],
                "vehicles_text": "1 × 40-seater", "note": null, "contact": { "name": "Priya Nair", "phone": "+65 9166 7720" },
                "status": "confirmed", "status_label": "Confirmed", "tone": "success",
-               "points": [ { "name": "St. Stephen's School", "address": "20 Siglap View", "lat": 1.3156, "lng": 103.9262, "note": "Bus bay", "time": "08:00" },
+               "points": [ { "name": "St. Stephen's School", "address": "20 Siglap View", "lat": 1.3156, "lng": 103.9262, "note": "Bus bay", "vias": [], "time": "08:00" },
                            { "name": "Singapore Zoo", "address": null, "lat": 1.4043, "lng": 103.793, "note": null, "time": null } ],
                "back_points": null, "return_text": "Return leaves Singapore Zoo at 12:30", "estimate": "276.0",
-               "buses": [ { "n": 1, "occurrence_id": 900, "plate": "PC7475L", "desc": "Scania · 40 seats",
+               "buses": [ { "n": 1, "occurrence_id": 900, "plate": "PC7475L", "desc": "Scania | 40 seats",
                             "driver": { "name": "Eric Pang", "photo": null }, "state": "here", "state_text": "At pick-up since 07:44",
                             "since": "…", "eta_at": null, "km": null } ],
                "no_bus_text": null, "track": false } ],
   "rows": [ { "key": "requested_by", "label": "Requested by", "value": "Priya Nair" },
-            { "key": "contact", "label": "Contact on the day", "value": "Priya Nair · +65 9166 7720" },
+            { "key": "contact", "label": "Contact on the day", "value": "Priya Nair | +65 9166 7720" },
             { "key": "approver", "label": "Approver", "value": "Lim Hui Ling" },
-            { "key": "bill_to", "label": "Bill to", "value": "St. Stephen's School · Parents Support Group" },
+            { "key": "bill_to", "label": "Bill to", "value": "St. Stephen's School | Parents Support Group" },
             { "key": "payment", "label": "Payment", "value": "Invoiced after the trip" },
             { "key": "po", "label": "PO", "value": "SSS-P5-ZOO" }, { "key": "vehicles", "label": "Vehicles", "value": "1" } ],
   "total": { "label": "Confirmed price", "amount": "276.0" },
   "timeline": [ { "name": "Requested", "meta": "Sent Mon 16 Nov by Priya Nair", "state": "done" },
                 { "name": "School approval", "meta": "Lim Hui Ling approved", "state": "done" },
                 { "name": "Provider confirmation", "meta": "SimpleDrive confirmed the buses", "state": "done" },
-                { "name": "On the day", "meta": "Plates and drivers shared the day before · live tracking", "state": "current" },
+                { "name": "On the day", "meta": "Plates and drivers shared the day before | live tracking", "state": "current" },
                 { "name": "Invoiced", "meta": "After the trip, to the school's finance office", "state": "todo" } ],
   "actions": { "cancel": true, "cancel_label": "Request Cancellation", "book_again": true, "call_ops": false, "track": false },
   "payment_status": { "key": "after", "label": "Billed After Trip", "tone": "neutral", "sub": "On the month-end invoice",
@@ -123,7 +123,7 @@ The card fields plus:
 
 - **Banner** (`null` = none): title, text, icon, tone. `accept_changes` / `reply` show the two buttons (§6).
 - **Day pills** when `days.length > 1` (" · Cancelled" when `cancelled`); the trips of the picked day = `trips` with that `day_id`.
-- **Trip card**: icon, "`kind_label` · `start_time` to `return_time`", "date · pax pax · `vehicles_text`", chip `status_label`
+- **Trip card**: icon, "`kind_label` \| `start_time` to `return_time`", "date \| pax pax \| `vehicles_text`", chip `status_label`
   (`pending`, `approved`, `changed`, `confirmed`, `live` "On the way", `done` "Completed", `declined`, `cancelled`,
   `cancel_requested`); points with "Note for the driver: …"; `return_text`; "Times are for the convoy; each bus shows its own
   below" when `buses.length > 1`.
@@ -131,8 +131,8 @@ The card fields plus:
   `state_text` on the day (`here` green, `on_the_way` orange). No driver phone here (only in Track Buses, on the day). No bus:
   `no_bus_text` ("Buses are assigned once approved and confirmed." / "SimpleDrive shares the plates and drivers the day before.").
   `track: true` → **Track Buses** (§9).
-- **Rows** as given (label / value). Personal: Requested by "· personal", Payment; school: Approver, Bill to, Payment. Each
-  cancellation part: "Cancelled" / "Cancel requested" · "Day … · <fee_text>" (§7). **Total** `label` / `amount` ("Cancellation fee"
+- **Rows** as given (label / value). Personal: Requested by "\| personal", Payment; school: Approver, Bill to, Payment. Each
+  cancellation part: "Cancelled" / "Cancel requested" · "Day … \| <fee_text>" (§7). **Total** `label` / `amount` ("Cancellation fee"
   on a cancelled school / company booking).
 - **Timeline** state `done` (green), `current` (teal ring), `todo` (grey). Personal: Requested, Paid, Provider confirmation,
   On the day, Receipt.
@@ -155,10 +155,10 @@ The card fields plus:
   "account": { "key": "link-10", "…": "" },
   "booker": { "name": "Priya Nair", "role": "Teacher", "phone": "+65 9166 7720", "email": "priya_nair@moe.edu.sg" },
   "payers": [
-    { "key": "client", "label": "St. Stephen's School", "sub": "Invoiced after the trip · approver signs off", "prepaid": false,
+    { "key": "client", "label": "St. Stephen's School", "sub": "Invoiced after the trip | approver signs off", "prepaid": false,
       "vehicle_types": [ { "id": 2, "name": "Coach", "seats": 40, "min_seats": null, "vip": false, "short": "Coach 40 seats" } ], "funds": [ { "id": 1, "name": "Admin Fund" } ],
       "fund_required": true, "sites": [], "site_required": false, "default_po": null, "methods": [] },
-    { "key": "self", "label": "Pay Myself", "sub": "Pay now by card or PayNow · no approval", "prepaid": true,
+    { "key": "self", "label": "Pay Myself", "sub": "Pay now by card or PayNow | no approval", "prepaid": true,
       "vehicle_types": [ "…" ], "funds": [], "fund_required": false, "sites": [], "site_required": false,
       "methods": [ { "key": "card", "label": "Card", "icon": "credit_card", "fee_kind": "pct", "fee": "3.7", "fee_text": "+3.7% card fee" },
                    { "key": "paynow", "label": "PayNow", "icon": "qr_code_2", "fee_kind": "none", "fee": "0.0", "fee_text": "No fee" } ],
@@ -167,7 +167,7 @@ The card fields plus:
   "waiting": { "free_minutes": 10, "fee": "15.0", "block_minutes": 15, "text": "First 10 min free, then S$15.00 per 15 min per bus" },
   "limits": { "days": 10, "span_days": 10, "trips_a_day": 10, "vehicles_a_trip": 10, "stops": 5, "short_notice_days": 3 },
   "kinds": [ { "key": "one_way", "label": "Ad Hoc / Charter" }, "…" ], "disposal_hours": [3, 4, 5, 6, 8, 10, 12],
-  "contact_phone_format": "8 digits starting with 8 or 9" } }
+  "contact_phone_format": "Singapore: 8 digits starting with 8 or 9. Other countries: with the country code" } }
 ```
 
 - **Who Pays**: a school account offers `client` (the organisation) and `self` (**Pay Myself**); Personal offers `self` only
@@ -210,10 +210,11 @@ Body: `{ account, payer, method (self), booking }` (the booking as in §4.3). No
 ```
 
 - Trips are grouped by date (`days`), as the Client Portal. Kinds: `one_way` (Ad Hoc / Charter), `two_way` (return later the
-  same day; `back_points` only when the way back was edited), `disposal` (`hours`, the first point only), `airport`
+  same day; `back_points` only when the way back was edited; V7-F1: each point also takes and returns `vias`, the waypoints of the dragged route path to the next point. `vias` = the waypoints of the dragged route path between this point and the next one of the same way: `[{ "lat": 1.31, "lng": 103.81 }]` (up to 25; `[]` or missing = Reset Path, the road the router picks; the last point has none). Send every point with its `vias` on each save: the points are rebuilt, and a point that moved (or was added, removed, reordered) drops the `vias` of its own leg and of the point before it unless the same save sends new ones for that leg. A way back without its own points (the way there reversed) has no `vias`.), `disposal` (`hours`, the first point only), `airport`
   (`airport_direction` arrival | departure, `flight_number`, `terminal`). Up to 5 stops between pick-up and drop-off.
   `distance_km` comes from the FE's road route (OSRM), as in the Portal.
-- `contact`: `{ "me": true }` (the booker) or `{ "name", "phone" }` (SG mobile, 8 digits starting with 8 / 9). It is written on
+- `contact`: `{ "me": true }` (the booker) or `{ "name", "phone" }` (a mobile of any country with its code; without a code, Singapore:
+  8 digits starting with 8 / 9). It is written on
   every trip as the contact on the day.
 - `agree: true` is required (charter terms + cancellation policy).
 - Pay Myself: `"payer": "self", "method": "card" | "paynow"`; Personal may add `"receipt": { "name", "uen", "address" }`.
@@ -275,10 +276,10 @@ gone). The word is always "cancellation fee".
     { "key": "booking", "label": "Whole Booking", "trip_ids": [40, 41], "fee": "340.0", "fee_text": "S$340.00 incl. GST", "confirmed": true,
       "policy_text": "Free if cancelled 48 hours or more before pick-up; 50% of the trip price if less than 48 hours before; the full price on the day of the trip. Fees include GST.",
       "policy_copied": true,
-      "rows": [ { "trip_id": 40, "label": "Ad Hoc / Charter · Tue 17 Nov 08:00", "tier": "50%, less than 48 hours before", "fee": "340.0" },
-                { "trip_id": 41, "label": "Ad Hoc / Charter · Wed 25 Nov 09:00", "tier": "Free, 48 hours or more before", "fee": "0.0" } ],
+      "rows": [ { "trip_id": 40, "label": "Ad Hoc / Charter | Tue 17 Nov 08:00", "tier": "50%, less than 48 hours before", "fee": "340.0" },
+                { "trip_id": 41, "label": "Ad Hoc / Charter | Wed 25 Nov 09:00", "tier": "Free, 48 hours or more before", "fee": "0.0" } ],
       "note": "SimpleDrive confirms the cancellation and the cancellation fee. The buses stay booked until then." },
-    { "key": "day-31", "label": "Day 1 · Tue 17 Nov", "trip_ids": [40], "fee": "340.0", "fee_text": "S$340.00 incl. GST", "…": "…" } ] } }
+    { "key": "day-31", "label": "Day 1 | Tue 17 Nov", "trip_ids": [40], "fee": "340.0", "fee_text": "S$340.00 incl. GST", "…": "…" } ] } }
 ```
 
 - Scopes: **Whole Booking** ("Rest of the Booking" once part has gone), each **Day** (several days), each **Trip** (a day with
@@ -332,7 +333,7 @@ new dates are `null`).
                "route": [ [1.3156, 103.9262], [1.4043, 103.793] ],
                "buses": [ { "n": 1, "occurrence_id": 900, "way": "there", "plate": "PC7475L", "desc": "Scania",
                             "driver": { "name": "Eric Pang", "photo": null, "phone": "+6592104100" },
-                            "state": "on_the_way", "state_text": "On the way · 1.8 km · about 07:56", "eta_at": "…", "km": 1.8, "since": null,
+                            "state": "on_the_way", "state_text": "On the way | 1.8 km | about 07:56", "eta_at": "…", "km": 1.8, "since": null,
                             "position": { "lat": 1.32, "lng": 103.92, "heading": 90, "recorded_at": "…" } } ] } ] } }
 ```
 
@@ -360,7 +361,7 @@ new dates are `null`).
 | --- | --- |
 | `404` | not one of your accounts / bookings; Track Buses with nothing on the road |
 | `422 terms` | "Agree to the charter terms to continue" |
-| `422` | "Pick the fund to bill", "Pick who pays", "Personal bookings are paid by you", "Pick how to pay", "Enter the contact name and an 8-digit mobile number", "Enter the company name and billing address for the receipt", "Add a mobile or email to your account first", the booking rules of §4.1 (date from today, seats, …), "Pick a date from today" |
+| `422` | "Pick the fund to bill", "Pick who pays", "Personal bookings are paid by you", "Pick how to pay", "Enter the contact name and a valid mobile number", "Enter the company name and billing address for the receipt", "Add a mobile or email to your account first", the booking rules of §4.1 (date from today, seats, …), "Pick a date from today" |
 | `422 no_price` | Pay Myself with a vehicle the rate card has no price for: "We can't price a <type> online. Call <company> or pick another vehicle" |
 | `422 no_changes` | Accept / reply with nothing changed |
 | `422 not_cancellable` | the scope can't be cancelled any more |

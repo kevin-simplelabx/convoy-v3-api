@@ -311,7 +311,7 @@ Rails.application.routes.draw do
         end
         # Bookings: ?account= is a key from GET /app/bookings/accounts ("personal-<company_id>", "link-<client_user_id>")
         get "bookings/accounts", to: "bookings#accounts", as: :booking_accounts
-        get "bookings/form", to: "bookings#form", as: :booking_form
+        get "bookings/form", to: "bookings#form", as: :booking_page
         post "bookings/estimate", to: "bookings#estimate", as: :booking_estimate
         get "bookings/points", to: "booking_points#index", as: :booking_points
         post "bookings/points", to: "booking_points#create"
@@ -380,9 +380,18 @@ Rails.application.routes.draw do
       put "dashboard/layout", to: "dashboard#save_layout"
       patch "dashboard/layout", to: "dashboard#update_layout"
       delete "dashboard/layout", to: "dashboard#reset_layout"
+      get "dashboard/roles", to: "dashboard#roles"
+      get "dashboard/roles/:role", to: "dashboard#role", as: :dashboard_role
+      put "dashboard/roles/:role", to: "dashboard#save_role", as: nil
+      delete "dashboard/roles/:role", to: "dashboard#reset_role", as: nil
 
       # School Bus
       resources :schools, only: %i[index show create] do
+        get :setup_defaults, on: :collection, to: "school_setup_wizards#defaults"
+        post :wizard, on: :collection, to: "school_setup_wizards#create"
+        resource :wizard, controller: :school_setup_wizards, only: %i[show update] do
+          put "steps/:number", action: :step, as: :step
+        end
         put :route_labels, on: :member, action: :update_labels
         post :unlock, on: :member
         get :setup, on: :member
@@ -850,7 +859,9 @@ Rails.application.routes.draw do
           post :resend, on: :member
         end
         resources :sites, controller: :client_sites, only: %i[index create update destroy]
-        resources :end_customers, controller: :client_end_customers, only: %i[index create update destroy]
+        resources :end_customers, controller: :client_end_customers, only: %i[index create update destroy] do
+          post :add_as_client, on: :member
+        end
         resources :contacts, controller: :client_contacts, only: %i[index create update destroy]
         resources :pickup_points, controller: :client_pickup_points, only: %i[index create update destroy]
       end
@@ -1000,9 +1011,10 @@ Rails.application.routes.draw do
         end
       end
 
-      # Bus Change Notices page (V4-E1): the list, Send (one or many), Don't Send
+      # Bus Change Notices page (V4-E1): the list, Send (one or many), Delay To, Don't Send
       resources :bus_change_notices, only: :index do
         post :send, on: :collection, action: :send_many, as: :send
+        post :delay, on: :collection
         post :drop, on: :member
       end
 
@@ -1021,6 +1033,9 @@ Rails.application.routes.draw do
         end
       end
       resources :rate_card_assignments, only: %i[index update], param: :client_id
+
+      # Public Booking Form settings (V7-E1)
+      resource :public_booking_form, only: %i[show update]
 
       # School Run
       post "route_lists/review", to: "route_lists#review", as: :route_list_review
@@ -1046,6 +1061,10 @@ Rails.application.routes.draw do
         get "tracking/:token", to: "tracking#show", as: :tracking
         get "share_forms/:token", to: "share_forms#show", as: :share_form
         post "share_forms/:token", to: "share_forms#create"
+        # Public Booking Form page (V7-E2)
+        get "booking_forms/:slug", to: "booking_forms#show", as: :booking_page
+        post "booking_forms/:slug/estimate", to: "booking_forms#estimate", as: :booking_page_estimate
+        post "booking_forms/:slug/requests", to: "booking_forms#requests", as: :booking_page_requests
       end
       # What's new for the Driver app (driver) and the Convoy App (consumer), no sign-in
       get "apps/:app/releases", to: "public/app_releases#index", as: :app_store_releases
@@ -1064,6 +1083,7 @@ Rails.application.routes.draw do
       # Scheduler and runs
       resource :scheduler, only: :show, controller: :scheduler do
         get :assign_summary
+        get :trip_search
       end
       resources :replacements, only: %i[index show create update destroy] do
         get :preview, on: :collection
@@ -1081,6 +1101,7 @@ Rails.application.routes.draw do
           patch :cancel
           patch :restore
           patch :end, action: :end_run
+          patch :office_done
           post :issue
           delete :issue, action: :clear_issue
           patch :time

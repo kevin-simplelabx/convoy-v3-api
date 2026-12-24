@@ -27,7 +27,7 @@ RSpec.describe "Dry Runs page (V4-D3)" do
       }).trip
       3.times { |i| source.stops.find_by!(position: 1).photos.create!(company_id: company.id, position: i, photo: png) }
       make = lambda do |date, start, **extra|
-        Trips::CreateDryRun.call(source: Trip.includes(:stops, :route_vias, :vehicle_requirements, runs: :times).find(source.id), user: admin,
+        Trips::CreateDryRun.call(source: Trip.includes(:stops, :vehicle_requirements, runs: :times).find(source.id), user: admin,
                                  params: { date:, start_time: start, vehicle_id: bus.id, goal: "time", photo_mode: "all", **extra })
       end
       done = make.("2026-11-02", "08:00", due_at: "2026-11-03T18:00:00+08:00", note: "Drive it at the real pace")
@@ -284,7 +284,7 @@ RSpec.describe "Dry Runs page (V4-D3)" do
         }).trip
       end
       run = within_tenant(company) do
-        Trips::CreateDryRun.call(source: Trip.includes(:stops, :route_vias, :vehicle_requirements, runs: :times).find(sr.id), user: f[:admin],
+        Trips::CreateDryRun.call(source: Trip.includes(:stops, :vehicle_requirements, runs: :times).find(sr.id), user: f[:admin],
                                  params: { date: "2026-11-02", start_time: "06:30", vehicle_id: f[:bus].id, goal: "time", photo_mode: "none" })
       end
       finish!(dry_run: run.dry_run) # drove 08:00 / 08:25 / 08:59 as minutes from the first: 0 / 25 / 59
@@ -312,7 +312,7 @@ RSpec.describe "Dry Runs page (V4-D3)" do
     end
     let(:run) do
       within_tenant(company) do
-        Trips::CreateDryRun.call(source: Trip.includes(:stops, :route_vias, :vehicle_requirements, runs: :times).find(sr.id), user: f[:admin],
+        Trips::CreateDryRun.call(source: Trip.includes(:stops, :vehicle_requirements, runs: :times).find(sr.id), user: f[:admin],
                                  params: { date: "2026-11-02", start_time: "06:30", vehicle_id: f[:bus].id, goal: "time", photo_mode: "none" })
       end
     end

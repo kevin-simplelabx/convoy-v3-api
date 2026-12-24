@@ -70,6 +70,6 @@ module ClientInvoices
       raise Error, "Only an issued invoice can take this" unless @inv.invoice? && @inv.issued?
     end
 
-    def money(v) = "S$#{format('%.2f', v)}"
+    def money(v) = MailFormat.sgd(v)
   end
 end

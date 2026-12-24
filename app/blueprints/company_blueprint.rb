@@ -15,7 +15,9 @@ class CompanyBlueprint < ApplicationBlueprint
     # Business registration number (Company Profile; Convoy Admin sees it on Sign-ups), unique when set.
     field :uen
     # Operations contacts drivers see in the Convoy Driver app (Contact Operations).
-    fields :ops_phone, :ops_hours, :ops_whatsapp, :ops_email, :website, :depot_address
+    fields :ops_hours, :ops_email, :website, :depot_address
+    field(:ops_whatsapp) { |r| PhoneNormalizer.display(r.ops_whatsapp) }
+    field(:ops_phone) { |r| PhoneNormalizer.display(r.ops_phone) }
     # Pin of the depot address (Plan's company depot); empty = no pin, so Plan counts no distance to it.
     fields :depot_lat, :depot_lng
     # Minutes after a pick-up point's planned time the Driver app waits for the children expected there.

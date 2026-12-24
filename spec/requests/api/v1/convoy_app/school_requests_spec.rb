@@ -76,7 +76,7 @@ RSpec.describe "Convoy App school bus requests" do
     api(:post, apply_review_api_v1_convoy_app_school_path, application: { school_id: f[:school].id, children: [ child(ethan), child(lucas, service: "am") ] })
     r = json[:data]
     expect(r[:children].first[:estimate]).to include(amount: "840.0", unit: "semester", km: "1.1")
-    expect(r[:children].first[:estimate][:text]).to eq("About 1.1 km from school · two ways S$840.00 a semester")
+    expect(r[:children].first[:estimate][:text]).to eq("About 1.1 km from school | two ways S$840.00 a semester")
     expect(r[:children].second[:estimate]).to include(amount: "504.0")
     expect(r).to include(riders: 2, total: "1344.0", registration_fee: { each: "50.0", total: "100.0" })
     expect(r[:children].first[:start]).to include(start_when: "first", start_on: "2027-01-04")
@@ -94,7 +94,7 @@ RSpec.describe "Convoy App school bus requests" do
     expect(list.first[:pickup]).to eq(address: "Blk 412 Bedok North Ave 2, #08-123", postal: "460412")
     expect(list.first[:registration_fee]).to include(paid: false, amount: "50.0")
     expect(list.first[:timeline].map { it[:state] }).to eq(%w[done current todo todo])
-    expect(list.first[:timeline].first[:meta]).to eq("Submitted 2 Nov 2026 · registration fee unpaid")
+    expect(list.first[:timeline].first[:meta]).to eq("Submitted 2 Nov 2026 | registration fee unpaid")
 
     req, req2 = tenant { BusRequest.order(:id).to_a }
     expect(req).to have_attributes(source: "app", household_id: home.id, dependant_id: ethan.id, app_account_id: rachel[0].id, fee_paid: false,
@@ -102,8 +102,8 @@ RSpec.describe "Convoy App school bus requests" do
                                    dropoff_postal: "460216", terms_agreed_at: be_present)
     expect(req2).to have_attributes(am: true, pm: false, student_no: "S1-0099", dropoff_address: nil)
     bill = tenant { req.registration_bill }
-    expect(bill).to have_attributes(kind: "registration", status: "issued", total: 100, number: "INV-2026-000001", period_label: "Registration · AY2027")
-    expect(tenant { bill.lines.map(&:description) }).to eq([ "Ethan Tan | Registration fee · St. Stephen's School", "Lucas Tan | Registration fee · St. Stephen's School" ])
+    expect(bill).to have_attributes(kind: "registration", status: "issued", total: 100, number: "INV-2026-000001", period_label: "Registration | AY2027")
+    expect(tenant { bill.lines.map(&:description) }).to eq([ "Ethan Tan | Registration fee | St. Stephen's School", "Lucas Tan | Registration fee | St. Stephen's School" ])
     expect(tenant { req.events.first.text }).to eq("Sent from the Convoy App by Rachel Tan. Registration fee S$50.00 invoiced (INV-2026-000001)")
 
     # David (not the Billing Contact) sees the request and that the fee is unpaid, never the bill or its amount
@@ -255,7 +255,7 @@ RSpec.describe "Convoy App school bus requests" do
       api(:get, api_v1_convoy_app_school_path)
       card = json.dig(:data, :riders).sole
       expect(card).to include(name: "Ethan Tan", rid:, next_bus_date: "2027-01-04", today: true, can_track: true)
-      expect(card[:legs].first).to include(session: "am", main: "Pick-up · 06:55", status: "Scheduled", route: "SSS AM 1", school_time: "07:30")
+      expect(card[:legs].first).to include(session: "am", main: "Pick-up | 06:55", status: "Scheduled", route: "SSS AM 1", school_time: "07:30")
       expect(card[:legs].second).to include(session: "pm", main: "Not on a route yet")
       expect(json.dig(:data, :children).map { it[:name] }).to eq([ "Lucas Tan" ])
       expect(json.dig(:data, :actions)).to include(bus_not_required: true, change_service: true, stop: true)

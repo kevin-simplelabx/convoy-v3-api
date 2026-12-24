@@ -1,5 +1,6 @@
 # Bus Sessions › Save & Lock (needs the year's calendar locked): every session with its days (operating days only),
-# times and day variants. To school: arrival window. To home / CCA: dismissal, departure and arrival window.
+# times and day variants. To school: arrival window. To home / CCA: dismissal, departure and the window buses arrive at
+# the school in (before departure, as the prototype's Bus Sessions check; V7-K1 fixed the reversed rule).
 module BusSessions
   class Save < ApplicationService
     TIMES = %i[arrive_from arrive_to dismissal depart].freeze
@@ -64,7 +65,7 @@ module BusSessions
 
       raise Error, "#{label}: set the dismissal and departure times" unless row.dismissal && row.depart
       raise Error, "#{label}: departure must be at or after dismissal" if row.depart < row.dismissal
-      raise Error, "#{label}: arrival home cannot start before departure" if row.arrive_from < row.depart
+      raise Error, "#{label}: buses must arrive before departure" if row.arrive_from > row.depart
     end
   end
 end

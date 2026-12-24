@@ -27,6 +27,7 @@ class Workshop < ApplicationRecord
 
   has_many :visits, class_name: "MaintenanceVisit", dependent: :restrict_with_error
 
+  normalizes :phone, with: PhoneNormalizer::FREE
   normalizes :name, with: ->(v) { v.to_s.squish }
 
   validates :name, presence: true, uniqueness: { scope: :company_id, case_sensitive: false }

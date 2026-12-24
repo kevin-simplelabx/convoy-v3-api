@@ -1,8 +1,8 @@
 # Occurrence engine: Generator (what the rows should be), Sync (write them), Partitions, Fleet; rules in .notes/domains/occurrences.md.
 module Occurrences
   # Vehicle, its driver on the date (at the run's start minute), its operator and the operator cost when the bus is not ours
-  # (the trip's budget when it is per run / hour / trip; a per day / month budget is only a pre-fill, Q4). `minutes` = the
-  # run's length, for a per hour budget (default: the trip's).
+  # (the trip's budget for one run, Trip#run_operator_cost; a shuttle's per day / month budget is only a pre-fill, Q4).
+  # `minutes` = the run's length, for a per hour budget (default: the trip's).
   def self.vehicle_attrs(fleet, trip, vehicle_id, date, minute = nil, minutes: nil)
     driver = vehicle_id && fleet.driver_on(vehicle_id, date, minute)
     {

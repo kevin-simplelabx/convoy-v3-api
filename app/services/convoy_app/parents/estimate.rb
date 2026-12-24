@@ -41,7 +41,7 @@ module ConvoyApp
         return "The fare comes with the transport company's quote" unless fare
 
         way = @am && @pm ? "two ways" : "one way"
-        "About #{base[:km]&.round(1)} km from school · #{way} S$#{format('%.2f', fare)} a #{base[:unit]}"
+        "About #{base[:km]&.round(1)} km from school | #{way} S$#{format('%.2f', fare)} a #{base[:unit]}"
       end
 
       # The CCA bus a billing period: the table's fixed annual CCA fee (or the tier's), split equally over the periods

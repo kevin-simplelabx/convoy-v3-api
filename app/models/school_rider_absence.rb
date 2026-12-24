@@ -60,6 +60,6 @@ class SchoolRiderAbsence < ApplicationRecord
 
   def reason_text = [ REASONS[reason], note.presence ].compact.join(". ").presence
 
-  # The app's line: "Sick · Fever" (a reason the app does not offer keeps the office wording).
-  def app_reason_text = [ APP_REASONS[reason] || REASONS[reason] || "Not required", note.presence ].compact.join(" · ")
+  # The app's line: "Sick | Fever" (a reason the app does not offer keeps the office wording).
+  def app_reason_text = [ APP_REASONS[reason] || REASONS[reason] || "Not required", note.presence ].compact.join(" | ")
 end

@@ -59,7 +59,7 @@ module Bookings
     def credit_note!(against)
       cn = Money.credit_note!(against, amount: value, reason: "Cancelled trips on booking #{number} (full value)", user: @user, booking: @booking,
                                        booking_cancellation: @row)
-      lines = @conf.map { "#{it.trip_date.strftime('%-d %b %Y')} #{Clock.hm(it.start_time)} | #{it.label}: #{m(it.price)}" }
+      lines = @conf.map { "#{Company.date_text(it.trip_date)} #{Clock.hm(it.start_time)} | #{it.label}: #{m(it.price)}" }
       lines << "Against invoice #{against.number || '(in the Invoice Log, not made yet)'}"
       ClientInvoices::Issue.call(invoice: cn, user: @user, date: @today, settings: @settings, lines:, audit: "Issued for the cancellation on #{number}",
                                  title: "Credit note for the cancelled trips on booking #{number}")
@@ -74,7 +74,7 @@ module Bookings
                                   po: @booking.po_number.presence || @booking.client.default_po, period_from: @today, period_to: @today, terms_days: 0,
                                   gst_on: @settings.gst_on, gst_rate: @settings.gst_rate, gst_mode: @settings.gst_mode,
                                   notes: ("Paid from the credit note for the cancelled trips." if cn))
-      line = inv.lines.create!(position: 1, source: "late_cancel", ref: number, quantity: fees.size, amount: 0, period_text: @today.strftime("%-d %b %Y"),
+      line = inv.lines.create!(position: 1, source: "late_cancel", ref: number, quantity: fees.size, amount: 0, period_text: Company.date_text(@today),
                                description: fees.map(&:fee_line).join("; ").presence || "Cancellation fee")
       fees.each do |i|
         line.runs.create!(booking_cancellation_item: i, start_time: i.start_time, trip_label: i.label, amount: Cancellations.excl(i.final_fee, gst), fee_text: i.tier_text)

@@ -10,23 +10,39 @@ class TripBlueprint < ApplicationBlueprint
   view :full do
     fields :client_site_id, :calendar_id, :hours, :occurrence_count, :skip_public_holidays, :trip_no_from, :trip_no_count,
            :luggage_on, :luggage_cabin, :luggage_medium, :luggage_large, :luggage_extra_large, :luggage_oversized,
-           :requestor_name, :requestor_email, :requestor_phone, :guest_is_requestor, :guest_name, :guest_phone, :notes,
+           :requestor_name, :requestor_email, :guest_is_requestor, :guest_name, :notes,
            :business_unit, :project, :booking_ref, :airport_direction, :flight_number, :flight_city, :terminal, :wait_minutes,
            :meet_and_greet, :signboard_name, :meet_and_greet_fee, :price_per, :price_set, :price_basis, :hourly_rate,
-           :trip_value, :trip_value_mode, :trip_value_rounding, :operator_cost, :operator_cost_basis, :operator_cancel_rule, :subcontracted,
-           :client_end_customer_id, :service_for, :contractor_contact_name, :contractor_contact_phone,
+           :trip_value, :trip_value_mode, :trip_value_rounding, :operator_cost, :operator_cost_basis, :operator_cost_way,
+           :operator_cancel_rule, :subcontracted,
+           :client_end_customer_id, :bill_to, :commission_kind, :commission_value, :service_for, :contractor_contact_name,
            :require_contractor_app, :partner_app_id, :contractor_app_name, :contractor_app_android, :contractor_app_ios, :return_billing, :vehicles_required_text, :created_at, :updated_at,
            :shuttle_return, :shuttle_separate_return, :price_by, :trip_value_per, :trip_value_return, :route_tags, :route_label, :route_color,
            :approved_riders_only, :seat_reservation, :head_count, :no_fixed_bus, :operator_cancel_rule, :session,
-           :paid_months_mode, :unpaid_months, :unpaid_month_share, :charge_no_school_days, :school_time_estimated,
+           :paid_months_mode, :unpaid_months, :unpaid_month_share, :charge_no_school_days, :school_time_estimated, :payer_split_by,
            :route_list_name, :route_list_imported_at, :students_purged_at
+    field(:contractor_contact_phone) { |r| PhoneNormalizer.display(r.contractor_contact_phone) }
+    field(:guest_phone) { |r| PhoneNormalizer.display(r.guest_phone) }
+    field(:requestor_phone) { |r| PhoneNormalizer.display(r.requestor_phone) }
     field(:flight_time) { |t| Clock.hm(t.flight_time) }
     field(:route_text_color) { |t| t.route_text_color }
     field(:partner_app) { |t| t.partner_app && PartnerAppBlueprint.render_as_hash(t.partner_app) }
     # Dry Run (V4-D1): null on other kinds.
     field(:dry_run) { |t| t.dry_run_info }
+    # V7-R1: who the trip is for and who is billed (client_end_customer_id above is read from the end_customer row).
+    # V7-G2: + position, share_value (2+ billed), calendar_id / charge_no_school_days (a school of a 2+ school run).
+    field(:parties) do |t|
+      t.parties.map do |p|
+        { id: p.id, client_id: p.client_id, name: p.client.name, role: p.role, position: p.position, billed: p.billed,
+          share_value: p.share_value, calendar_id: p.calendar_id, charge_no_school_days: p.charge_no_school_days }
+      end
+    end
+    # V7-G2: a School Run's schools in order, in the shape the form sends back (`schools`), and Who Do You Bill? (`payers`).
+    field(:schools) do |t|
+      t.school_parties.map { |p| { client_id: p.client_id, name: p.client.name, calendar_id: p.calendar_id, charge_no_school_days: p.charge_no_school_days } }
+    end
+    field(:payers) { |t| t.billed_parties.sort_by(&:position).map { |p| { client_id: p.client_id, name: p.client.name, role: p.role, share_value: p.share_value } } }
     association :stops, blueprint: TripStopBlueprint
-    field(:route_vias) { |t| t.route_vias.map { |v| v.slice(:id, :direction, :from_position, :position, :lat, :lng) } }
     field(:vehicle_requirements) do |t|
       t.vehicle_requirements.map { |r| { id: r.id, vehicle_type_id: r.vehicle_type_id, count: r.count, label: r.label } }
     end

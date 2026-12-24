@@ -164,25 +164,25 @@ RSpec.describe "Booking payment follow-up" do
       sign_in_as(ops)
       payment = detail(booking)[:payment]
       titles = payment[:timeline].pluck(:title)
-      expect(titles).to eq([ "Invoice #{invoice.number} issued: #{Cancellations.money(invoice.total)}, due 9 Nov 2026",
+      expect(titles).to eq([ "Invoice #{invoice.number} issued: #{Cancellations.money(invoice.total)}, due 09/11/2026",
                              "Invoice #{invoice.number} sent to ap@google.com, CC boss@google.com", "Called: No answer",
-                             "Invoice #{invoice.number} overdue: #{Cancellations.money(invoice.total)} not paid by 9 Nov 2026",
-                             "Follow-up due on 4 Nov 2026", "Paid" ])
+                             "Invoice #{invoice.number} overdue: #{Cancellations.money(invoice.total)} not paid by 09/11/2026",
+                             "Follow-up due on 04/11/2026", "Paid" ])
       expect(payment[:timeline].map { it.slice(:open, :tone).values }).to eq([ [ false, "info" ], [ false, "info" ], [ false, "neutral" ], [ false, "danger" ], [ true, "warning" ], [ true, "neutral" ] ])
       expect(payment[:timeline].first).to include(by: "Fin Fay", view: { id: invoice.id, kind: "invoice" })
-      expect(payment[:timeline][2]).to include(by: "Ops Amy", sub: "Follow up again on 4 Nov 2026")
-      expect(payment[:follow_up]).to include(due: true, due_text: "Follow-up due since 4 Nov 2026")
+      expect(payment[:timeline][2]).to include(by: "Ops Amy", sub: "Follow up again on 04/11/2026")
+      expect(payment[:follow_up]).to include(due: true, due_text: "Follow-up due since 04/11/2026")
 
       pay(invoice, 20)
       follow(booking, how: "meet", note: "Agreed a payment date", next_on: "2026-11-12")
       timeline = detail(booking)[:payment][:timeline]
-      expect(timeline.pluck(:title)).to include("#{Cancellations.money(20)} received for #{invoice.number} (PayNow PN-1)", "Follow up on 12 Nov 2026")
+      expect(timeline.pluck(:title)).to include("#{Cancellations.money(20)} received for #{invoice.number} (PayNow PN-1)", "Follow up on 12/11/2026")
       expect(timeline.last).to include(title: "Paid", open: true)
 
       pay(invoice, invoice.total - 20)
       timeline = detail(booking)[:payment][:timeline]
       expect(timeline.last).to include(title: "Closed: paid in full", end: true, open: false)
-      expect(timeline.pluck(:title)).not_to include("Follow up on 12 Nov 2026")
+      expect(timeline.pluck(:title)).not_to include("Follow up on 12/11/2026")
       expect(detail(booking)[:payment][:follow_up]).to include(due: false)
     end
 

@@ -29,7 +29,7 @@ with_company("SD") do
     end
     trip = Trip.kept.find_by!(label: "seed-wen-shuttle")
     Occurrences::Sync.call(trips: [ trip ], from: trip.starts_on) # Save backfills only 400 days: keep Feb 2026 once that has passed
-    Occurrences::Complete.call
+    complete_past_runs
 
     days = JSON.parse(SeedFiles.open("rp_wen_2026.json").read)
     runs = TripOccurrence.completed.where(trip:).includes(:trip_run, :stop_events, trip: :stops)

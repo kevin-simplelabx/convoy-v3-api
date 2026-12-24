@@ -11,7 +11,7 @@ module ConvoyApp
     TONES = { "pending" => "warning", "approved" => "info", "confirmed" => "success", "ongoing" => "warning", "changed" => "warning",
               "cxreq" => "warning", "completed" => "neutral", "cancelled" => "danger", "rejected" => "danger" }.freeze
     LABELS = { "pending" => "Pending", "approved" => "Approved", "confirmed" => "Confirmed", "ongoing" => "In Progress", "changed" => "Changed",
-               "cxreq" => "Cancel Requested", "completed" => "Completed", "cancelled" => "Cancelled", "rejected" => "Rejected" }.freeze
+               "cxreq" => "Cancel Requested", "completed" => "Completed", "cancelled" => "Cancelled", "rejected" => "Declined" }.freeze
     TABS = { "current" => %w[confirmed ongoing approved], "pending" => %w[pending changed cxreq], "past" => %w[completed cancelled rejected] }.freeze
     # Booked less than this many days before the first day: the company first checks it has buses (HTML "short notice").
     SHORT_NOTICE_DAYS = 3
@@ -24,7 +24,7 @@ module ConvoyApp
       def org = personal? ? "Personal" : client.name
 
       def json
-        { key:, kind:, org:, company: { id: company.id, name: tc, ops_phone: company.ops_phone },
+        { key:, kind:, org:, company: { id: company.id, name: tc, ops_phone: PhoneNormalizer.display(company.ops_phone) },
           role: personal? ? "Personal" : client_user.role_label, client: (link? ? { id: client.id, name: client.name } : nil),
           terms: personal? ? "prepaid" : "credit" }
       end

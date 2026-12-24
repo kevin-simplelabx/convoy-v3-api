@@ -15,7 +15,9 @@ module Occurrences
     def cancel!(by_client: false, at: Time.current)
       raise ApplicationService::Error, "This run is already cancelled" if @occ.cancelled?
 
-      save!(status: "cancelled", cancelled_at: at, cancelled_by: @user, cancelled_by_client: by_client, overridden_fields: add(:status)).tap do
+      unmarked = @occ.office_done? ? { completed_via: nil, ended_at: nil, ended_by: nil } : {}
+      save!(status: "cancelled", missed_at: nil, cancelled_at: at, cancelled_by: @user, cancelled_by_client: by_client, overridden_fields: add(:status),
+            **unmarked).tap do
         DriverApp::RunNotifications.cancelled(it)
         bt = it.trip&.booking_trip
         Bookings::Emails.update(bt.booking, "cancelled", trips: [ bt ]) if bt && !by_client
@@ -25,9 +27,8 @@ module Occurrences
     def restore!
       raise ApplicationService::Error, "This run is not cancelled" unless @occ.cancelled?
 
-      status = @occ.ends_at <= Time.current ? "completed" : "scheduled"
       skipped = @occ.driver_end == "skipped" ? { driver_end: nil, driver_end_reason: nil } : {}
-      save!(status:, cancelled_at: nil, cancelled_by: nil, cancelled_by_client: false, overridden_fields: drop(:status), **skipped)
+      save!(**@occ.clock_status, cancelled_at: nil, cancelled_by: nil, cancelled_by_client: false, overridden_fields: drop(:status), **skipped)
         .tap { DriverApp::RunNotifications.cancelled(it, restored: true) }
     end
 
@@ -35,19 +36,27 @@ module Occurrences
     # Trip History); the planned end stays in ends_at. No undo.
     def force_end!
       raise ApplicationService::Error, "This run is #{@occ.status}" if LiveMap::NOT_DRIVEN.include?(@occ.status)
+      raise ApplicationService::Error, "This run was missed: the driver did not start it" if @occ.missed_run?
       raise ApplicationService::Error, "This run has already ended" if done?
+      raise ApplicationService::Error, "This run was assigned after its start: mark it Completed instead" if @occ.after_start?
       raise ApplicationService::Error, "This run has not started" if @occ.started_at.nil? && @occ.starts_at > Time.current
       raise ApplicationService::Error, "This run has no bus" if @occ.vehicle_id.nil?
 
-      save!(status: "completed", ended_at: Time.current, ended_by: @user, overridden_fields: add(:status))
+      save!(status: "completed", completed_via: "force_end", ended_at: Time.current, ended_by: @user, overridden_fields: add(:status))
       Companies::Activate.call(@occ.company_id)
+    end
+
+    # Completed switch (V7-A3): the office says a Missed or Assigned After Start run did happen, so it counts as completed
+    # (driver pay included). Off puts it back where the clock would: Missed / Assigned After Start.
+    def office_done!(done)
+      done ? mark_office_done! : unmark_office_done!
     end
 
     # Raise an Issue: only on a run that is done; holds the driver's pay for it until cleared.
     def raise_issue!(reason)
       pay_confirmed!
       raise ApplicationService::Error, "Say what the issue is" if reason.blank?
-      raise ApplicationService::Error, "An issue can be raised on a completed run only" unless done?
+      raise ApplicationService::Error, "An issue can be raised on a completed run only" if !done? || @occ.missed_run?
 
       save!(issue_reason: reason.squish, issue_raised_at: Time.current, issue_raised_by: @user)
     end
@@ -149,6 +158,23 @@ module Occurrences
 
     private
 
+    def mark_office_done!
+      raise ApplicationService::Error, "This run is already marked Completed" if @occ.office_done?
+      raise ApplicationService::Error, "Only a Missed or Assigned After Start run can be marked Completed" unless @occ.office_switchable?
+
+      pay_confirmed!
+      save!(status: "completed", completed_via: "office", ended_at: Time.current, ended_by: @user, overridden_fields: add(:status))
+      Companies::Activate.call(@occ.company_id)
+    end
+
+    def unmark_office_done!
+      raise ApplicationService::Error, "This run is not marked Completed by the office" unless @occ.office_done?
+
+      pay_confirmed!
+      @occ.assign_attributes(ended_at: nil, ended_by: nil) # clock_status reads them
+      save!(**@occ.clock_status, overridden_fields: drop(:status))
+    end
+
     # Refused: a cancelled run (restore it first), a run that has started, and either part of a handover (its handover
     # time is fixed in the replacement).
     def time_editable!
@@ -199,7 +225,7 @@ module Occurrences
       raise ApplicationService::Error, "Driver pay for #{@occ.date.strftime('%B %Y')} is confirmed. Reopen it in HR, Earnings first"
     end
 
-    def done? = @occ.completed? || @occ.ended_at.present? || @occ.ends_at <= Time.current
+    def done? = @occ.ended?
 
     # Sync for the date only brings source_digest up to date (same values: the version stays), so occurrences:verify agrees.
     # Back at the usual time the run's time change (why, files) goes too.

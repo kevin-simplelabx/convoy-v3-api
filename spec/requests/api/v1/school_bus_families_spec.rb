@@ -80,7 +80,7 @@ RSpec.describe "School Bus families" do
     get export_api_v1_school_families_path(school)
     lines = response.body.lines.map(&:strip)
     expect(lines.first).to eq("family_id,family_name,guardian_name,relationship,phone,email,student_id,student_name")
-    expect(lines).to include("FAM-0009,LIM Family,Lim Boon,Father,98887777,,S9,")
+    expect(lines).to include("FAM-0009,LIM Family,Lim Boon,Father,+65 9888 7777,,S9,")
   end
 
   it "offers only riders without a family as candidates: parent matches first, then by name" do
@@ -119,7 +119,7 @@ RSpec.describe "School Bus families" do
       expect(Family.pluck(:code)).to contain_exactly("FAM-0051", "FAM-0052", "FAM-0053", "FAM-0054", "FAM-0055")
       chan = Family.find_by!(code: "FAM-0054")
       expect(chan.name).to eq("Chan Family")
-      expect(chan.guardians.map { [ it.name, it.relationship, it.phone ] }).to eq([ [ "Chan Mei", "Mother", nil ], [ "Chan Boy", "Guardian", "91112222" ] ])
+      expect(chan.guardians.map { [ it.name, it.relationship, it.phone ] }).to eq([ [ "Chan Mei", "Mother", nil ], [ "Chan Boy", "Guardian", "+6591112222" ] ])
       expect(chan.family_riders.pluck(:rid)).to contain_exactly("S1", "S2")
       wong = Family.find_by!(code: "FAM-0055")
       expect(wong.name).to eq("Wong Lee")

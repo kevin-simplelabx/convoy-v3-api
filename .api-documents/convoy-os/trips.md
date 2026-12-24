@@ -32,7 +32,7 @@ Every run between two dates (one row per run, as on the Scheduler), with search,
 | `q` | no | Search: Trip ID, trip name, Service For, client, stop names, plate, driver, operator, school / route label |
 | `kind` | no | Trip type (`corporate_shuttle` needs the Corporate Shuttle add-on to create: `422` when off, see `company.addons.corporate_shuttle`): `ad_hoc`, `corporate_shuttle`, `airport_transfer`, `disposal`, `school_run`, `school_route` (School Bus route runs) |
 | `operator` | no | `own` (own fleet), `none` (no vehicle) or an operator `id` |
-| `status_group` | no | Status chip: `unassigned`, `assigned`, `live`, `completed`, `cancelled` (omit for All) |
+| `status_group` | no | Status chip: `unassigned`, `assigned`, `live`, `completed`, `missed`, `after`, `cancelled` (omit for All) |
 | `sort` | no | `date` (oldest first, default) or `date_desc` |
 | `page`, `limit` | no | Paging (the page uses 50) |
 
@@ -53,7 +53,7 @@ Past 30 Days (−30 … −1).
   ],
   "meta": {
     "page": 1, "limit": 50, "count": 5, "pages": 1,
-    "counts": { "all": 5, "unassigned": 1, "assigned": 2, "live": 1, "completed": 1, "cancelled": 0 },
+    "counts": { "all": 5, "unassigned": 1, "assigned": 2, "live": 1, "completed": 1, "missed": 0, "after": 0, "cancelled": 0 },
     "kinds": ["ad_hoc", "corporate_shuttle"],
     "operators": [ { "id": 2, "name": "Hup Seng", "kind": "managed" } ]
   }
@@ -71,7 +71,7 @@ Each row also carries every field of a Scheduler run (see [scheduler.md § Load 
 | Driver | `driver.name`, else "N/A" |
 | Operator | `operator.name`; a vehicle with no operator is "Own fleet"; no vehicle is "N/A" |
 | Pax / Price | `pax`, `price` (0 → "N/A") |
-| Status | `status_group` — `unassigned` No Vehicle (danger), `assigned` Assigned (info; `grid_status = replacement` → "Replacement"), `live` On the Road (warning), `completed` Completed (success), `cancelled` Cancelled (neutral) |
+| Status | `status_group` — `unassigned` No Vehicle (danger), `assigned` Assigned (info; `grid_status = replacement` → "Replacement"), `live` On the Road (warning), `completed` Completed (success; includes runs the office marked Completed, [scheduler § 5.2](scheduler.md)), `missed` Missed (danger; the driver did not start it within 2 hours of its start, [scheduler § 5.1](scheduler.md)), `after` Assigned After Start (neutral; got its bus after the start and nobody started or completed it, [scheduler § 5.1](scheduler.md)), `cancelled` Cancelled (neutral) |
 
 - `meta.counts` are the chip numbers: every filter applied except `status_group`.
 - `meta.kinds` / `meta.operators`: what the Type and Operator menus offer for these dates (add "All" and "No vehicle" yourself).
@@ -317,7 +317,7 @@ Each trip is approved, edited or rejected **on its own** (see [Approve, reject a
 | --- | --- |
 | `tab` | `all` (first tab, V3 F4), `pending` (default), `approved`, `rejected`, `cancelled`, `completed`. With a `payment` filter and no `tab`, `all` |
 | `payment` | V3 F4: `not_paid`, `overdue`, `follow_up_due`, `paid` (omit for All). Filtered in SQL; picking one switches the screen to the **All** tab |
-| `q` | Search Booking ID, coordinator name / email / phone, client name |
+| `q` | Search Booking ID, coordinator name / email / phone / organisation, client name |
 | `page`, `limit` | Paging. Newest first |
 
 ```json
@@ -334,8 +334,12 @@ Each trip is approved, edited or rejected **on its own** (see [Approve, reject a
             "payment_counts": { "not_paid": 2, "overdue": 1, "follow_up_due": 1, "paid": 1 } } }
 ```
 
+- `client` is **`null`** on a Public Booking Form request (`source: "public"`) until the office picks its client;
+  `client_name` is always filled: the client's name, else `"<organisation or coordinator name> (public form)"`. Show
+  `client_name` in the Client column. On such a booking `payment` is `not_invoiced` ("Pick the client first"), `timing`,
+  `timing_label`, `timing_text` and `terms_days` are `null`, and nothing can be cancelled.
 - Tab labels: "All 4", "Pending 3", "Approved 0"... from `meta.counts` (counts ignore `q` but **follow the Payment filter**, V3 F4). Tabs in order:
-  All, Pending, Approved, Rejected, Cancelled, Completed.
+  All, Pending, Approved, Declined, Cancelled, Completed.
 - **Payment** filter row under the tabs (V3 F4): All, **Not Paid (n)**, **Overdue (n)**, **Follow-up Due (n)** (show it only when
   `follow_up_due > 0`), **Paid (n)**; counts from `meta.payment_counts` (whole company, ignore the tab and `q`). Picking one sends
   `payment=` with `tab=all`. Not Paid = invoiced and not fully paid (Awaiting Payment, Due Now, Overdue, Partly Paid, Invoiced not
@@ -350,12 +354,12 @@ Each trip is approved, edited or rejected **on its own** (see [Approve, reject a
 - `tab` rules: **cancelled** — nothing left but cancelled / declined trips, at least one cancelled; **pending** — a trip
   waits (ready for approval, waiting for the client) or a customer's cancellation request waits; **rejected** — no trip
   approved; **completed** — every approved trip's date has passed; **approved** — the rest. Tabs in order: Pending,
-  Approved, Rejected, Cancelled, Completed.
+  Approved, Declined, Cancelled, Completed.
 - A **Cancellation Policy** button before New Booking opens the company policy ([§ Cancellations](#cancellations-v3-f1)).
 - `payment` (V3 F2): the payment badge under the status, `{ key, label, tone, sub }`, worked out from the booking's
   invoices ([§ Payment](#payment-v3-f2)); tone → colour as the other badges, `sub` as the tooltip.
 - `status_label` → badge tone: Cancellation Requested (warning), Ready for Approval (info), Pending Client Acknowledgement (warning), Awaiting Client Approval
-  (neutral), Unassigned (neutral: an approved trip's Scheduler run has no vehicle yet), Assigned (success), Rejected (danger),
+  (neutral), Unassigned (neutral: an approved trip's Scheduler run has no vehicle yet), Assigned (success), Declined (danger),
   Cancelled (neutral), Completed (success).
 - `client_approval` (list and details; `null` unless booked in the Client Portal with the client's approval flow on):
   `{ status, name, current_step, steps_count, waiting_for [{ id, name }], waiting_text, decided_at }`. `status`: `wait`
@@ -398,7 +402,7 @@ The list fields plus:
         "airport_direction": null, "flight_number": null, "terminal": null, "wait_minutes": null, "meet_and_greet": false, "signboard_name": null,
         "pax": 30, "luggage_on": false, "luggage_cabin": 0, "luggage_medium": 0, "luggage_large": 0, "luggage_extra_large": 0, "luggage_oversized": 0,
         "contact_name": "Benjamin Loo", "contact_phone": "+65 8789 2212", "note": null, "distance_km": "9.8", "return_distance_km": null,
-        "points": [ { "name": "Boon Lay Shopping Centre", "address": null, "lat": "1.3483", "lng": "103.7059", "use": "pu", "note": null },
+        "points": [ { "name": "Boon Lay Shopping Centre", "address": null, "lat": "1.3483", "lng": "103.7059", "use": "pu", "note": null, "vias": [ { "lat": 1.3412, "lng": 103.7241 } ] },
                     { "name": "Jurong East", "address": null, "lat": "1.3331", "lng": "103.7422", "use": "both", "note": null },
                     { "name": "Jurong West", "address": null, "lat": "1.3404", "lng": "103.709", "use": "do", "note": null } ],
         "back_points": [ { "name": "Jurong West", "use": "pu", "...": "..." }, { "name": "Jurong East", "use": "both" }, { "name": "Boon Lay Shopping Centre", "use": "do" } ],
@@ -420,7 +424,7 @@ The list fields plus:
 | Field | Meaning |
 | --- | --- |
 | `kind` | `one_way`, `two_way` (a return later the same day; the form shows it as the Two-Way switch on Ad Hoc / Charter), `disposal` (`hours`), `airport` (`airport_direction` `arrival` / `departure`, `flight_number`, `terminal`; arrival: `wait_minutes`, `meet_and_greet`, `signboard_name`) |
-| `status` | `pending` (Ready for Approval), `awaiting_ack` (we changed it, waiting for the client to acknowledge), `awaiting_client` (the client's own approval), `approved`, `rejected`, `cancelled` (at the client's request). `status_label` is the badge: "Approved, Unassigned" / "Approved, Assigned" for approved trips. `locked` = approved, rejected or cancelled: shown read-only ("Approved and in the Scheduler. Change it there" / "Rejected") |
+| `status` | `pending` (Ready for Approval), `awaiting_ack` (we changed it, waiting for the client to acknowledge), `awaiting_client` (the client's own approval), `approved`, `rejected`, `cancelled` (at the client's request). `status_label` is the badge: "Approved, Unassigned" / "Approved, Assigned" for approved trips. `locked` = approved, rejected or cancelled: shown read-only ("Approved and in the Scheduler. Change it there" / "Declined") |
 | `points` | The way there in order: first = pick-up, last = drop-off (Disposal: drop-off if known), the ones between are stops (max 5). `use`: `pu`, `do`, `both` |
 | `back_points` | Two Way: the way back as it runs, starting where the way there ends. `own_way_back: false` = the way there reversed (pick-up and drop-off swapped) |
 | `standby` / `return_standby` | Standby area of each way: report `minutes` before the pick-up. `same: true` = At the First Pick-up Point (no place; FE text "Report at <first point> by HH:MM, N min before the 08:00 pick-up. The driver goes straight there"); else the place ("Report at X by HH:MM, N min before the 08:00 pick-up") |
@@ -455,11 +459,20 @@ with their `id`; their fields are ignored) and can't be removed.
 ```
 
 - New booking: `number` is given by the server (company code, 2-digit year, 6 digits: `SD26000001`); every trip starts `pending`.
+- **Public request** (`source: "public"`, `client: null`): before approving, open Edit Booking (start the Client select
+  empty, "Pick the client", and prefill the coordinator from the booking) and save with `client_id`. That first pick
+  copies the client's cancellation policy, When They Pay and Payment Terms, and prices the open trips on the client's rate
+  card (the estimate may change). `source` stays `public`; the client can't be removed again.
+  It arrives from the public page (V7-E2, [public-booking-form.md § Public page](public-booking-form.md#public-page-booking-form-v7-e2))
+  priced on the form's rate card, with `coordinator_*`, `po_number`, `cost_centre`, `notes`, `attachments` (up to 5) and a
+  bell line "New booking request from … on the public form" (kind `new_booking`).
+- The client can't be changed once any trip has been approved (`422`, code `client_locked`).
 - `payer: "self"` (paid in the Convoy App): what was paid stays as paid. Times, stops, contact and notes may change (the client
-  accepts the changes in the app), but a trip can't be removed (reject it: the client is refunded what it paid) and no trip or
+  accepts the changes in the app), but a trip can't be removed (decline it: the client is refunded what it paid) and no trip or
   vehicle can be added or switched to another vehicle type (422, see below). Hide Add Trip / Add Day / Remove and lock the
   vehicle rows on such a booking.
 - `back_points`: send only when the way back was changed (at least 2 points; the first is replaced by the last point of the way there). Empty = the way there reversed.
+- Waypoints (V7-F1): `points[]` and `back_points[]` take and return `vias` on each point. `vias` = the waypoints of the dragged route path between this point and the next one of the same way: `[{ "lat": 1.31, "lng": 103.81 }]` (up to 25; `[]` or missing = Reset Path, the road the router picks; the last point has none). Send every point with its `vias` on each save: the points are rebuilt, and a point that moved (or was added, removed, reordered) drops the `vias` of its own leg and of the point before it unless the same save sends new ones for that leg. A way back without its own points (the way there reversed) has no `vias`. Approving the trip copies them to the Scheduler trip's stops (`stops[].vias`; a Two Way's way back to the return trip) and so to the Driver app route. Note under the map: "The path may change with actual traffic on the day. Drag the path to add a waypoint if you require the driver to follow a specific path."
 - `standby` / `return_standby`: `null` when the switch is off. Where Does the Bus Wait?: `same: true` = At the First Pick-up
   Point (send only `minutes`; place fields are cleared), `same: false` (default) = Somewhere Else (`location` required).
   The same rule on the way back (the HTML's way-back check asked for a place even when `same`: a prototype bug, R20).
@@ -468,10 +481,10 @@ with their `id`; their fields are ignored) and can't be removed.
 - Picking a client: prefill the coordinator from the client (contact, email, phone; individual: the client's name), and the site when the client has only one.
 - New trip defaults (FE): One Way, 09:00, return 18:00, 4 hours, terminal T3, wait 60 min, one vehicle of the first type.
 
-422 messages (first broken rule; trip rules start with the day's date `DD/MM/YYYY: `): `"Pick the client"`,
+422 messages (first broken rule; trip rules start with the day's date `DD/MM/YYYY: `): `"The client can't be changed once a trip of this booking is approved"` (`client_locked`), `"Pick the client"`,
 `"Enter the booking coordinator"`, `"Pick a site of this client"`, `"Add at least one day"`, `"No more than 10 days in a booking"`,
 `"Pick the date of each day"`, `"Two days have the same date"`, `"Days must be no more than 10 days apart"`,
-`"No more than 10 trips a day"`, `"An approved or rejected trip can't be removed"`,
+`"No more than 10 trips a day"`, `"An approved or declined trip can't be removed"`,
 `"This booking was paid in the Convoy App. Decline the trip instead of removing it: the client is refunded"`,
 `"This booking was paid in the Convoy App. Trips can't be added: make a new booking"`,
 `"This booking was paid in the Convoy App. Vehicles can't be added or changed to another type: make a new booking"`, and per trip: `add at least one trip`,
@@ -500,10 +513,10 @@ Every call below returns the whole booking (as `GET /bookings/:id`). Trip fields
 | Field | Use |
 | --- | --- |
 | `can_approve` | Show the approve button: "Approve & Convert to Trip" (`pending`) or "Approve Without Waiting" (`awaiting_ack`) |
-| `can_reject` | Show Reject (`pending`, `awaiting_ack`; not `awaiting_client`: no buttons while the client's own approval waits) |
+| `can_reject` | Show Decline (`pending`, `awaiting_ack`; not `awaiting_client`: no buttons while the client's own approval waits) |
 | `approval` | `{ at, by, how, note }` → "Approved by X on DD/MM/YYYY. Client approval: Phone, Spoke to Alex" |
 | `acknowledgement` | `{ at, by, by_kind, how }` → "Client acknowledged DD/MM/YYYY (Email)". `by_kind`: `client_user` (the client in the Client Portal, `how` "Client Portal") or `user` (recorded by us; `by` is the client's person) |
-| `rejection` | `{ at, by, by_kind, by_client, reason }` → "Rejected by X: reason" or "Declined by X in the client's approval flow: reason" (`by_client`) |
+| `rejection` | `{ at, by, by_kind, by_client, reason }` → "Declined by X: reason" or "Declined by X in the client's approval flow: reason" (`by_client`) |
 | `changes` | Newest first `[{ at, by, items: ["Pick-up time: 08:00 to 10:30", ...] }]` — the "What changed" toggle |
 | `scheduler_trips` | `[{ id, title, is_return }]`: Open in Scheduler goes to the trip's `date`, Day view |
 | `cancelled_at` | When it was cancelled at the client's request |
@@ -514,6 +527,11 @@ Every call below returns the whole booking (as `GET /bookings/:id`). Trip fields
 | Approve Without Waiting (`awaiting_ack`) | same, plus `"how": "Phone"` (`Phone`, `Email`, `WhatsApp`, `In person`) and optional `"note"` |
 | Reject | `PATCH /booking_trips/:id/reject` `{ "reason": "No bus that day" }` (the client sees it) |
 | Client Acknowledged (stands in for the Client Portal) | `PATCH /booking_trips/:id/acknowledge` `{ "how": "Email", "by_name": "Alex" }` → back to `pending` |
+
+**No client yet** (public request): Approve, the cancel preview and Cancel for the client answer `422`
+`client_required` ("Pick or add the client of this booking first (Edit Booking)" / "This request has no client yet:
+decline it, or pick the client first"). Decline works: use it instead of Cancel. Keep the Approve button (`can_approve`
+is unchanged) and show the message.
 
 Approving creates the Scheduler trip(s) with **no vehicle** (their runs are in the Unassigned tray):
 - Type: One Way / Two Way → Ad Hoc / Charter (Two Way: an outbound and its "(Return)" linked as a pair; return stops = the way back),
@@ -887,7 +905,7 @@ School Bus route runs included). Opens on the past 30 days.
 | `driver[]` | Driver names as listed in the facets |
 | `operator[]` | `own`, `none` (no vehicle) or operator ids |
 | `kind[]` | `ad_hoc`, `corporate_shuttle`, `airport_transfer`, `disposal`, `school_run`, `school_route` |
-| `outcome[]` | `completed`, `incomplete`, `cancelled_by_client`, `cancelled_by_us`, `skipped`, `skipped_by_driver` (Skip Trip in the Convoy Driver app) |
+| `outcome[]` | `completed`, `missed` (V7-A1: the driver never started it), `after` (V7-A2 Assigned After Start, instead of `missed`), `incomplete`, `cancelled_by_client`, `cancelled_by_us`, `skipped`, `skipped_by_driver` (Skip Trip in the Convoy Driver app) |
 | `on_time[]` | `on_time`, `late`, `na` |
 | `needs_look` | `true` = Needs a Look: a note, a correction, a replacement, an issue, an Incomplete run, or time above the speed limit |
 | `sort` | `new` (date, newest first; default), `old`, `id` (Trip ID), `client` |
@@ -978,7 +996,7 @@ School Bus route runs included). Opens on the past 30 days.
 | Section | Field |
 | --- | --- |
 | Summary strip | `trip_label`, `date`, `start_time` (first pick-up), `outcome_label`, `on_time` |
-| Why the trip did not run | `not_run`: `{ kind: "skipped", reason }` (e.g. "Public holiday: Deepavali", a calendar day off) or `{ kind: "cancelled", by_client, by, at }` |
+| Why the trip did not run | `not_run`: `{ kind: "skipped", reason }` (e.g. "Public holiday: Deepavali", a calendar day off) `{ kind: "missed", at }` ("The driver did not start the run within 2 hours"), `{ kind: "after", at }` (Assigned After Start: when the run got its bus) or `{ kind: "cancelled", by_client, by, at }`. A missed run has no Correct Record (`can_correct: false`) |
 | Vehicle and crew | `vehicle` (`photo` = `{ url, name, size, content_type, thumb_url }`, else the `default_picture` illustration; `id: null` when a corrected plate is not in the fleet), `original_vehicle` (the bus a replacement took over from), `operator`, `crew.driver`, `crew.attendant` (School Bus) |
 | On Time | `on_time` also for runs driven in the Convoy Driver app (from the arrivals the driver recorded) |
 | Stop record | `stop_summary` (header: Distance, Duration `started_at`–`ended_at`, Stops "`stops_served` of `stops_total` served, `stops_skipped` skipped", Late Stops "stop 2, stop 4", Passengers boarded) and `stops` in travel order (`position` from 0): `planned_time` (the run's timetable; ad hoc trips: the first pick-up only), what happened — `arrived_at`, `departed_at`, `boarded`, `alighted` (corrected first, else recorded; null = N/A), `served` (false → "Not served", or "Not served, trip ended before this stop" when Incomplete), `skipped` ("Passed at `arrived_at`, no passenger to pick up"), `delay_minutes` ("+3 min"), `late` (Late badge), `on_board`; from the Convoy Driver app also `skip_reason` (why the driver skipped it, "Trip force ended", "Skipped by the driver before the trip") and `left_early_missing` (left the pick-up with that many children not there) |
@@ -1105,10 +1123,97 @@ New Trip / Edit Trip (`POST /trips`, `PATCH /trips/:id`). The two fields use exi
 | a Transport Company client | that company's customer (Not Known, Add New Customer) | `client_id` = the transport company, `subcontracted: true`, `client_end_customer_id` (a saved customer) or `service_for` (typed text; `client_end_customer_id` null) |
 
 - Lists: Main Contractor = `GET /clients?q[kind_eq]=transport_company`; Customer when it is us = `GET /clients?q[kind_not_eq]=transport_company`; when it is another company = `GET /clients/:id/end_customers`.
-- "You bill …" line: `client_id` is always who you bill (the customer when it is us, the transport company otherwise); the FE writes the text.
+- "You bill …" line: who is billed is the trip's `parties[]` row with `billed: true` (the `client_id` row, or the End Customer with Bill To, [§ Bill To and commission](#bill-to-and-commission-v7-g1)); the FE writes the text.
 - **Rule (422 on `subcontracted`):** `subcontracted: true` needs a client that is a transport company. Corporate Shuttle and Dry Run always save `subcontracted: false` (single Client field). Checked only when `subcontracted` or `client_id` changes, so a saved trip with a transport company and `false` stays editable (no migration).
-- **Not sub-contracted** (us): the server saves `service_for`, `client_end_customer_id`, `contractor_contact_name` / `_phone` as `null` and `require_contractor_app` as `false` (and then the app fields as before). When a saved trip turns from a transport company back to us the `client_site_id` is cleared too, unless the same request sends a site (the site belongs to the main contractor's customer). The FE should send the cleared values itself when the user switches, so the form matches the answer.
+- **Not sub-contracted** (us): the server saves `contractor_contact_name` / `_phone` as `null` and `require_contractor_app` as `false`, and `service_for` / `client_end_customer_id` as `null` unless the client is a Transport Company (V7-G1: Add End Customer, see below) (and then the app fields as before). When a saved trip turns from a transport company back to us the `client_site_id` is cleared too, unless the same request sends a site (the site belongs to the main contractor's customer). The FE should send the cleared values itself when the user switches, so the form matches the answer.
 - **Trip Label:** no server default. The FE fills it with the customer's name on a new trip until typed in; a blank label stays blank (null cannot tell "Leave Blank" from "not typed"). `title` (Trip Name) still defaults on the server as before.
+
+## Trip parties (V7-R1)
+
+The full trip (`GET /trips/:id` and every answer with `view: full`, also `occurrence.trip` in the drawer) has `parties[]`:
+who the trip is for and who is billed. Read-only: the server keeps the rows from `client_id` and `client_end_customer_id`
+(send those as before; nothing new to send yet).
+
+```json
+"client_end_customer_id": 57,
+"parties": [
+  { "id": 12, "client_id": 9, "name": "ABC Transport", "role": "client", "billed": true },
+  { "id": 13, "client_id": 57, "name": "F&N Foods", "role": "end_customer", "billed": false }
+]
+```
+
+| `role` | Row |
+| --- | --- |
+| `client` | the trip's client (`client_id`): the customer when we are the main contractor, else the main contractor |
+| `end_customer` | the End Customer (`client_end_customer_id`, still in the JSON, read from this row) |
+| `school` | a school of a School Run (V7-G2: one row per school, in order). Under us the first school is the trip's client; under a main contractor each school is one of its End Customers ([§ School Run with several schools](#school-run-with-several-schools-v7-g2)) |
+
+- `billed`: the party Client Invoices bill: the `client` / `school` row, or the End Customer row with Bill To End Customer
+  (V7-G1, next section), or every party ticked under Who Do You Bill? (V7-G2).
+- V7-G2 adds `position`, `share_value` (only with 2+ billed rows), `calendar_id` and `charge_no_school_days` (a school of a
+  School Run with 2+ schools) to each row.
+- A Dry Run with no client has no rows. Row `id`s stay the same when the client changes.
+
+## Bill To and commission (V7-G1)
+
+Trip form, every kind except School Run and Dry Run. Keys on `POST /trips` / `PATCH /trips/:id` (and in the full trip JSON):
+
+| Key | Values | Meaning |
+| --- | --- | --- |
+| `client_end_customer_id` | End Customer id or `null` | Kept when the trip is sub-contracted, **and now also when we are the main contractor and the client is a Transport Company** (Add End Customer). Pick from `GET /clients/:client_id/end_customers` only (never our Managed Clients) |
+| `bill_to` | `client` (default) \| `end_customer` | Who gets the invoice. Shown only with an End Customer. Read back from `parties[]` (the billed row) |
+| `commission_kind` | `null` (None) \| `amount` (S$) \| `percent` (%) | Our commission to the transport company, only while the End Customer is billed |
+| `commission_value` | decimal > 0 | S$ per trip / day / month (the same basis as the Client Price; "a run" on a shuttle priced per trip), or a percent ≤ 100 of the price **before GST** |
+
+```json
+{ "trip": { "client_id": 9, "subcontracted": true, "client_end_customer_id": 57, "bill_to": "end_customer",
+            "commission_kind": "percent", "commission_value": 10 } }
+```
+
+Rules (422 field in brackets):
+- `bill_to: "end_customer"` needs an End Customer [`bill_to`] "needs an End Customer: pick one first"; not on a School Run / Dry Run [`bill_to`] "can't be the End Customer on a School Run".
+- The End Customer must be a Managed Client to be billed [`client_end_customer`] "F&N Foods is not in Managed Clients, so it cannot be invoiced. Add it as a client first" → offer **Add as Client** (`POST /clients/:client_id/end_customers/:id/add_as_client`, [clients.md § 2.2](clients.md#22-their-customers-main-contractor)), then save again.
+- `bill_to: "client"`, or removing the End Customer, bills the client and **clears the commission** (`commission_kind` / `commission_value` come back `null`).
+- [`commission_value`] "Enter the commission" (kind set, no value / 0); "Commission cannot be over 100%".
+- Commission is **GST included**: S$10 is S$10 paid, nothing added. The summary line is FE text, e.g. "You bill F&N Foods and pay ABC Transport 10% commission (S$20.00 a trip)" (percent of the Client Price before GST).
+- Invoices: Client Invoices bill the End Customer for the runs from then on; runs already on an invoice stay with the party they were billed to.
+- The return trip of a two-way trip copies Bill To and the commission.
+- Commission is paid in Finance > Operator Payments (source `commission`, [finance.md § 4.1](finance.md#41-requests)) to the Managed Operator linked to the transport company (`operator_id` on the client, [clients.md § 1.2](clients.md#12-add--edit-details)).
+
+## School Run with several schools (V7-G2)
+
+Trip form, School Run only (prototype `party.js`, `parties.js`). One bus can serve several schools; each school has its own
+calendar; **Who Do You Bill?** ticks the main contractor (when sub-contracted) and / or schools, each with a share of the
+Client Price. Keys on `POST /trips` / `PATCH /trips/:id`:
+
+| Key | Values | Meaning |
+| --- | --- | --- |
+| `schools` | `[{ client_id, calendar_id, charge_no_school_days }]` in order | The schools. Under us (`subcontracted: false`) the first one becomes the trip's `client_id` (pick from our Managed Clients); under a main contractor each one must be on its list (`GET /clients/:id/end_customers`) and the first one is `client_end_customer_id`. With **2+ schools** each has its own `calendar_id` (School Calendar per school) and `charge_no_school_days` (Charge for No School Days, shown only on a recurring month-basis trip with a calendar; default `true`), and the trip's own `calendar_id` is saved `null`. With one school its `calendar_id` / `charge_no_school_days` are ignored: the trip's `calendar_id` / `charge_no_school_days` apply as before (a lone school's `calendar_id` fills the trip's when that is empty). Not sent = kept |
+| `payers` | `[{ client_id, share_value }]` | Who Do You Bill?: the ticked parties (the main contractor's `client_id` and / or schools). One payer = the full price (`share_value` ignored). Not sent = kept; nobody ticked = the main contractor, else the first school |
+| `payer_split_by` | `amount` (S$, default) \| `percent` (%) | With 2+ payers: `share_value` amounts must add up to the Client Price (the whole route: each vehicle's own price added up, or the price × vehicles when priced per vehicle), percents to 100. Saved `null` with fewer than 2 payers |
+| `stops_attributes[].school_client_id` | a school's `client_id` or `null` | Which school a stop is for (an unknown id is saved as `null`) |
+| `stops_attributes[].students_attributes[].school_client_id` | a school's `client_id` | The student's school; `null` = the first school |
+
+```json
+{ "trip": { "kind": "school_run", "price": 2000, "price_basis": "month",
+            "schools": [ { "client_id": 7, "calendar_id": 1 }, { "client_id": 15, "calendar_id": 3, "charge_no_school_days": false } ],
+            "payer_split_by": "amount", "payers": [ { "client_id": 7, "share_value": 1200 }, { "client_id": 15, "share_value": 800 } ] } }
+```
+
+Read back on the full trip: `schools [{ client_id, name, calendar_id, charge_no_school_days }]`, `payers [{ client_id, name,
+role, share_value }]`, `payer_split_by`, `parties[]` (§ Trip parties), `stops[].school_client_id`,
+`stops[].students[].school_client_id`. School row ids stay the same while a school stays on the trip (reordering keeps them).
+The summary line is FE text ("You bill School A S$1,200.00 and School B S$800.00 a month. Total S$2,000.00, on 2 separate invoices").
+
+Rules (422 field in brackets):
+- [`schools`] "Pick every school, or remove the empty one"; "The same school is on the list twice"; "<name> is not one of this main contractor's schools" (sub-contracted); [`client`] / [`schools`] "<name> is not in Managed Clients. Add it as a client first" (under us).
+- [`schools`] a billed school under a main contractor must be a Managed Client: "<name> is not in Managed Clients, so it cannot be invoiced. Add it as a client first" → Add as Client, then save again.
+- [`payers`] "can only be the main contractor or a school of this trip"; "Enter the Client Price before sharing it between 2 bills"; "The amounts under Who Do You Bill? must add up to S$2,000.00, with an amount for each" (or "100%").
+- **Runs:** the bus runs on every day **at least one school is open**, each by its own calendar (public holidays too); a day every school is off is skipped with each school's reason ("Term Break", or "June Holidays | Founders' Day"). With 2+ schools bus times **do not move** for one school's Early Dismissal / Late Arrival / Changed Times: move that date in the Scheduler. End After N occurrences counts those union days.
+- **Money per run** (Client Invoices, `school_run_bill`): each payer pays its share of the run's price (share_value ÷ the sum, rounded to the cent; the last payer takes the rounding cent). A school **closed** that day by its own calendar pays nothing when priced per trip / day, or per month with its Charge for No School Days off; the others still pay only their own share. Per month with Charge for No School Days on it keeps paying its share on its closed days. The main contractor is never closed.
+- Each payer gets **its own invoice** (one line per trip per payer, Client Invoices); see [finance.md § 2.1](finance.md#21-which-runs-are-billed).
+- Next 12 Months (`GET /trips/:trip_id/school_run_bill`) with 2+ payers: each month adds `payers [{ client_id, name, amount }]` and `amount` is their total for the month's runs.
+- Settings > Calendars: `trips_count` and Trips Using This Calendar include School Runs whose schools follow the calendar; such a calendar can't be deleted.
 
 ## Trip form fixes (V4-B4)
 
@@ -1122,9 +1227,9 @@ Trip form (`POST /trips`, `PATCH /trips/:id`); field details in [scheduler.md §
 - **Ad Hoc / Charter: Set times at each stop.** `stops_attributes[].scheduled_time` on the outbound stops: the pick-up's time is the start,
   the drop-off's time (optional) the end (else `end_time` as sent), and times must not go back (plain-word `422`s listed in scheduler.md).
 - **Cost card.** "If Your Own Bus Runs It: Driver Pay" = `trip_value*`; "If You Subcontract It: Operator Budget" = `operator_cost` +
-  `operator_cost_basis` (shuttle `run` / `day` / `month`; Disposal with hourly rate `hour`; the rest `trip`). The budget is never paid by
-  itself: per run / hour / trip budgets still become a run's `operator_cost` on an operator's bus; per day / month budgets only pre-fill
-  Agreed Pay (Assign page `data.budget`, drop dialog `cost`).
+  `operator_cost_basis` (shuttle `run` / `day` / `month`; other recurring trips `trip` / `day` / `month`; one-off `trip`; Disposal
+  with hourly rate `hour`) + `operator_cost_way` (`one` / `both`, two-way trips). The budget is never paid by itself; how it
+  becomes a run's `operator_cost` on an operator's bus or pre-fills Agreed Pay: scheduler.md, Operator Budget.
 - **One route colour.** The trip `color` field is gone; Scheduler runs' `color` is the shuttle's `route_color`.
 - Trip History records keep the run's `operator_cost` as before (a run of a per day / per month budget shuttle with no agreed pay has `null`).
 

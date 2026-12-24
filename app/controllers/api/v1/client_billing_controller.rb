@@ -26,7 +26,7 @@ module Api
 
       private
 
-      def client = @client ||= Client.kept.find(params[:client_id])
+      def client = @client ||= policy_scope(Client).kept.find(params[:client_id])
 
       def cancellation_policy(c)
         resolved = Cancellations::Policy.for_client(c)

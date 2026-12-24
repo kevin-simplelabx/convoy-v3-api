@@ -1,18 +1,20 @@
 # A run dropped on another bus (or on Unassigned) in the Scheduler. Its Runs That Move Together go with it.
+# A run whose start has passed can still be corrected (every scope), until its driver presses Start in the app, and not once
+# its driver pay is confirmed or it is in an operator payment batch.
 # - scope "one": this date only (the run's vehicle is overridden; Sync keeps it).
 # - scope "later": From This Date On, written as an assignment (shown on the Assign page).
 # - a trip that does not repeat, or a drop on the first date of a series, changes the trip's own vehicle.
 # A non-own bus may carry the cost agreed with its operator: per run, day, month, or per hour (Disposal).
-# A recurring trip's runs put on another bus carry a Bus Change Notice (V4-E1, BusChangeNotices): `notice` send | pending | skip
-# (the ask rule, 1 hour – 7 days ahead) and `notify_now` (over 7 days); `notice` (reader) is the row written, if any. It is sent
-# after the commit (Send Now, Notify Now, or by Convoy under 1 hour).
+# A recurring trip's runs put on another bus carry a Bus Change Notice (V4-E1, BusChangeNotices): `notice` send_now | send_later (`send_at`) |
+# keep_pending | dont_send (see BusChangeNotices::Create) and `notify_now` (over 7 days); `notice` (reader) is the row written,
+# if any. Send Now / Notify Now are sent after the commit.
 module Occurrences
   class Move < ApplicationService
     SCOPES = %w[one later].freeze
 
     attr_reader :notice
 
-    def initialize(occurrence:, vehicle:, scope:, user:, cost: nil, cost_basis: nil, lock_version: nil, notice: nil, notify_now: false)
+    def initialize(occurrence:, vehicle:, scope:, user:, cost: nil, cost_basis: nil, lock_version: nil, notice: nil, send_at: nil, notify_now: false)
       @occ = occurrence
       @vehicle = vehicle
       @scope = scope.to_s
@@ -20,6 +22,7 @@ module Occurrences
       @cost = cost.presence&.to_d
       @basis = cost_basis.presence || "run"
       @notice_choice = notice
+      @send_at = send_at
       @notify_now = notify_now
       @occ.lock_version = lock_version.to_i if lock_version.present?
     end
@@ -35,17 +38,24 @@ module Occurrences
       moved = TripOccurrence.transaction do
         @occ.touch # checks lock_version
         members = Members.on_date(@occ)
-        if !trip.recurring? || (@scope == "later" && @occ.date <= trip.starts_on) then change_trip(trip, members)
-        elsif @scope == "one" then members.each { |m| override(m, members.size) }.then { resync(trip) }.then { bell.flush }
-        else assign_from_here(trip, members)
+        raise Error, "The driver has already started this run, so its bus cannot be changed" if members.any? { it.started_at && !it.cancelled? }
+
+        if @scope == "one" && trip.recurring? then members.each { |m| override(m, members.size) }.then { resync(trip) }
+        else
+          if !trip.recurring? || @occ.date <= trip.starts_on then change_trip(trip, members)
+          else assign_from_here(trip, members)
+          end
+          apply_to_started(members)
         end
+        bell.flush
         members.map(&:reload).tap do |runs|
           creator = BusChangeNotices::Create.new(trip:, members: runs, from_vehicle:, to_vehicle: @vehicle, scope: @scope, user: @user,
-                                                 choice: @notice_choice, notify_now: @notify_now)
+                                                 choice: @notice_choice, send_at: @send_at,
+                                                 strict: true, notify_now: @notify_now)
           @notice = creator.call
         end
       end
-      @notice = BusChangeNotices::Deliver.call(notice: @notice, as: creator.deliver_as, user: @user) || @notice.reload if creator&.deliver_as
+      @notice = BusChangeNotices::Deliver.call(ids: [ @notice.id ], as: "sent", user: @user).first || @notice.reload if @notice && creator.deliver?
       moved
     end
 
@@ -63,13 +73,36 @@ module Occurrences
         fields |= [ "operator_cost" ]
       end
       before = occ.attributes.symbolize_keys
-      occ.assign_attributes(attrs.merge(overridden_fields: fields))
+      gets_bus = occ.vehicle_id.nil? && @vehicle
+      protect_pay!(occ, attrs) if occ.starts_at <= Time.current && attrs[:vehicle_id] != occ.vehicle_id
+      occ.assign_attributes(attrs.merge(Stamps.for(occ, attrs, by: @user), overridden_fields: fields))
+      # Off its bus, a Missed run is a run with no bus again. A run with no bus the clock completed now waits for its driver:
+      # Missed / Assigned After Start, not done, until someone says it ran (V7-A2).
+      occ.assign_attributes(occ.clock_status) if occ.missed? || (gets_bus && occ.completed_via == "auto" && occ.started_at.nil?)
       occ.driver_seen_at = nil if Sync::DRIVER_SEES.any? { occ.will_save_change_to_attribute?(it) }
       occ.save!
       bell.changed(occ, before, occ.attributes.symbolize_keys)
     end
 
     def bell = @bell ||= DriverApp::RunNotifications.new
+
+    # Sync never changes a run whose start has passed, so the trip-level writes miss it: write those runs here, else the
+    # trip would say one bus and its run another.
+    def apply_to_started(members)
+      members.each do |m|
+        override(m, members.size) if m.reload.starts_at <= Time.current && !m.cancelled? && m.vehicle_id != @vehicle&.id
+      end
+    end
+
+    # A run that has started may be paid for already: its driver (old or new) and its operator.
+    def protect_pay!(occ, attrs)
+      if [ occ.driver_id, attrs[:driver_id] ].any? { DriverPayMonth.confirmed_for?(it, occ.date) }
+        raise Error, "Driver pay for #{occ.date.strftime('%B %Y')} is confirmed. Reopen it in HR, Earnings first"
+      end
+      return unless OperatorPayBatchLine.exists?(ref: "run:#{occ.id}:#{occ.date}")
+
+      raise Error, "This run is in an operator payment batch, so its bus cannot be changed"
+    end
 
     # Replacements on the new bus (Driver Away, Vehicle Down) apply to the moved runs too.
     def resync(trip)

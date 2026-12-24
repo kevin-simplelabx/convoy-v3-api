@@ -21,7 +21,7 @@ module LiveMap
   end
 
   # The run a vehicle is on at a time: started (by the driver, or its start time passed) and not ended.
-  def run_now(runs, now) = runs.find { |r| (r.started_at || r.starts_at) <= now && r.ends_at > now && r.ended_at.nil? }
+  def run_now(runs, now) = runs.find { |r| (r.started_at || r.starts_at) <= now && r.ends_at > now && r.ended_at.nil? && !r.missed_run?(now) }
 
   # The Driver app account a run's bus reports through (V6-B2): the run's driver when the bus's last report came from a phone;
   # nil for a GPS tracker, no report, or a driver with no Driver app account.

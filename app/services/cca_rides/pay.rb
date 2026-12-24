@@ -58,7 +58,7 @@ module CcaRides
       dates = @picks.map { it[:date] }.sort
       method = "Credit" unless q.total.positive?
       week = CcaRides.monday(dates.first)
-      period = q.late ? "CCA Bus · Added #{dates.uniq.map { CcaRides.label(it) }.join(', ')}" : "CCA Bus · Week of #{CcaRides.label(week)}"
+      period = q.late ? "CCA Bus | Added #{dates.uniq.map { CcaRides.label(it) }.join(', ')}" : "CCA Bus | Week of #{CcaRides.label(week)}"
       bill = SchoolBill.create!(school: @school, family: @family, kind: "cca", status: "issued", number: Finance::Numbering.next!("inv", date: @today),
                                 bill_to: @family.name, bill_to_code: @family.code, issued_on: @today, due_on: @today, issued_at: Time.current, gross: q.gross,
                                 credit_used: q.credit, subtotal: q.total, total: q.total, week_of: week, period_label: period)
@@ -66,7 +66,7 @@ module CcaRides
       @picks.group_by { it[:child_name] }.each_with_index do |(child, list), i|
         ds = list.map { it[:date] }.sort
         bill.lines.create!(child_name: child, position: i, amount: (ds.size * s.price).round(2),
-                           description: "CCA Bus · #{ds.size} #{ds.size == 1 ? 'ride' : 'rides'} × S$#{format('%.2f', s.price)} · #{ds.map { CcaRides.label(it) }.join(', ')}")
+                           description: "CCA Bus | #{ds.size} #{ds.size == 1 ? 'ride' : 'rides'} × S$#{format('%.2f', s.price)} | #{ds.map { CcaRides.label(it) }.join(', ')}")
       end
       bill.lines.create!(child_name: "Credit", description: "Rides the bus did not run", amount: -q.credit, position: 99) if q.credit.positive?
       @picks.each do |p|

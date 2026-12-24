@@ -110,5 +110,9 @@ class AppNotification < ApplicationRecord
   def icon = CATALOGUE.dig(kind, 0)
   def tone = CATALOGUE.dig(kind, 1)
   def filter_group = CATALOGUE.dig(kind, 2)
-  def chip = CATALOGUE.dig(kind, 3)
+  # "Track Bus" only when a tap has a bus to show (target live): not on the afternoon leg, not without a bus.
+  def chip
+    value = CATALOGUE.dig(kind, 3)
+    value == "track_bus" && target != "live" ? nil : value
+  end
 end

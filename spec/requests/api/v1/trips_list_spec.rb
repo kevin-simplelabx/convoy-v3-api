@@ -24,19 +24,20 @@ RSpec.describe "Trips page (run list)" do
   end
 
   before do
-    travel_to Time.zone.local(2026, 11, 2, 9, 30)
+    travel_to Time.zone.local(2026, 11, 2, 6, 0) # entered before they start, else they are Assigned After Start
     sign_in_as(user)
     trip("Done run", "07:00", "08:00", vehicle_id: d[:own].id)
     trip("Live run", "09:00", "10:00", vehicle_id: d[:managed].id)
     trip("Later run", "14:00", "15:00", vehicle_id: d[:own].id)
     trip("Open run", "16:00", "17:00")
     trip("Tomorrow run", "08:00", "09:00", vehicle_id: d[:own].id, starts_on: "2026-11-03")
+    travel_to Time.zone.local(2026, 11, 2, 9, 30)
   end
 
   it "lists runs with chip counts and the filter menus" do
     get list_api_v1_occurrences_path, params: { from: "2026-11-02", to: "2026-11-03" }
     expect(json[:data].pluck(:title)).to eq([ "Done run", "Live run", "Later run", "Open run", "Tomorrow run" ])
-    expect(json[:meta][:counts]).to eq(all: 5, unassigned: 1, assigned: 2, live: 1, completed: 1, cancelled: 0)
+    expect(json[:meta][:counts]).to eq(all: 5, unassigned: 1, assigned: 2, live: 1, completed: 0, missed: 1, after: 0, cancelled: 0)
     expect(json[:meta][:kinds]).to eq(%w[ad_hoc])
     expect(json[:meta][:operators]).to eq([ { id: d[:op].id, name: "Hup Seng", kind: "managed" } ])
 

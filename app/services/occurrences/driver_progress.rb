@@ -14,8 +14,11 @@ module Occurrences
       raise Error, "Unknown action" unless ACTIONS.include?(@action)
       raise Error, "This run is #{@occ.status}" if LiveMap::NOT_DRIVEN.include?(@occ.status)
       raise Error, "This run has ended" if @occ.ended_at
+      raise Error, "This run was missed" if @occ.missed? && @action == "end"
 
       if @action == "start"
+        # Started in time on the phone, sent after the job marked it missed (offline): it is on the road after all.
+        @occ.assign_attributes(status: "scheduled", missed_at: nil) if @occ.missed?
         @occ.update!(started_at: @at, **punctuality) unless @occ.started_at
       else
         @occ.update!(started_at: @occ.started_at || @at, ended_at: @at)

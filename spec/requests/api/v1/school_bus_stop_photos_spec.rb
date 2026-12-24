@@ -90,7 +90,7 @@ RSpec.describe "School Bus stop photo requests" do
     get api_v1_stop_photo_requests_path, params: { status: "review" }
     expect(json[:data].map { it[:id] }).to eq([ id ])
     post reopen_api_v1_stop_photo_request_path(id)
-    expect(json.dig(:error, :message)).to eq("Already at the max photos. Raise the max or reject some first")
+    expect(json.dig(:error, :message)).to eq("Already at the max photos. Raise the max or decline some first")
     post submissions_api_v1_stop_photo_request_path(id), params: { photos: [ photo.() ], submitted_by_name: "Kumar", role: "driver" }
     expect(json.dig(:error, :message)).to eq("This request is closed")
   end

@@ -16,7 +16,7 @@ module Bookings
     def call
       out = @trip.points.select { |p| p.leg == "out" }.sort_by(&:position)
       {
-        "Date" => @date&.strftime("%d/%m/%Y"), "Trip type" => @trip.kind_name, "Pick-up time" => @trip.start_time_hm,
+        "Date" => Company.date_text(@date), "Trip type" => @trip.kind_name, "Pick-up time" => @trip.start_time_hm,
         "Return time" => @trip.return_time_hm, "Hours" => @trip.hours&.to_d&.to_s("F"), "Pick-up" => out.first&.name,
         "Drop-off" => (out.last&.name if out.size > 1), "Stops" => out[1...-1].to_a.map(&:name).join(", "),
         "Flight" => @trip.flight_number, "Passengers" => @trip.pax.to_s, "Luggage" => luggage, "Vehicles" => vehicles

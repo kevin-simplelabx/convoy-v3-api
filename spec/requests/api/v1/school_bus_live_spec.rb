@@ -91,7 +91,7 @@ RSpec.describe "School Bus Live Ops" do
     expect(d).to include(label: "AM 1", session: "am", bus: { plate: "PD6604E", type: "40-seater", bus_type: "LARGE_40", bus_type_label: "40-seater", seats: 40, operator: "Own fleet" }, on_board: 1)
     expect(d[:alert]).to include(kind: "late", tone: "danger")
     expect(d[:methods]).to eq(tick: 0, qr: 1, card: 0, palm: 0)
-    expect(d[:crew]).to eq([ { role: "Driver", name: "Kumar", phone: "+6591234567", photo: nil }, { role: "Bus Attendant", name: "Mdm Rosnah", phone: "+6591112233", photo: nil } ])
+    expect(d[:crew]).to eq([ { role: "Driver", name: "Kumar", phone: "+6591234567", photo: nil }, { role: "Bus Attendant", name: "Mdm Rosnah", phone: "+65 9111 2233", photo: nil } ])
     expect(d[:log].pluck(:text)).to eq([ "1 student boarded at Blk 101 Bedok North", "Child 2 not at stop. Marked by Mdm Rosnah",
                                          "Arrived at Blk 101 Bedok North", "Trip started" ])
     first, second = d[:stops]

@@ -88,6 +88,7 @@ class Vehicle < ApplicationRecord
   has_one :live_position, class_name: "VehicleLivePosition", dependent: :delete
   has_many :handovers, class_name: "VehicleHandover", dependent: :restrict_with_error
 
+  normalizes :driver_phone, with: PhoneNormalizer::FREE
   normalizes :plate, with: ->(v) { v.to_s.gsub(/\s+/, "").upcase }
   normalizes :chassis_number, :engine_number, with: ->(v) { v.to_s.strip.upcase.presence }
   normalizes :fuel_type, with: ->(v) { v.presence }
@@ -99,9 +100,12 @@ class Vehicle < ApplicationRecord
   validates :ownership_type, inclusion: { in: OWNERSHIP_TYPES }
   validate :rental_only_for_own_bus
   validate :operator_same_company
+  validate :unnamed_company_has_one_bus, if: :operator_id_changed?
   validate :dates_readable
   validate :plate_picked, on: :update
   validate :vehicle_type_offered, if: :vehicle_type_id_changed?
+
+  after_update :rename_unnamed_company, if: -> { saved_change_to_plate? && operator&.name_unknown? }
 
   OWNERSHIP_SQL = {
     "own" => "vehicles.operator_id IS NULL",
@@ -239,6 +243,14 @@ class Vehicle < ApplicationRecord
 
     errors.add(:vehicle_type, "is turned off for your company. Turn it on in Vehicle Types first") unless vehicle_type.enabled_for?(company)
   end
+
+  def unnamed_company_has_one_bus
+    return unless operator&.name_unknown? && self.class.kept.where(operator_id:).where.not(id:).exists?
+
+    errors.add(:operator_id, "is the record of another bus. Name that company first")
+  end
+
+  def rename_unnamed_company = operator.update!(name: Operator.unknown_name(plate))
 
   def operator_same_company
     errors.add(:operator, "is not one of your operators") if operator && operator.company_id != company_id

@@ -32,12 +32,12 @@ RSpec.describe "School Bus academic years" do
     expect(json.dig(:error, :message)).to eq("Pick at least one operating day")
     put calendar_api_v1_academic_year_path(year[:id]), params: { structure: "term", period_count: 4, operating_days: [ 1, 2, 3, 4, 5 ],
                                                                 terms: terms[0, 3] + [ { starts_on: "2027-09-13", ends_on: "2028-01-05" } ] }
-    expect(json.dig(:error, :message)).to eq("Term 4 must be inside AY 2027 (1 Jan 2027 to 31 Dec 2027)")
+    expect(json.dig(:error, :message)).to eq("Term 4 must be inside AY 2027 (01/01/2027 to 31/12/2027)")
 
     put calendar_api_v1_academic_year_path(year[:id]), params: { structure: "term", period_count: 4, operating_days: [ 1, 2, 3, 4, 5 ],
                                                                 cca_same_as_terms: false,
                                                                 terms: terms.map { |t| t.merge(cca_starts_on: t[:starts_on], cca_ends_on: "2028-01-05") } }
-    expect(json.dig(:error, :message)).to eq("Term 1 CCA / ASA must be inside AY 2027 (1 Jan 2027 to 31 Dec 2027)")
+    expect(json.dig(:error, :message)).to eq("Term 1 CCA / ASA must be inside AY 2027 (01/01/2027 to 31/12/2027)")
     put calendar_api_v1_academic_year_path(year[:id]), params: { structure: "term", period_count: 4, operating_days: [ 1, 2, 3, 4, 5 ],
                                                                 cca_same_as_terms: true, terms: }
     d = json[:data]

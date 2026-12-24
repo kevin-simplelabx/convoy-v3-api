@@ -7,7 +7,7 @@
 # Keys: "trip:<trip_id>:run:<trip_run_id|0>:slot:<n>" and "route:<school_route_id>" (they follow a trip, not a date).
 module FleetPlan
   class Live < ApplicationService
-    TRIP_INCLUDES = [ *Occurrences::Sync::TRIP_INCLUDES, :stops, :client, :client_end_customer, :company ].freeze # company: end dates by run count
+    TRIP_INCLUDES = [ *Occurrences::Sync::TRIP_INCLUDES, :stops, :client, { parties: :client }, :company ].freeze # company: end dates by run count
     ROUTE_INCLUDES = [ :vehicle_changes, { plan: :school }, :stops, :attendant ].freeze # no replacements: not Live
 
     # row: the generator's row on the date. today_only: the stored run is on another bus that day (today_vehicle_id, nil = none).

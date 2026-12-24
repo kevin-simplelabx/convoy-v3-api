@@ -15,12 +15,15 @@ module DriverApp
       vehicle = occ.vehicle
       mine = Runs.mine?(occ, @member)
       status = Runs.status(occ, @member)
+      kind = Runs.kind(occ)
+      repeat = Runs.repeat(occ.trip)
       {
         id: occ.id, date: occ.date, start_time: occ.start_time_hm, end_time: occ.end_time_hm, starts_at: occ.starts_at, ends_at: occ.ends_at,
         trip_label: occ.trip_label, title: occ.school_route&.title || occ.trip&.title, label: occ.school_route&.label || occ.trip&.label,
-        kind: Runs.kind(occ), kind_label: Runs::KIND_LABELS[Runs.kind(occ)], direction: Runs.direction(occ), client: Runs.client(occ),
+        kind:, kind_label: Runs.kind_label(kind, repeat), repeat:, direction: Runs.direction(occ), client: Runs.client(occ),
         status:, status_label: Runs::STATUS_LABELS[status], seen: occ.driver_seen_at.present? || !mine,
-        started_at: occ.started_at, ended_at: occ.ended_at, gps_off_at: occ.gps_off_at, early_min: occ.early_min, late_min: occ.late_min, driver_end: driver_end(occ),
+        assigned_at: (occ.driver_assigned_at if mine), assigned_after_start: Runs.assigned_after_start?(occ, @member),
+        started_at: occ.started_at, ended_at: occ.finished_at, office_done: office_done(occ), gps_off_at: occ.gps_off_at, early_min: occ.early_min, late_min: occ.late_min, driver_end: driver_end(occ),
         points_count: points.size, first_point: points.first&.dig(:name), last_point: points.last&.dig(:name),
         standby: Runs.standby(occ, points: planned), expected_pax: expected(occ), requires: Runs.requires(occ), contractor: Runs.contractor(occ), partner_app: Runs.partner_app(occ), vehicle: vehicle && { id: vehicle.id, plate: vehicle.plate },
         replaced_by: (status == "replaced" ? replaced_by(occ) : nil), dry_run: DryRun.info(occ), time_change: Runs.time_change(occ)
@@ -52,6 +55,11 @@ module DriverApp
         routes.empty? ? {} : SchoolRiderAbsence.where(school_id: routes.map { it.school_route.plan.school_id }.uniq, date: routes.map(&:date).uniq)
                                                .group_by { [ it.school_id, it.date ] }
       end
+    end
+
+    # Marked completed by the office (V7-A3): who and when.
+    def office_done(occ)
+      { by: occ.ended_by&.name, at: occ.ended_at } if occ.office_done?
     end
 
     # How the driver ended the run: completed, forced (Force End Trip) or skipped (Skip Trip, maybe before the start).

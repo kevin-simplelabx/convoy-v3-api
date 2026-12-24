@@ -90,7 +90,7 @@ class BookingTrip < ApplicationRecord
   LOCKED = %w[approved rejected cancelled].freeze
   APPROVAL_HOW = [ "Phone", "Email", "WhatsApp", "In person" ].freeze
   STATUS_LABELS = { "pending" => "Ready for Approval", "awaiting_ack" => "Pending Client Acknowledgement",
-                    "awaiting_client" => "Awaiting Client Approval", "approved" => "Approved", "rejected" => "Rejected",
+                    "awaiting_client" => "Awaiting Client Approval", "approved" => "Approved", "rejected" => "Declined",
                     "cancelled" => "Cancelled" }.freeze
 
   include AASM
@@ -108,6 +108,8 @@ class BookingTrip < ApplicationRecord
   belongs_to :rejected_by, class_name: "User", optional: true
   include ActorStamp
   actor_stamp :acknowledged, :rejected
+
+  normalizes :contact_phone, with: PhoneNormalizer::FREE
 
   enum :kind, KIND_NAMES.keys.index_by(&:itself), validate: true
   # pending (Ready for Approval) → approved | rejected. Edits by the company → awaiting_ack until the client acknowledges
@@ -150,11 +152,12 @@ class BookingTrip < ApplicationRecord
   def out_points = points.select { |p| p.leg == "out" }.sort_by(&:position)
 
   # The way back: its own points once changed, else the way there reversed (pick-up and drop-off swapped).
-  # It always starts where the way there ends.
+  # It always starts where the way there ends. The reversed way keeps no pins (the prototype draws a way-back path only
+  # when the way back has its own points).
   def back_points
     own = points.select { |p| p.leg == "back" }.sort_by(&:position)
     out = out_points
-    list = own.size >= 2 ? own : out.reverse.map { |p| p.dup.tap { |b| b.use = BookingTripPoint.flip(p.use) } }
+    list = own.size >= 2 ? own : out.reverse.map { |p| p.dup.tap { |b| b.use = BookingTripPoint.flip(p.use); b.path_after = [] } }
     return list if list.empty?
 
     list.first.assign_attributes(out.last.slice(:name, :address, :lat, :lng)) if out.any?

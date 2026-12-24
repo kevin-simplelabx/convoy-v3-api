@@ -257,7 +257,7 @@ hand, mobile `8` or `9` + 7 digits): the API never searches Convoy users.
 
 - `on_convoy: true` → gets an in-app invite; ask for the Relationship (required). `false` → gets the link instead.
 - `in_household: true` → already invited, asked, or in the Family: show disabled.
-- `valid: false` → not a Singapore mobile (`phone` is `null`).
+- `valid: false` → not a mobile number (`phone` is `null`). Any country with its code; without a code, a Singapore mobile.
 
 **Send: `POST /app/household/invites`** `{ "contacts": [ { "name": "David Tan", "phone": "9177 3301", "relationship": "Father" }, { "name": "Tan Mei Ling", "phone": "9650 1187" } ] }` →
 `201`

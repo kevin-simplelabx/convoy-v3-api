@@ -34,7 +34,7 @@ module ConvoyApp
 
       def detail
         card.merge(
-          company: { name: @account.tc, ops_phone: @account.company.ops_phone }, account: @account.key,
+          company: { name: @account.tc, ops_phone: PhoneNormalizer.display(@account.company.ops_phone) }, account: @account.key,
           banner:, days: days, trips: @b.days.flat_map { |d| d.trips.map { trip_json(it) } },
           rows:, total: { label: total_label, amount: amount }, timeline:, actions:, short_notice: short_notice?,
           # Payment status row (V3 F2): the same labels as Convoy OS; personal bookings Paid / Released.
@@ -100,15 +100,15 @@ module ConvoyApp
         when "ongoing"
           live = @b.trips.find { it.date == @today && @runs.live?(it) }
           runs = live ? @runs.out(live) : []
-          "Under way today · #{runs.count { here?(it) }} of #{runs.size} buses at the pick-up"
+          "Under way today | #{runs.count { here?(it) }} of #{runs.size} buses at the pick-up"
         when "changed" then replied? ? "You replied. #{tc} is sending another option" : "Changes from #{tc} waiting for your acceptance"
         when "pending"
-          if @me && payment then "#{Bookings.money(payment.charged)} paid by #{payment.method_label} · #{tc} to confirm"
+          if @me && payment then "#{Bookings.money(payment.charged)} paid by #{payment.method_label} | #{tc} to confirm"
           elsif (names = approver_names) && @b.approval&.waiting? then "With #{names} for approval"
-          else "Sent to #{tc} · waiting for confirmation"
+          else "Sent to #{tc} | waiting for confirmation"
           end
-        when "approved" then "Approved · #{tc} to confirm"
-        when "cxreq" then "Cancellation sent · #{tc} confirms it"
+        when "approved" then "Approved | #{tc} to confirm"
+        when "cxreq" then "Cancellation sent | #{tc} confirms it"
         else
           gone = @b.trips.count(&:cancelled?)
           past = %w[completed cancelled rejected].include?(@status)
@@ -172,10 +172,10 @@ module ConvoyApp
           flight_number: t.flight_number, terminal: t.terminal, airport_direction: t.airport_direction,
           vehicles: t.vehicles.map { { vehicle_type_id: it.vehicle_type_id, name: it.vehicle_type.name, seats: it.vehicle_type.seats, count: it.count } },
           vehicles_text: t.vehicles.map { "#{it.count} × #{it.vehicle_type.name}" }.join(", "), note: t.note,
-          contact: { name: t.contact_name, phone: t.contact_phone },
+          contact: { name: t.contact_name, phone: PhoneNormalizer.display(t.contact_phone) },
           status: st, status_label: Status::TRIP_LABELS[st], tone: Status::TRIP_TONES[st],
-          points: out.each_with_index.map { |p, i| { name: p.name, address: p.address, lat: p.lat&.to_f, lng: p.lng&.to_f, note: p.note, time: (t.start_time_hm if i.zero?) } },
-          back_points: (t.two_way? && t.own_way_back? ? t.back_points.map { { name: it.name, address: it.address, note: it.note } } : nil),
+          points: out.each_with_index.map { |p, i| { name: p.name, address: p.address, lat: p.lat&.to_f, lng: p.lng&.to_f, note: p.note, vias: p.vias, time: (t.start_time_hm if i.zero?) } },
+          back_points: (t.two_way? && t.own_way_back? ? t.back_points.map { { name: it.name, address: it.address, lat: it.lat&.to_f, lng: it.lng&.to_f, note: it.note, vias: it.vias } } : nil),
           return_text: t.two_way? ? "Return leaves #{out.last&.name} at #{t.return_time_hm}" : nil,
           estimate: t.estimate_amount, buses: buses(t, st), no_bus_text: no_bus_text(t, st), track: st == "live" }
       end
@@ -188,7 +188,7 @@ module ConvoyApp
         runs = @runs.out(t)
         runs.map.with_index(1) do |o, n|
           info = o.decorate.customer_driver_info
-          { n:, occurrence_id: o.id, plate: o.vehicle&.plate, desc: o.vehicle && [ [ o.vehicle.make, o.vehicle.model ].compact.join(" ").presence, ("#{o.vehicle.seats} seats" if o.vehicle.seats) ].compact.join(" · "),
+          { n:, occurrence_id: o.id, plate: o.vehicle&.plate, desc: o.vehicle && [ [ o.vehicle.make, o.vehicle.model ].compact.join(" ").presence, ("#{o.vehicle.seats} seats" if o.vehicle.seats) ].compact.join(" | "),
             driver: info && { name: info[:name], photo: info[:photo] } }.merge(%w[done cancelled].include?(st) ? { state: nil, state_text: nil } : Track.state(o, @now))
         end
       end
@@ -203,20 +203,20 @@ module ConvoyApp
       def rows
         booker = @b.created_by_client_user&.name || @b.created_by_name || @b.coordinator_name
         first = @b.trips.min_by { [ it.date, it.start_time ] }
-        list = [ { key: "requested_by", label: "Requested by", value: @me ? "#{booker} · personal" : booker },
-                 { key: "contact", label: "Contact on the day", value: [ first&.contact_name, first&.contact_phone ].compact_blank.join(" · ").presence || booker } ]
+        list = [ { key: "requested_by", label: "Requested by", value: @me ? "#{booker} | personal" : booker },
+                 { key: "contact", label: "Contact on the day", value: [ first&.contact_name, PhoneNormalizer.display(first&.contact_phone) ].compact_blank.join(" | ").presence || booker } ]
         if @me
           list << { key: "payment", label: "Payment", value: payment ? "#{Bookings.money(payment.charged)} paid by #{payment.method_label}" : nil }
         else
           list << { key: "approver", label: "Approver", value: approver_names || "No approval needed" }
-          list << { key: "bill_to", label: "Bill to", value: @b.bill_fund ? "#{@b.client.name} · #{@b.bill_fund.name}" : @b.client.bill_name }
+          list << { key: "bill_to", label: "Bill to", value: @b.bill_fund ? "#{@b.client.name} | #{@b.bill_fund.name}" : @b.client.bill_name }
           list << { key: "payment", label: "Payment", value: "Invoiced after the trip" }
         end
         list << { key: "po", label: "PO", value: @b.po_number } if @b.po_number.present?
         list << { key: "copied_from", label: "Copied from", value: @b.copied_from.number } if @b.copied_from
         list << { key: "vehicles", label: "Vehicles", value: buses_count.to_s }
-        cancel_parts.each { list << { key: "cancel", label: it[:status] == "done" ? "Cancelled" : "Cancel requested", value: "#{it[:label]} · #{it[:fee_text]}" } }
-        list << { key: "receipt", label: "Receipt For", value: [ @b.receipt_name, (@b.receipt_uen && "UEN #{@b.receipt_uen}"), @b.receipt_address ].compact.join(" · ") } if @b.receipt_name
+        cancel_parts.each { list << { key: "cancel", label: it[:status] == "done" ? "Cancelled" : "Cancel requested", value: "#{it[:label]} | #{it[:fee_text]}" } }
+        list << { key: "receipt", label: "Receipt For", value: [ @b.receipt_name, (@b.receipt_uen && "UEN #{@b.receipt_uen}"), @b.receipt_address ].compact.join(" | ") } if @b.receipt_name
         list << { key: "notes", label: "Notes", value: @b.notes } if @b.notes.present?
         list
       end
@@ -225,7 +225,7 @@ module ConvoyApp
       # cancellation fee incl. GST, then a refund (paid) or "on the next invoice" (school / company).
       def cancel_parts
         @b.cancellations.select { it.open? || it.is_cancellation? }.map do |r|
-          label = if r.for_trip? then "#{r.booking_trip.kind_name} · #{r.booking_trip.date.strftime('%a %-d %b')}"
+          label = if r.for_trip? then "#{r.booking_trip.kind_name} | #{r.booking_trip.date.strftime('%a %-d %b')}"
           elsif r.for_day? then r.booking_day.date.strftime("%a %-d %b")
           else "Whole Booking"
           end
@@ -252,7 +252,7 @@ module ConvoyApp
         else @status == "approved" ? 2 : 1
         end
         sent = "Sent #{@b.created_at.strftime('%a %-d %b')} by #{@me ? 'you' : (@b.created_by_client_user&.name || @b.coordinator_name)}"
-        day = "Plates and drivers shared the day before · live tracking"
+        day = "Plates and drivers shared the day before | live tracking"
         names = [ "Requested", @me ? "Paid" : "School approval", "Provider confirmation", "On the day", @me ? "Receipt" : "Invoiced" ]
         metas = [ sent,
                   @me ? (payment ? "#{Bookings.money(payment.charged)} by #{payment.method_label}" : "When you book") : approval_meta(stage),

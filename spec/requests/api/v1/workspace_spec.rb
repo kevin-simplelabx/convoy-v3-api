@@ -31,7 +31,7 @@ RSpec.describe "Workspace (Convoy OS WebSocket)" do
   def hold!(user, key = run_key, scope: "scheduler") = Workspace::Holds.take(company.id, scope, key, user.id)
 
   def move(vehicle, lock_version: t { occ.lock_version })
-    post "/api/v1/occurrences/#{occ.id}/move", params: { vehicle_id: vehicle.id, scope: "one", lock_version:, notice: "skip" }, as: :json
+    post "/api/v1/occurrences/#{occ.id}/move", params: { vehicle_id: vehicle.id, scope: "one", lock_version:, notice: "dont_send" }, as: :json
   end
 
   describe "POST /cable_ticket" do
@@ -87,7 +87,7 @@ RSpec.describe "Workspace (Convoy OS WebSocket)" do
       hold!(colleague, "t#{f[:trip].id}|2026-12-17|0|1|1")
       travel 11.seconds
       post "/api/v1/occurrences/#{t { TripOccurrence.find_by!(trip_id: f[:trip].id, date: Date.new(2026, 12, 17), part: 1) }.id}/move",
-           params: { vehicle_id: f[:pd1].id, scope: "one", notice: "skip" }, as: :json
+           params: { vehicle_id: f[:pd1].id, scope: "one", notice: "dont_send" }, as: :json
       expect(response).to have_http_status(:ok), json.inspect
     end
 

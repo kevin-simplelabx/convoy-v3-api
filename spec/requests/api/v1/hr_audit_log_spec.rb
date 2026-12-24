@@ -28,7 +28,7 @@ RSpec.describe "HR audit log" do
     mine = json[:data].reject { |e| e[:action] == "create" && e[:item] != "driver_assignment" }
     expect(mine.map { |e| [ e[:action], e[:item], e[:name], e[:details] ] }).to eq([
       [ "award", "points", "Eric Pang", "Awarded 20 points: Good conduct" ],
-      [ "create", "driver_assignment", "Eric Pang", "Assigned a scheme from 1 Nov 2026" ],
+      [ "create", "driver_assignment", "Eric Pang", "Assigned a scheme from 01/11/2026" ],
       [ "unlock", "rate_plan", "Standard", nil ],
       [ "lock", "rate_plan", "Standard", nil ]
     ])
@@ -40,5 +40,43 @@ RSpec.describe "HR audit log" do
     expect(json[:data].size).to eq(1)
     get api_v1_pay_audit_log_path, params: { q: "conduct" }
     expect(json[:data].pluck(:action)).to eq([ "award" ])
+  end
+
+  it "pages the entries, searches stored values and answers nothing for an unknown item" do
+    within_tenant(company) { PayRatePlan.create!(name: "Weekend", description: "Night rates") }
+    post api_v1_pay_points_driver_path(data[:eric]), params: { kind: "award", points: 20, reason: "Good conduct" }, as: :json
+
+    get api_v1_pay_audit_log_path, params: { limit: 1, page: 2 }
+    expect(json[:meta]).to include(page: 2, limit: 1)
+    expect(json[:meta][:count]).to eq(json[:meta][:pages])
+    expect(json[:data].size).to eq(1)
+
+    search = lambda do |q, **params|
+      get api_v1_pay_audit_log_path, params: { q:, **params }
+      json[:data].pluck(:item)
+    end
+    expect(search.("night rates")).to eq([ "rate_plan" ])                        # a changed value
+    expect(search.("eric pang")).to eq([ "points" ])                             # the driver's name
+    expect(search.("Basic + Trips", item: "pay_scheme")).to eq([ "pay_scheme" ]) # the record's name
+    expect(search.("olivia")).to include("points")                               # who
+    expect(search.("conduct", action_type: "award")).to eq([ "points" ])         # the comment
+    expect(search.("conduct", action_type: "lock")).to eq([])
+    expect(search.("updated_at")).to eq([])                                      # keys are not searched
+
+    # the action filter says in SQL what each entry says
+    post lock_api_v1_pay_rate_plan_path(data[:plan])
+    post unlock_api_v1_pay_rate_plan_path(data[:plan])
+    post api_v1_pay_points_driver_path(data[:eric]), params: { kind: "deduct", points: 5, reason: "Late" }, as: :json
+    get api_v1_pay_audit_log_path
+    all = json[:data]
+    Pay::AuditLog::ACTIONS.each do |action|
+      get api_v1_pay_audit_log_path, params: { action_type: action }
+      expect(json[:data].pluck(:id)).to eq(all.select { it[:action] == action }.pluck(:id)), action
+    end
+
+    get api_v1_pay_audit_log_path, params: { item: "xyz" }
+    expect(response).to have_http_status(:ok)
+    expect(json[:data]).to eq([])
+    expect(json[:meta]).to include(count: 0)
   end
 end

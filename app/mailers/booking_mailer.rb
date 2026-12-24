@@ -59,7 +59,34 @@ class BookingMailer < ApplicationMailer
     designed_mail to: user.email, company: row.booking.company
   end
 
+  # E16 (V7-E2, interim design): a copy of a Public Booking Form request to the person who sent it. Prices are the
+  # estimate as the page showed it (rate card amounts), only when the form shows the estimate.
+  def public_request(booking)
+    company = booking.company.decorate.display_name
+    show = PublicBookingForm.find_by(company_id: booking.company_id)&.show_estimate
+    trips = booking.trips.includes(:day, :points, vehicles: :vehicle_type).sort_by { [ it.date, it.start_time, it.position ] }
+    priced = trips.select { show && it.estimate_amount.to_d.positive? }
+    @name = booking.coordinator_name
+    @company = company
+    @booking_ref = booking.number
+    @trips = trips.map { public_trip(it, priced.include?(it)) }
+    @estimate = (MailFormat.money(priced.sum(&:estimate_amount)) if priced.any?)
+    @price_note = if priced.any? then "#{'Not every trip has a price yet. ' if priced.size < trips.size}This is an estimate. #{company} confirms the final price before the trip."
+    else "#{company} confirms the price when they reply."
+    end
+    designed_mail to: booking.coordinator_email, company: booking.company
+  end
+
   private
+
+  def public_trip(trip, priced)
+    points = trip.out_points
+    route = [ points.first&.name, (points.last&.name unless trip.disposal?) ].compact.join(" to ")
+    route = "#{route} (#{trip.hours.to_d.to_s('F').delete_suffix('.0')} hours)" if trip.disposal?
+    { trip_date: MailFormat.date(trip.date), pickup_time: [ Clock.hm(trip.start_time), ("back #{Clock.hm(trip.return_time)}" if trip.two_way?) ].compact.join(", "),
+      route:, vehicles: trip.vehicles.map { "#{it.count} x #{it.vehicle_type.name}" }.join(", "),
+      price: (MailFormat.money(trip.estimate_amount) if priced).to_s }
+  end
 
   def trip_fields(trip)
     points = trip.out_points

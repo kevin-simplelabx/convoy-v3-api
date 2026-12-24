@@ -15,7 +15,7 @@ module FleetPlan
 
     def call
       p = @record
-      client_id = p.client_id || (p.client_name && Client.kept.where.not(kind: "individual").where("lower(name) = ?", p.client_name.downcase).pick(:id))
+      client_id = p.client_id || (p.client_name && Client.kept.managed.where.not(kind: "individual").where("lower(name) = ?", p.client_name.downcase).pick(:id))
       days = p.days.presence || WEEKDAYS
       trip = {
         kind: p.kind, title: p.title, client_id:, starts_on: @date, start_time: p.start_time_hm, end_time: p.end_time_hm,

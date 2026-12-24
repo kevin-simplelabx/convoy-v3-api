@@ -1,6 +1,6 @@
 # A driver's runs in the Convoy Driver app: the company's runs (trip_occurrences, within the horizon) the membership
 # drives, plus those a replacement took from them (shown as Replaced). Status and kind in the app's words
-# (decided 26/10/2026): Scheduled, On the Way, Started, Ended, Skipped, Replaced, Cancelled.
+# (decided 26/10/2026): Scheduled, On the Way, Started, Ended, Missed, Assigned After Start, Skipped, Replaced, Cancelled.
 module DriverApp
   module Runs
     # Not shown: removed by a change of plan, or a day the calendar skips.
@@ -9,13 +9,13 @@ module DriverApp
               "airport_transfer" => "airport", "ad_hoc" => "adhoc", "dry_run" => "dry_run" }.freeze
     KIND_LABELS = { "school" => "School Bus", "school_run" => "School Run", "shuttle" => "Shuttle", "disposal" => "Disposal",
                     "airport" => "Airport Transfer", "adhoc" => "Ad Hoc", "dry_run" => "Dry Run" }.freeze
-    STATUS_LABELS = { "scheduled" => "Scheduled", "on_the_way" => "On the Way", "started" => "Started", "ended" => "Ended",
-                      "replaced" => "Replaced", "skipped" => "Skipped", "cancelled" => "Cancelled" }.freeze
-    INCLUDES = [ :client, :vehicle, :original_vehicle, :driver, :operator_driver, :stop_events, :replacement, { trip_run: :times }, { time_change: :changed_by },
-                 { trip: [ :client, :partner_app, :dry_run, { stops: :photos }, :route_vias, :standby ] }, { school_route: [ { stops: [ :riders, :stop_point, { stop: :points } ] }, { plan: :school } ] } ].freeze
+    STATUS_LABELS = { "scheduled" => "Scheduled", "on_the_way" => "On the Way", "started" => "Started", "ended" => "Ended", "missed" => "Missed",
+                      "after" => "Assigned After Start", "replaced" => "Replaced", "skipped" => "Skipped", "cancelled" => "Cancelled" }.freeze
+    INCLUDES = [ :client, :vehicle, :original_vehicle, :driver, :operator_driver, :stop_events, :replacement, { trip_run: :times }, { time_change: :changed_by }, :ended_by,
+                 { trip: [ :client, :partner_app, :dry_run, { stops: :photos }, :standby ] }, { school_route: [ { stops: [ :riders, :stop_point, { stop: :points } ] }, { plan: :school } ] } ].freeze
 
     DETAIL_INCLUDES = [ *INCLUDES, :passenger_marks, :driver_report, { disposal: %i[runs extensions] },
-                        { trip: [ :client, :partner_app, :route_vias, :attachments, { dry_run: %i[photos stop_results] }, { stops: :photos }, { standby: :photos }, { booking_trip: { booking: :days } } ] },
+                        { trip: [ :client, :partner_app, :attachments, { dry_run: %i[photos stop_results] }, { stops: :photos }, { standby: :photos }, { booking_trip: { booking: :days } } ] },
                         { school_route: [ :attendant, { plan: { school: :client } } ] } ].freeze
 
     module_function
@@ -68,16 +68,49 @@ module DriverApp
 
     def mine?(occ, member) = (member.is_a?(OperatorDriver) ? occ.operator_driver_id : occ.driver_id) == member.id
 
-    # OccurrenceCompleteJob completes every run past its end (OS pay, invoices, reports): one never started in the app
-    # is over (ended, started_at null); one on the road stays drivable until the driver ends it (ended_at).
-    def not_driven?(occ) = occ.completed? && occ.started_at.nil? && occ.ended_at.nil?
+    # Not started in time: the start is refused (trip_missed), School Bus runs included until the job ends them.
+    def missed?(occ, now = Time.current) = occ.missed? || (occ.started_at.nil? && occ.start_closes_at <= now)
+
+    # Assigned After Start in the driver's words: this driver got the run after its start (a swap to another driver counts),
+    # so a missed one is not held against them. Scheduler runs only.
+    def assigned_after_start?(occ, member)
+      occ.trip_id.present? && mine?(occ, member) && occ.driver_assigned_at.present? && occ.driver_assigned_at > occ.starts_at
+    end
+
+    # OccurrenceCompleteJob completes the runs past their end (OS pay, invoices, reports): a School Bus run never started in the app
+    # is over (completed_via auto, started_at null); one on the road stays drivable until the driver ends it (ended_at).
+    def not_driven?(occ) = occ.completed_via == "auto" && occ.started_at.nil?
 
     def kind(occ) = KINDS.fetch(occ.kind, "adhoc")
+
+    # Ad Hoc = runs once, Recurring = more than once; every other kind keeps its own name.
+    def kind_label(kind, repeat) = kind == "adhoc" && repeat ? "Recurring" : KIND_LABELS[kind]
+
+    # A trip that runs more than once: from, until (nil = no end date), days 1 (Mon) .. 7 (Sun). School Bus routes: nil.
+    def repeat(trip)
+      return unless trip&.recurring? && trip.last_date != trip.starts_on
+
+      { from: trip.starts_on, until: trip.last_date, days: trip.days.map { it.zero? ? 7 : it }.sort }
+    end
+
+    # "Every weekday | no end date"
+    def repeat_text(repeat, company)
+      days = case repeat[:days]
+      when [ 1, 2, 3, 4, 5 ] then "Every weekday"
+      when [ 1, 2, 3, 4, 5, 6, 7 ] then "Every day"
+      else repeat[:days].map { Date::ABBR_DAYNAMES[it % 7] }.join(", ")
+      end
+      "#{days} | #{repeat[:until] ? "until #{date_text(repeat[:until], company)}" : 'no end date'}"
+    end
+
+    # "Tue 22/12/2026", in the company's date format.
+    def date_text(date, company) = "#{date.strftime('%a')} #{company.format_date(date)}"
 
     def status(occ, member)
       if occ.cancelled? then occ.driver_end == "skipped" ? "skipped" : "cancelled"
       elsif !mine?(occ, member) then "replaced"
       elsif occ.ended_at || not_driven?(occ) then "ended"
+      elsif missed?(occ) then assigned_after_start?(occ, member) ? "after" : "missed"
       elsif occ.started_at then occ.stop_events.any?(&:departed_at) ? "started" : "on_the_way"
       else "scheduled"
       end

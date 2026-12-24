@@ -123,7 +123,7 @@ Send only what changed (JSON). Everything saves together or nothing does.
             "target": "7500.0", "stretch": "9000.0", "stretch_pct": "20.0",
             "fixed": { "total": "3416.67", "own": false, "band": "s",
                        "parts": [ { "key": "instalment", "label": "Instalment", "amount": "3200.0", "source": "standard", "reason": "not_enough_records",
-                                    "band": "s", "window_months": 3, "note": "Standard for up to 15 seats · not enough records yet" },
+                                    "band": "s", "window_months": 3, "note": "Standard for up to 15 seats | not enough records yet" },
                                   { "key": "insurance", "label": "Insurance", "amount": "150.0", "source": "records", "reason": null,
                                     "band": "s", "window_months": 12, "note": "From this bus's records, last 12 months a month" },
                                   { "key": "road_tax", "label": "Road tax", "amount": "50.0", "source": "standard", "reason": "records_off", "...": "..." } ] },
@@ -131,7 +131,7 @@ Send only what changed (JSON). Everything saves together or nothing does.
               "energy": { "energy_type": "diesel", "rate": "0.3012", "source": "records", "reason": null, "band": "s", "km_window": 7889,
                           "fills": 24, "window_days": 90, "note": "from this bus's fuel log, 7,889 km in 90 days" },
               "maintenance": { "rate": "0.08", "source": "standard", "reason": "not_enough_records", "band": "s", "km_window": null,
-                               "visits": null, "window_days": 182, "note": "diesel standard for up to 15 seats · not enough records yet" } },
+                               "visits": null, "window_days": 182, "note": "diesel standard for up to 15 seats | not enough records yet" } },
             "records_summary": { "from_records": 2, "lines": 5 },
             "can_edit": true } }
 ```
@@ -271,7 +271,7 @@ Every fixed part, the energy line and the maintenance line of a bus (the board's
 | `band` | The size band whose standard applies (`s` / `m` / `b`), for "Standard for 16–35 seats" |
 | `window_months` / `window_days` | The records window: 3 or 12 months for fixed lines, 90 days for energy, 182 for maintenance |
 | `km_window` | Energy and maintenance from records: km driven in the window ("7,889 km in 90 days") |
-| `note` | The prototype's line text, ready to show: "Standard for 16–35 seats · not enough records yet", "From this bus's records, last 3 months a month", "Rental agreement", "Set in Goals for PD3318K", "2,254 km × S$0.44/km · from this bus's fuel log, 9,299 km in 90 days", "2,254 km × S$0.12/km · diesel standard for 16–35 seats · Use records is off" |
+| `note` | The prototype's line text, ready to show: "Standard for 16–35 seats \| not enough records yet", "From this bus's records, last 3 months a month", "Rental agreement", "Set in Goals for PD3318K", "2,254 km × S$0.44/km · from this bus's fuel log, 9,299 km in 90 days", "2,254 km × S$0.12/km · diesel standard for 16–35 seats · Use records is off" |
 
 Driver pay (`source: "pay_scheme"`) and shared costs have no tag. `records_summary { from_records, lines }` = "**n of m** cost lines come
 from this bus's own records" (the tagged lines only; `from_records` counts `records` and `rental`).
@@ -331,10 +331,10 @@ Response (trimmed, SimpleDrive seed, Monday 11/01/2027):
           "driver": { "amount": "2574.0", "pay": "2200.0", "cpf": "374.0", "cpf_rate": 17, "name": "Siti Nurhaliza" },
           "energy": { "key": "energy", "label": "Fuel", "amount": "986.84", "rate": "0.4377", "km": 2254.6, "energy_type": "diesel", "source": "records",
                       "reason": null, "band": "m", "km_window": 9299, "fills": 24, "window_days": 90,
-                      "note": "2,255 km × S$0.44/km · from this bus's fuel log, 9,299 km in 90 days" },
+                      "note": "2,255 km × S$0.44/km | from this bus's fuel log, 9,299 km in 90 days" },
           "maintenance": { "key": "maintenance", "label": "Maintenance and tyres", "amount": "225.46", "rate": "0.1", "km": 2254.6, "source": "standard",
                            "reason": "not_enough_records", "band": "m", "km_window": null, "visits": null, "window_days": 182,
-                           "note": "2,255 km × S$0.10/km · diesel standard for 16–35 seats · not enough records yet" },
+                           "note": "2,255 km × S$0.10/km | diesel standard for 16–35 seats | not enough records yet" },
           "fixed": { "total": "5078.33", "own": false, "band": "m",
                      "parts": [ { "line": "instalment", "label": "Instalment", "amount": "4200.0", "source": "standard", "reason": "not_enough_records",
                                   "band": "m", "window_months": 3 }, "..." ] },
@@ -584,19 +584,22 @@ Also the data of the **Apply Draft** dialog.
 
 | Field | Description |
 | --- | --- |
-| `moves[]` | `key, source, title, kind, kind_name, trip_id, school_route_id, start_hm, end_hm, from, to` (`{ id, plate, ownership, operator }`, `null` = Unassigned), `revenue_month`, `approval` (`sb` School Bus route / `mgr` any other fixed trip), `you_approve` (written at Apply; else "Waits for a School Bus admin / a manager"), `notice` (§ 9.2: `{ rule, hours, first_run_at, audience, audience_text }` if written now; `{ rule: "none" }` when nobody is told), `operator_pay` (a trip moved to an operator bus: `{ agreed { amount, basis } \| null, budget { amount, basis } \| null }` to pre-fill **Pay [plate]'s operator per run (S$)**; `null` otherwise) |
+| `send_later_default`, `send_hours` | The Apply dialog's Send Later picker: up to the earliest change you approve with `window: "ask"`; `null` / `[]` when none |
+| `moves[]` | `key, source, title, kind, kind_name, trip_id, school_route_id, start_hm, end_hm, from, to` (`{ id, plate, ownership, operator }`, `null` = Unassigned), `revenue_month`, `approval` (`sb` School Bus route / `mgr` any other fixed trip), `you_approve` (written at Apply; else "Waits for a School Bus admin / a manager"), `notice` (§ 9.2: `{ window, hours, first_run_at, audience, audience_text }` if written now; `{ window: "none" }` when nobody is told), `operator_pay` (a trip moved to an operator bus: `{ agreed { amount, basis } \| null, budget { amount, basis } \| null }` to pre-fill **Pay [plate]'s operator per run (S$)**; `null` otherwise) |
 | `drivers[]` | `vehicle { id, plate }, from, to` (`{ id, name }` or `null`), `implied` (the bus loses its driver to another bus in the draft) |
 | `buses[]` | `vehicle`, `revenue_change` (revenue a month gained `+` or lost `-`) |
 | `warnings` | `clashes[] { vehicle, keys, titles }`, `unassigned[] { key, title }`, `confirm` (Apply will ask) |
-| `counts` | `changes`, `written_now`, `waiting`, `drivers`, `notices { auto, ask, opt }` (only changes you approve) |
+| `counts` | `changes`, `written_now`, `waiting`, `drivers`, `notices { soon, ask, opt }` (only changes you approve) |
 
 ## 9. Apply Draft
 
-### 9.1 `POST /fleet_plan/drafts/:id/apply { notice, notify_now, pay, force, lock_version }`
+### 9.1 `POST /fleet_plan/drafts/:id/apply { notice, send_at, notice_soon, notify_now, pay, force, lock_version }`
 
 | Param | Description |
 | --- | --- |
-| `notice` | `send` (default) \| `pending` \| `skip`: the Send Now / Keep Pending / Don't Send choice for changes within 7 days (the `ask` rule) |
+| `notice` | `send_later` (default) \| `send_now` \| `keep_pending` \| `dont_send`: for changes 1 hour – 7 days ahead |
+| `send_at` | With `send_later`: the full hour. Each trip it is too late for takes its own next hour, else waits as Keep Pending. `422` when off the hour or past |
+| `notice_soon` | `send_now` (default) \| `dont_send`: for changes under 1 hour ahead (`dont_send` when `notice` is `dont_send`) |
 | `notify_now` | Changes more than 7 days ahead are told only when this is `true` |
 | `pay` | `{ "<key>": "85.00" }` per run, for trips moved to an operator bus (§ 8.6 `operator_pay`). Empty = the pay already agreed with that operator on the trip, else none (set it later in the Scheduler) |
 | `force` | `true` after the user confirmed the warnings |
@@ -614,27 +617,27 @@ What it writes, in one go from `effective_from` (all or nothing):
 - **Changes you may not approve** (§ 10) are not written: each becomes a pending request; the card stays on its bus.
 - **Notices** (§ 9.2), a **version** of the plan (Version History, V4-F4), and the draft becomes `applied` (read only, kept).
 
-Answer: `data` = the draft (status `applied`), `meta { written, waiting, request_ids, drivers, notices { sent, pending, auto, not_sent }, version_id }`.
+Answer: `data` = the draft (status `applied`), `meta { written, waiting, request_ids, drivers, notices { sent, pending, not_sent }, version_id }` (`pending` = Send Later and Keep Pending).
 Flash, as the prototype: "Draft X applied from Mon 4 Jan. 1 waiting for approval. 2 notices to send (in your notifications)".
 
 ### 9.2 Telling drivers, riders and parents
 
 The Bus Change Notice rule (V4-E1, [bus-change-notices.md](bus-change-notices.md)), counted from the moment the change is written to the
-first changed run: under 1 hour sent by Convoy, 1 hour – 7 days by the `notice` choice, more than 7 days only with `notify_now`. One notice per
+first changed run: under 1 hour by `notice_soon`, 1 hour – 7 days by the `notice` choice, more than 7 days only with `notify_now`. One notice per
 trip and bus (`source: "plan"`, `fleet_plan_draft_id`, message ending "Changed in Plan"); School Bus routes tell the driver and parents. They
 show on the Bus Change Notices page (`?source=plan` = the Plan **Notices** button) and in the bell like Scheduler notices.
 
 ## 10. Approvals
 
 Every fixed-trip change in a draft needs an approver: a **School Bus route** a School Bus admin (`sb`: Super Admin, Admin or the
-**Schools & Riders** permission), **any other fixed trip** a manager (`mgr`: Super Admin, Admin, or **Vehicles & Attendants** +
+**Schools & Riders** permission), **any other fixed trip** a manager (`mgr`: Super Admin, Admin, or **Fleet & People** +
 **Finance Dashboard**, the Operations Manager rights). When the person applying is that approver the change is written at Apply; otherwise
 it waits here. Driver changes need no approval.
 
 | Call | Notes |
 | --- | --- |
 | `GET /fleet_plan/requests?status=pending\|approved\|declined&mine=1` | Paged, pending first. `mine=1` = pending ones you may decide. Row: `id, item_key, trip_id, school_route_id, title, kind, kind_label` ("School Bus admin" / "Manager"), `draft { id, name }, from_vehicle, to_vehicle, effective_from, pay_amount, pay_basis, status, created_by, created_at, decided_by, decided_at, note, can_decide`. `meta { counts { pending, approved, declined }, waiting_for_you, approver_kinds }` |
-| `POST /fleet_plan/requests/:id/approve { note, notice, notify_now }` | Writes the change from its date (from **today** when that date has passed: `note` "Written from …"). `notice` defaults to `pending` (a change within 7 days waits in the approver's bell, as the note says). The card no longer in Live, or already on that bus: approved, nothing written, `note` says why. `meta { written, notices }` |
+| `POST /fleet_plan/requests/:id/approve { note, notice, send_at, notify_now }` | Writes the change from its date (from **today** when that date has passed: `note` "Written from …"). `notice` defaults to `keep_pending` (a change within 7 days waits in the approver's bell; under 1 hour it is sent at once unless `dont_send`). The card no longer in Live, or already on that bus: approved, nothing written, `note` says why. `meta { written, notices }` |
 | `POST /fleet_plan/requests/:id/decline { note }` | The card stays where it is |
 
 `403` when you are not an approver of its kind; `422 decided` when it was already decided. A later draft applied with a change to the same

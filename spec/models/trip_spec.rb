@@ -23,6 +23,13 @@ RSpec.describe Trip, :tenant do
     expect(t.trip_no_count).to eq(60)
   end
 
+  it "keeps the numbers of a never-ending series when it is edited" do
+    t = create(:trip, :weekdays, end_mode: :never)
+    first = t.trip_no
+    t.update!(notes: "Gate B")
+    expect([ t.trip_no, t.trip_no_count ]).to eq([ first, Trip::NEVER_BLOCK_DAYS ])
+  end
+
   it "defaults the title to the client, or the Service For customer when sub-contracted" do
     client = create(:client, name: "Eastern Coaches", kind: :transport_company)
     expect(create(:trip, title: "", client: create(:client, name: "DBS")).title).to eq("DBS")

@@ -8,7 +8,7 @@
 def staff_access(code, client_name, domain, contact_name, contact_email, status, sent:, **attrs)
   company = Company.find_by(code:) or return
   ActsAsTenant.with_tenant(company) do
-    client = Client.kept.find_or_initialize_by(name: client_name)
+    client = Client.kept.managed.find_or_initialize_by(name: client_name)
     client.update!(kind: :company) if client.new_record?
     row = ClientEmailDomain.find_or_initialize_by(company_id: company.id, client_id: client.id, domain:)
     row.issue_link if row.token_digest.nil?

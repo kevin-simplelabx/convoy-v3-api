@@ -7,6 +7,7 @@ module Api
       def show
         school = authorize find_school, :show?
         render json: { data: { school: { id: school.id, name: school.name }, finance_allowed: policy(school).money_view?,
+                               setup_wizard: school.setup_wizard&.progress, can_continue_setup: policy(school).wizard?,
                                operations: SchoolDashboard::Ops.new(school, bin: params[:bin]).call } }
       end
 

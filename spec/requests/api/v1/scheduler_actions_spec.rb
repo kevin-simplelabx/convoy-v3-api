@@ -228,6 +228,33 @@ RSpec.describe "Scheduler drops and assignments" do
       expect(run(shuttle_id, "2026-11-10", run_key: "d1r0")).to include(plate: "PD3318K", operator_id: nil)
     end
 
+    it "counts shuttles still to assign as of ?date=: ended ones left out, assignments read on that day" do
+      post api_v1_trip_assignments_path(shuttle_id), params: {
+        effective_from: "2026-11-09", slots: %w[d1r0|1 d1r1|1 d1r2|1], assignee: "operator", operator_id: f[:hup].id
+      }, as: :json
+      empty = create_trip(
+        kind: "corporate_shuttle", route_label: "S3", days: [ 1, 2, 3, 4, 5 ], end_mode: "date", ends_on: "2026-11-13", vehicle_slots_attributes: [],
+        runs_attributes: [ { direction: 1, position: 0, times: %w[10:00 10:30], slots_attributes: [ { slot_no: 1, unassigned: true } ] } ]
+      )
+      summary = lambda do |date|
+        get assign_summary_api_v1_scheduler_path, params: { date: }
+        [ json.dig(:meta, :open), json[:data].to_h { |r| [ r[:trip_id], r[:assigned] ] } ]
+      end
+
+      # A day before the trips start reads them on their first day
+      expect(summary.call("2026-10-01")).to eq(summary.call("2026-11-02"))
+      expect(summary.call("2026-11-13").last.keys).to contain_exactly(shuttle_id, empty)
+      # The 9th hands the three runs to an operator; the other shuttle has no bus
+      expect(summary.call("2026-11-09")).to eq([ 1, { shuttle_id => 3, empty => 0 } ])
+      expect(summary.call("2026-11-14")).to eq([ 0, { shuttle_id => 3 } ])
+    end
+
+    it "refuses a date it cannot read" do
+      get assign_summary_api_v1_scheduler_path, params: { date: "2026-13-01" }
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(json.dig(:error, :message)).to eq("Date must look like 2026-11-02")
+    end
+
     it "gives every Assign page slot its run label and end time, for a way-back run too" do
       get api_v1_trip_assignments_path(shuttle_id)
       expect(json.dig(:data, :slots).map { |x| x.values_at(:run_label, :end_time) }).to eq([ %w[07:30 08:00], %w[08:30 09:00], %w[17:30 18:00] ])

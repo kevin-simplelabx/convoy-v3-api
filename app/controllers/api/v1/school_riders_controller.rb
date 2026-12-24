@@ -6,7 +6,7 @@ module Api
       EXPORT_COLUMNS = %w[student_id student_name gender grade_class address postal_code am pm cca_days start_date end_date
                           parent_name parent_contact remarks].freeze
 
-      # GET /schools/:school_id/riders?date=&filter=all|am|pm|cca|unlocated&q=&page=&limit=
+      # GET /schools/:school_id/riders?date=&filter=all|am|pm|cca|unlocated&q=&page=&limit= (100 a page; counts = every filter, whole list)
       def index
         school = authorize find_school, :show?
         date = day
@@ -50,13 +50,15 @@ module Api
           out << EXPORT_COLUMNS
           SchoolRider.of_school_on(school, date).order(:name).each do |r|
             out << [ r.rid, r.name, r.gender, r.grade, r.address, r.postal, r.am ? "Y" : "N", r.pm ? "Y" : "N", r.cca_text, r.starts_on, r.ends_on,
-                     r.parent_name, r.parent_contact, r.remarks ]
+                     r.parent_name, PhoneNormalizer.display(r.parent_contact), r.remarks ]
           end
         end
         send_data csv, filename: "#{school.short} riders #{date}.csv", type: "text/csv"
       end
 
       private
+
+      def page_size = 100
 
       def find_school = policy_scope(School).find(params[:school_id])
 

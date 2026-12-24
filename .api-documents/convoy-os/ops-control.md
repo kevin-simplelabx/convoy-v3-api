@@ -115,6 +115,8 @@ Acknowledge. Add "+`more` more in the table below" when `more` > 0. `escalated: 
   | `ready` | Ready (logged in, not started) | info |
   | `scheduled` | Scheduled | info |
   | `completed` | Completed (row faded) | neutral |
+  | `missed` | Missed (row faded): not started within 2 hours of the first pick-up; no alerts, `trip_status.step` and `app.status` stay `not_started`; in the `ended` tab | danger |
+  | `after` | Assigned After Start: got its bus after the first pick-up time and the driver has not started it; no alerts. In `not_started` (first 2 hours), then in `ended` | neutral |
 
 - `started_at`, `early_min`, `late_min`: when the driver pressed Start and how many whole minutes before (`early_min`) or after
   (`late_min`) the first pick-up's planned time (the other is `null`). Show "Started 06:50 · 75 min early" / "Started 08:40 · 35 min late" in the

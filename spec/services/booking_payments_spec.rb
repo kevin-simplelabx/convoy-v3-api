@@ -39,7 +39,7 @@ RSpec.describe BookingPayments do
     fact = described_class::Fact.new(id: 1, number: "INV-2027-000004", total: 218.to_d, paid: 0.to_d, credited: 18.to_d, due_on: d.("2027-01-12"))
     ag = described_class.aggregate([ fact ])
     s = described_class.status(timing: "before", today: d.("2027-01-10"), inv: ag)
-    expect([ ag.balance, s.key, s.tone, s.sub ]).to eq([ 200, "awaiting", "info", "Invoice INV-2027-000004 S$200.00, due 12 Jan 2027" ])
+    expect([ ag.balance, s.key, s.tone, s.sub ]).to eq([ 200, "awaiting", "info", "Invoice INV-2027-000004 S$200.00, due 12/01/2027" ])
     expect(described_class.status(timing: "month", today: d.("2027-01-20"), inv: ag).to_h).to eq(key: "invoiced", label: "Invoiced", tone: "danger", sub: "Invoice INV-2027-000004: Overdue")
   end
 

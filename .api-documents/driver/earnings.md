@@ -94,7 +94,7 @@ previous; the right arrow is grey on the first item). It goes back to the driver
 **Trips this month** — `days`, newest first, runs up to today (upcoming runs are not listed): header `date` + `total`;
 each run `start_time`, `title`, sub "#{trip_label} · trip value {trip_value}" (or "{hours} hours" for runs paid by the
 hour), right side by `status`: `completed` → `amount` (can be `0.0` when the run is included in basic pay), `on_hold` →
-"On hold" (orange), `cancelled` → "Cancelled" (grey), `running` → "In progress".
+"On hold" (orange), `missed` → "Missed" (red, no amount), `after` → "Assigned After Start" (grey, no amount), `cancelled` → "Cancelled" (grey), `running` → "In progress".
 
 Footer (app text): "Worked out from your company's pay rules. Your company confirms the month after it ends; the
 confirmed amount is what you are paid. Questions about pay go to your company."
@@ -129,7 +129,7 @@ Layout (as OS `payStatement`): header "Earnings Statement", `driver` | `plate`, 
 "**Provisional, not yet confirmed**". **Pay Breakdown**: every row of every part (`label`, `amount` or `text`; rows
 without `key` only explain and are not added up; a part with `scheme: null` holds the bonuses). Then "Total for
 {month}" `total`. **Trips ({runs.length})**: Date / time, Trip ID (`trip_label`), Trip (`title`, `kind`), Value
-(`trip_value` or `hours` h), Status (`completed`, `on_hold`, `cancelled`). Footer: "Only trips that have run with no
+(`trip_value` or `hours` h), Status (`completed`, `on_hold`, `after`, `missed`, `cancelled`). Footer: "Only trips that have run with no
 issue raised are paid. Cancelled, skipped and upcoming trips earn nothing. Printed {printed_on} from Convoy."
 
 ## 4. Errors

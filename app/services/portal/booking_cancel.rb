@@ -31,7 +31,7 @@ module Portal
       line = Bookings::CancellationView.trip(@b, t)
       state = Bookings::Cancel.state(@b, t, @now, runs) if t.approved?
       text = line&.dig(:text)&.sub(/\ACancellation requested by [^.]+\./, "Cancellation requested, waiting for #{@company}.")
-      text = "Under way. To cancel, call #{@company}#{" on #{@b.company.ops_phone}" if @b.company.ops_phone.present?}" if text.nil? && state == "live"
+      text = "Under way. To cancel, call #{@company}#{" on #{PhoneNormalizer.display(@b.company.ops_phone)}" if @b.company.ops_phone.present?}" if text.nil? && state == "live"
       { status: line&.dig(:status) || (state == "live" ? "live" : nil), text:, can_cancel: choices.any? { it.key == "trip-#{t.id}" } }
     end
 

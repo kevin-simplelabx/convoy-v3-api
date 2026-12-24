@@ -17,7 +17,7 @@ module ConvoyApp
                  SchoolRider.where(school: @school, rid: family_rider.rid).where(starts_on: today..).order(:starts_on).first
         @today = today
         @years = @school.academic_years.includes(:terms, :holidays).to_a
-        @date = next_bus_day
+        @date = (next_bus_day if @rider) # nil: off the list (ended)
       end
 
       def present? = @rider.present?
@@ -31,6 +31,15 @@ module ConvoyApp
         return false unless year&.school_day?(d)
 
         sessions.any? { place(it, d) }
+      end
+
+      # The next school day of the child's year (15 days), with or without a route: the date of a "no route yet" line.
+      def next_school_day = (0...LOOKAHEAD).map { @today + it }.find { |d| @years.any? { it.starts_on <= d && d <= it.ends_on && it.school_day?(d) } }
+
+      # On a route of a plan running for that session now or within 15 days (false = no route yet, not just a holiday).
+      def routed?(session)
+        SchoolRouteRider.joins(school_route: :plan).where(rid: @rider.rid)
+                        .merge(SchoolPlan.where(school: @school, session:).running_between(@today, @today + LOOKAHEAD)).exists?
       end
 
       def next_bus_day
@@ -81,7 +90,7 @@ module ConvoyApp
         return base.merge(main: "Not on a route yet", time: nil, status: "Not on a route", tone: "neutral") unless p
 
         time = p[:stop]&.scheduled_time_hm
-        main = "#{LABELS[session]} · #{time}"
+        main = [ LABELS[session], time ].compact.join(" | ")
         if off&.covers?(session)
           return base.merge(main:, time:, status: "Not Required", tone: "neutral", note: off.app_reason_text, route: p[:route].title, stop: p[:stop]&.name)
         end
@@ -100,8 +109,12 @@ module ConvoyApp
         %w[Scheduled neutral]
       end
 
-      # Track Bus: the morning leg on today's bus day, not marked Bus Not Required.
-      def can_track? = @date == @today && place("am").present? && !absence&.covers?("am")
+      # Track Bus: the morning leg on today's bus day, with a bus on the route, not marked Bus Not Required.
+      def can_track?
+        return false unless @date == @today && (am = place("am")) && !absence&.covers?("am")
+
+        vehicle(am[:route]).present?
+      end
 
       def crew(route)
         occ = occurrence(route)
@@ -109,9 +122,9 @@ module ConvoyApp
         driver = occ&.driver || occ&.operator_driver
         list = []
         if driver || v&.driver_name.present?
-          list << { role: "Driver", name: driver&.customer_name || v.driver_name.split.first, phone: driver&.phone || v&.driver_phone, relief: false }
+          list << { role: "Driver", name: driver&.customer_name || v.driver_name.split.first, phone: driver&.phone || PhoneNormalizer.display(v&.driver_phone), relief: false }
         end
-        list << { role: "Bus Attendant", name: route.attendant.name, phone: route.attendant.phone, relief: false } if route.attendant
+        list << { role: "Bus Attendant", name: route.attendant.name, phone: PhoneNormalizer.display(route.attendant.phone), relief: false } if route.attendant
         list
       end
     end

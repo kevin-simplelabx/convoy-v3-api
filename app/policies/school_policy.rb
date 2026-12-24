@@ -2,6 +2,8 @@
 # adding a school and its Route Labels need the schools permission. Users without every school see their own schools.
 class SchoolPolicy < ApplicationPolicy
   def create? = permitted?(:schools)
+  # Set Up School Bus (V7-K1): add a school and carry on its setup (Fares and Sign-up also need money_setup?).
+  def wizard? = permitted?(:schools)
   def update_labels? = permitted?(:schools)
   # Rider Data (upload, delete) and Add Rider.
   def manage_riders? = permitted?(:schools)

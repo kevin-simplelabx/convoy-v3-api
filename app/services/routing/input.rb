@@ -1,8 +1,8 @@
 # The routing engine's input for a school's session on a plan date (port of engInput in Convoy OS): riders on that date
 # who ride the session, grouped by their one stop (Stop Assignment); riders with no stop or with more than one are left
 # out and listed as { rid, name } (the engine labels its unassigned riders with them). Each group carries the stop's points this school uses. The current plan of the session (as the engine
-# shaped it) lets Keep Current stay close to it. Parameters: the company's, the priority preset, the session, and the
-# school's bus attendant rule.
+# shaped it) lets Keep Current stay close to it. Parameters: the company's (or, while it has none, the school's route
+# rules), the priority preset, the session, and the school's bus attendant rule.
 module Routing
   class Input
     attr_reader :no_stop, :conflicts
@@ -59,9 +59,11 @@ module Routing
       routes.present? ? { routes: } : nil
     end
 
+    # The company's saved parameters, else the school's route rules (Set Up School Bus: longest ride, seats kept free),
+    # then what the run sends.
     def params
       ba = @school.attendant_policy
-      (RoutingSetting.first&.params || {}).merge(@params.stringify_keys)
+      Routing.school_defaults(@school).merge(@params.stringify_keys)
                                           .merge("session" => SESSION_KEYS[@session], "attendant" => ba&.needs == "all" ? "ALL_BUSES" : "STATUTORY")
     end
   end

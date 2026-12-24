@@ -32,4 +32,6 @@ class RouteListVersionStudent < ApplicationRecord
   include TenantScoped
 
   belongs_to :stop, class_name: "RouteListVersionStop", foreign_key: :route_list_version_stop_id, inverse_of: :students
+
+  normalizes :phone, :phone2, with: PhoneNormalizer::FREE
 end

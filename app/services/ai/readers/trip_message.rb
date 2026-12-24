@@ -65,7 +65,7 @@ module Ai
 
       private
 
-      def client_names = @client_names ||= Client.kept.order(:name).limit(300).pluck(:name)
+      def client_names = @client_names ||= Client.kept.managed.order(:name).limit(300).pluck(:name)
       def vehicle_types = @vehicle_types ||= VehicleType.enabled_for(ActsAsTenant.current_tenant).to_a
 
       # The client named in the message: exact name, else one name contains the other (3+ letters).
@@ -73,8 +73,8 @@ module Ai
         return nil if raw.blank?
 
         down = raw.downcase
-        Client.kept.find_by("LOWER(name) = ?", down) ||
-          (raw.length > 2 && Client.kept.to_a.find { |c| c.name.downcase.include?(down) || down.include?(c.name.downcase) })
+        Client.kept.managed.find_by("LOWER(name) = ?", down) ||
+          (raw.length > 2 && Client.kept.managed.to_a.find { |c| c.name.downcase.include?(down) || down.include?(c.name.downcase) })
       end
 
       def clean_trip(t, contact)

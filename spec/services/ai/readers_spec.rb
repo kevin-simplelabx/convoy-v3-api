@@ -34,4 +34,32 @@ RSpec.describe "Ai readers" do
     fake_claude.reply = { is_agreement: false }
     expect { Ai::Readers::RentalAgreement.read(text: "x") }.to raise_error(ApplicationService::Error, /rental agreement/)
   end
+
+  it "cleans a school calendar reply" do
+    fake_claude.reply = { is_calendar: true, label: "Term",
+                          terms: [ { starts_on: "2027-03-15", ends_on: "2027-05-28" }, { starts_on: "2027-01-04", ends_on: "2027-03-12" },
+                                   { starts_on: "bad", ends_on: "2027-12-01" } ],
+                          holidays: [ { name: " Good  Friday ", starts_on: "2027-03-26", ends_on: "" },
+                                      { name: "Teachers' Day", starts_on: "2027-01-20", ends_on: "2027-01-19" },
+                                      { name: "", starts_on: "2027-02-01", ends_on: "" } ] }
+    data, = Ai::Readers::SchoolCalendar.read(text: "x")
+    expect(data).to eq(label: "Term", year: 2027,
+                       terms: [ { starts_on: "2027-01-04", ends_on: "2027-03-12" }, { starts_on: "2027-03-15", ends_on: "2027-05-28" } ],
+                       holidays: [ { name: "Teachers' Day", starts_on: "2027-01-20", ends_on: "2027-01-20" },
+                                   { name: "Good Friday", starts_on: "2027-03-26", ends_on: "2027-03-26" } ])
+  end
+
+  it "calls two school calendar periods semesters" do
+    fake_claude.reply = { is_calendar: true, label: "", terms: [ { starts_on: "2027-01-04", ends_on: "2027-06-04" },
+                                                                { starts_on: "2027-07-05", ends_on: "2027-11-26" } ], holidays: [] }
+    data, = Ai::Readers::SchoolCalendar.read(text: "x")
+    expect(data).to include(label: "Semester", holidays: [])
+  end
+
+  it "rejects a document that is not a school calendar or has no terms" do
+    fake_claude.reply = { is_calendar: false }
+    expect { Ai::Readers::SchoolCalendar.read(text: "x") }.to raise_error(ApplicationService::Error, /school calendar/)
+    fake_claude.reply = { is_calendar: true, terms: [], holidays: [] }
+    expect { Ai::Readers::SchoolCalendar.read(text: "x") }.to raise_error(ApplicationService::Error, /No terms/)
+  end
 end

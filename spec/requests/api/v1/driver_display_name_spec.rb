@@ -101,7 +101,7 @@ RSpec.describe "Driver Preferred Name and Display Name" do
 
     it "sends a typed replacement or external driver by first name only" do
       within_tenant(company) do
-        expect(occurrence(driver_name: "Lim Ah Kow", driver_phone: "+6590001111").decorate.customer_driver_info).to eq(name: "Lim", phone: "+6590001111", photo: nil)
+        expect(occurrence(driver_name: "Lim Ah Kow", driver_phone: "+6590001111").decorate.customer_driver_info).to eq(name: "Lim", phone: "+65 9000 1111", photo: nil)
       end
     end
 

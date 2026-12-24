@@ -1,6 +1,7 @@
 class OperatorBlueprint < ApplicationBlueprint
-  fields :name, :kind, :uen, :contact_name, :phone, :email, :payment_method, :paynow_uen, :bank_id,
+  fields :name, :name_unknown, :kind, :uen, :contact_name, :email, :payment_method, :paynow_uen, :bank_id,
          :bank_code, :branch_code, :account_number, :account_name, :valid_until, :cost_per_trip, :cost_per_day
+  field(:phone) { |r| PhoneNormalizer.display(r.phone) }
 
   # Managed Operators form and record: bank names, the number as sent, Pays By.
   view :detail do

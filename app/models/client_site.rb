@@ -31,7 +31,7 @@
 #
 # Foreign Keys
 #
-#  fk_rails_...  (client_end_customer_id => client_end_customers.id)
+#  fk_rails_...  (client_end_customer_id => clients.id)
 #  fk_rails_...  (client_id => clients.id)
 #  fk_rails_...  (company_id => companies.id)
 #  fk_rails_...  (created_by_id => users.id)
@@ -44,7 +44,7 @@ class ClientSite < ApplicationRecord
 
   belongs_to :client, inverse_of: :sites
   # Set when the place is a site of a main contractor's customer ("Add as a Site of [customer]").
-  belongs_to :client_end_customer, optional: true, inverse_of: :sites
+  belongs_to :client_end_customer, class_name: "Client", optional: true, inverse_of: :end_customer_sites
   belongs_to :school, optional: true
   belongs_to :created_by, class_name: "User", optional: true
   has_many :billing_contacts, -> { order(:position, :id) }, class_name: "ClientBillingContact", as: :billable, dependent: :delete_all
@@ -72,7 +72,7 @@ class ClientSite < ApplicationRecord
   private
 
   def customer_of_client
-    errors.add(:client_end_customer, "is not a customer of this client") if client_end_customer && client_end_customer.client_id != client_id
+    errors.add(:client_end_customer, "is not a customer of this client") if client_end_customer && client_end_customer.main_contractor_id != client_id
   end
 
   def school_free

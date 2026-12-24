@@ -11,6 +11,7 @@
 #  lng             :decimal(10, 7)
 #  name            :string           not null
 #  note            :text
+#  path_after      :decimal(10, 7)   default([]), not null, is an Array
 #  position        :integer          not null
 #  use             :string           default("both"), not null
 #  created_at      :datetime         not null
@@ -30,6 +31,8 @@
 #
 class BookingTripPoint < ApplicationRecord
   include TenantScoped
+  # V7-R6: road pins to the next point of the same leg (path_after, vias); V7-F1 wires the booking forms and approval.
+  include RoutePath
 
   USES = %w[pu do both].freeze
 

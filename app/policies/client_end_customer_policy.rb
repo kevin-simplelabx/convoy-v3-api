@@ -1,2 +1,0 @@
-class ClientEndCustomerPolicy < ClientPolicy
-end

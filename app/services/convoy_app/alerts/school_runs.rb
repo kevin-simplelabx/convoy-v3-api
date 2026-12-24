@@ -63,7 +63,7 @@ module ConvoyApp
 
       def base(occ, kid, am)
         { company_id: occ.company_id, occurrence_id: occ.id, occurrence_date: occ.date, dependant_id: kid.dependant.id,
-          target: am ? "live" : nil, target_id: am ? kid.dependant.id : nil }
+          target: am && occ.vehicle ? "live" : nil, target_id: am && occ.vehicle ? kid.dependant.id : nil }
       end
 
       def plate(occ) = occ.vehicle&.plate || "on the route"
@@ -91,8 +91,10 @@ module ConvoyApp
 
         step = late / LATE_STEP * LATE_STEP
         what = run.am? ? "pick-up" : "drop-off"
+        eta = Alerts.hm(run.expected_at(stop))
         base(occ, kid, run.am?).merge(kind: "school_late", title: "Bus #{plate(occ)} running #{late} min late",
-                                      body: "New #{what} ETA #{Alerts.hm(run.expected_at(stop))} at #{stop[:name]}.", banner_until: occ.ends_at,
+                                      body: eta ? "New #{what} ETA #{eta} at #{stop[:name]}." : "The #{what} at #{stop[:name]} is later than usual.",
+                                      banner_until: occ.ends_at,
                                       dedupe_key: "school:late:#{occ.id}:#{occ.date}:#{step}")
       end
 

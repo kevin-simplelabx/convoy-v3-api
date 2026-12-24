@@ -56,7 +56,7 @@ module Api
       # POST /trips/:id/dry_run { date, start_time, vehicle_id, goal, photo_mode, due_at, note } — Create Dry Run (V4-D1).
       # meta.occurrences: the new runs with their lock_version (Undo = DELETE /trips/:id of the dry run).
       def dry_run
-        source = authorize kept.includes(:stops, :route_vias, :vehicle_requirements, runs: :times).find(params[:id])
+        source = authorize kept.includes(:stops, :vehicle_requirements, runs: :times).find(params[:id])
         trip = Trips::CreateDryRun.call(source:, params: params.permit(TripPolicy::CREATE_DRY_RUN), user: current_user)
         runs = TripOccurrence.where(trip_id: trip.id).visible.chronological
         render json: { data: TripBlueprint.render_as_hash(present(reload(trip)), view: :full),

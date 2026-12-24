@@ -48,13 +48,13 @@ module Occurrences
 
     # Trip History adds where a child got on / off when it was not their own point (off_point, flagged for the company).
     def self.student(row, points)
-      { key: row[:id], name: row[:name], class_name: row[:level], parent_name: row[:parent_name], phone: row[:parent_phone],
-        phone2: row[:parent_phone2], phone2_name: row[:parent_phone2_name], note: row[:note], status: row[:state], reason: row[:reason], boarded_at: row[:boarded_at],
+      { key: row[:id], name: row[:name], class_name: row[:level], parent_name: row[:parent_name], phone: PhoneNormalizer.display(row[:parent_phone]),
+        phone2: PhoneNormalizer.display(row[:parent_phone2]), phone2_name: row[:parent_phone2_name], note: row[:note], status: row[:state], reason: row[:reason], boarded_at: row[:boarded_at],
         board_method: row[:board_method], alighted_at: row[:alighted_at], alight_method: row[:alight_method], by: row[:marked_by],
         off_point: off_point(row, points) }
     end
 
-    # { board: { at, usual }, alight: { at, usual } } with point labels ("Point 3 · Blk 210 Bedok"), only for the off ones; nil when none.
+    # { board: { at, usual }, alight: { at, usual } } with point labels ("Point 3 | Blk 210 Bedok"), only for the off ones; nil when none.
     def self.off_point(row, points)
       out = {}
       out[:board] = { at: point_name(points, row[:board_position]), usual: point_name(points, row[:pickup_position]) } if row[:board_off_point]
@@ -70,12 +70,12 @@ module Occurrences
 
     def self.point_name(points, position)
       name = points.find { it[:position] == position }&.dig(:name)
-      [ point_label(points, position), name ].compact.join(" · ")
+      [ point_label(points, position), name ].compact.join(" | ")
     end
 
     private
 
-    def contact2(row) = row[:parent_phone2].present? ? { name: row[:parent_phone2_name], phone: row[:parent_phone2] } : nil
+    def contact2(row) = row[:parent_phone2].present? ? { name: row[:parent_phone2_name], phone: PhoneNormalizer.display(row[:parent_phone2]) } : nil
 
     def marks_of(key, events)
       names = @points.to_h { [ it[:position], it[:name] ] }

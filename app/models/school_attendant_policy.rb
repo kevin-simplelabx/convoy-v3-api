@@ -1,18 +1,21 @@
 # Bus Attendants: which buses of a school need one — sizes the law requires (statutory), all sizes, or chosen sizes (the
 # law's always included) — and who usually provides them (the operator or us). Prices come from Operator Pay.
+# Hand Over to an Adult (V7-K1): riders of these levels are never left alone at a stop (level names of the school).
 # == Schema Information
 #
 # Table name: school_attendant_policies
 # Database name: primary
 #
-#  id          :bigint           not null, primary key
-#  needs       :string           default("statutory"), not null
-#  provided_by :string           default("operator"), not null
-#  sizes       :string           default([]), not null, is an Array
-#  created_at  :datetime         not null
-#  updated_at  :datetime         not null
-#  company_id  :bigint           not null
-#  school_id   :bigint           not null
+#  id              :bigint           not null, primary key
+#  handover_adult  :boolean          default(FALSE), not null
+#  handover_levels :string           default([]), not null, is an Array
+#  needs           :string           default("statutory"), not null
+#  provided_by     :string           default("operator"), not null
+#  sizes           :string           default([]), not null, is an Array
+#  created_at      :datetime         not null
+#  updated_at      :datetime         not null
+#  company_id      :bigint           not null
+#  school_id       :bigint           not null
 #
 # Indexes
 #
@@ -36,9 +39,17 @@ class SchoolAttendantPolicy < ApplicationRecord
   validates :provided_by, inclusion: { in: PROVIDERS }
   validate { errors.add(:base, "Pick at least one bus size") if needs == "selected" && sizes.empty? }
   validate { errors.add(:sizes, "has an unknown bus size") unless (sizes - SchoolBus::BUS_TYPES.keys).empty? }
+  validate { errors.add(:base, "Pick the levels handed over to an adult") if handover_adult && handover_levels.empty? }
 
   # The sizes the law requires are always ticked; an empty pick stays empty so validation can reject it.
   before_validation { self.sizes = (sizes | SchoolBus.statutory_sizes).sort if needs == "selected" && sizes.any? }
+
+  # Levels kept to the school's own (in its order), duplicates and blanks dropped.
+  def handover_levels=(list)
+    names = Array(list).map { it.to_s.strip }.compact_blank
+    known = school&.levels&.map(&:name)
+    super(known ? known.select { names.include?(it) } : names.uniq)
+  end
 
   # Bus sizes that need an attendant.
   def needed_sizes

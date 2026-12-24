@@ -26,10 +26,10 @@ RSpec.describe "Driver app runs" do
       kind: "ad_hoc", client_id: f[:client].id, starts_on: "2026-11-02", days: [ 1, 2, 3, 4, 5 ], end_mode: "never",
       start_time: "08:00", end_time: "09:00", price: 100, trip_value: 1.5, pax: 12, notes: "Wait at the lobby",
       requestor_name: "Priya", requestor_phone: "+6591110000", guest_is_requestor: false, guest_name: "Mr Chen", guest_phone: "+6592220000",
-      stops_attributes: [ { position: 0, name: "Jurong East MRT", use: "pu", address: "10 Jurong East St 12", driver_note: "Point B", lat: 1.333, lng: 103.742 },
+      stops_attributes: [ { position: 0, name: "Jurong East MRT", use: "pu", address: "10 Jurong East St 12", driver_note: "Point B", lat: 1.333, lng: 103.742,
+                            vias: [ { lat: 1.32, lng: 103.75 } ] },
                           { position: 1, name: "Clementi Ave 6", use: "via", lat: 1.31, lng: 103.77 },
                           { position: 2, name: "Mapletree Business City", use: "do", lat: 1.274, lng: 103.797 } ],
-      route_vias_attributes: [ { direction: 1, from_position: 0, position: 0, lat: 1.32, lng: 103.75 } ],
       vehicle_requirements_attributes: [ { vehicle_type_id: f[:type].id, count: 1 } ],
       vehicle_slots_attributes: [ { slot_no: 1, vehicle_id: f[:a].id } ]
     }.merge(attrs) }, as: :json
@@ -49,7 +49,8 @@ RSpec.describe "Driver app runs" do
     get api_v1_driver_app_runs_path, params: { from: "2026-11-03", to: "2026-11-04" }, headers: as(kumar)
     expect(json[:data].map { [ it[:date], it[:status] ] }).to eq([ [ "2026-11-03", "scheduled" ], [ "2026-11-04", "replaced" ] ])
     card = json.dig(:data, 0)
-    expect(card).to include(start_time: "08:00", end_time: "09:00", kind: "adhoc", kind_label: "Ad Hoc", direction: "One Way",
+    expect(card).to include(start_time: "08:00", end_time: "09:00", kind: "adhoc", kind_label: "Recurring", direction: "One Way",
+                            repeat: { from: "2026-11-02", until: nil, days: [ 1, 2, 3, 4, 5 ] },
                             client: { name: "Google", via: nil }, status_label: "Scheduled", seen: false, points_count: 2,
                             first_point: "Jurong East MRT", last_point: "Mapletree Business City", expected_pax: 12,
                             vehicle: hash_including(plate: "PD3318K"), replaced_by: nil)
@@ -65,7 +66,7 @@ RSpec.describe "Driver app runs" do
     d = json[:data]
     expect(d).to include(trip_value: "1.5", notes: "Wait at the lobby", airport: nil, disposal: nil, series: nil, contractor: nil, replacement: nil,
                          passengers: [], before_you_go: { not_riding: [], skipped_points: [] })
-    expect(d[:contacts]).to eq([ { role: "requestor", name: "Priya", phone: "+6591110000", note: nil }, { role: "guest", name: "Mr Chen", phone: "+6592220000", note: nil } ])
+    expect(d[:contacts]).to eq([ { role: "requestor", name: "Priya", phone: "+65 9111 0000", note: nil }, { role: "guest", name: "Mr Chen", phone: "+65 9222 0000", note: nil } ])
     expect(d[:points].map { [ it[:number], it[:name], it[:planned_time], it[:pickup], it[:dropoff], it[:waypoint] ] }).to eq([
       [ 1, "Jurong East MRT", "08:00", true, false, false ], [ 2, "Clementi Ave 6", nil, false, false, true ],
       [ 3, "Mapletree Business City", nil, false, true, false ]
@@ -122,7 +123,7 @@ RSpec.describe "Driver app runs" do
   describe "a School Bus run" do
     let!(:school_bus) do
       within_tenant(company) do
-        office = create(:client, name: "St. Stephen's School", contact_name: "Mrs Lee (Admin Office)", phone: "+6562411243")
+        office = create(:client, name: "St. Stephen's School", contact_name: "Mrs Lee (Admin Office)", phone: "+65 6241 1243")
         school = School.create!(name: "St. Stephen's School", short_name: "SSS", lat: 1.3138, lng: 103.9283, address: "20 Siglap View", postal: "455789",
                                 client: office)
         year = AcademicYears::Create.call(school:, start_year: 2026, start_month: 1)
@@ -135,7 +136,7 @@ RSpec.describe "Driver app runs" do
                                 parent_name: "Parent #{i + 1}", parent_contact: "+659000000#{i}", dependant: i.zero? ? child : nil)
         end
         am = school.plans.create!(name: "Term 4 AM", session: "am", effective_from: Date.new(2026, 10, 1), in_use: true)
-        attendant = Attendant.create!(name: "Mdm Rosnah", phone: "+6591112233", notes: "Travels on the bus")
+        attendant = Attendant.create!(name: "Mdm Rosnah", phone: "+65 9111 2233", notes: "Travels on the bus")
         route = am.routes.create!(number: 1, label: "AM 1", start_time: "06:30", end_time: "07:20", bus_type: "LARGE_40", seats: 40, attendant:)
         library = Stop.new(code: "BDSZ03-0001", subzone_code: "BDSZ03", name: "Blk 101 Bedok North")
         library.all_points.build(suffix: "A", usage: "both", sizes: %w[S M L], primary: true, lat: 1.3305, lng: 103.9373,
@@ -179,8 +180,8 @@ RSpec.describe "Driver app runs" do
       expect(d[:passengers].pluck(:has_pass)).to eq([ false, false, false ])
       expect(d[:before_you_go][:not_riding]).to eq([ { id: "S-2", name: "Child 2", position: 0, point: "Blk 101 Bedok North", state: "bus_not_required", reason: "Unwell. Fever" } ])
       expect(d[:expected_pax]).to eq(2)
-      expect(d[:contacts]).to eq([ { role: "attendant", name: "Mdm Rosnah", phone: "+6591112233", note: "Travels on the bus" },
-                                   { role: "school_office", name: "Mrs Lee (Admin Office)", phone: "+6562411243", note: nil } ])
+      expect(d[:contacts]).to eq([ { role: "attendant", name: "Mdm Rosnah", phone: "+65 9111 2233", note: "Travels on the bus" },
+                                   { role: "school_office", name: "Mrs Lee (Admin Office)", phone: "+65 6241 1243", note: nil } ])
     end
   end
 end

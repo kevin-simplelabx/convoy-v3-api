@@ -111,7 +111,7 @@ RSpec.describe "Convoy App bookings" do
     data = submit(t)[:data]
     expect(response).to have_http_status(:created)
     expect(data).to include(status: "pending", status_label: "Pending", tab: "pending", payer: "client", note: "With Lim Hui Ling for approval")
-    expect(data[:rows]).to include(hash_including(key: "bill_to", value: "St. Stephen's School · CCA Fund"), hash_including(key: "approver", value: "Lim Hui Ling"))
+    expect(data[:rows]).to include(hash_including(key: "bill_to", value: "St. Stephen's School | CCA Fund"), hash_including(key: "approver", value: "Lim Hui Ling"))
     expect(data[:trips][0]).to include(pax: 30, adults: 2, contact: { name: "Priya Nair", phone: "+65 9166 7720" }, no_bus_text: "Buses are assigned once approved and confirmed.")
     within_tenant(company) do
       b = Booking.find(data[:id])
@@ -123,6 +123,16 @@ RSpec.describe "Convoy App bookings" do
     expect(show(t, data[:id])[:data]).to include(status: "confirmed", tab: "current")
     expect(list(t, "current")[:data].pluck(:id)).to eq([ data[:id] ])
     expect(list(t, "pending")[:data]).to be_empty
+  end
+
+  it "keeps the pins of a dragged route path (V7-F1) and shows them on the detail" do
+    t = teacher
+    pin = { lat: 1.31, lng: 103.81 }
+    points = [ pt("St. Stephen's School", "pu", vias: [ pin ]), pt("Science Centre", "do") ]
+    data = submit(t, booking: booking(client_bill_fund_id: f[:fund].id, days: [ [ "2026-11-20", [ trip(points:) ] ] ]))[:data]
+    expect(response).to have_http_status(:created)
+    expect(data.dig(:trips, 0, :points).map { it[:vias] }).to eq([ [ pin ], [] ])
+    within_tenant(company) { expect(BookingTrip.find(data.dig(:trips, 0, :id)).out_points.first.path_after).to eq([ [ 1.31.to_d, 103.81.to_d ] ]) }
   end
 
   it "takes a Personal booking paid at once (simulated), on an Individual client per person whose name may repeat" do
@@ -213,7 +223,7 @@ RSpec.describe "Convoy App bookings" do
                           booking: booking(days: [ [ "2026-11-20", [ trip ] ], [ "2026-11-21", [ trip(start: "09:00") ] ] ]))[:data]
     get "/api/v1/app/bookings/#{data[:id]}/cancel", headers: rachel[:h]
     scopes = json.dig(:data, :scopes)
-    expect(scopes.pluck(:label)).to eq([ "Whole Booking", "Day 1 · Fri 20 Nov", "Day 2 · Sat 21 Nov" ])
+    expect(scopes.pluck(:label)).to eq([ "Whole Booking", "Day 1 | Fri 20 Nov", "Day 2 | Sat 21 Nov" ])
     expect(scopes[1]).to include(fee: "0.0", confirmed: false, fee_text: "S$0.00",
                                  policy_text: a_string_starting_with("Free if cancelled 48 hours or more before pick-up"))
     expect(scopes[1][:rows].sole).to include(tier: "Free, not confirmed yet", fee: "0.0")
@@ -293,7 +303,7 @@ RSpec.describe "Convoy App bookings" do
     other = submit(rachel, payer: "self", method: "paynow", booking: booking(days: [ [ "2026-11-18", [ trip ] ] ]))[:data]
     approve_all(other[:id])
     post "/api/v1/app/bookings/#{other[:id]}/cancel", params: { scope: "booking", reason: "Trip called off" }, headers: rachel[:h], as: :json
-    expect(json[:data]).to include(status: "cxreq", status_label: "Cancel Requested", note: "Cancellation sent · SimpleDrive confirms it")
+    expect(json[:data]).to include(status: "cxreq", status_label: "Cancel Requested", note: "Cancellation sent | SimpleDrive confirms it")
     within_tenant(company) do
       request = BookingCancellation.find(json.dig(:meta, :request_id))
       expect(request).to have_attributes(scope: "booking", requested_by_app_account: rachel[:account])
@@ -504,7 +514,7 @@ RSpec.describe "Convoy App bookings" do
     expect(response).to have_http_status(:ok), json.inspect
     trip = json.dig(:data, :trips, 0)
     expect(trip).to include(badge: "0 of 1 here", depart: { time: "10:00", name: "St. Stephen's School" })
-    expect(trip[:buses].sole).to include(n: 1, plate: "PC7475L", state: "on_the_way", driver: hash_including(name: "Eric", phone: "+6592104100"))
+    expect(trip[:buses].sole).to include(n: 1, plate: "PC7475L", state: "on_the_way", driver: hash_including(name: "Eric", phone: "+65 9210 4100"))
     expect(json.dig(:data, :company, :ops_phone)).to eq("+65 6123 4567")
 
     # WebSocket (TrackChannel): the trip's bus; its position once it reports one

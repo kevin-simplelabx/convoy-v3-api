@@ -29,16 +29,18 @@ The **Start From a Role** pills, the permission switches and the **View Role Per
 
 ```json
 { "data": {
-  "permissions": [ { "id": "users", "label": "Users" }, { "id": "schools", "label": "Schools & Riders" }, "...", { "id": "hr", "label": "HR & Driver Pay" } ],
+  "permissions": [ { "id": "dash", "label": "Company Dashboard" }, { "id": "users", "label": "Users" }, { "id": "schools", "label": "Schools & Riders" }, "...", { "id": "hr", "label": "HR & Driver Pay" } ],
+  "default_permissions": ["dash", "schools", "plans"],
   "roles": [
-    { "id": "owner", "name": "Super Admin", "tag": "Owns the account. Manages Admins", "permissions": ["users", "..."], "owner": true, "all_permissions": true },
-    { "id": "planner", "name": "Planner", "tag": "Plans and edits routes", "permissions": ["schools", "plans", "planview"], "owner": false, "all_permissions": false }
+    { "id": "owner", "name": "Super Admin", "tag": "Owns the account. Manages Admins", "permissions": ["dash", "users", "..."], "owner": true, "all_permissions": true },
+    { "id": "planner", "name": "Planner", "tag": "Plans and edits routes", "permissions": ["dash", "schools", "plans", "planview"], "owner": false, "all_permissions": false }
   ] } }
 ```
 
 - Picking a role fills the permission switches with its `permissions` (and sets `owner` for Super Admin). Show the
   Super Admin pill only when the signed-in user is a Super Admin (`session.user.owner`).
-- `hr` (HR & Driver Pay) opens the whole HR section (Drivers, Earnings, Pay Schemes, Rate Plans, Simulator, Bonuses, Points, Rewards, Audit Log). The role **HR Admin** (`hradmin`, "Driver pay and HR matters") has only `hr`; the Finance roles do not have it.
+- `dash` (Company Dashboard) shows the Dashboard. Every role has it. `default_permissions` = the switches Add User starts with.
+- `hr` (HR & Driver Pay) opens the whole HR section (Drivers, Earnings, Pay Schemes, Rate Plans, Simulator, Bonuses, Points, Rewards, Audit Log). The role **HR Admin** (`hradmin`, "Driver pay and HR matters") has only `hr` and `dash`; the Finance roles do not have it.
 - The feature rows of the View Role Permissions table (what each permission lets you do) are fixed text on the front end:
   a feature is ticked for a role when the role has the feature's permission.
 
@@ -73,12 +75,13 @@ Add: `POST /users`. Edit: `PATCH /users/:id`. Open one: `GET /users/:id` → `{ 
 
 ```json
 { "user": { "name": "Paula Planner", "email": "paula@example.com", "password": "secret123",
-            "permissions": ["schools", "plans", "planview"], "owner": false,
+            "permissions": ["dash", "schools", "plans", "planview"], "owner": false,
             "all_schools": false, "school_ids": [12] } }
 ```
 
 - `name`, `email`, `password` (at least 8 characters) only when adding. On edit they are ignored: the name and email are
   set when the user is added.
+- `permissions` left out when adding = `default_permissions`; `[]` = none. Send `dash` with the rest, or the user has no Dashboard.
 - `permissions`: every permission (or `owner: true`) makes the user an Admin: all permissions, every school.
 - `all_schools: true` = every school, including new ones. `false` = only `school_ids` (may be empty: the user opens no school).
   Leave both out on edit to keep the schools as they are.
@@ -181,7 +184,7 @@ A request: `{ id, company_id, company_name, from_country, to_country, to_country
 decided_by, created_at, decided_at }`, `status` = `pending` / `approved` / `declined` / `withdrawn`.
 Banner text: "Change to <to_country_name> requested by <requested_by.name> on <created_at>. Waiting for Convoy: <reason>".
 When no other country is live, show "No other country is open yet…" instead of the picker.
-`422`: `To country is not open yet`, `To country is where the company is already (Singapore)`, `Reason can't be blank`,
+`422`: `Region is not open yet`, `Region is where the company is already (Singapore)`, `Reason can't be blank`,
 `A change is already waiting for Convoy` (one pending request per company).
 
 Convoy Admin (any company): `GET /country_requests?status=pending&company_id=`, `POST /country_requests/:id/approve`
@@ -211,6 +214,8 @@ Sub line: "School calendar | 2 trips use it" / "No trips use it yet".
 `422` on the name: `Name is already used by another calendar`, `Name is the built-in calendar's name` ("Public Holidays").
 
 ### 4.2 Public Holidays tab: `GET /public_holidays?year=2026`
+
+(`GET /public_holidays?next=3`, the next holidays from today, is for Change a Day: [scheduler.md § 10](scheduler.md#10-change-a-day-calendars).)
 
 Rows `{ id, date, name, observed, saturday }` (badges Observed and Saturday). `meta`:
 

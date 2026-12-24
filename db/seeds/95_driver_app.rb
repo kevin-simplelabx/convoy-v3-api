@@ -10,7 +10,7 @@ with_company("SD") do
     ended = start + (booked + 30 + 20).minutes # extended 30 min, then 20 min over: 15 billed
     d = occ.create_disposal!(company_id: occ.company_id, booked_minutes: booked, block_starts_at: occ.starts_at, started_at: start,
                              late_minutes: [ ((start - occ.starts_at) / 60).floor, 0 ].max, start_odometer: 45_210, extension_minutes: 30,
-                             ended_at: ended, end_odometer: 45_252, released_by: "Alex Hwang · coordinator", km: 42)
+                             ended_at: ended, end_odometer: 45_252, released_by: "Alex Hwang | coordinator", km: 42)
     d.runs.create!(started_at: start + 10.minutes, ended_at: start + 35.minutes, from_road: "Marina Boulevard", to_road: "Shenton Way", pax: 12)
     d.runs.create!(started_at: start + 4.hours, ended_at: start + 4.hours + 40.minutes, from_road: "Shenton Way", to_road: "Bayfront Avenue", pax: 11)
     d.extensions.create!(at: start + (booked - 20).minutes, from_minutes: 0, to_minutes: 30, signed_by: "Alex Hwang", operations_told: true)
@@ -122,14 +122,14 @@ end
 with_company("SD") do
   eric = Driver.find_by!(phone: "+6592104100")
   trip = Trip.kept.find_by!(label: "seed-driver-contractor")
-  Occurrences::Complete.call
+  complete_past_runs
   past = TripOccurrence.where(trip:, date: ...Date.current).where.not(status: %w[removed cancelled skipped])
   unless past.exists?(contractor_app_choice: "contractor", driver_end: "completed")
     occ = past.order(date: :desc).first
     if occ
       reset = lambda do |run, status|
         [ OccurrenceStopEvent, OccurrencePassenger, DriverAppAction ].each { it.where(occurrence_id: run.id, occurrence_date: run.date).delete_all }
-        run.update_columns(status:, started_at: nil, ended_at: nil, driver_end: nil, driver_end_reason: nil, end_on_board: nil, # rubocop:disable Rails/SkipsModelValidations
+        run.update_columns(status:, completed_via: ("auto" if status == "completed"), missed_at: nil, started_at: nil, ended_at: nil, driver_end: nil, driver_end_reason: nil, end_on_board: nil, # rubocop:disable Rails/SkipsModelValidations
                            contractor_app_choice: nil, contractor_app_chosen_at: nil, standby_arrived_at: nil, standby_left_at: nil, standby_skipped_at: nil)
       end
       while (left = DriverApp::Runs.on_the_road(eric, on: occ.date)) && left.id != occ.id
@@ -237,7 +237,7 @@ with_company("SD") do
     events.(occ).delete_all
     OccurrencePassenger.where(occurrence_id: occ.id, occurrence_date: occ.date).delete_all
     DriverAppAction.where(occurrence_id: occ.id, occurrence_date: occ.date).delete_all
-    occ.update_columns(status: "scheduled", started_at: nil, ended_at: nil, driver_end: nil, driver_end_reason: nil, end_on_board: nil, # rubocop:disable Rails/SkipsModelValidations
+    occ.update_columns(status: "scheduled", completed_via: nil, missed_at: nil, started_at: nil, ended_at: nil, driver_end: nil, driver_end_reason: nil, end_on_board: nil, # rubocop:disable Rails/SkipsModelValidations
                        standby_arrived_at: nil, standby_left_at: nil, standby_skipped_at: nil,
                        cancelled_at: nil, cancelled_by_id: nil, max_delay_minutes: nil, overridden_fields: occ.overridden_fields - [ "status" ])
   end
@@ -246,7 +246,7 @@ with_company("SD") do
   [ bus.date, day ].uniq.each do |d|
     while (left = DriverApp::Runs.on_the_road(siti, on: d))
       reset.(left)
-      left.update_columns(status: "completed") # rubocop:disable Rails/SkipsModelValidations
+      left.update_columns(status: "completed", completed_via: "auto") # rubocop:disable Rails/SkipsModelValidations
     end
   end
   drive = lambda do |occ, step, action, at, **params|

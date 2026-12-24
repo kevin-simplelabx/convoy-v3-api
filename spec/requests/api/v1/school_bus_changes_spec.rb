@@ -47,9 +47,9 @@ RSpec.describe "School Bus request changes" do
     post record_payment_api_v1_bus_request_path(f[:fresh]), params: { method: "Cash" }, as: :json
     expect(json.dig(:data, :planned)).to include(ok: true, lines: [ "AM from 16/11/2026: joins AM 1, Blk 101 Bedok North. Nothing changes for the other children",
                                                                      "PM from 16/11/2026: joins PM 1, Blk 101 Bedok North. Nothing changes for the other children" ])
-    expect(plans("am")).to eq([ [ "AM Plan 1", "2026-10-01", "2026-11-15" ], [ "AM Plan 1 · from 16/11/2026 · 1 change", "2026-11-16", nil ] ])
+    expect(plans("am")).to eq([ [ "AM Plan 1", "2026-10-01", "2026-11-15" ], [ "AM Plan 1 | from 16/11/2026 | 1 change", "2026-11-16", nil ] ])
     expect(riders_on("AM Plan 1")).to eq([ [ "Blk 101 Bedok North", %w[R1 R2] ] ])
-    expect(riders_on("AM Plan 1 · from 16/11/2026 · 1 change")).to eq([ [ "Blk 101 Bedok North", [ "M-0001", "R1", "R2" ] ] ])
+    expect(riders_on("AM Plan 1 | from 16/11/2026 | 1 change")).to eq([ [ "Blk 101 Bedok North", [ "M-0001", "R1", "R2" ] ] ])
 
     # Change of address at the same fare: Active, R1 moves to a new stop from 23/11
     post confirm_change_api_v1_bus_request_path(f[:adr]), params: { amount: 180 }, as: :json
@@ -57,15 +57,15 @@ RSpec.describe "School Bus request changes" do
     post confirm_change_api_v1_bus_request_path(f[:adr]), params: { amount: 180, stop: "Blk 216 Bedok North" }, as: :json
     expect(json[:data]).to include(status: "Active", change: hash_including(new_stop: "Blk 216 Bedok North", current_fare: "200.0"))
     expect(json.dig(:data, :planned, :lines).first).to start_with("AM from 23/11/2026: moves to AM 1, a new stop at the child’s block")
-    expect(plans("am").map(&:first)).to eq([ "AM Plan 1", "AM Plan 1 · from 16/11/2026 · 1 change", "AM Plan 1 · from 23/11/2026 · 1 change" ])
-    am = riders_on("AM Plan 1 · from 23/11/2026 · 1 change")
+    expect(plans("am").map(&:first)).to eq([ "AM Plan 1", "AM Plan 1 | from 16/11/2026 | 1 change", "AM Plan 1 | from 23/11/2026 | 1 change" ])
+    am = riders_on("AM Plan 1 | from 23/11/2026 | 1 change")
     expect(am).to contain_exactly([ "Blk 216 Bedok North", %w[R1] ], [ "Blk 101 Bedok North", %w[M-0001 R2] ])
 
     # Change of service to mornings only from 30/11: R2 comes off the PM routes from then
     post confirm_change_api_v1_bus_request_path(f[:svc]), params: { amount: 150 }, as: :json
     expect(json[:data]).to include(status: "Active", change: hash_including(from_service: "Two ways", to_service: "Morning only"))
     expect(json.dig(:data, :planned, :lines)).to eq([ "PM from 30/11/2026: off the route" ])
-    expect(riders_on("PM Plan 1 · from 30/11/2026 · 1 change").flat_map(&:last)).not_to include("R2")
+    expect(riders_on("PM Plan 1 | from 30/11/2026 | 1 change").flat_map(&:last)).not_to include("R2")
 
     # A higher fare waits for the parent; Not Agreed, then keep the old pick-up
     post confirm_change_api_v1_bus_request_path(f[:up]), params: { amount: 260, stop: "Blk 9" }, as: :json

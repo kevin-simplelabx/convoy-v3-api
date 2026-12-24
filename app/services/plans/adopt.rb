@@ -22,7 +22,7 @@ module Plans
       siblings = @plan.school.plans.where(session: @plan.session, in_use: true).where.not(id: @plan.id).to_a
       running = siblings.find { it.state == "current" }
       if running && @from < running.effective_from
-        raise Error, "#{running.name} was only adopted on #{running.effective_from.strftime('%-d %b %Y')}. Pick that day or later"
+        raise Error, "#{running.name} was only adopted on #{Company.date_text(running.effective_from)}. Pick that day or later"
       end
       current = siblings.find { it.effective_from < @from && (it.effective_to.nil? || it.effective_to >= @from) }
       replaced = running if running&.effective_from == @from

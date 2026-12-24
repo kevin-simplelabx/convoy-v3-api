@@ -50,7 +50,7 @@ module ConvoyApp
             route = ride.place(s)&.dig(:route) or next []
             plate = ride.vehicle(route)&.plate
             ride.crew(route).map do |c|
-              c.merge(session: s, plate:, label: [ plate, s == "am" ? "morning" : "afternoon" ].compact.join(" · "), children: [ kid.dependant.first_name ])
+              c.merge(session: s, plate:, label: [ plate, s == "am" ? "morning" : "afternoon" ].compact.join(" | "), children: [ kid.dependant.first_name ])
             end
           end
         end

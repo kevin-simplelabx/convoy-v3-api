@@ -1,5 +1,5 @@
 # Driving a run in the Convoy Driver app, in the app's own words:
-#   start       Swipe to start (On the Way): from 60 minutes before the start, one trip on the road at a time; earlier only with
+#   start       Swipe to start (On the Way): from 60 minutes before the start to 120 after (then trip_missed, by the phone's time), one trip on the road at a time; earlier only with
 #               early: true (Start Trip Early, not for disposals: no approval, Ops Control shows an Info alert); the run records
 #               early_min / late_min against Point 1's planned time
 #   arrive      at a point (by hand or after the geofence countdown)
@@ -73,6 +73,7 @@ module DriverApp
 
     def start
       raise Error.new("This trip has started", code: "started") if @occ.started_at
+      missed! if @at > @occ.start_closes_at
       early = @at < @occ.starts_at - START_EARLY
       if early && @occ.kind == "disposal" && early_flag?
         raise Error.new("A disposal starts from its own Start sheet", code: "early_not_offered")
@@ -250,7 +251,7 @@ module DriverApp
       end
       close_disposal
       feedback(@params[:feedback] || "Force ended: #{reason}")
-      @occ.update_columns(ended_at: @at, status: "completed", overridden_fields: @occ.overridden_fields | [ "status" ], # rubocop:disable Rails/SkipsModelValidations
+      @occ.update_columns(ended_at: @at, status: "completed", completed_via: "force_end", overridden_fields: @occ.overridden_fields | [ "status" ], # rubocop:disable Rails/SkipsModelValidations
                           driver_end: "forced", driver_end_reason: reason, end_on_board: on_board, updated_at: Time.current, **next_version)
       Companies::Activate.call(@occ.company_id, at: @at)
     end
@@ -258,11 +259,12 @@ module DriverApp
     def skip
       reason = @params[:reason].to_s
       raise Error.new("Pick a reason", details: { reason: [ "is not on the list" ] }) unless SKIP_TRIP_REASONS.include?(reason)
+      missed! if @occ.started_at.nil? && @at > @occ.start_closes_at
       on_board = on_board_now
       raise Error.new("This trip has started. Use Force End Trip", code: "started") if @occ.stop_events.any?(&:departed_at) && on_board.zero?
 
       drop_on_board(on_board)
-      @occ.update_columns(end_on_board: on_board, status: "cancelled", cancelled_at: @at, cancelled_by_id: nil, cancelled_by_client: false, # rubocop:disable Rails/SkipsModelValidations
+      @occ.update_columns(end_on_board: on_board, status: "cancelled", missed_at: nil, cancelled_at: @at, cancelled_by_id: nil, cancelled_by_client: false, # rubocop:disable Rails/SkipsModelValidations
                           overridden_fields: @occ.overridden_fields | [ "status" ], ended_at: @occ.started_at && @at,
                           driver_end: "skipped", driver_end_reason: reason, updated_at: Time.current, **next_version)
     end
@@ -379,7 +381,14 @@ module DriverApp
     def check_run!
       raise Error.new("This trip was given to another driver", code: "replaced") unless Runs.mine?(@occ, @member)
       raise Error.new("This trip was cancelled", code: "cancelled") if @occ.cancelled?
+      # Missed by the server's clock, but the phone's time counts: a start (or skip) made in time while offline still goes through.
+      missed! if @occ.missed? && (%w[start skip].exclude?(@action) || @at > @occ.start_closes_at)
       raise Error.new("This trip has ended", code: "ended") if (@occ.ended_at && @action != "attendance") || Runs.not_driven?(@occ)
+    end
+
+    def missed!
+      raise Error.new("This trip can no longer be started here. If it was driven, tell your office", code: "trip_missed",
+                      details: { start_closed_at: @occ.start_closes_at })
     end
 
     def started!

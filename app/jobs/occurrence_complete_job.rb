@@ -1,4 +1,4 @@
-# Every few minutes: runs that ended become completed, in every company.
+# Every few minutes: runs that ended become completed, runs nobody started in time become missed, in every company.
 class OccurrenceCompleteJob < ApplicationJob
   queue_as :default
 

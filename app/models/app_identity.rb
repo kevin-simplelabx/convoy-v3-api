@@ -52,14 +52,32 @@ class AppIdentity < ApplicationRecord
     self.domain = email? ? value.to_s.split("@").last : nil
   end
 
-  # "+6591882045" for a Singapore mobile typed as "9188 2045" / "+65 9188 2045", else the digits as typed.
+  SG_MOBILE = /\A\+65[89]\d{7}\z/
+
+  # E.164 of a mobile of any country. The app is not tied to a company, so a number typed without a country code is a
+  # Singapore one ("9188 2045" -> "+6591882045"); what can't be read stays as digits.
   def self.normalize_mobile(value)
     digits = value.to_s.gsub(/[^\d+]/, "")
-    digits = "+65#{digits}" if digits.match?(/\A[89]\d{7}\z/)
-    digits
+    return "+65#{digits}" if digits.match?(/\A[89]\d{7}\z/)
+    return digits if digits.start_with?("+65")
+
+    PhoneNormalizer.call(value, region: PhoneNormalizer::DEFAULT_REGION)
   end
 
-  def self.valid_mobile?(value) = value.to_s.match?(/\A\+65[89]\d{7}\z/)
+  # Singapore: 8 digits starting with 8 or 9. Other countries: a full, valid number.
+  def self.valid_mobile?(value)
+    value = value.to_s
+    return value.match?(SG_MOBILE) if value.start_with?("+65")
+
+    value.start_with?("+") && Phonelib.valid?(value)
+  end
+
+  def self.mobile_error(value)
+    digits = value.to_s.gsub(/[^\d+]/, "")
+    return "Enter an 8-digit Singapore mobile number" unless digits.start_with?("+") && !digits.start_with?("+65")
+
+    "Enter the full mobile number with its country code"
+  end
 
   def self.valid_email?(value) = value.to_s.match?(/\A[^@\s]+@[^@\s]+\.[a-z]{2,}\z/i)
 
@@ -72,7 +90,11 @@ class AppIdentity < ApplicationRecord
   end
 
   # "+65 9188 2045" / the email.
-  def display = mobile? ? value.sub(/\A\+65(\d{4})(\d{4})\z/, '+65 \1 \2') : value
+  def display
+    return value unless mobile?
+
+    value.match?(SG_MOBILE) ? value.sub(/\A\+65(\d{4})(\d{4})\z/, '+65 \1 \2') : PhoneNormalizer.display(value)
+  end
 
   # Work email: next check date, and whether its links are paused (past it) or the warning shows (30 days before).
   def reverify_due_on = work? ? (verified_at + REVERIFY_EVERY).to_date : nil
@@ -91,7 +113,7 @@ class AppIdentity < ApplicationRecord
 
   def value_format
     if mobile?
-      errors.add(:value, "is not an 8-digit Singapore mobile number") unless self.class.valid_mobile?(value)
+      errors.add(:value, "is not a valid mobile number") unless self.class.valid_mobile?(value)
       errors.add(:tag, "of a mobile is always personal") if work?
     elsif !self.class.valid_email?(value)
       errors.add(:value, "is not a valid email")

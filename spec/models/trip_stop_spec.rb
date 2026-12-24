@@ -31,5 +31,13 @@ RSpec.describe TripStop, :tenant do
       own = described_class.new(direction: 2, use: "pu", name: "MBC", return_name: "ignored")
       expect([ own.use_in(2), own.name_in(2) ]).to eq([ "pu", "MBC" ])
     end
+
+    it "gives the road pins to the next stop, none on the way-there stops walked back (V7-R6)" do
+      stop = described_class.new(direction: 1, use: "pu", name: "A", vias: [ { lat: "1.3", lng: "103.8" } ])
+      expect(stop.vias_in(1)).to eq([ { lat: 1.3, lng: 103.8 } ])
+      expect(stop.vias_in(2)).to eq([])
+      own = described_class.new(direction: 2, use: "pu", name: "B", vias: [ [ 1.31, 103.81 ] ])
+      expect(own.vias_in(2)).to eq([ { lat: 1.31, lng: 103.81 } ])
+    end
   end
 end

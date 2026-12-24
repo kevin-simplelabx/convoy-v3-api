@@ -93,8 +93,9 @@ Poll every 30 s while the tab is open (refetch on filter / tab change). `tab` = 
 
 The client's runs **today** (company time zone):
 
-- our own trips for the client;
-- sub-contracted trips whose **Service For** is the client's name (case and outer spaces ignored: Service For is typed text);
+- every trip the client is a party of (V7-R1 `parties[]`, any role): our own trips for it, and sub-contracted trips where it
+  is the End Customer (a Managed Client that is also on the main contractor's End Customer list). Service For text is no
+  longer matched by name;
 - the **School Bus routes** of the client's school, or of a school linked to one of its sites ("This Site Is a School").
 
 Left out: removed runs, Dry Runs, the second leg of a handover.
@@ -159,6 +160,7 @@ messages joined by " · ". Rows are sorted by start time.
 | status | Label | When |
 | --- | --- | --- |
 | `cancelled` | Cancelled (neutral) | cancelled or skipped |
+| `missed` | Missed (danger) | a Scheduler trip with a bus nobody started within 2 hours of its start (V7-A1) |
 | `ended` | Ended (neutral) | the driver ended it, it was completed, or its end passed and it never started |
 | `running` | Running (success) | the driver started it, or its start time passed |
 | `on_the_way` | On the Way (warning) | starts within 30 min |
@@ -167,16 +169,16 @@ messages joined by " · ". Rows are sorted by start time.
 The prototype used the clock only; the API also uses the driver's Start / End (a run started early is Running, a run still
 going past its end is Running until ended).
 
-`attention` (only on runs not ended / cancelled), in this order: `no_vehicle` "No vehicle assigned", or `no_driver` "No driver
+`attention` (only on runs not ended / missed / cancelled), in this order: `no_vehicle` "No vehicle assigned", or `no_driver` "No driver
 on {plate}"; `time_changed` "Time changed today (+15 min)" (`minutes`); `starts_soon` "Starts in 45 min" (`minutes`; scheduled,
 no vehicle, ≤ 60 min). Show `message`.
 
 KPIs: Trips Today = not cancelled (sub "With the filters" when `filters_on`, else "For this client"); Running Now = `running`;
 Next 2 Hours = scheduled / on the way starting within 2 hours; Needs Attention = runs with attention (orange when > 0);
-Ended = `ended`.
+Ended = `ended` (missed runs are not counted).
 
 Tabs (label + `counts`): All · Needs Attention (`attention`) · Running (`running` = running + on the way) · Not Started
-(`not_started` = scheduled) · Ended (`ended` = ended + cancelled). `rows` holds only the asked tab.
+(`not_started` = scheduled) · Ended (`ended` = ended + missed + cancelled). `rows` holds only the asked tab.
 
 Needs Attention card: `attention` (all of them; the prototype shows the first 6) — "{start_time_hm} {title}", reasons. Click
 opens the drawer.

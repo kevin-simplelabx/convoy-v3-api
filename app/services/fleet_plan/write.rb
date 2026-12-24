@@ -10,11 +10,15 @@ module FleetPlan
   class Write
     Move = Data.define(:item, :from, :to, :pay)
 
-    def initialize(draft:, user:, effective_from:, notice: nil, notify_now: false, now: Time.current)
+    def initialize(draft:, user:, effective_from:, notice: nil, send_at: nil, notice_soon: nil, default_notice: nil,
+                   notify_now: false, now: Time.current)
       @draft = draft
       @user = user
       @from = effective_from
       @notice_choice = notice
+      @send_at = send_at
+      @notice_soon = notice_soon
+      @default_notice = default_notice
       @notify_now = notify_now
       @now = now
       @notices = []
@@ -39,11 +43,13 @@ module FleetPlan
       end
     end
 
-    # After the commit: notices sent now (Send Now / Notify Now) or by Convoy (under 1 hour). Returns { sent:, pending:, auto:, not_sent: }.
+    # After the commit: notices sent now (Send Now / Notify Now), one message per person. Returns { sent:, pending:, not_sent: }
+    # (pending = Send Later and Keep Pending).
     def deliver!
-      @notices.each { |n, as| BusChangeNotices::Deliver.call(notice: n, as:, user: @user) if as }
-      counts = @notices.map { |n, as| as || n.status }.tally
-      { sent: counts["sent"].to_i, pending: counts["pending"].to_i, auto: counts["auto"].to_i, not_sent: counts["not_sent"].to_i }
+      ids = @notices.filter_map { |n, deliver| n.id if deliver }
+      delivered = BusChangeNotices::Deliver.call(ids:, as: "sent", user: @user).index_by(&:id)
+      counts = @notices.map { |n, _| (delivered[n.id] || n).status }.tally
+      { sent: counts["sent"].to_i, pending: counts["pending"].to_i, not_sent: counts["not_sent"].to_i }
     end
 
     private
@@ -82,11 +88,12 @@ module FleetPlan
     def notice(from:, to:, runs:, item:, trip: nil, school_route: nil)
       creator = BusChangeNotices::Create.new(
         trip:, school_route:, members: runs, from_vehicle: from && Vehicle.find(from), to_vehicle: to, scope: "later", user: @user,
-        choice: @notice_choice, notify_now: @notify_now, source: "plan", draft: @draft, now: @now,
+        choice: @notice_choice, send_at: @send_at, soon: @notice_soon,
+        default: @default_notice, notify_now: @notify_now, source: "plan", draft: @draft, now: @now,
         first_run: { at: item.row.starts_at, date: item.row.date, start_time: item.row.start_time }
       )
       n = creator.call
-      @notices << [ n, creator.deliver_as ] if n
+      @notices << [ n, creator.deliver? ] if n
     end
 
     def schedule(vehicle, driver_id)

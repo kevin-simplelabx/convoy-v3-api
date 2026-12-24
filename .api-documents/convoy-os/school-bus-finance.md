@@ -43,7 +43,7 @@ Billing periods come from the year's locked Bus Fares: one per term or semester,
 
 | Call | What it does |
 | --- | --- |
-| `GET /schools/:school_id/bill_runs?academic_year_id=&period_index=&q=` | The Family Bills card. See below |
+| `GET /schools/:school_id/bill_runs?academic_year_id=&period_index=&q=&page=&limit=` | The Family Bills card. See below |
 | `POST /schools/:school_id/bill_runs` | Draft Now / Draft Again: `{ academic_year_id, period_index }`. Bills already issued stay as they are; every other payer gets a fresh draft. `meta.drafted` = drafts now |
 | `POST /schools/:school_id/bill_runs/issue` | Issue: `{ academic_year_id, period_index, bill_ids: [] }`. Leave out `bill_ids` to issue every draft. `meta.issued` = count |
 | `PATCH /school_bills/settings` | `{ draft_days, start_rule: prorate \| full \| half }`. These are company-wide and apply to the next drafts. `422`: "Enter the days before the due date", "Pick how a child who starts mid-period is charged" |
@@ -69,12 +69,12 @@ else from this month, or else the last period.
   - `unlinked`: riders with no family, so not billed. Ask the user to link them in Families & Riders.
 - `counts`: `{ bills, drafts, issued, amount }`.
 - `can_issue`, and `settings`: `{ draft_days, start_rule }`.
-- `rows`: up to 150, drafts first. Each row has:
+- `rows`: one page (`page`, `limit`, 50 by default), drafts first; no cap. `meta` = `{ page, limit, count, pages }`, `count` = rows matching `q`. `counts` is of the whole period. Each row has:
   - `id`, `status` (`draft` or `issued`), `number`, `bill_to`, `bill_to_code`, `children`.
   - `amount`: before GST for a draft, the total for an issued bill.
   - `part_charges`: how many lines are part charges.
   - `lines: [{ rid, child_name, description, note, amount }]`.
-- `more`: the count of rows not shown.
+- `more` is gone: page with `meta.pages`.
 
 **How a bill is worked out.**
 
@@ -108,7 +108,7 @@ App, and the school sees its bill in the Client Portal (when those apps come).
 | `GET /schools/:school_id/bills?academic_year_id=&period_index=&status=&q=&page=&limit=` | Issued bills of every kind (period bills, first invoices, CCA), newest first |
 | `GET /schools/:school_id/bills/export?…` | CSV of the same list |
 | `GET /schools/:school_id/bills/differences?academic_year_id=` | Billing differences |
-| `POST /schools/:school_id/bills/pay` | Mark Paid: `{ bill_ids: [], paid_on, method, reference }`. Each ticked bill is paid what it owes today, on one receipt. Returns `{ receipt, bills, amount }` |
+| `POST /schools/:school_id/bills/pay` | Mark Paid: `{ bill_ids: [], paid_on, method, reference }`. Each ticked bill is paid what it owes today, on one receipt. Returns `{ receipt, bills, amount }`. **Tick All across pages:** send `all_matching: true` instead of `bill_ids`, with the list's filters (`academic_year_id`, `period_index`, `status`, `q`): every bill that matches and still owes money is paid, not only the page |
 
 **Filters.**
 
@@ -190,7 +190,7 @@ For printing, the title is `Tax Invoice` when GST is on, and `Invoice` otherwise
 
 | Call | What it does |
 | --- | --- |
-| `GET /schools/:school_id/documents?type=&payer=&q=` | Invoices, credit notes, debit notes, receipts and payment vouchers, newest first (latest 300) |
+| `GET /schools/:school_id/documents?type=&payer=&q=&page=&limit=` | Invoices, credit notes, debit notes, receipts and payment vouchers, newest first, paged (50), no cap |
 | `GET /school_documents/:id` | A credit note, debit note or receipt to print |
 | `POST /school_documents/:id/void` | `{ reason }`. Only a receipt can be made void. Its payments are voided too, so the bills it paid are owed again. `422`: "Enter why the receipt is void" |
 | `GET /schools/:school_id/statement?payer=` | Statement of Account. `422` "No bills for this payer" |
@@ -206,7 +206,7 @@ For printing, the title is `Tax Invoice` when GST is on, and `Invoice` otherwise
   - `tone`.
   - `links`: for example `"Pays INV-…"`, `"For INV-…"`, or `"Paid S$…, RCP-…, CN-…"`.
   - `can_void` (receipts only).
-- `meta` has `counts` (per type, plus `all`), `payers: [{ key, name }]`, `types`, `count` and `shown`.
+- `meta` has `counts` (per type, plus `all`), `payers: [{ key, name }]`, `types`, and the paging `page`, `limit`, `count` (documents matching the filters), `pages`. `counts` are of the whole list, not the filters. No `shown`, no `total`.
 
 To open each type:
 
@@ -315,7 +315,7 @@ Every action returns the whole month again, like `GET` (adding a line and paying
 
 | Call | What it does |
 | --- | --- |
-| `GET /finance/school_collections?school_id=&status=&q=` | Finance › School Bus Collections: the latest 200 bills of every school the user may open, with `school_id` and `school` |
+| `GET /finance/school_collections?school_id=&status=&q=&page=&limit=` | Finance › School Bus Collections: the bills of every school the user may open, newest first, paged (50, no cap), with `school_id` and `school` |
 | `GET /finance/documents?type=&q=&school_id=` | Finance › Documents now also lists School Bus documents (types below) |
 | Operator Payments | `GET /finance/operator_pay/requests` lists school pay runs: `ref: school_payout:<id>`, `source: school` |
 
@@ -327,8 +327,8 @@ school name. `meta` has:
   (`not_paid` = bills with something owed, `overdue` = S$ owed past due, `overdue_bills` = how many). No `credited` here.
 - `by_school`: a row per school with `school_id`, `name`, `bills`, `billed`, `collected`, `outstanding`, `not_paid`,
   `overdue` and `overdue_bills`.
-- `counts` `{ all, Due, Overdue, Part Paid, Paid, Credited }`, `count` (bills matching the filters), `shown` (≤ 200 in `data`),
-  and `schools [{ id, name }]` for the picker.
+- `counts` `{ all, Due, Overdue, Part Paid, Paid, Credited }`, `page`, `limit`, `count` (bills matching the filters), `pages`,
+  and `schools [{ id, name }]` for the picker. No `shown`, no `total`.
 
 ```json
 { "data": [ { "id": 301, "number": "INV-2026-000301", "kind": "period", "payer": "family", "family_id": 44, "bill_to": "Tan Wei Ming",
@@ -340,7 +340,7 @@ school name. `meta` has:
   "meta": { "kpis": { "bills": 182, "billed": "76440.0", "collected": "61200.0", "outstanding": "15240.0", "not_paid": 36, "overdue": "8120.0", "overdue_bills": 19 },
             "by_school": [ { "school_id": 1, "name": "St. Stephen's School", "bills": 182, "billed": "76440.0", "collected": "61200.0",
                              "outstanding": "15240.0", "not_paid": 36, "overdue": "8120.0", "overdue_bills": 19 } ],
-            "counts": { "all": 182, "Due": 17, "Overdue": 19, "Part Paid": 4, "Paid": 140, "Credited": 2 }, "count": 182, "shown": 182,
+            "counts": { "all": 182, "Due": 17, "Overdue": 19, "Part Paid": 4, "Paid": 140, "Credited": 2 }, "page": 1, "limit": 50, "count": 182, "pages": 4,
             "schools": [ { "id": 1, "name": "St. Stephen's School" } ] } }
 ```
 

@@ -71,7 +71,7 @@ the unassigned runs (bottom or right tray), the workshop visits (purple blocks) 
                        "vehicle_id": 14, "plate": "PC8841T", "original_vehicle_id": null, "original_plate": null,
                        "driver": { "kind": "own", "id": 10, "name": "Siti Nurhaliza", "phone": "+6590034455", "photo": "/api/v1/downloads/<token>" },
                        "operator_id": null, "pax": 0, "price": "76.19", "trip_value": "1.0", "operator_cost": null,
-                       "status": "scheduled", "grid_status": "ok", "cancelled_at": null, "ended_at": null, "issue_reason": null, "issue_raised_at": null,
+                       "status": "scheduled", "grid_status": "ok", "cancelled_at": null, "missed_at": null, "assigned_after_start": false, "ended_at": null, "issue_reason": null, "issue_raised_at": null,
                        "recurring": true, "color": "#3267D6", "group_key": "g1", "pair_trip_id": null, "is_return": false,
                        "replacement_id": null, "trip_assignment_id": null, "overridden_fields": [], "lock_version": 0,
                        "time_off": null } ],
@@ -93,7 +93,7 @@ the unassigned runs (bottom or right tray), the workshop visits (purple blocks) 
 How to draw it:
 
 - **Block position**: `vehicle_id` (row / lane), `date`, `start_time` / `end_time` (`ends_next_day` when it crosses midnight).
-- **Colour / pattern**: `grid_status` — `ok`, `live` (running now), `done`, `unassigned`, `cancel`, `cancel_unassigned`,
+- **Colour / pattern**: `grid_status` — `ok`, `live` (running now), `done`, `missed` (red, "Missed": § 5.1 Missed), `after` (grey stripes, "Assigned After Start": § 5.1), `unassigned`, `cancel`, `cancel_unassigned`,
   `replacement` (moved to another bus by a replacement: Vehicle Down, Crew Swap, Handover; also a School Bus route run on a
   replacement bus). A driver-only replacement (Driver Unavailable) stays `ok`; use `replacement_id` and `driver` to show it.
 - **Ghost of a replaced run**: when `original_vehicle_id` is set, also draw a ghost block on that vehicle's row. Exception: the
@@ -129,7 +129,7 @@ How to draw it:
 | `driver_id` | Own driver |
 | `operator_driver_id` | Operator driver |
 | `vehicle_id`, `trip_id`, `client_id` | Filters |
-| `status` | `scheduled`, `cancelled`, `completed` |
+| `status` | `scheduled`, `cancelled`, `completed`, `missed` |
 | `unassigned` | `true` = runs with no bus |
 | `page`, `limit` | Paging |
 
@@ -143,8 +143,9 @@ Returns run rows (same shape as the grid) ordered by start, with `meta` paging. 
 | Control | Call |
 | --- | --- |
 | Day / Week, ‹ ›, date picker, Today | `GET /scheduler?from=&to=` with the new range |
-| Search, chips, Sort | `GET /scheduler` with the filter params of section 1 |
-| Assign Trips (badge = shuttles not fully assigned) | `GET /scheduler/assign_summary` → pick a shuttle → Assign page (section 8) |
+| Search box | `GET /scheduler/trip_search?q=&date=` (below): the trip list, and the ids the grid filters itself by |
+| Chips, Sort | `GET /scheduler` with the filter params of section 1 |
+| More > Assign Shuttle Runs ("N to assign" = `meta.open`; hide at 0) | `GET /scheduler/assign_summary?date=<day on screen>` → pick a shuttle → Assign page (section 8) |
 | Replacements | `GET /replacements` (section 9) |
 | Change a Day | Section 10 |
 | Maintenance | `GET /maintenance_visits/new?vehicle_id=` (section 11) |
@@ -152,7 +153,58 @@ Returns run rows (same shape as the grid) ordered by start, with `meta` paging. 
 | New Trip | Trip form (section 7) |
 | How It Works, Legend, Edit / View Only lock, zoom, link lines on / off | Front end only |
 
-### `GET /scheduler/assign_summary`
+### `GET /scheduler/trip_search?q=google&date=2026-11-02` — find a trip
+
+Needs the **Fleet & People** permission (Convoy Admin may read); without it `403`, and the box then only filters buses.
+
+| Param | Required | Description |
+| --- | --- | --- |
+| `q` | yes | From 2 characters (spaces and dashes not counted), else every list is empty. Only the first 100 characters and 8 words are read |
+| `date` | no | The day on screen (default today) |
+| `to` | no | Week view: the last day on screen (`date` = the first). At most 42 days |
+
+A run matches when **every word** is in its text: Trip ID, trip name, label, client, End Customer / Service For, school, School Bus
+route, stops and addresses (return points too), flight number and city, trip type, plate, make, model, driver, operator. A Trip ID
+also matches with spaces or dashes anywhere (`tid 100-123`). Removed runs and days the calendar skips are left out.
+
+```json
+{
+  "data": {
+    "day": [ { "occurrence_id": 490, "key": "t8|2026-11-02|1|1|1", "date": "2026-11-02", "trip_id": 8, "school_route_id": null,
+               "kind": "corporate_shuttle", "title": "MBC Campus Shuttle", "trip_label": "TID103716-1",
+               "sub": "TID103716-1 | Google Asia Pacific", "client_name": "Google Asia Pacific", "service_for": null,
+               "start_time": "07:45", "end_time": "08:00", "vehicle_id": 14, "plate": "PC8841T", "operator_id": null,
+               "operator_name": null, "driver": { "kind": "own", "id": 10, "name": "Siti Nurhaliza", "phone": "+6590034455", "photo": null },
+               "grid_status": "ok" } ],
+    "other": [ "same shape, on other days" ],
+    "occurrence_ids": [ 490 ],
+    "unassigned_ids": [],
+    "vehicle_ids": [ 14 ]
+  },
+  "meta": { "q": "google", "from": "2026-11-02", "to": "2026-11-02", "day_total": 1, "other_total": 0, "horizon": "2027-03-02" }
+}
+```
+
+- `day`: matches on the day(s) on screen, by date and start, at most **8** (`meta.day_total` = all of them; "N more. Type more to narrow it down").
+  Heading: the date, or "This week".
+- `other` ("Other days"): the next 45 days (nearest first), then the last 14 days (latest first), at most **6** of `meta.other_total`.
+  A repeating trip shows once per start time and bus, on its nearest day. Show the date before the time.
+- Row: bus = `plate`, else "Given to an operator" (`operator_id` set), else "No vehicle yet". Driver = `driver.name`, or "No driver"
+  when there is a bus and `driver` is `null`; empty without a bus. Colour bar and label from `grid_status` (section 1).
+- **Grid filter.** Load the grid **without** its `q` and filter on the front end:
+  - Keep the bus rows in `vehicle_ids` (buses serving the matches on screen, a replaced run's first bus for its ghost, and buses whose
+    plate, make, model, driver or operator match `q`).
+  - `vehicle_ids` empty but `day_total` > 0 (only trips with no bus match): keep **every** bus, so one can be picked.
+  - Both empty: no bus rows.
+  - `occurrence_ids` (every match on screen, not only the 8 listed): teal ring on these cards, fade the others.
+  - `unassigned_ids`: the Unassigned tray shows only these.
+- Click a row: go to its `date`, open `GET /occurrences/:occurrence_id` and scroll to it; clear the chips if they hide its bus.
+
+### `GET /scheduler/assign_summary?date=2026-11-02`
+
+`date` (optional, `YYYY-MM-DD`; send the day on screen) = count as of that day: shuttles not ended by then, each read with
+the assignments in effect on it (on its first day when it starts later). Past days are allowed. Without `date` = today.
+`422` "Date must look like 2026-11-02".
 
 ```json
 { "data": [ { "trip_id": 8, "title": "MBC Campus Shuttle", "client_name": "Google Asia Pacific", "runs": 5, "vehicles": 2,
@@ -160,7 +212,8 @@ Returns run rows (same shape as the grid) ordered by start, with `meta` paging. 
   "meta": { "open": 0 } }
 ```
 
-`status`: `all` (every run slot has a bus or operator), `some`, `none`. `meta.open` = shuttles not `all` (button badge).
+`status`: `all` (every run slot has a bus or operator), `some`, `none`. `meta.open` = shuttles not `all` (the "N to assign"
+badge under More > Assign Shuttle Runs; the drawer button is **Assign Runs**).
 The shuttle form's "N of M runs assigned" is `assigned` of `total` of the trip's row here (or count `assignee != "none"` over `slots` of
 `GET /trips/:id/assignments`); a trip that is not saved yet has no count.
 
@@ -181,7 +234,7 @@ Trip run:
             "warnings": ["PD3318K already has Google at 08:30–09:30 on 23/11/2026", "SX1 has 4 seats. This trip has 12 passengers",
                          "Hup Seng is set as valid until 20/11/2026", "PD3318K is at Ah Huat Motor 08:30–10:30"],
             "cost": { "amount": "95.0", "basis": "run", "source": "agreed" },
-            "notice": { "rule": "ask", "hours": 74.5, "audience_text": "Driver, riders and client", "…": "…" } } }
+            "notice": { "window": "ask", "hours": 74.5, "audience_text": "Driver, riders and client", "…": "…" } } }
 ```
 
 - `scopes`: the choices to offer. `one` = Just this date; `later` = From this date on (every recurring trip, on any date,
@@ -190,11 +243,12 @@ Trip run:
 - `warnings`: show them in the dialog; the drop is still allowed.
 - `cost`: for a bus that is not ours, the cost to prefill: the pay agreed with that operator on this trip (`source: agreed`),
   else the trip's Operator Budget (`source: trip`, `basis` = the trip's `operator_cost_basis`: `run`, `day`, `month`, `hour`
-  or `trip`). `null` for own buses or when neither is set. Send it back as `cost` + `cost_basis` (`trip` counts as one run). (V4-B4)
-- `notice` (V4-E1): the Bus Change Notice rule for this drop: `auto` (under 1 hour: "Convoy tells … now"), `ask` (1 hour – 7
-  days: show Send Now / Keep Pending / Don't Send under the summary), `opt` (over 7 days: show the tick "Notify <audience> now",
+  or `trip`; `amount` as for the Assign page's `budget`, section 8). `null` for own buses or when neither is set. Send it back as `cost` + `cost_basis` (`trip` counts as one run). (V4-B4)
+- `notice` (V4-E1, V7-B1): the Bus Change Notice window for this drop: `window: "soon"` (under 1 hour: ask Send Now / Don't Send),
+  `ask` (1 hour – 7 days: Send Later / Send Now / Keep Pending / Don't Send), `opt` (over 7 days: the tick "Notify <audience> now",
   off), `none` (one-off trip, same bus, Unassigned; School Bus routes always `none`). Also `hours`, `first_run_at`, `audience`,
-  `audience_text`, `no_fixed_bus`, `auto_send_at`, `messages { one, later }`. Full shape: [bus-change-notices.md § 1](bus-change-notices.md#1-the-rule).
+  `audience_text`, `no_fixed_bus`, `auto_send_at`, `send_later_default`, `send_hours`, `messages { one, later }`. Full shape:
+  [bus-change-notices.md § 1](bus-change-notices.md#1-the-rule).
 
 - **Same operator** (shuttle runs): when the run's `operator_id` equals the target bus's `operator.id`, that operator already runs
   the slot: hide the cost field, send no `cost`, show "<operator> already runs this. <plate> is named for this date. Their pay stays as agreed".
@@ -205,7 +259,7 @@ School Bus route run:
 
 ```json
 { "data": { "scopes": ["one", "range", "perm"], "members": 1, "warnings": [], "regular": "PD6604E",
-            "operator": { "id": 5, "name": "Hup Seng" }, "same_operator": false, "ask_who_arranges": true, "notice": { "rule": "none" } } }
+            "operator": { "id": 5, "name": "Hup Seng" }, "same_operator": false, "ask_who_arranges": true, "notice": { "window": "none" } } }
 ```
 
 - `scopes`: `one` (Just this trip), `range` (Replacement for a date range), `perm` (Permanent change from this date / Make it the regular bus).
@@ -223,7 +277,8 @@ Trip run:
 | `cost` | Optional, for a bus that is not ours: operator cost |
 | `cost_basis` | `run` (default), `day` (shared over the runs moved), `month` (also over the month's run days), `hour` (Disposal: × hours) |
 | `lock_version` | Of the run |
-| `notice` | `ask` rule only (V4-E1): `send` (default, Send Now), `pending` (Keep Pending), `skip` (Don't Send: kept as `not_sent`). Anything else `422`, code `invalid` ("Choose Send Now, Keep Pending or Don't Send") |
+| `notice` | `send_now`, `send_later`, `keep_pending`, `dont_send` (V7-B1). Left out: `send_later` (`keep_pending` when no full hour is left), `send_now` under 1 hour. Under 1 hour only `send_now` / `dont_send`. Otherwise `422` |
+| `send_at` | With `send_later`: the full hour (ISO 8601), from `send_later_default` to 1 hour before the trip. Left out = the first hour. `422` outside that |
 | `notify_now` | `opt` rule only: `true` sends the notice now; otherwise no notice is made |
 
 School route run:
@@ -241,7 +296,7 @@ School route run:
 
 Response: the runs that moved (`{ "data": [ run, ... ], "meta": { "notice": … } }`). Reload the grid range afterwards (other dates may change too).
 `meta.notice` (trip runs): the Bus Change Notice written with the move (a row as in [bus-change-notices.md § 3](bus-change-notices.md#3-the-list):
-`status` `sent` / `auto` / `pending` / `not_sent`), or `null` when the move made none. Undo of a move does not take a sent notice back.
+`status` `sent` / `pending` (+ `send_at`) / `not_sent`), or `null` when the move made none or put the runs back on the bus nobody was yet told they left. Undo of a move does not take a sent notice back.
 
 What happens:
 
@@ -254,6 +309,15 @@ What happens:
 - `409 { code: "held", details: { by } }`: a colleague is dragging this run (or a run that moves with it) right now (§ 18). The same on `PATCH /occurrences/:id/time`.
 
 ---
+
+**Correcting a run whose start has passed** (V7-A2): `move` changes that run with every `scope`, one-off trips included, to
+another bus or to Unassigned. `422` when:
+
+- "The driver has already started this run, so its bus cannot be changed" (the driver pressed Start in the app);
+- "Driver pay for <month> is confirmed. Reopen it in HR, Earnings first" (old or new driver);
+- "This run is in an operator payment batch, so its bus cannot be changed".
+
+No Bus Change Notice is written when the run is already over (`meta.notice` null).
 
 ## 4. Empty slot menu
 
@@ -289,7 +353,7 @@ Drawer response = the run row plus:
     "time_change": { "from": "13:40", "to": "12:55", "minutes": -45, "note": "Early dismissal for Sports Day", "by": "Rachel Tan",
                      "at": "2026-12-19T10:02:00+08:00", "files_count": 1,
                      "files": [ { "id": 3, "url": "/api/v1/downloads/<token>", "name": "sports-day-early-dismissal.pdf", "size": 1012, "content_type": "application/pdf" } ] },
-    "cancelled_by": null, "issue_raised_by": null, "ended_by": null,
+    "cancelled_by": null, "issue_raised_by": null, "ended_by": null, "completed_via": null,
     "parent_link": null,
     "changes": [ { "at": "2026-11-01T09:12:00+08:00", "by": "Rachel Tan", "action": "update",
                    "changes": { "status": ["scheduled", "cancelled"] } } ]
@@ -317,7 +381,26 @@ Drawer response = the run row plus:
 - `time_change` (V5-A2): as on the grid (section 1) plus `files` (signed links, 1 hour). `null` at the usual time. § 5.2 "Why the Time Changed".
 - `changes`: Changes to This Trip / history of this run.
 - `ended_at` (every run row) is when the run ended: the driver pressed End in the app, or someone used Force End Trip.
+  `completed_via` (drawer) says how a completed run got there: `driver` (ended in the app), `force_end` (Force End Trip, by the driver or the office), `office` (Completed switch, V7-A3), `auto` (past its end, never ended); null while not completed.
   `ended_by` (drawer) is the person who forced it (null when the driver ended it). Show "Ended by <ended_by> at HH:MM".
+- **Missed** (V7-A1): `status: "missed"`, `grid_status: "missed"`, `missed_at` (every run row; start + 120 min). The driver had not
+  started the run 2 hours after its current start time, so it can no longer be started in the app. Scheduler trips with a bus only
+  (Dry Runs included); School Bus routes and runs with no bus are still completed at their planned end. Until the 2 hours are up an
+  unstarted run stays `scheduled` / `live`, also past its planned end. `grid_status` turns `missed` at the minute; `status` and
+  `missed_at` follow within 5 minutes (job), so draw from `grid_status`. A missed run is billed to the client and paid to the operator
+  like any past run; the driver is not paid for it. Force End Trip answers `422` "This run was missed: the driver did not start it";
+  Raise an Issue `422` "An issue can be raised on a completed run only". Cancel works. Restore gives `scheduled` or `missed` by the clock.
+- **Assigned After Start** (V7-A2): the run got its bus after its start time, or the trip was entered after it. Every run row has
+  `assigned_after_start` (true / false; it stays true once the run is started or completed). Until then `grid_status` is `after`,
+  which wins over `missed` and `done`; `status` stays `scheduled` (first 2 hours) or `missed`, so draw from `grid_status`. A started
+  run shows `live` / `done`. A bus moved to another bus never counts; School Bus routes never do. Not paid to the driver while it
+  is not completed; billed like any past run. A run with no bus that had already ended goes back from `completed` to `scheduled` /
+  `missed` when it gets a bus.
+- **Completed switch** (V7-A3, drawer): show it when `can_office_done` is true or `office_done` is set; enabled only while
+  `can_office_done` (false = not this user's to change: no `vehicles` permission, or Convoy Admin). On = `office_done`
+  `{ "by": "Marcus Lim", "at": "…" }` (null = off). Turned on, the run is `status: "completed"`, `grid_status: "done"`,
+  `completed_via: "office"` and counts for reports and driver pay. Turned off, it goes back to Missed / Assigned After Start.
+  `ended_at` then holds when it was marked, not when the run finished.
 
 ### 5.2 Drawer actions
 
@@ -325,7 +408,8 @@ Drawer response = the run row plus:
 | --- | --- | --- |
 | Cancel | `PATCH /occurrences/:id/cancel` `{ lock_version, by_client }` | `by_client: true` = cancelled at the client's request (Trip History: Cancelled by Client): `cancelled_at` keeps the date **and time**, and Client Invoices charges the client's cancellation policy measured from it (V3 F1). Default by us: no fee (E9) |
 | Restore | `PATCH /occurrences/:id/restore` `{ lock_version }` | |
-| More › Force End Trip | `PATCH /occurrences/:id/end` `{ lock_version }` | Show it on a run on the road (`grid_status: "live"`). The run ends now: `status: "completed"`, `grid_status: "done"`, `ended_at`, `ended_by`; the planned `ends_at` / `end_time` stay. No undo. `422`: "This run has not started", "This run has already ended", "This run has no bus", "This run is cancelled" |
+| More › Force End Trip | `PATCH /occurrences/:id/end` `{ lock_version }` | Show it on a run on the road (`grid_status: "live"`). The run ends now: `status: "completed"`, `grid_status: "done"`, `ended_at`, `ended_by`; the planned `ends_at` / `end_time` stay. No undo. `422`: "This run has not started", "This run has already ended", "This run has no bus", "This run is cancelled", "This run was assigned after its start: mark it Completed instead" |
+| Completed switch (Missed / Assigned After Start) | `PATCH /occurrences/:id/office_done` `{ done: true \| false, lock_version }` | V7-A3. Toast "Trip marked as completed" / "Trip is no longer marked completed". `422`: "Only a Missed or Assigned After Start run can be marked Completed", "This run is already marked Completed", "This run is not marked Completed by the office", "Driver pay for <Month YYYY> is confirmed. Reopen it in HR, Earnings first" (on and off); `403` without `vehicles`; `409` stale `lock_version`. Cancel also removes the mark |
 | Raise an Issue | `POST /occurrences/:id/issue` `{ reason }` | Only on a run that is done ("An issue can be raised on a completed run only"); holds the driver's pay. `422` "Driver pay for <Month YYYY> is confirmed. Reopen it in HR, Earnings first" once that month is confirmed; `422` "Say what the issue is" with no reason |
 | Clear Issue | `DELETE /occurrences/:id/issue` | |
 | Change the pick-up time: This Date Only | `PATCH /occurrences/:id/time` `{ scope: "today", start_time: "08:20", note, lock_version }` | Recurring trips, **shuttle runs and School Bus route runs** (a one-off trip shows Save, below). This run moves (`shift_minutes`, "Moved +20 min"); every stop moves by the same amount (`route_stops`, `route.stops`, the Driver app). The shuttle timetable / route plan times stay. The value `"today"` is kept: it means This Date Only. Changes on the same date add up and keep one `time_change` (V5-A2, below); optional `note` (≤ 500) saves the Why with the change, so the driver's notification carries it |
@@ -557,8 +641,8 @@ Clicking a vehicle name opens the panel.
   "skip_public_holidays": true, "calendar_id": 2, "pax": 0, "vehicles_count": 2, "vehicles_required_text": "2 x 23-seater",
   "stops": [ { "id": 14, "direction": 1, "position": 0, "name": "Labrador Park MRT Exit A", "use": "pu", "address": null,
                "lat": "1.2722", "lng": "103.8026", "driver_note": "Park in the Exit A bus bay", "rider_note": "Exit A, across the road from the bus stop", "return_name": null,
-               "street_view_url": null, "client_site_id": null, "scheduled_time": null, "photos": [], "students": [] } ],
-  "route_vias": [ { "id": 1, "direction": 1, "from_position": 0, "position": 0, "lat": "1.27", "lng": "103.80" } ],
+               "street_view_url": null, "client_site_id": null, "scheduled_time": null, "vias": [ { "lat": 1.27, "lng": 103.8 } ],
+               "photos": [], "students": [] } ],
   "vehicle_requirements": [ { "id": 8, "vehicle_type_id": 5, "count": 2, "label": "2 x 23-seater" } ],
   "vehicle_slots": [ { "id": 1, "slot_no": 1, "vehicle_id": 14, "plate": "PC8841T", "price": null } ],
   "standby": { "id": 2, "same": false, "location": "Labrador Park bus bay", "minutes": 10, "lat": "1.2725", "lng": "103.8021",
@@ -581,7 +665,7 @@ Clicking a vehicle name opens the panel.
 | Save changes | `PATCH /trips/:id` `{ "trip": { ..., "lock_version": 0 } }` → `200` `{ data: trip }` |
 | Delete | `DELETE /trips/:id` → `204` |
 
-`return_trip` (Two-Way Trip, new Ad Hoc / Charter only): `{ start_time, end_time, stops_attributes, route_vias_attributes,
+`return_trip` (Two-Way Trip, new Ad Hoc / Charter only): `{ start_time, end_time, stops_attributes (with their own vias),
 vehicle_slots_attributes, standby_attributes, return_billing }`. The rest is copied from the outbound trip; the return is
 titled "… (Return)" and the two trips point at each other (`pair_id`).
 
@@ -633,10 +717,11 @@ and read the real `trip_id` from the create answer. Same permission as creating 
 | `hourly_rate` | bool | Disposal: price is per hour |
 | `trip_value`, `trip_value_mode`, `trip_value_rounding` | | Cost card "If Your Own Bus Runs It: Driver Pay": driver trip value; mode `trips` / `hours`, rounding `up` / `down` |
 | `operator_cost` | decimal | Cost card "If You Subcontract It: **Operator Budget**" (≥ 0, empty = none). See *Operator Budget* below (V4-B4) |
-| `operator_cost_basis` | string | What the budget is per. Corporate Shuttle: `run` (default), `day`, `month` (anything else → `422`). Other kinds: the server sets it (`hour` for a Disposal with `hourly_rate`, else `trip`); no need to send it |
+| `operator_cost_basis` | string | What the budget is per. Corporate Shuttle: `run` (default), `day`, `month` (anything else → `422`). A recurring trip of another kind: `trip` (default), `day`, `month`. A one-off is always `trip`; a Disposal with `hourly_rate` always `hour` (the server replaces other values) |
+| `operator_cost_way` | string | Two-way trips only: `one` or `both` (the budget is for one way, or both ways together). Default: shuttle `both`, others `one` (V7-G3) |
 | `operator_cancel_rule` | string | If the client cancels a run: `done` (pay runs done) / `full` |
 | `subcontracted` | bool | We Are the Sub-Contractor (default true for a Transport Company client) |
-| `client_end_customer_id`, `service_for` | id / string | Service For |
+| `client_end_customer_id`, `service_for` | id / string | End Customer: an id from `GET /clients/:client_id/end_customers` (must be on the trip client's list), or typed text |
 | `contractor_contact_name`, `contractor_contact_phone`, `require_contractor_app`, `partner_app_id` | | Main contractor contact; Which App (V4-B3: [trips.md](trips.md#contacts-and-partner-app-on-the-trip-v4-b3)) |
 | `lock_version` | int | Send back on update |
 
@@ -667,14 +752,26 @@ shuttle's `route_color` (the stripe along the top of its cards), `null` for ever
 Preview chip: text = `route_label` (older shuttles saved before it was required may have none: show the trip title);
 background `route_color`; text colour `route_text_color`.
 
-**Operator Budget (V4-B4).** `operator_cost` + `operator_cost_basis` is a budget, never paid by itself. Labels: shuttle
-"Operator Budget Per Run / Per Day / Per Month" (Budget Is select); Disposal with `hourly_rate` "Operator Budget Per Hour"; the
-rest "Operator Budget Per Trip".
-- Per run / per hour / per trip: a run on an operator's bus with no agreed pay still gets the budget as its `operator_cost`
-  (as before, so Operator Payments is unchanged for these trips); per hour is times the run's hours (S$40/h × 4 h = S$160).
-- Per day / per month (shuttles): runs get **no** cost from it. It pre-fills Agreed Pay on the Assign page (`data.budget`,
-  section 8) and the drop dialog's cost (`move_preview.cost`, `source: trip`). Operator Payments shows such a run as
-  "Set the cost" until pay is agreed (or the operator's own cost per trip, when set).
+**Operator Budget (V4-B4, V7-G3).** `operator_cost` (the amount as typed) + `operator_cost_basis` + `operator_cost_way` is a
+budget, never paid by itself. It is for each vehicle. Return `operator_cost` / basis / way unchanged in the form: the server
+does the spreading.
+- **Budget Is For**: shuttle Each Run `run` / A Day `day` / A Month `month`; other recurring trips Each Trip `trip` / A Day /
+  A Month; one-off Each Trip only; Disposal with `hourly_rate` per hour (no Covers choice).
+- **Covers** (`operator_cost_way`): show it for a two-way trip only (a shuttle with `shuttle_return`, not on Each Run; another
+  trip with a return, `pair_id`). Ignored otherwise. A new trip's return copies the outbound's amount, basis and way; editing
+  one of the two later does not change the other, so send the change to both.
+- **Run cost** (a run on an operator's bus with no agreed pay gets it as `operator_cost`; Operator Payments pays that):
+
+  | Trip | Basis | Each run's `operator_cost` |
+  | --- | --- | --- |
+  | Not a shuttle | `trip`, `day` | the amount; halved when `both` on a two-way trip |
+  | Not a shuttle, recurring | `month` | amount ÷ service days, then halved for `both`. Service days = the trip's running days (weekdays, calendar, public holidays) in the first full month from `starts_on`; the same figure for every run, so longer months cost a little more |
+  | Disposal with `hourly_rate` | `hour` | amount × the run's hours (S$40/h × 4 h = S$160) |
+  | Shuttle | `run` | the amount |
+  | Shuttle | `day`, `month` | none: pre-fill only; Operator Payments shows "Set the cost" until pay is agreed (or the operator's own cost per trip, when set) |
+
+- The same budget pre-fills Agreed Pay (`data.budget`, section 8) and the drop dialog's cost (`move_preview.cost`,
+  `source: trip`).
 
 **Ad Hoc / Charter: Set times at each stop (V4-B4).** Send `scheduled_time` ("HH:MM") on the outbound stops
 (`direction: 1`). With stop times, the pick-up's time **is** `start_time`; the drop-off's time, when it has one, **is** `end_time` (what you
@@ -692,14 +789,21 @@ time (`route_stops[].time`).
 
 | Key | Item fields |
 | --- | --- |
-| `stops_attributes` | `id, direction (1, or 2 = return stops), position (0..), name, return_name, use (pu / do / both / via), address, lat, lng, driver_note, rider_note, street_view_url, client_site_id, scheduled_time, _destroy, photos_attributes [{ id, photo, position, _destroy }], students_attributes [{ id, position, name, class_name, parent_name, phone, phone2, phone2_name, note, _destroy }]` |
-| `route_vias_attributes` | `id, direction, from_position (the stop before the pin), position, lat, lng, _destroy` |
+| `stops_attributes` | `id, direction (1, or 2 = return stops), position (0..), name, return_name, use (pu / do / both / via), address, lat, lng, driver_note, rider_note, street_view_url, client_site_id, scheduled_time, vias [{ lat, lng }], _destroy, photos_attributes [{ id, photo, position, _destroy }], students_attributes [{ id, position, name, class_name, parent_name, phone, phone2, phone2_name, note, _destroy }]` |
 | `vehicle_requirements_attributes` | `id, vehicle_type_id, count, _destroy` |
 | `vehicle_slots_attributes` | `id, slot_no (1..vehicles_count), vehicle_id (empty = unassigned), price (when price_set each), _destroy` |
 | `standby_attributes` | `id, same, location, minutes, lat, lng, address, note, street_view_url, _destroy, photos_attributes [...]` (see 7.10) |
 | `attachments_attributes` | `id, file, _destroy` (max 10) |
 | `runs_attributes` (shuttles) | `id, direction, position, times[], trip_value, standby_needed, _destroy, slots_attributes [{ id, slot_no, vehicle_id, unassigned, group_key, _destroy }]` |
 | `price_table` (shuttles) | `[{ row, col, amount }]`, replaces the whole table |
+
+**Route path (waypoints, V7-R6).** `vias` on a stop = the road pins dragged between this stop and the next one of the same
+direction, in travel order (`[]` = the road the router picks; send `[]` for Reset Path; up to 25; omit the key to keep them).
+The last stop never has any. A shuttle's way back over the way-there stops (no separate return) has no pins of its own;
+a separate return's direction-2 stops carry theirs. When a save changes a leg (a stop's `lat` / `lng` moves, or a stop is
+added, removed or reordered), the pins of each changed leg (the stop's own and the stop before it) are cleared, unless the same save
+sends different `vias` for that stop (the user dragged a new path after moving the pin). The Driver app route and the
+Parent Tracking Link line use the same pins.
 
 - Stops can be reordered in one save (positions swap freely).
 - Shuttle `times`: one per stop **in travel order of the run's direction**: Direction 1 = the direction-1 stops;
@@ -844,9 +948,11 @@ Opened from Assign Trips (section 2), Save and Assign in the trip form, or Assig
 
 - `slots`: every run × vehicle slot with who runs it on `as_of` (`run_label`: "07:45" or "Return 17:30"; `end_time`: "HH:MM" end of the run, `null` for a non-shuttle `trip|n` slot, so the page can show "07:45–08:15"). Non-shuttle trips have one key per vehicle: `trip|1`.
 - `assignee`: `own`, `operator` (bus may be empty: operator named, bus not known yet), `none`.
-- `budget` (V4-B4): the trip's Operator Budget (`{ amount, basis }`, `null` when none). When an operator is picked who has no
+- `budget` (V4-B4, V7-G3): the trip's Operator Budget as agreed pay is entered (`{ amount, basis }`, `null` when none): half the
+  amount on a two-way trip whose budget covers `both` (not a shuttle, not `hour`); double on a shuttle with a return whose day /
+  month budget covers `one`; else the amount. When an operator is picked who has no
   agreed pay on this trip yet (no `history` entry with that `operator_id` and a `pay_amount`), Agreed Pay starts at `amount` and
-  its Per Run / Day / Month at `basis` (shuttle budgets are always `run`, `day` or `month`). The user may change it.
+  its Per Run / Day / Month at `basis` (`trip` means per run). The user may change it.
 - **Trip ID per date:** `trip_id` on a trip is the Trip ID on its first date. A recurring trip gets a new number per day, so each run's
   `trip_label` is the ID for that run's date. Lists and the Assign page rows must show `trip_label` for the date, not the trip's `trip_id`.
 
@@ -954,7 +1060,9 @@ A handover adds a second run (`part: 2`) on the new bus from the handover time.
 
 | Action | Call |
 | --- | --- |
-| Calendar list | `GET /calendars` |
+| Calendar list | `GET /calendars`, with **Public Holidays (every trip)** added first by the front end (built in, not a calendar record; picked when there is no other calendar) |
+| Public Holidays picked: next three | `GET /public_holidays?next=3` → rows from today on, soonest first, across years ("Next: Christmas Day, Fri 25 Dec \| …") |
+| Add a Day Off for Every Trip | `POST /public_holidays` `{ public_holiday: { date, name } }` (a Sunday also adds the Monday after; `422` "Date is already a public holiday"). Also counts for rates and driver pay |
 | One calendar with its days | `GET /calendars/:id?year=` (the days touching that year; every day without `year`) |
 | Add a day (Change a Day / Add a Day) | `POST /calendars/:calendar_id/days` `{ "calendar_day": { kind, starts_on, ends_on, label, usual_time, new_time, shift_minutes, in_place_of, notify_drivers } }` |
 | Edit / remove a day | `PATCH` / `DELETE /calendars/:calendar_id/days/:id` |
@@ -1078,12 +1186,15 @@ Send Notice in the drawer opens it prefilled with the trip (or the school) and t
 `POST /vehicles/external`
 
 ```json
-{ "plate": "PA1234X", "seats": 45, "driver_name": "Muthu", "driver_phone": "91234567",
+{ "plate": "PA1234X", "seats": 45, "make": "Toyota", "model": "Coaster", "driver_name": "Muthu", "driver_phone": "91234567",
   "company": { "name": "Kallang Bus Charter", "phone": "+65 9123 4567", "paynow_uen": "201912345K" },
   "vehicle_id": null }
 ```
 
-- The company is matched by name (any case) or created. `vehicle_id` edits an existing external vehicle.
+- `company` is optional: with no name the bus gets its own "Company Not Known (PA1234X)" record (`operator.name_unknown`).
+  A name is matched (any case) or created. Full rules: [fleet.md § 4.2](fleet.md#42-add--edit--remove). `make` and `model` are
+  optional.
+- `vehicle_id` edits an existing external vehicle.
 - A new one is refused at the company's cap: "All 10 external vehicle slots are used. Remove one in External Vehicles, or ask Convoy to raise the limit".
 - Returns the vehicle (same shape as `GET /vehicles/:id`). To put a run on it, call `move` (section 3).
 
@@ -1293,8 +1404,8 @@ riders; the map shows only `line` (a road polyline) and the bus.
 | Dry run `goal` | `learn` Learn the Route, `time` Record the Times |
 | Dry run `photo_mode` | `missing` Stops with no photo, `all` Every stop, `none` No photos |
 | Stop `use` | `pu` pick-up, `do` drop-off, `both`, `via` Waypoint Only |
-| Run `status` | `scheduled`, `cancelled`, `completed` (ended, not cancelled), `removed` (no longer made by its trip but kept because of an issue or edits; not listed), `skipped` (the calendar skips the date; only in Trip History, never on the grid) |
-| Run `grid_status` | `ok`, `live`, `done`, `unassigned`, `cancel`, `cancel_unassigned`, `replacement` |
+| Run `status` | `scheduled`, `cancelled`, `completed` (ended, not cancelled), `missed` (has a bus, not started within 2 hours of its start), `removed` (no longer made by its trip but kept because of an issue or edits; not listed), `skipped` (the calendar skips the date; only in Trip History, never on the grid) |
+| Run `grid_status` | `ok`, `live`, `done`, `missed`, `after`, `unassigned`, `cancel`, `cancel_unassigned`, `replacement` |
 | Run `overridden_fields` | What a person changed on this run: `vehicle_id`, `operator_cost`, `shift_minutes`, `status` |
 | Run `run_key` | `d<direction>r<timing index>`: `d1r0` = Direction 1, first timing; `d2r1` = Return, second timing |
 | Slot key | `<run_key>|<slot_no>` (`d1r0|2`), `trip|<slot_no>` for trips that are not shuttles |
@@ -1362,7 +1473,7 @@ driver_time_off[note]=Dental appointment   files[]=<file>  files[]=<file>   remo
 Response (`GET /driver_time_offs/:id`, save, keep):
 
 ```json
-{ "data": { "id": 3, "kind": "medical", "group": "Time Off", "label": "Time Off · Medical Appointment",
+{ "data": { "id": 3, "kind": "medical", "group": "Time Off", "label": "Time Off | Medical Appointment",
             "starts_on": "2026-12-21", "ends_on": "2026-12-21", "start_time": "07:30", "end_time": "09:30", "all_day": false,
             "note": "Dental appointment at Bedok Polyclinic", "files_count": 1,
             "driver": { "kind": "own", "id": 12, "name": "Eric Pang" }, "by": "Jenny Lim", "at": "2026-12-19T10:02:11+08:00",

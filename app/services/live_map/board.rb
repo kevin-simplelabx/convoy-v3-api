@@ -59,7 +59,7 @@ module LiveMap
         device: device && { kind: device.kind, name: device.name, source: lp&.source || LiveMap::DeviceStatus.source(device) },
         run: occ && run_row(occ, lp),
         next_run: (n = runs.find { |o| o != occ && o.starts_at > @now }) && brief(n).merge(starts_at: n.starts_at),
-        last_run: occ ? nil : (l = runs.reverse.find { |o| (o.ended_at || o.ends_at) <= @now }) && brief(l).merge(ended_at: l.ended_at || l.ends_at)
+        last_run: occ ? nil : (l = runs.reverse.find { |o| (o.finished_at || o.ends_at) <= @now }) && brief(l).merge(ended_at: l.finished_at || l.ends_at)
       }
     end
 
@@ -92,7 +92,7 @@ module LiveMap
       return info.slice(:name, :phone) if info
 
       d = v.default_driver_on(@now.to_date)
-      d ? { name: d.name, phone: d.phone } : (v.driver_name.presence && { name: v.driver_name, phone: v.driver_phone })
+      d ? { name: d.name, phone: d.phone } : (v.driver_name.presence && { name: v.driver_name, phone: PhoneNormalizer.display(v.driver_phone) })
     end
 
     def brief(o)

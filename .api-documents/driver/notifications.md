@@ -74,6 +74,11 @@ Tap a line — every tap marks it read (§ 2) first:
 - Lines come for trips **today and tomorrow** that have not started: a trip given to the driver, moved (new time or bus),
   cancelled or back on by the office, given to another driver (a replacement), or no longer planned. Changes further
   ahead show as New on the trip card.
+- **New recurring trip** (V7-L1): a driver who gets a recurring trip (2 or more dates at once, none held before) gets **one**
+  `run_assigned` line and push for the whole series instead of one per date, also when it starts after tomorrow:
+  title `New recurring trip`, body `Hotel Staff Transport. First trip Mon 28/12/2026, 06:15. Every weekday | no end date.`
+  (date in the company's date format). `run` is the first trip: tapping opens it. One date of a recurring trip (This Date
+  Only, a replacement) keeps the normal per-run line.
 - `notice.acknowledged_at`: null on an Acknowledge notice not acknowledged yet (keep the line marked).
 
 ## 2. Mark as read
@@ -179,7 +184,7 @@ not, as the app prefers.
 
 | Field | Values |
 | --- | --- |
-| `kind` | `run_assigned`, `run_changed` ("Trip changed"; "Trip back on"; "Bus change" = the office sent a Bus Change Notice about a run further ahead (V4-E1), `vehicle` = the new bus; "Passenger change" = a parent set today's afternoon Bus Not Required after their child asked, School Bus), `time_changed` (V5-A2: the office moved one run for its date only, any date in the horizon; title "Time changed: Thu 24 Dec", body "<trip> now starts at 12:15 instead of 13:00." + " Why: <note>" when the office had saved one; `run` opens Trip Details), `run_unassigned`, `run_cancelled`, `run_removed`, `vehicle_switch` (older lines), `vehicle_assigned`, `notice`, `connection_request`, `welcome` |
+| `kind` | `run_assigned`, `run_changed` ("Trip changed"; "Trip back on"; "Bus change" = the office sent a Bus Change Notice about a run further ahead (V4-E1), `vehicle` = the new bus; several changes sent together are one line, title "2 bus changes", `body` one change per line (at most 5, then "and N more"), `run` = the earliest; "Passenger change" = a parent set today's afternoon Bus Not Required after their child asked, School Bus), `time_changed` (V5-A2: the office moved one run for its date only, any date in the horizon; title "Time changed: Thu 24 Dec", body "<trip> now starts at 12:15 instead of 13:00." + " Why: <note>" when the office had saved one; `run` opens Trip Details), `run_unassigned`, `run_cancelled`, `run_removed`, `vehicle_switch` (older lines), `vehicle_assigned`, `notice`, `connection_request`, `welcome` |
 | `request.state` | `pending`, `accepted`, `declined`, `expired` |
 | `notice.kind` | `ack` (Acknowledge), `view` (Open) |
 

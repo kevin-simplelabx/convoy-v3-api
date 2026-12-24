@@ -215,7 +215,7 @@ swap button. Date dropdown: "Today ▾" / "Tomorrow" / "Fri 16" (tinted when not
 stay folded until the dropdown is tapped. On the selected day a banner under the band when `day.state` ≠ `service`.
 
 **Timing pills** (`timings`, one per run of the direction, in time order): `time` (already moved by `shift_minutes`),
-`state` `scheduled | on_the_way | started | ended | cancelled`, `live` (on the road → teal-100), `past` (ended → grey),
+`state` `scheduled | on_the_way | started | ended | missed | cancelled`, `live` (on the road → teal-100), `past` (ended or missed → grey),
 `usual` (outlined), `change` `cancelled | bus | driver | null` (red / orange change dot), `buses` (how many vehicles run the
 timing: 1 or more; **every vehicle is shown**), `occurrence_ids` (its runs, for the WebSocket). Past days are not offered (the strip starts today).
 
@@ -243,7 +243,7 @@ timing: 1 or more; **every vehicle is shown**), `occurrence_ids` (its runs, for 
 
 - **Status line** from `status.key`: `scheduled` "Trip has not started · Departs <first stop> at `departs_at`" (plus "usually
   HH:MM" from the usual when different); `on_the_way` / `started` "Driver is on the way" + `next_stop` ETA; `ended` "Trip
-  completed · Arrived at `arrived`"; `cancelled` "Cancelled today" + `next_bus` ("Next bus 08:15 from Labrador Park MRT") or, when
+  completed · Arrived at `arrived`"; `missed` "This bus did not run" (`state_label` "Missed"; the driver did not start it within 2 hours); `cancelled` "Cancelled today" + `next_bus` ("Next bus 08:15 from Labrador Park MRT") or, when
   `next_bus` is `null`, "No more buses this morning / evening". `late_minutes` > 0 while on the road: "<route> Bus <plate> is
   running N min late on this timing" (the FE may show it from a few minutes). `position` and `line` feed the map (the bus only
   while the run is on the road); Centre on bus / Fit route are FE. `occurrence_id` = the lead bus (the one `position` is of).
@@ -345,7 +345,7 @@ OS sends to the route's riders comes as `shuttle_notice` while **Notices** is ti
 | Alert | When | Text |
 | --- | --- | --- |
 | `shuttle_bus_change` "Different bus" | 1 hour before the bus reaches the rider's stop (see `alert` in §5), once; **again at once** when the bus changes again; a change made later than that alerts at once. Today and tomorrow's runs | "Look for PD5126A on the 07:30 <route> shuttle today instead of PC8841T. It reaches <stop> at 07:40." |
-| `bus_change_notice` "Bus change: PD5126A" (V4-E1) | when the office sends a Bus Change Notice for a bus change on the route (Send Now / Notify Now / Send on its notices page), or Convoy sends it by itself (under 1 hour, or 1 hour before the run for one kept pending). Any date ahead. Only for riders whose Alert Settings for the route are on with **Bus change** ticked for a moved timing (and that weekday for one date); not while Pause Alerts is set; never on a No Fixed Bus route. The run then gets **no** `shuttle_bus_change` for the same bus | "On 19/11/2026, the 07:30 <route> shuttle runs on PD5126A instead of PC8841T." (one date) / "From 19/11/2026, …" (from that date on). Tap opens the route (`target: shuttle_route`). Home banner until the run ends (one date only) |
+| `bus_change_notice` "Bus change: PD5126A" (V4-E1) | when the office sends a Bus Change Notice for a bus change on the route (Send Now / Notify Now / Send on its notices page), or Convoy sends it by itself (its Send Later hour, or 1 hour before the run for one kept pending). Notices that go out together are one alert per rider: title "2 bus changes", one line each (at most 5, then "and N more"), opening the earliest run. Any date ahead. Only for riders whose Alert Settings for the route are on with **Bus change** ticked for a moved timing (and that weekday for one date); not while Pause Alerts is set; never on a No Fixed Bus route. The run then gets **no** `shuttle_bus_change` for the same bus | "On 19/11/2026, the 07:30 <route> shuttle runs on PD5126A instead of PC8841T." (one date) / "From 19/11/2026, …" (from that date on). Tap opens the route (`target: shuttle_route`). Home banner until the run ends (one date only) |
 | `shuttle_cancelled` "Shuttle cancelled" | at once, for runs in the next 14 days (every vehicle of the timing cancelled) | "<route> 07:30 on tomorrow was cancelled by <company>. Next bus 08:30 from <stop>." |
 | `shuttle_service_day` "No service tomorrow" / "Changed times tomorrow" | the day before from 12:00 (public holiday, the client's day off, a calendar shift), once per change | "No shuttle on <route> tomorrow (<reason>). Service resumes Mon 23 Nov." |
 

@@ -137,10 +137,10 @@ RSpec.describe "Convoy App child actions and the boarding pass scan" do
       travel_to Time.zone.local(2026, 11, 3, 7, 12)
       drive!
       d = live
-      expect(d).to include(state: "near", label: "Morning bus · Route AM 1", title: "Your Bus Is Coming", occurrence_id: occ.id,
+      expect(d).to include(state: "near", label: "Morning bus | Route AM 1", title: "Your Bus Is Coming", occurrence_id: occ.id,
                            stop: { name: "Blk 412 Bedok North", lat: 1.3236, lng: 103.93 }, look_for: hash_including(route_label: "AM 1", plate: "SBA3546K"))
       expect(d[:eta]).to eq(minutes: 8, minutes_text: "8 min", minutes_sub: "until the bus reaches your stop", stops_before: 0, arrives_at: "07:20",
-                            stops_text: "Your stop is next · arrives about 07:20", go_now: false) # Go to your stop now from 5 min
+                            stops_text: "Your stop is next | arrives about 07:20", go_now: false) # Go to your stop now from 5 min
       expect(d[:position]).to include(lat: 1.329, lng: 103.926)
       expect(d[:path]).to eq([ [ 1.329, 103.926 ], [ 1.3236, 103.93 ] ])
       expect(response.body).not_to include("Chai Chee", "Blk 22", "Tampines", "Kara", "K-9")
@@ -181,9 +181,9 @@ RSpec.describe "Convoy App child actions and the boarding pass scan" do
       drive(:arrive, position: 0) # Blk 11 Chai Chee, Kara's stop
 
       expect(scan(pass, "alight", 0)).to include(result: "not_on_board", tone: "danger", set: nil,
-                                                 text: "Ethan Tan · Not on board. Check with the bus crew before letting them go")
+                                                 text: "Ethan Tan | Not on board. Check with the bus crew before letting them go")
       expect(scan(pass, "board", 0)).to eq(result: "boarded_other_point", tone: "warning", set: "boarded", passenger_id: "E-1", name: "Ethan Tan",
-                                           text: "Ethan Tan · Boarded here. Usually gets on at Point 3")
+                                           text: "Ethan Tan | Boarded here. Usually gets on at Point 3")
       expect(within_tenant(company) { run.passenger_marks.count }).to eq(0) # the sheet's Confirm saves it
 
       d = drive(:attendance, position: 0, marks: [ { id: "E-1", state: "boarded", method: "qr" } ])
@@ -191,11 +191,11 @@ RSpec.describe "Convoy App child actions and the boarding pass scan" do
       expect(AppNotification.find_by(kind: "school_boarded", app_account: rachel[0]).body).to eq("Boarded Bus SBA3546K at Blk 11 Chai Chee (not the usual stop).")
       expect(scan(pass, "board", 2)[:result]).to eq("already_on_board")
 
-      expect(scan(pass, "alight", 3)[:text]).to eq("Ethan Tan · Got off here. Usually gets off at Point 5")
+      expect(scan(pass, "alight", 3)[:text]).to eq("Ethan Tan | Got off here. Usually gets off at Point 5")
       expect(scan(pass, "alight", 4)).to include(result: "got_off", tone: "success", set: "alighted")
       history = within_tenant(company) { Occurrences::Passengers.stop_list(run) }
       ethan_row = history[:stops].flat_map { it[:students] }.find { it[:key] == "E-1" }
-      expect(ethan_row[:off_point]).to eq(board: { at: "Point 1 · Blk 11 Chai Chee", usual: "Point 3 · Blk 412 Bedok North" })
+      expect(ethan_row[:off_point]).to eq(board: { at: "Point 1 | Blk 11 Chai Chee", usual: "Point 3 | Blk 412 Bedok North" })
     end
 
     it "refuses an old code, a code that is not a pass, a signed-out child's pass and a run without passes" do

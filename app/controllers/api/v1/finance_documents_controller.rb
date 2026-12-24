@@ -3,13 +3,14 @@
 module Api
   module V1
     class FinanceDocumentsController < BaseController
-      # GET /finance/documents?type=invoice|credit_note|payment_notice|school_invoice|school_credit_note|debit_note|receipt|payment_voucher&q=&school_id=
+      # GET /finance/documents?type=invoice|credit_note|payment_notice|school_invoice|school_credit_note|debit_note|receipt|payment_voucher&q=&school_id=&page=&limit= — paged, newest first; meta.counts = every type over the whole list.
       def index
         authorize :finance, :index?
         schools = policy_scope(School)
         schools = schools.where(id: params[:school_id]) if params[:school_id].present?
-        out = Finance::Documents.call(type: params[:type], q: params[:q], schools:)
-        render json: { data: out[:rows], meta: { count: out[:count], shown: out[:rows].size, counts: out[:counts], types: Finance::Documents::TYPES } }
+        docs = Finance::Documents.new(type: params[:type], q: params[:q], schools:)
+        out = docs.call
+        render_page(out[:scope], meta: { counts: out[:counts], types: Finance::Documents::TYPES }) { docs.rows(it) }
       end
 
       # GET /finance/documents/payment_notices/:id — a payment notice to print (the operator's lines and payments).

@@ -48,6 +48,8 @@ class School < ApplicationRecord
   has_many :levels, -> { order(:position) }, class_name: "SchoolLevel", dependent: :delete_all, inverse_of: :school
   has_one :attendant_policy, class_name: "SchoolAttendantPolicy", dependent: :delete
   has_one :bus_bay, class_name: "SchoolBusBay", dependent: :destroy, inverse_of: :school
+  has_one :setup_wizard, class_name: "SchoolSetupWizard", dependent: :delete
+  has_one :route_rule, class_name: "SchoolRouteRule", dependent: :delete
   has_many :fare_adjustments, dependent: :delete_all
   has_many :policy_versions, -> { order(:effective_on, :version) }, class_name: "SchoolPolicyVersion", dependent: :destroy, inverse_of: :school
   has_one :payment_method, class_name: "SchoolPaymentMethod", dependent: :delete

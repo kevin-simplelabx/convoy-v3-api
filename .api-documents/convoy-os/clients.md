@@ -52,6 +52,11 @@ Add: `POST /clients`. Edit: `PATCH /clients/:id`.
 - **School Calendar** (only with a school): `school_calendar_id`, a calendar with `kind: school` (`422` "Pick a school calendar").
   It is the school's calendar: its holidays stop the school's buses (they re-sync in the background).
 - Changing `kind` away from `company` unlinks the school.
+- **Managed Operator** (V7-G1, only `transport_company`): `operator_id` = our Managed Operator record of this company
+  (`GET /operators`), which receives the commission we pay it when its End Customer is billed and holds its payment
+  details (Operator Payments). `null` unlinks. `422` [`operator`] "is only for a transport company client (it receives
+  the commission)" / "must be a named operator on file". The record page and the list answer `operator_id`; the record
+  page also `operator { id, name }`.
 - Work email domains are **not** client fields any more: the **Staff Access** card holds them (§ 3.2). An `email_domains`
   sent here is ignored.
 - Response: the record (§ 1.3), `201` when added.
@@ -132,8 +137,20 @@ every site comes back. Trip form: when we are the sub-contractor and the Service
 
 ### 2.2 Their Customers (Main Contractor)
 
-`GET /clients/:client_id/end_customers` → `{ data: [{ id, client_id, name, created_at }] }` by name (`id` is what `PATCH` / `DELETE` and `GET /clients/:id/sites?end_customer_id=` take), `POST /clients/:client_id/end_customers { client_end_customer: { name } }` (**201**), `PATCH /clients/:client_id/end_customers/:id { client_end_customer: { name } }` (**200**, renames; the same name check), `DELETE /clients/:client_id/end_customers/:id`.
-`422` "Name is already on the list" (any case); a customer used by trips or bookings can't be removed.
+End Customers (V7-R2): each one is a client record of ours with a main contractor (`managed: false` until **Add as Client**). Only a **Transport Company** client has End Customers (`422` `main_contractor` "must be a transport company client" otherwise).
+
+`GET /clients/:client_id/end_customers` → `{ data: [{ id, client_id, name, managed, created_at }] }` by name. `client_id` = the main contractor; `managed: true` = it is also in Managed Clients (it can be billed, V7-G1). `id` is what `PATCH` / `DELETE` / `add_as_client`, `client_end_customer_id` on trips / bookings / contacts / sites and `?end_customer_id=` take.
+`POST /clients/:client_id/end_customers { client_end_customer: { name } }` (**201**), `PATCH /clients/:client_id/end_customers/:id { client_end_customer: { name } }` (**200**, renames; the same name check). `422` "Name is already on the list" (any case, this main contractor's list only: two transport companies may both serve "NUS", and an End Customer may share a Managed Client's name).
+
+`DELETE /clients/:client_id/end_customers/:id` → **204**: deleted when nothing uses it (its contacts go, its sites lose the tag); hidden from the list but kept when trips or bookings use it (they keep showing it). `422` `managed` "<name> is a Managed Client. Delete it in Managed Clients instead".
+
+**Add as Client:** `POST /clients/:client_id/end_customers/:id/add_as_client` → **200** `{ data: <End Customer row> }` with `managed: true`.
+- No Managed Client has that name: the row itself becomes a Managed Client (same `id`; it now shows in `GET /clients` too and stays on this list).
+- A Managed Client of that name exists with no main contractor: **merged** into it. The returned `id` is that client's: replace the old id in the form. Its trips, bookings, contacts and sites move to it.
+- That Managed Client is already another transport company's End Customer: `422` `end_customer_elsewhere` "<name> is already a Managed Client as an End Customer of <company>".
+- Already managed: `422` "<name> is already a Managed Client".
+
+`GET /clients` (and every client picker: rate cards, Live Ops clients) lists Managed Clients only; an End Customer that is not managed answers `404` on `/clients/:id` and its nested pages. A trip or booking can't use one as its client (`422` `client` "<name> is not in Managed Clients. Add it as a client first").
 
 ### 2.3 Bookable Vehicles: `PUT /clients/:id/bookable_vehicle_types`
 

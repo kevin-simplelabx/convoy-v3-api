@@ -70,16 +70,17 @@ RSpec.describe "Realtime (WebSocket)" do
       expect { within_tenant(company) { occ.update!(driver_seen_at: Time.current) } }.not_to have_broadcasted_to("run:#{occ.id}")
     end
 
-    it "tells the drivers of the runs Sync writes, and of the runs that completed" do
+    it "tells the drivers of the runs Sync writes, and of the runs the job completed or marked missed" do
       trip = within_tenant(company) do
         create(:trip, start_time: "10:00", end_time: "11:00", starts_on: day, vehicle_slots_attributes: [ { slot_no: 1, vehicle_id: f[:bus].id } ])
       end
       expect { within_tenant(company) { Occurrences::Sync.call(trips: [ trip ], to: day) } }
         .to have_broadcasted_to("driver:#{account_id}").with(type: "runs_changed", run_ids: kind_of(Array), dates: [ "2026-11-03" ])
 
-      travel_to Time.zone.local(2026, 11, 3, 9, 30)
+      travel_to Time.zone.local(2026, 11, 3, 10, 1)
       expect { within_tenant(company) { Occurrences::Complete.call } }
         .to have_broadcasted_to("driver:#{account_id}").with(runs_changed(occ.id))
+      expect(occ.reload).to be_missed
     end
 
     it "tells the watchers when the driver starts, and sends the bus position to the screens that show it" do

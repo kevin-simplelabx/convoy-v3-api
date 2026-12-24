@@ -80,7 +80,7 @@ RSpec.describe "Ops Control" do
 
   it "escalates unacknowledged action alerts, acknowledges a trip and logs alerts until they clear" do
     create(:user, :admin, company:, name: "Kevin Tan", email: "kevin@simpledrive.sg")
-    create(:user, company:, name: "Ops Lead", email: "lead@simpledrive.sg", permissions: %w[schools plans planview vehicles finview])
+    create(:user, company:, name: "Ops Lead", email: "lead@simpledrive.sg", permissions: %w[dash schools plans planview vehicles finview])
     get api_v1_ops_control_path
     travel 4.minutes
     perform_enqueued_jobs { get api_v1_ops_control_path }

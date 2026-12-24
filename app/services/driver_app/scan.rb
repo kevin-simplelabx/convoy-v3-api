@@ -86,7 +86,7 @@ module DriverApp
       tone, text = TEXTS.fetch(result)
       usual = row && (result == "boarded_other_point" ? row[:pickup_position] : row[:dropoff_position])
       text = format(text, Occurrences::Passengers.point_label(@points, usual)) if text.include?("%s")
-      { result:, tone:, text: row ? "#{row[:name]} · #{text}" : text, passenger_id: row&.dig(:id), name: row&.dig(:name), set: SETS[result] }
+      { result:, tone:, text: row ? "#{row[:name]} | #{text}" : text, passenger_id: row&.dig(:id), name: row&.dig(:name), set: SETS[result] }
     end
   end
 end

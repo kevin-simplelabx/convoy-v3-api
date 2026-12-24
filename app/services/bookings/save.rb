@@ -5,21 +5,25 @@
 # or an app account (Convoy App Personal / Pay Myself, new bookings only). Self-service (client user, app account) also
 # needs: the first day today or later, passengers and enough seats for them, vehicle types the client may book (Bookable
 # Vehicles); no standby areas; a client user also the site (one they cover) when the client has sites.
-# source: where it was made (console, portal, app); default by actor. A new booking keeps a copy of its client's
+# source: where it was made (console, portal, app, public); default by actor. A new booking keeps a copy of its client's
 # cancellation policy (Cancellations::Policy.copy_to!) and When They Pay with the Payment Terms (V3 F2).
+# A new public request has no client (V7-R8c). The first time one is picked, its policy, When They Pay and terms are
+# copied then and the open trips are priced on its rate card. The client is fixed once a trip has been approved.
 module Bookings
   class Save < ApplicationService
     BOOKING_FIELDS = %i[client_id client_site_id client_end_customer_id service_for coordinator_name coordinator_org
                         coordinator_email coordinator_phone po_number cost_centre notes title client_bill_fund_id].freeze
     PERMIT = [ *BOOKING_FIELDS, { days: [ :id, :date, { trips: [ :id, *TripBuilder::PERMIT ] } ] } ].freeze
 
-    def initialize(booking:, params:, actor:, lock_version: nil, source: nil)
+    # pricer: prices the open trips instead of the client's card (the Public Booking Form's card, V7-E2).
+    def initialize(booking:, params:, actor:, lock_version: nil, source: nil, pricer: nil)
       @booking = booking
       @params = params.to_h.deep_symbolize_keys
       @actor = actor
       @portal = actor.is_a?(ClientUser) || actor.is_a?(AppAccount)
       @lock_version = lock_version
       @source = source || ({ ClientUser => "portal", AppAccount => "app" }[actor.class])
+      @pricer = pricer
     end
 
     def call
@@ -57,14 +61,24 @@ module Bookings
     end
 
     def check_booking
-      raise Error, "Pick the client" if @booking.client.nil? || @booking.client.discarded?
+      check_client_change
+      raise Error, "Pick the client" if !new_public_request? && (@booking.client.nil? || @booking.client.discarded?)
       raise Error, "Enter the booking coordinator" if @booking.coordinator_name.blank?
       raise Error, "Pick a site of this client" if @booking.client_site && @booking.client_site.client_id != @booking.client_id
-      raise Error, "Pick a customer of this client" if @booking.client_end_customer && @booking.client_end_customer.client_id != @booking.client_id
+      raise Error, "Pick an End Customer of this client" if @booking.client_end_customer && @booking.client_end_customer.main_contractor_id != @booking.client_id
       raise Error, "Pick a fund of this client" if @booking.bill_fund && (@booking.bill_fund.client_id != @booking.client_id || @booking.bill_fund.discarded?)
       check_portal_site if @actor.is_a?(ClientUser)
 
       @booking.service_for = @booking.client_end_customer.name if @booking.client_end_customer && @booking.service_for.blank?
+    end
+
+    def new_public_request? = @booking.new_record? && @source.to_s == "public" && @booking.client_id.nil?
+
+    # An approved trip (also one cancelled since) has Scheduler runs and money under this client.
+    def check_client_change
+      return unless @booking.persisted? && @booking.client_id_changed? && @booking.trips.where.not(approved_at: nil).exists?
+
+      raise Error.new("The client can't be changed once a trip of this booking is approved", code: "client_locked")
     end
 
     def build_days
@@ -95,8 +109,9 @@ module Bookings
       (@old_vehicles ||= {})[trip.id] = vehicle_counts(trip.vehicles) if trip.persisted?
       trip.day = day
       trip.position = position
+      old_points = trip.persisted? ? trip.points.map(&:dup) : []
       [ trip.points, trip.standbys, trip.vehicles ].each(&:delete_all) if trip.persisted?
-      TripBuilder.call(trip, @portal ? params.except(:standby, :return_standby) : params)
+      TripBuilder.call(trip, @portal ? params.except(:standby, :return_standby) : params, old_points:)
       track_changes(trip, before, day) if before
       trip
     end
@@ -116,7 +131,7 @@ module Bookings
       kept_days = @days.map(&:first)
       kept_trips = @days.flat_map(&:last)
       (@old_trips.values - kept_trips).each do |t|
-        raise Error, "An approved or rejected trip can't be removed" if t.locked?
+        raise Error, "An approved or declined trip can't be removed" if t.locked?
       end
       @remove_trips = @old_trips.values - kept_trips
       @remove_days = @old_days.values - kept_days
@@ -202,7 +217,7 @@ module Bookings
     end
 
     def estimate
-      pricer = Estimate.pricer_for(@booking.client)
+      pricer = @pricer || Estimate.pricer_for(@booking.client)
       @days.each do |day, trips|
         trips.reject(&:locked?).each do |t|
           result = Estimate.call(client: @booking.client, trip: t, date: day.date, pricer:)
@@ -217,16 +232,19 @@ module Bookings
     # once their kept trips have moved to another day.
     def persist
       created = @booking.new_record?
+      first_client = !created && @booking.client_id_was.nil? && !@booking.client_id.nil?
+      copy_payment_terms if first_client
       if created
         @booking.number = Booking.next_number(ActsAsTenant.current_tenant)
         @booking.source = @source if @source
         @booking.stamp_actor(:created, @actor)
-        # When They Pay and the Payment Terms at submission (V3 F2): a later change to the client only affects new bookings.
-        @booking.assign_attributes(payment_timing: @booking.client.payment_timing_now, payment_terms_days: @booking.client.terms_days)
+        copy_payment_terms
       end
       @booking.save!
       # A copy of the client's cancellation policy as it is now: later changes only affect new bookings (V3 F1).
-      Cancellations::Policy.copy_to!(@booking) if created
+      # A public request first got the company's policy; the client picked now replaces it.
+      @booking.cancellation_policy&.destroy! if first_client
+      Cancellations::Policy.copy_to!(@booking) if created || first_client
       days = @days.map(&:first)
       days.select { |d| d.persisted? && d.date_changed? }.each_with_index do |d, i|
         date = d.date
@@ -243,12 +261,17 @@ module Bookings
       @remove_days.each { |d| d.reload.destroy! }
     end
 
+    # When They Pay and the Payment Terms at submission (V3 F2): a later change to the client only affects new bookings.
+    def copy_payment_terms
+      @booking.assign_attributes(payment_timing: @booking.client&.payment_timing_now, payment_terms_days: @booking.client&.terms_days)
+    end
+
     def parse_date(value)
       value.present? ? Date.iso8601(value.to_s) : nil
     rescue Date::Error
       nil
     end
 
-    def label(day) = day.date ? day.date.strftime("%d/%m/%Y") : "A day"
+    def label(day) = day.date ? Company.date_text(day.date) : "A day"
   end
 end

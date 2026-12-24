@@ -55,7 +55,7 @@ RSpec.describe "Driver Time Off" do
                                                                      start_time: "08:30", end_time: "10:00", note: " Dental check " }, files: [ pdf ] }
     expect(response).to have_http_status(:created), json.inspect
     data = json[:data]
-    expect(data).to include(kind: "medical", group: "Time Off", label: "Time Off · Medical Appointment", starts_on: "2026-11-04", ends_on: "2026-11-04",
+    expect(data).to include(kind: "medical", group: "Time Off", label: "Time Off | Medical Appointment", starts_on: "2026-11-04", ends_on: "2026-11-04",
                             start_time: "08:30", end_time: "10:00", all_day: false, note: "Dental check", files_count: 1, by: "Mei Ling",
                             driver: { kind: "own", id: f[:kumar].id, name: "Kumar" })
     expect(data[:files]).to contain_exactly(include(name: "sample.pdf", content_type: "application/pdf"))
@@ -78,7 +78,7 @@ RSpec.describe "Driver Time Off" do
     patch api_v1_driver_time_off_path(data[:id]), params: { driver_time_off: { kind: "personal", note: "" }, remove_file_ids: [ data.dig(:files, 0, :id) ],
                                                             files: Array.new(5) { pdf } }
     expect(response).to have_http_status(:ok), json.inspect
-    expect(json[:data]).to include(kind: "personal", label: "Time Off · Personal Matters", note: nil, files_count: 5)
+    expect(json[:data]).to include(kind: "personal", label: "Time Off | Personal Matters", note: nil, files_count: 5)
 
     patch api_v1_driver_time_off_path(data[:id]), params: { driver_time_off: { note: "x" }, files: [ pdf ] }
     expect(response).to have_http_status(:unprocessable_content)
@@ -126,7 +126,7 @@ RSpec.describe "Driver Time Off" do
     expect(data[:overlaps]).to eq([ { occurrence_id: run[:id], date: "2026-11-04", vehicle_id: f[:a].id, key: run[:key], title: run[:title],
                                       start_time: "08:00", end_time: "09:00", kept: false } ])
     expect(data[:to_decide]).to eq(1)
-    expect(run[:time_off]).to eq(id:, driver_name: "Kumar", kind: "medical", label: "Time Off · Medical Appointment", from: "08:30", to: "10:00")
+    expect(run[:time_off]).to eq(id:, driver_name: "Kumar", kind: "medical", label: "Time Off | Medical Appointment", from: "08:30", to: "10:00")
     expect(day[:occurrences].reject { it[:id] == run[:id] }.pluck(:time_off)).to all(be_nil)
 
     other = day[:occurrences].find { it[:start_time] == "10:00" }

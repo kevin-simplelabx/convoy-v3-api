@@ -5,7 +5,7 @@ module Api
       def index
         authorize School
         date = params[:date].present? ? Date.iso8601(params[:date]) : Date.current
-        render_list policy_scope(School).includes(:client, :rider_datasets).order(:name), SchoolBlueprint, date:
+        render_list policy_scope(School).includes(:client, :rider_datasets, :setup_wizard).order(:name), SchoolBlueprint, date:
       rescue Date::Error
         raise ApplicationService::Error, "Date must look like 2026-11-02"
       end
@@ -48,7 +48,7 @@ module Api
 
       private
 
-      def find = policy_scope(School).includes(:client, :route_labels, :rider_datasets).find(params[:id])
+      def find = policy_scope(School).includes(:client, :route_labels, :rider_datasets, :setup_wizard).find(params[:id])
     end
   end
 end

@@ -29,7 +29,7 @@ module FleetPlan
       electric = energy[:energy_type] == "electric"
       { key: "energy", label: electric ? "Charging" : "Fuel", amount:, km: plan_km, rate: energy[:rate], energy_type: energy[:energy_type],
         source: energy[:source], reason: energy[:reason], band: energy[:band].to_s, km_window: energy[:km], fills: energy[:fills],
-        window_days: energy[:window_days], note: "#{km(plan_km)} km × #{rate(energy[:rate])}/km · #{energy_why(energy)}" }
+        window_days: energy[:window_days], note: "#{km(plan_km)} km × #{rate(energy[:rate])}/km | #{energy_why(energy)}" }
     end
 
     # maintenance: MaintenancePerKm result; energy_type for the standard's wording.
@@ -37,10 +37,10 @@ module FleetPlan
       amount = (plan_km.to_d * maintenance[:rate]).round(2)
       { key: "maintenance", label: "Maintenance and tyres", amount:, km: plan_km, rate: maintenance[:rate], source: maintenance[:source],
         reason: maintenance[:reason], band: maintenance[:band].to_s, km_window: maintenance[:km], visits: maintenance[:visits],
-        window_days: maintenance[:window_days], note: "#{km(plan_km)} km × #{rate(maintenance[:rate])}/km · #{maintenance_why(maintenance, energy_type)}" }
+        window_days: maintenance[:window_days], note: "#{km(plan_km)} km × #{rate(maintenance[:rate])}/km | #{maintenance_why(maintenance, energy_type)}" }
     end
 
-    # Where a per-km rate came from: "from this bus's fuel log, 1,234 km in 90 days" or "diesel standard for 16–35 seats · not enough records yet".
+    # Where a per-km rate came from: "from this bus's fuel log, 1,234 km in 90 days" or "diesel standard for 16–35 seats | not enough records yet".
     def energy_why(energy)
       return standard_note(energy[:band], energy[:reason], "#{ENERGY_LABELS.fetch(energy[:energy_type]).downcase} standard") unless energy[:source] == "records"
 
@@ -58,7 +58,7 @@ module FleetPlan
       { from_records: tagged.count { it[:source] != "standard" }, lines: tagged.size }
     end
 
-    def standard_note(band, reason, what = "Standard") = "#{what} for #{SIZE_BANDS.fetch(band.to_sym)[:long]} · #{REASON_TEXT.fetch(reason)}"
+    def standard_note(band, reason, what = "Standard") = "#{what} for #{SIZE_BANDS.fetch(band.to_sym)[:long]} | #{REASON_TEXT.fetch(reason)}"
     def km(value) = ActiveSupport::NumberHelper.number_to_delimited(value.to_d.round(0).to_i)
     def rate(value) = "S$#{format("%.2f", value.to_d.round(2))}"
   end

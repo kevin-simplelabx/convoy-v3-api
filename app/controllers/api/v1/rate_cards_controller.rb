@@ -53,7 +53,7 @@ module Api
         authorize RateCard
         q = params.permit(:client_id, :date, :start_time, :vehicle_type_id, :km, :extra_stops)
         result = RateCards::Quote.call(
-          client: q[:client_id].presence && Client.kept.find(q[:client_id]), date: Date.parse(q.require(:date)),
+          client: q[:client_id].presence && Client.kept.managed.find(q[:client_id]), date: Date.parse(q.require(:date)),
           start_time: q.require(:start_time), vehicle_type: VehicleType.find(q.require(:vehicle_type_id)),
           km: q[:km].presence, extra_stops: q[:extra_stops]
         )
@@ -78,9 +78,9 @@ module Api
 
       # Clients per card: assigned to an active card, else the default card's.
       def client_counts(cards)
-        assigned = Client.kept.joins(:rate_card).merge(RateCard.active).group(:rate_card_id).count
+        assigned = Client.kept.managed.joins(:rate_card).merge(RateCard.active).group(:rate_card_id).count
         default = cards.find(&:default_card?) || RateCard.active.find_by(default_card: true)
-        unassigned = Client.kept.count - assigned.values.sum
+        unassigned = Client.kept.managed.count - assigned.values.sum
         default ? assigned.merge(default.id => assigned.fetch(default.id, 0) + unassigned) : assigned
       end
     end

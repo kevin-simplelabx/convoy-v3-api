@@ -34,6 +34,9 @@ module Api
       # PATCH /occurrences/:id/end { lock_version } — Force End Trip.
       def end_run = act(:end?) { |e| e.force_end! }
 
+      # PATCH /occurrences/:id/office_done { done, lock_version } — the Completed switch (Missed / Assigned After Start).
+      def office_done = act(:office_done?) { |e| e.office_done!(ActiveModel::Type::Boolean.new.cast(params.require(:done))) }
+
       # POST /occurrences/:id/issue { reason } raises; DELETE clears.
       def issue = act(:issue?) { |e| e.raise_issue!(params.require(:reason)) }
       def clear_issue = act(:issue?) { |e| e.clear_issue! }
@@ -45,7 +48,7 @@ module Api
       end
 
       # POST /occurrences/:id/move { vehicle_id (empty = Unassigned), scope: one | later, cost, cost_basis, lock_version,
-      #   notice: send | pending | skip (Bus Change Notice, ask rule; default send), notify_now (opt rule) } — meta.notice = the notice written.
+      #   notice: send_now | send_later | keep_pending | dont_send (Bus Change Notice), send_at (Send Later's full hour), notify_now } — meta.notice = the notice written.
       # School route runs: { vehicle_id, scope: one | range | perm, starts_on, ends_on, arranged_by, daily_rate, deduct, reason, lock_version }
       def move
         authorize @occ, :move?
@@ -54,7 +57,7 @@ module Api
 
         move = Occurrences::Move.new(occurrence: @occ, vehicle: target_vehicle, scope: params.require(:scope), user: current_user,
                                      cost: params[:cost], cost_basis: params[:cost_basis], lock_version: params[:lock_version],
-                                     notice: params[:notice], notify_now: params[:notify_now])
+                                     notice: params[:notice], send_at: params[:send_at], notify_now: params[:notify_now])
         moved = move.call
         @saved_keys = moved.map { it.decorate.key }
         notice = move.notice && BusChangeNoticeBlueprint.render_as_hash(move.notice.decorate)
@@ -155,7 +158,7 @@ module Api
 
       def render_drawer(occ, status: :ok)
         occ.trip = Trip.with_discarded.includes(*Trip::FULL_INCLUDES).find(occ.trip_id) if occ.trip_id
-        render_data occ, TripOccurrenceBlueprint, view: :drawer, status:
+        render_data occ, TripOccurrenceBlueprint, view: :drawer, status:, user: current_user
       end
 
       def filter(scope)

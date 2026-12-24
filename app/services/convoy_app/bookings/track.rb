@@ -1,18 +1,18 @@
 # Convoy App › Track Buses (HTML bkTrack): every bus of a booking's trips running today, one map. Per bus: number, plate,
 # driver (phone on the day only), state "At pick-up since 07:44" (arrived at the first stop, not left) or "On the way ·
-# 1.8 km · about 07:56" (on the road: distance and ETA to the next stop), where it is (only while on the road), the
+# 1.8 km | about 07:56" (on the road: distance and ETA to the next stop), where it is (only while on the road), the
 # planned route. Badge "All here" / "x of n here". Only for bookings with a trip on the road today. Inside `within`.
 module ConvoyApp
   module Bookings
     class Track
-      # { state: here | on_the_way | ended | nil, state_text, since, eta_at, km } of one run now.
+      # { state: here | on_the_way | ended | missed | nil, state_text, since, eta_at, km } of one run now.
       def self.state(occ, now)
         run = ::Portal::RunState.call(occ, now)
         first = occ.stop_events.find { it.position.zero? }
-        if first&.arrived_at && !first.departed_at && run != "ended"
+        if first&.arrived_at && !first.departed_at && !::Portal::RunState.over?(run)
           return { state: "here", state_text: "At pick-up since #{first.arrived_at.in_time_zone.strftime('%H:%M')}", since: first.arrived_at, eta_at: nil, km: nil }
         end
-        return { state: run == "ended" ? "ended" : nil, state_text: nil, since: nil, eta_at: nil, km: nil } unless ::Portal::RunState.on_road?(run)
+        return { state: ::Portal::RunState.over?(run) ? run : nil, state_text: nil, since: nil, eta_at: nil, km: nil } unless ::Portal::RunState.on_road?(run)
 
         stop = next_stop(occ)
         live = occ.vehicle&.live_position
@@ -21,7 +21,7 @@ module ConvoyApp
           to = [ stop[:lat].to_f, stop[:lng].to_f ]
           km = (Geo.metres(from, to) / 1000.0).round(1)
           eta = now + LiveMap.eta_minutes(from, to).minutes
-          { state: "on_the_way", state_text: "On the way · #{km} km · about #{eta.strftime('%H:%M')}", since: nil, eta_at: eta, km: }
+          { state: "on_the_way", state_text: "On the way | #{km} km | about #{eta.strftime('%H:%M')}", since: nil, eta_at: eta, km: }
         else
           { state: "on_the_way", state_text: "On the way", since: nil, eta_at: nil, km: nil }
         end
@@ -44,7 +44,7 @@ module ConvoyApp
         trips = @b.trips.select { it.approved? && it.date == @today && @runs.for(it).any? }.sort_by(&:start_time)
         raise ActiveRecord::RecordNotFound if trips.none? { @runs.live?(it) }
 
-        { id: @b.id, number: @b.number, title: @b.title || @b.number, company: { name: @account.tc, ops_phone: @account.company.ops_phone },
+        { id: @b.id, number: @b.number, title: @b.title || @b.number, company: { name: @account.tc, ops_phone: PhoneNormalizer.display(@account.company.ops_phone) },
           trips: trips.map { trip(it) } }
       end
 

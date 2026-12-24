@@ -60,7 +60,7 @@ module Replacements
       @r.new_driver_label.presence || (@r.vehicle && Occurrences::Fleet.new.driver_on(@r.vehicle_id, @r.starts_on)&.name) || "its regular driver"
     end
 
-    def new_phone = @r.driver&.phone || @r.operator_driver&.phone || @r.driver_phone.presence
+    def new_phone = PhoneNormalizer.display(@r.driver&.phone || @r.operator_driver&.phone || @r.driver_phone.presence)
     def old_driver = Occurrences::Fleet.new.driver_on(@r.original_vehicle_id, @r.starts_on)&.name || "the regular driver"
   end
 end

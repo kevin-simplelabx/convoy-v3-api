@@ -33,6 +33,9 @@ en:
     attributes:
       company:
         uen: "UEN"
+        country: "Region" # the screens call it Region; the field stays country
+      company_country_request:
+        to_country: "Region"
       discover_advertiser:
         commission_pct: "Commission"
       discover_placement:

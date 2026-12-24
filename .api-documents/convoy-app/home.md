@@ -22,10 +22,10 @@ H:1370–1577). Paths start with `/api/v1/app`. Every call needs the app token (
                    "organisations": [ { "kind": "shuttle", "id": 3, "organisation": "Google Asia Pacific", "matched_email": "…", "…": "as GET /app/organisations" } ] },
   "banners": [ { "id": 41, "kind": "school_notice", "icon": "campaign", "tone": "info", "title": "Notice from SimpleDrive", "body": "Early Dismissal on …",
                  "sender": "SimpleDrive", "at": "…", "until": "…", "action": null } ],
-  "up_next": [ { "kind": "school_bus", "icon": "school", "label": "School Bus · SimpleDrive · SSS AM 1", "badge": "Scheduled", "tone": "neutral",
+  "up_next": [ { "kind": "school_bus", "icon": "school", "label": "School Bus | SimpleDrive | SSS AM 1", "badge": "Scheduled", "tone": "neutral",
                  "changed": false, "late_minutes": 0,
-                 "depart": { "time": "07:20", "text": "Pick-up · Blk 412 Bedok North" }, "arrive": { "time": "07:40", "text": "Arrive · St. Stephen's School" },
-                 "who": [ { "name": "Ethan Tan" } ], "foot": "Ethan · SBA3546K", "open": { "kind": "live", "bus": "7-2026-11-03" },
+                 "depart": { "time": "07:20", "text": "Pick-up | Blk 412 Bedok North" }, "arrive": { "time": "07:40", "text": "Arrive | St. Stephen's School" },
+                 "who": [ { "name": "Ethan Tan" } ], "foot": "Ethan | SBA3546K", "open": { "kind": "live", "bus": "7-2026-11-03" },
                  "occurrence_ids": [ 912 ] } ],
   "tiles": [ { "key": "school_bus", "label": "School Bus", "caption": "1 child", "on": true, "badge": 1 },
              { "key": "shuttles", "label": "Shuttles", "caption": "By employer", "on": false, "badge": null },
@@ -52,12 +52,17 @@ H:1370–1577). Paths start with `/api/v1/app`. Every call needs the app token (
 
   | kind | Fields | `open.kind` |
   | --- | --- | --- |
-  | `school_bus` | `badge` (Scheduled / On the way / Started / Ended, or the date when the next bus day is not today), `changed` (not the usual bus / driver → orange dot), `late_minutes`, `depart`, `arrive`, `who`, `foot` ("Ethan · SBA3546K · Lucas not required") | `live` (`bus` = the Live key) |
+  | `school_bus` | `badge` (Scheduled / On the way / Started / Ended, or the date when the next bus day is not today), `changed` (not the usual bus / driver → orange dot), `late_minutes`, `depart`, `arrive`, `who`, `foot` ("Ethan \| SBA3546K \| Lucas not required") | `live` (`bus` = the Live key) |
   | `school_message` | `title`, `sub`, `foot` (button label), `badge`/`tone`/`who` for a waiting child | `school`, `add_child`, or the child's action from `GET /app/school` (`request`, `view_request`, `pay_registration`, `first_invoice`) |
-  | `shuttle` | `badge` (Cancelled today / Different bus today / Relief driver today / On the way / Completed / Scheduled), `depart` (Board · stop), `arrive` (Alight · last stop), `foot` (Morning · plate) | `shuttle_route` (`employer_id`, `route_id`) |
+  | `shuttle` | `badge` (Cancelled today / Different bus today / Relief driver today / On the way / Completed / Missed / Scheduled), `depart` (Board \| stop), `arrive` (Alight \| last stop), `foot` (Morning \| plate) | `shuttle_route` (`employer_id`, `route_id`) |
   | `shuttle_message` | "Pick your usual shuttle" | `shuttle_usual` (`employer_id`) |
-  | `booking` | `badge` ("All buses here" / "2 of 3 buses here" on the day, else the booking status), `depart`, `arrive`, `foot` (title · buses · pax · return) | `booking` or `track` (`booking_id`) |
+  | `booking` | `badge` ("All buses here" / "2 of 3 buses here" on the day, else the booking status), `depart`, `arrive`, `foot` (title \| buses \| pax \| return) | `booking` or `track` (`booking_id`) |
   | `booking_none` | "No upcoming bookings" | `new_booking` (`account`) |
+
+  A `school_bus` card whose route has **no bus yet** opens the School Bus page (`open.kind: "school"`, not `live`).
+  A child with a morning service but no morning route gives a `school_message` "Ethan has no morning route yet" (two
+  children: "… have …"); the next step of another child (request, first invoice) still follows it. A child with only the
+  afternoon service has no morning card.
 
   The School Bus section under Up Next (children's cards, quick actions) is `GET /app/school` ([school § 2](school.md#2-school-bus-page-get-appschool)).
 - **tiles**: School Bus caption = riding children, else the Family's children, else "Add children", else "Set up" (no Family:
@@ -104,19 +109,19 @@ alert stays in the inbox. Another person's id → `404`.
 
 ```json
 { "data": { "services": ["school", "booking"], "service": null,
-  "now": [ { "service": "school", "date": "2026-11-03", "time": "07:20", "title": "Pick-up · Ethan", "sub": "Blk 412 Bedok North · SBA3546K",
+  "now": [ { "service": "school", "date": "2026-11-03", "time": "07:20", "title": "Pick-up | Ethan", "sub": "Blk 412 Bedok North | SBA3546K",
              "badge": "Started", "tone": "warning", "live": true, "done": false, "open": { "kind": "live", "bus": "7-2026-11-03" } } ],
   "upcoming": [ … ], "past": [ … ] } }
 ```
 
 - **now** = under way; **upcoming** = not under way and not over (oldest first); **past** = over (newest first, the last 8).
-- **School Bus**: each riding child × leg on the days a run exists, 14 days back to 7 days ahead. Pick-up: "Pick-up · <first>",
-  "<stop> · <plate>"; Drop-off: "Drop-off · <first>", "Leaves school HH:MM · <plate>". Badge Not required / Cancelled /
-  Completed / Started / On the way / Scheduled. `open`: `live` (`bus`) for a morning leg under way, else `bus_info`
+- **School Bus**: each riding child × leg on the days a run exists, 14 days back to 7 days ahead. Pick-up: "Pick-up | <first>",
+  "<stop> | <plate>"; Drop-off: "Drop-off | <first>", "Leaves school HH:MM | <plate>". Badge Not required / Cancelled /
+  Completed / Started / On the way / Scheduled. `open`: `live` (`bus`) for a morning leg under way that has a bus, else `bus_info`
   (`dependant_id`, `session`) → `GET /app/school/riders/:dependant_id/bus?session=`.
-- **Shuttles**: the usual timing at each employer over the same days ("<route> · Morning", "<stop> · <plates>"); badge
+- **Shuttles**: the usual timing at each employer over the same days ("<route> | Morning", "<stop> | <plates>"); badge
   Cancelled / Different bus / Relief driver / On the way / Started / Completed / Scheduled; `open` = `shuttle_route`.
-- **Bookings**: one row per booking trip (declined left out) from 30 days ago: "<title> · <last point>", "<kind> · n buses ·
+- **Bookings**: one row per booking trip (declined left out) from 30 days ago: "<title> | <last point>", "<kind> | n buses |
   <company>", the trip status; `open` = `track` while a bus is on the road, else `booking` (`booking_id`).
 - Nothing at all: the HTML's empty state ("No trips yet … Book a Bus").
 
@@ -138,7 +143,7 @@ One inbox per account across Family, staff and bookings. Every new alert is also
 - Pills **All / Delays / Notices** = `filter` (Delays = running late; Notices = school and shuttle notices).
 - Groups **Today / Earlier** = `group` (Singapore date). Unread dot = `read: false`.
 - `icon` (Material Symbols name) and `tone` (info = teal, warning = orange, success = green, danger = red) per kind.
-- `chip`: `track_bus` → show "Track Bus ›"; `school_calendar` → "School Calendar ›" ([school § 11](school.md#11-school-calendar-get-appschoolcalendar)); `null` → none.
+- `chip`: `track_bus` (only on an alert whose `target` is `live`: not the afternoon leg, not without a bus) → show "Track Bus ›"; `school_calendar` → "School Calendar ›" ([school § 11](school.md#11-school-calendar-get-appschoolcalendar)); `null` → none.
 - **Tap**: `POST /app/alerts/:id/read` → `{ data: alert, meta: { unread } }`, then open `target`:
 
   | target.kind | Opens |
@@ -199,7 +204,7 @@ in the app (withdrew a request, cancelled a booking) is not told about it. Each 
 | `trip_notice` | Notice · <trip title> | a notice to **Passengers** on an Ad Hoc / Airport Transfer / Disposal trip the person booked comes into force (the accounts that get the booking's alerts); `target: booking`, `target_id` = the booking, `trip_id`. Home banner when the notice has the banner channel (V5-B3) |
 | `shuttle_notice` | Notice · <route> | a shuttle route notice to riders comes into force, for riders whose Alert Settings for the route are on with **Notices** ticked and a ticked timing covered; not while Pause Alerts is set. Home banner |
 | `shuttle_bus_change`, `bus_change_notice`, `shuttle_cancelled`, `shuttle_service_day` | see [shuttles § 8](shuttles.md#8-alerts-the-app-receives-inbox) | Home banner until the run / day ends. Shuttle alerts and notices only for a live employer (the same rule as `GET /app/shuttles`: not a client the office removed) |
-| `bill_issued` | Invoice INV-2026-0901 issued · "Term 4 · S$600.00 · due 17 Nov." | a Family bill is issued (Billing Contact) |
+| `bill_issued` | Invoice INV-2026-0901 issued · "Term 4 \| S$600.00 \| due 17 Nov." | a Family bill is issued (Billing Contact) |
 | `request_update` | Ethan Tan · Accepted | a bus request (application, renewal, change, stop, address) changes status |
 | `booking_confirmed` | SD26000141 confirmed by SimpleDrive | the company confirms a trip. Booking alerts reach a school link only while it can open the booking (accepted, booking role, work email verified within 12 months) |
 | `booking_changed` | Changes to SD26000149 Sports Day | the company changes trips (Accept Changes / Can't Accept) |
@@ -209,7 +214,7 @@ in the app (withdrew a request, cancelled a booking) is not told about it. Each 
 | `invite_family` | Rachel Tan invited you to the Tan Family | an adult invites the person (Manual Invite) |
 
 | `absence_recorded` | Bus not required recorded · "Ethan Tan, Wed 4 Nov and Thu 5 Nov. Sick." | the adult who saved Bus Not Required (only them, already read; not pushed) |
-| `issue_reported` | Issue reported · IS-0001 · "Bus was late · Ethan Tan · Pick-up. SimpleDrive replies within 1 working day." | the adult who sent Report an Issue (only them, already read; not pushed) |
+| `issue_reported` | Issue reported \| IS-0001 · "Bus was late \| Ethan Tan \| Pick-up. SimpleDrive replies within 1 working day." | the adult who sent Report an Issue (only them, already read; not pushed) |
 | `child_signed_in` / `child_signed_out` | "Ethan signed in" · "Child Login on an iPhone 13, by scanning your code…" ([household § 10.5](household.md#105-alerts)); `target: child_login` | every adult with rights on the child |
 | `child_skip_request` | "Ethan asked to skip the afternoon bus today" · "Reason: Not feeling well. To confirm, set Bus Not Required for Ethan this afternoon (before the bus leaves school at 13:50)."; `target: bus_not_required`, `target_id` = the child ([child § 13](child.md#13-ask-my-parent-post-appchildskip_request)) | every adult in the child's Your Family |
 
@@ -232,12 +237,12 @@ The **morning** bus of the Family's children on their next bus day (afternoon tr
   "state": "near",
   "buses": [ { "key": "7-2026-11-03", "date": "2026-11-03", "names": ["Ethan Tan"], "first_names": ["Ethan"], "plate": "SBA3546K", "warn": false } ],
   "bus": {
-    "key": "7-2026-11-03", "occurrence_id": 912, "date": "2026-11-03", "today": true, "title": "SSS AM 1", "sub": "SBA3546K · SSS AM 1 · Pick-up",
+    "key": "7-2026-11-03", "occurrence_id": 912, "date": "2026-11-03", "today": true, "title": "SSS AM 1", "sub": "SBA3546K | SSS AM 1 | Pick-up",
     "company": { "id": 1, "name": "SimpleDrive", "mark": "SD" }, "status": { "label": "Started", "tone": "warning" }, "late_minutes": 0,
     "vehicle": { "plate": "SBA3546K", "seats": 40, "model": "Yutong ZK6107", "size": "LARGE_40" },
     "riders": [ { "dependant_id": 5, "name": "Ethan Tan", "first_name": "Ethan" } ], "not_required": [],
     "eta": { "label": "ETA at Blk 412 Bedok North", "at": "07:20", "scheduled": "07:20", "stops_away": 0, "minutes": 9,
-             "text": "Scheduled 07:20 · 0 stops away", "picked_up": false },
+             "text": "Scheduled 07:20 | 0 stops away", "picked_up": false },
     "stops": [ { "name": "Stop 1", "meta": null, "time": "07:00", "state": "departed", "mine": false, "school": false },
                { "name": "Stop 2", "meta": null, "time": "07:08", "state": "departed", "mine": false, "school": false },
                { "name": "Blk 412 Bedok North", "meta": "Ethan boards here", "time": "07:20", "state": "next", "mine": true, "school": false },
@@ -262,8 +267,9 @@ The **morning** bus of the Family's children on their next bus day (afternoon tr
   `names`; other children never appear.
 - `buses` = the chips (show when more than one); `warn` = orange dot (not the usual bus or driver). `status`: the date when
   the next bus day is not today, else Scheduled / On the way / Started / Ended.
-- `eta`: `at` (big number), `text` ("Scheduled 07:20 · 2 stops away · running 6 min late"), `minutes` to the stop;
-  `picked_up: true` once the bus reached the child's stop (`label` "Picked up at <stop>"); `null` in `ended`.
+- `eta`: `at` (big number), `text` ("Scheduled 07:20 | 2 stops away | running 6 min late"), `minutes` to the stop;
+  `text` leaves out "Scheduled …" while the stop has no time ("2 stops away"). A route with fewer than
+  four stops gives fewer `stops` rows (never assume four); `vehicle: null` while the route has no bus. `picked_up: true` once the bus reached the child's stop (`label` "Picked up at <stop>"); `null` in `ended`.
 - `change` = `{ title: "Not the usual bus or crew", text: "Today a different bus, PC7475L instead of SBA3546K, and a relief driver, … covering for …. Pick-up time is the same." }` or `null`.
 - `crew`: call buttons use `phone` (ask first, as the HTML). `relief: true` → "Relief driver".
 - `stops[].state`: `departed` (grey), `at_stop`, `next`, `upcoming`; `mine` = the child's stop (bold, "boards here").

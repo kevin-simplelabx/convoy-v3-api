@@ -49,7 +49,7 @@ class CalendarDay < ApplicationRecord
   # Trips that follow the calendar run, stop or move on the days changed.
   after_commit do
     dates = [ starts_on, ends_on, starts_on_before_last_save, ends_on_before_last_save ].compact
-    resync_occurrences(Trip.kept.where(calendar_id:), from: dates.min, to: dates.max,
+    resync_occurrences(Trip.kept.using_calendar(calendar_id), from: dates.min, to: dates.max,
                        routes: SchoolRoute.joins(plan: :school).where(schools: { calendar_id: }).pluck(:id))
   end
 

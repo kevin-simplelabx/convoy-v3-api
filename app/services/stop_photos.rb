@@ -35,7 +35,7 @@ module StopPhotos
   def close(req) = req.update!(status: "closed")
 
   def reopen(req)
-    raise ApplicationService::Error, "Already at the max photos. Raise the max or reject some first" if req.live_count >= req.max_submissions
+    raise ApplicationService::Error, "Already at the max photos. Raise the max or decline some first" if req.live_count >= req.max_submissions
 
     req.update!(status: "open")
   end

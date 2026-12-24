@@ -34,6 +34,22 @@ RSpec.describe "Calendars and public holidays" do
     expect(json[:data].find { |h| h[:date] == "2027-02-08" }).to include(observed: true)
   end
 
+  it "gives the next holidays from today, across years, for Change a Day" do
+    travel_to Time.zone.local(2026, 12, 23, 10) do
+      [ %w[2026-12-22 Past], %w[2027-02-06 Later], %w[2026-12-25 Christmas], %w[2027-01-01 NewYear], %w[2027-05-01 Fourth] ].each do |date, name|
+        within_tenant(company) { PublicHoliday.create!(date:, name:) }
+      end
+
+      get api_v1_public_holidays_path, params: { next: 3 }
+      expect(response).to have_http_status(:ok)
+      expect(json[:data].pluck(:name)).to eq(%w[Christmas NewYear Later])
+
+      post api_v1_public_holidays_path, params: { public_holiday: { date: "2026-12-23", name: "Polling Day" } }, as: :json
+      get api_v1_public_holidays_path, params: { next: 3 }
+      expect(json[:data].pluck(:name)).to eq([ "Polling Day", "Christmas", "NewYear" ])
+    end
+  end
+
   it "adds the observed Monday for a Sunday holiday, with the year's card numbers" do
     post api_v1_public_holidays_path, params: { public_holiday: { date: "2026-08-09", name: "National Day" } }, as: :json
     expect(response).to have_http_status(:created)

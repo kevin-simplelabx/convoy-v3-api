@@ -166,7 +166,7 @@ RSpec.describe "Plan board" do
     expect(breakdown[:variable][:lines].map { it[:key] }).to eq(%w[energy maintenance])
     expect(breakdown[:variable][:lines].first).to include(label: "Fuel", km: money[:energy][:km], source: "standard", reason: "not_enough_records")
     expect(breakdown[:direct][:lines].first).to include(key: "instalment", source: "standard", reason: "not_enough_records", band: "s",
-                                                        note: "Standard for up to 15 seats · not enough records yet")
+                                                        note: "Standard for up to 15 seats | not enough records yet")
     expect(breakdown[:direct][:lines].last).to include(key: "driver", source: "pay_scheme")
     expect(breakdown[:records_summary]).to eq(from_records: 0, lines: 5) # 3 fixed lines + fuel + maintenance; driver pay has no tag
     expect(breakdown.slice(:direct, :shared, :variable).sum { it.last[:total].to_d }).to eq(money[:break_even].to_d)
@@ -238,7 +238,7 @@ RSpec.describe "Plan board" do
     breakdown = column(f[:pd1]).dig(:money, :breakdown)
     energy, maintenance = breakdown[:variable][:lines]
     expect(energy).to include(source: "records", reason: nil, km_window: 900, rate: (300.to_d / 900).round(4).to_s)
-    expect(energy[:note]).to end_with("· from this bus's fuel log, 900 km in 90 days")
+    expect(energy[:note]).to end_with("| from this bus's fuel log, 900 km in 90 days")
     expect(maintenance).to include(source: "records", km_window: 1100, visits: 1, rate: (109.to_d / 1100).round(4).to_s) # odometers 9,800 (visit) … 10,900 (fuel)
     expect(breakdown[:records_summary]).to eq(from_records: 2, lines: 5)
 
@@ -247,7 +247,7 @@ RSpec.describe "Plan board" do
     pd1 = column(f[:pd1])
     expect(pd1.dig(:money, :energy)).to include(source: "standard", reason: "records_off", rate: "0.35")
     expect(pd1.dig(:money, :breakdown, :variable, :lines, 1)).to include(source: "standard", reason: "records_off",
-                                                                        note: end_with("· diesel standard for up to 15 seats · Use records is off"))
+                                                                        note: end_with("| diesel standard for up to 15 seats | Use records is off"))
     expect(column(f[:pd2])).to include(size: "b")
   end
 

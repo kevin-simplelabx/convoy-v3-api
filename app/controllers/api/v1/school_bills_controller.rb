@@ -9,22 +9,18 @@ module Api
       # GET /schools/:school_id/bills?academic_year_id=&period_index=&status=&q=&page=&limit=
       def index
         authorize :finance, :index?
-        school = find_school
-        year = params[:academic_year_id].present? ? school.academic_years.find(params[:academic_year_id]) : nil
-        out = SchoolBills::Collections.call(school, year:, period_index: params[:period_index], status: params[:status], q: params[:q])
-        pagy, rows = pagy_array(out[:rows])
-        render json: { data: rows.map { SchoolBills::Present.row(it) },
-                       meta: { page: pagy.page, limit: pagy.limit, count: pagy.count, pages: pagy.pages, counts: out[:counts], kpis: out[:kpis],
-                               methods: SchoolBills::RecordPayment::METHODS } }
+        list = bill_list(find_school)
+        render_page(list.rows, meta: { counts: list.counts, kpis: list.kpis, methods: SchoolBills::RecordPayment::METHODS }) do |bills|
+          list.calc(bills).map { SchoolBills::Present.row(it) }
+        end
       end
 
       # GET /schools/:school_id/bills/export?… (same filters) — CSV of the bills shown.
       def export
         authorize :finance, :index?
         school = find_school
-        year = params[:academic_year_id].present? ? school.academic_years.find(params[:academic_year_id]) : nil
-        rows = SchoolBills::Collections.call(school, year:, period_index: params[:period_index], status: params[:status], q: params[:q])[:rows]
-        send_data csv(rows), filename: "Collections #{Date.current.iso8601}.csv", type: "text/csv"
+        list = bill_list(school)
+        send_data csv(list.calc(list.rows.to_a)), filename: "Collections #{Date.current.iso8601}.csv", type: "text/csv"
       end
 
       # GET /schools/:school_id/bills/differences?academic_year_id=
@@ -33,13 +29,14 @@ module Api
         render json: { data: SchoolBills::Differences.call(find_year(find_school)) }
       end
 
-      # GET /schools/:school_id/bill_runs?academic_year_id=&period_index=&q= — the Family Bills card.
+      # GET /schools/:school_id/bill_runs?academic_year_id=&period_index=&q=&page=&limit= — the Family Bills card (rows paged, meta = page, limit, count, pages).
       def runs
         authorize :finance, :index?
         year = find_year(find_school, required: false)
         return render json: { data: { on: false, error: NO_LOCKED_YEAR } } unless year
 
-        render json: { data: SchoolBills::Board.call(year, index: params[:period_index], q: params[:q]) }
+        board = SchoolBills::Board.call(year, index: params[:period_index], q: params[:q], page: params[:page], limit: params[:limit])
+        render json: { data: board.except(:paging), meta: board[:paging] || {} }
       end
 
       # POST /schools/:school_id/bill_runs { academic_year_id, period_index } — Draft Now / Draft Again.
@@ -48,7 +45,8 @@ module Api
         year = find_year(find_school)
         run = SchoolBills::Run.call(year, params.require(:period_index), user: current_user)
         drafts = SchoolBill.drafts.where(school: year.school, academic_year: year, kind: "period", period_index: run.period_index).count
-        render json: { data: SchoolBills::Board.call(year, index: run.period_index), meta: { drafted: drafts } }, status: :created
+        board = SchoolBills::Board.call(year, index: run.period_index)
+        render json: { data: board.except(:paging), meta: { drafted: drafts } }, status: :created
       end
 
       # POST /schools/:school_id/bill_runs/issue { academic_year_id, period_index, bill_ids: [] (none = every draft) }
@@ -57,7 +55,8 @@ module Api
         year = find_year(find_school)
         ids = params[:bill_ids].presence && Array(params[:bill_ids])
         bills = SchoolBills::Issue.call(year, params.require(:period_index), bill_ids: ids, user: current_user)
-        render json: { data: SchoolBills::Board.call(year, index: params[:period_index]), meta: { issued: bills.size } }
+        board = SchoolBills::Board.call(year, index: params[:period_index])
+        render json: { data: board.except(:paging), meta: { issued: bills.size } }
       end
 
       # PATCH /school_bills/settings { draft_days, start_rule: prorate|full|half }
@@ -88,11 +87,13 @@ module Api
         render json: { data: SchoolBills::Present.detail(calc(find)), meta: { receipt: receipt.number } }, status: :created
       end
 
-      # POST /schools/:school_id/bills/pay { bill_ids: [], paid_on, method, reference } — Mark Paid: each pays what it owes.
+      # POST /schools/:school_id/bills/pay { bill_ids: [] | all_matching: true (+ academic_year_id, period_index, status, q: the
+      # list's filters, Tick All across pages), paid_on, method, reference } — Mark Paid: each pays what it owes.
       def pay_many
         authorize :finance, :create?
         school = find_school
-        bills = SchoolBill.issued.where(school:, id: Array(params.require(:bill_ids))).includes(:lines, :payments, :waivers, :notes, :family).to_a
+        ids = ActiveModel::Type::Boolean.new.cast(params[:all_matching]) ? bill_list(school).owing_ids : Array(params.require(:bill_ids))
+        bills = SchoolBill.issued.where(school:, id: ids).includes(:lines, :payments, :waivers, :notes, :family).to_a
         policy = school.policy_versions.in_use_on(Date.current)
         list = bills.map { [ it, SchoolBills::Calc.call(it, policy:).owed ] }.select { |_, owed| owed > 0.005 }
         receipt = SchoolBills::RecordPayment.call(school, list, paid_on: day(:paid_on), method: params[:method], reference: params[:reference], user: current_user)
@@ -124,6 +125,11 @@ module Api
       private
 
       def find_school = policy_scope(School).find(params[:school_id])
+
+      def bill_list(school)
+        year = params[:academic_year_id].present? ? school.academic_years.find(params[:academic_year_id]) : nil
+        SchoolBillList.new(school, year:, period_index: params[:period_index], status: params[:status], q: params[:q])
+      end
 
       def find
         SchoolBill.where(school: policy_scope(School)).includes(:school, :family, :issued_by, :lines, payments: %i[receipt recorded_by],

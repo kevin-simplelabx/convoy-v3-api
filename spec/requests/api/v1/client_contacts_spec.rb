@@ -8,7 +8,7 @@ RSpec.describe "Client contacts" do
   let!(:f) do
     within_tenant(company) do
       eastern = create(:client, name: "Eastern Coaches", kind: :transport_company)
-      { eastern:, mapletree: eastern.end_customers.create!(name: "Mapletree"), nyp: eastern.end_customers.create!(name: "NYP"),
+      { eastern:, mapletree: eastern.end_customers.create!(name: "Mapletree", managed: false), nyp: eastern.end_customers.create!(name: "NYP", managed: false),
         google: create(:client, name: "Google"), type: create(:vehicle_type), bus: create(:vehicle) }
     end
   end

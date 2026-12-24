@@ -115,7 +115,7 @@ module SchoolPay
       ev = []
       ev << { at: p.returned_at, kind: "returned", text: "Sent back to Ops", by: p.returned_by&.name } if p.returned_at
       ev << { at: p.sent_at, kind: "sent", text: "Sent to Finance", by: p.sent_by&.name } if p.sent_at
-      ev << { at: p.approved_at, kind: "approved", text: "Approved#{" for S$#{format('%.2f', SchoolPay.net(p.base, auto, p.adjustments.to_a))}" if p.base}", by: p.approved_by&.name } if p.approved_at
+      ev << { at: p.approved_at, kind: "approved", text: "Approved#{" for #{MailFormat.sgd(SchoolPay.net(p.base, auto, p.adjustments.to_a))}" if p.base}", by: p.approved_by&.name } if p.approved_at
       p.payments.each do
         ev << { at: it.paid_on, kind: "paid", text: "S$#{format('%.2f', it.amount)} paid | #{it.method}#{" | #{it.reference}" if it.reference}", by: it.recorded_by&.name,
                 recorded_at: it.created_at, seq: it.id }

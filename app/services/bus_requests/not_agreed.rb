@@ -17,7 +17,7 @@ module BusRequests
         @req.log!("Kept the old pick-up and fare. The move is not applied", by: @user)
       when "stop"
         @req.update!(status: "Stopped", reason: "Service stops from the move date")
-        @req.log!("Service stops from #{@req.effective_on&.strftime('%d/%m/%Y')}", by: @user)
+        @req.log!("Service stops from #{Company.date_text(@req.effective_on)}", by: @user)
         PlanSync.call(@req, user: @user)
       else raise Error, "Pick keep or stop"
       end

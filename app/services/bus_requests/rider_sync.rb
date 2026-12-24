@@ -35,6 +35,6 @@ module BusRequests
       r.log!(text, by: "Convoy")
     end
 
-    def fmt(d) = d.strftime("%d/%m/%Y")
+    def fmt(d) = Company.date_text(d)
   end
 end

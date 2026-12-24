@@ -58,7 +58,7 @@ module Families
         rows.times do |i|
           g = f.guardians[i]
           k = kids[i]
-          csv << [ f.code, f.name, g&.name, g&.relationship, g&.phone, g&.email, k&.rid, k && names[k.rid] ]
+          csv << [ f.code, f.name, g&.name, g&.relationship, PhoneNormalizer.display(g&.phone), g&.email, k&.rid, k && names[k.rid] ]
         end
       end
     end

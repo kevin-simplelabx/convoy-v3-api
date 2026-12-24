@@ -10,6 +10,7 @@
 #  lat             :decimal(10, 7)
 #  lng             :decimal(10, 7)
 #  name            :string           not null
+#  path_after      :decimal(10, 7)   default([]), not null, is an Array
 #  photo_asked     :boolean          default(FALSE), not null
 #  position        :integer          not null
 #  return_name     :string
@@ -23,6 +24,7 @@
 #  company_id      :bigint           not null
 #  source_stop_id  :bigint
 #  trip_id         :bigint           not null
+#  trip_party_id   :bigint
 #
 # Indexes
 #
@@ -30,6 +32,7 @@
 #  index_trip_stops_on_company_id      (company_id)
 #  index_trip_stops_on_source_stop_id  (source_stop_id)
 #  index_trip_stops_on_trip_id         (trip_id)
+#  index_trip_stops_on_trip_party_id   (trip_party_id) WHERE (trip_party_id IS NOT NULL)
 #
 # Foreign Keys
 #
@@ -37,12 +40,15 @@
 #  fk_rails_...  (company_id => companies.id)
 #  fk_rails_...  (source_stop_id => trip_stops.id) ON DELETE => nullify
 #  fk_rails_...  (trip_id => trips.id)
+#  fk_rails_...  (trip_party_id => trip_parties.id) ON DELETE => nullify
 #
 # A point on a trip's route, in order (direction 2 = a shuttle's own return stops).
 class TripStop < ApplicationRecord
   include TenantScoped
   audited associated_with: :trip
   include MinuteTime
+  include RoutePath
+  include TripSchoolLink
 
   USES = { "pu" => "Pick-up", "do" => "Drop-off", "both" => "Pick-up and Drop-off", "via" => "Waypoint Only" }.freeze
   MAX_PHOTOS = 3
@@ -81,6 +87,9 @@ class TripStop < ApplicationRecord
   # pick-up / drop-off and take the return name; own direction 2 stops are as entered.
   def use_in(run_direction) = back_view?(run_direction) ? RETURN_USE.fetch(use, use) : use
   def name_in(run_direction) = back_view?(run_direction) ? return_name.presence || name : name
+  # V7-R6: road pins to the next stop as this run travels; none on the way-there stops walked back (the prototype draws a
+  # way-back path only when the way back has its own stops).
+  def vias_in(run_direction) = back_view?(run_direction) ? [] : vias
 
   private
 
@@ -89,4 +98,6 @@ class TripStop < ApplicationRecord
   def photo_limit
     errors.add(:photos, "can be up to #{MAX_PHOTOS} per stop") if photos.to_a.count { !it.marked_for_destruction? } > MAX_PHOTOS
   end
+
+  def school_trip = trip
 end

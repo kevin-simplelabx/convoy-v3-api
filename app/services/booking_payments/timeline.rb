@@ -40,7 +40,7 @@ module BookingPayments
     private
 
     def money(x) = Cancellations.money(x)
-    def day(x) = x.strftime("%-d %b %Y")
+    def day(x) = Company.date_text(x.to_date)
 
     def add(at, icon, tone, title, by: nil, sub: nil, view: nil)
       time = at.respond_to?(:hour) ? at : at.in_time_zone.beginning_of_day

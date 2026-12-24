@@ -77,6 +77,21 @@ RSpec.describe "Convoy App log in and create account" do
     end
   end
 
+  describe "a mobile of another country (V7-G4)" do
+    it "creates an account, logs in however the number is typed, and refuses a half number" do
+      sign_up_code(mobile: "+60 12 345 6789")
+      expect(json.dig(:data, :value)).to eq("+60123456789")
+      sign_up(mobile: "+60 12 345 6789")
+      expect(response).to be_successful, json.inspect
+
+      ask_code(mobile: "+6012-345 6789")
+      expect(json.dig(:data, :display)).to eq("+60 12-345 6789")
+
+      ask_code(mobile: "+60 12")
+      expect(json.dig(:error, :message)).to eq("Enter the full mobile number with its country code")
+    end
+  end
+
   describe "Log In, Email tab" do
     let!(:account) { create(:app_account, mobile: "+6591882045", email: "rachel@gmail.com") }
 

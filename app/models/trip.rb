@@ -10,6 +10,8 @@
 #  business_unit            :string
 #  charge_no_school_days    :boolean          default(TRUE), not null
 #  color                    :string
+#  commission_kind          :string
+#  commission_value         :decimal(12, 2)
 #  contractor_app_android   :string
 #  contractor_app_ios       :string
 #  contractor_app_name      :string
@@ -47,8 +49,10 @@
 #  operator_cancel_rule     :string           default("done"), not null
 #  operator_cost            :decimal(12, 2)
 #  operator_cost_basis      :string           default("run"), not null
+#  operator_cost_way        :string           default("one"), not null
 #  paid_months_mode         :string           default("all"), not null
 #  pax                      :integer          default(0), not null
+#  payer_split_by           :string
 #  price                    :decimal(12, 2)   default(0.0), not null
 #  price_basis              :string           default("trip"), not null
 #  price_by                 :string           default("all"), not null
@@ -95,7 +99,6 @@
 #  updated_at               :datetime         not null
 #  booking_trip_id          :bigint
 #  calendar_id              :bigint
-#  client_end_customer_id   :bigint
 #  client_id                :bigint
 #  client_site_id           :bigint
 #  company_id               :bigint           not null
@@ -107,7 +110,6 @@
 #
 #  index_trips_on_booking_trip_id                       (booking_trip_id)
 #  index_trips_on_calendar_id                           (calendar_id)
-#  index_trips_on_client_end_customer_id                (client_end_customer_id)
 #  index_trips_on_client_id                             (client_id)
 #  index_trips_on_client_site_id                        (client_site_id)
 #  index_trips_on_company_id                            (company_id)
@@ -124,7 +126,6 @@
 #
 #  fk_rails_...  (booking_trip_id => booking_trips.id)
 #  fk_rails_...  (calendar_id => calendars.id)
-#  fk_rails_...  (client_end_customer_id => client_end_customers.id)
 #  fk_rails_...  (client_id => clients.id)
 #  fk_rails_...  (client_site_id => client_sites.id)
 #  fk_rails_...  (company_id => companies.id)
@@ -151,7 +152,7 @@ class Trip < ApplicationRecord
   MAX_VEHICLES = 20
   MAX_ATTACHMENTS = 10
   # Everything the trip form and drawer show, loaded at once.
-  FULL_INCLUDES = [ :client, :partner_app, :pair, :standby, :attachments, :route_vias, :run_groups, { dry_run: :source_trip },
+  FULL_INCLUDES = [ :client, { parties: :client }, :partner_app, :pair, :standby, :attachments, :run_groups, { dry_run: :source_trip },
                     { stops: %i[photos students], vehicle_slots: :vehicle, vehicle_requirements: :vehicle_type, standby: :photos,
                       runs: [ :times, { slots: :vehicle }, { trip: :stops } ], price_cells: :trip_run } ].freeze
   WEEKDAYS = (0..6).freeze
@@ -167,16 +168,19 @@ class Trip < ApplicationRecord
   belongs_to :client, optional: true
   belongs_to :client_site, optional: true
   belongs_to :calendar, optional: true
-  belongs_to :client_end_customer, optional: true
   # The main contractor's app the driver must use (Require Main Contractor App > Which App); cleared when the switch is off.
   belongs_to :partner_app, optional: true
   belongs_to :booking_trip, optional: true, inverse_of: :scheduler_trips
   belongs_to :pair, class_name: "Trip", optional: true
   belongs_to :created_by, class_name: "User", optional: true
 
+  # V7-R1: who the trip is for and who is billed (client, End Customer, schools); written only by sync_parties.
+  # validate: false: party errors are added to the trip under client / client_end_customer / schools (parties_valid).
+  # Declared before stops: autosave writes the rows first, so a stop / student can point at a school row added in the
+  # same save (V7-G2).
+  has_many :parties, -> { order(:position, :id) }, class_name: "TripParty", dependent: :delete_all, inverse_of: :trip,
+                     autosave: true, validate: false
   has_many :stops, -> { order(:direction, :position) }, class_name: "TripStop", dependent: :destroy, inverse_of: :trip
-  has_many :route_vias, -> { order(:direction, :from_position, :position) }, class_name: "TripRouteVia",
-                                                                             dependent: :destroy, inverse_of: :trip
   has_many :vehicle_requirements, class_name: "TripVehicleRequirement", dependent: :destroy, inverse_of: :trip
   has_many :vehicle_slots, -> { order(:slot_no) }, class_name: "TripVehicleSlot", dependent: :destroy, inverse_of: :trip
   has_one :standby, class_name: "TripStandby", dependent: :destroy, inverse_of: :trip
@@ -201,22 +205,33 @@ class Trip < ApplicationRecord
   enum :trip_value_mode, { trips: "trips", hours: "hours" }, prefix: :trip_value_by, validate: true
   enum :trip_value_rounding, { up: "up", down: "down" }, prefix: :round, validate: true
   enum :operator_cancel_rule, { done: "done", full: "full" }, prefix: :operator_paid, validate: true
-  # What the Operator Budget (operator_cost) is per: a shuttle picks run / day / month; a Disposal priced per hour is per
-  # hour; every other trip is per trip (one run). Never paid by itself (Q4), but run / hour / trip budgets are copied onto
-  # runs on an operator's bus as their cost, as before; day and month only pre-fill agreed pay.
+  # The Operator Budget (operator_cost) is per: a shuttle picks run / day / month; a Disposal priced per hour is per
+  # hour; any other recurring trip picks trip / day / month; a one-off is per trip. Never paid by itself (Q4), but it is
+  # copied onto runs on an operator's bus as their cost (run_operator_cost), except a shuttle's day / month budget, which
+  # only pre-fills agreed pay.
   enum :operator_cost_basis, { run: "run", day: "day", month: "month", hour: "hour", trip: "trip" }, prefix: :operator_budget_per, validate: true
+  # On a two-way trip (a shuttle with a return, or a trip with its return trip), what the budget covers.
+  enum :operator_cost_way, { one: "one", both: "both" }, prefix: :operator_budget_covers, validate: true
   SHUTTLE_BUDGET_BASES = %w[run day month].freeze
-  RUN_COST_BASES = %w[run hour trip].freeze
+  PERIOD_BUDGET_BASES = %w[day month].freeze
   enum :airport_direction, { arrival: "arrival", departure: "departure" }, validate: { allow_nil: true }
   enum :price_by, { all: "all", direction: "direction", run: "run" }, prefix: :price_by, validate: true
   enum :trip_value_per, { run: "run", day: "day" }, prefix: :trip_value_per, validate: true
   enum :session, { am: "am", pm: "pm" }, prefix: :session, validate: { allow_nil: true }
   enum :paid_months_mode, { all: "all", some: "some", part: "part" }, prefix: :paid_months, validate: true
   enum :return_billing, { two_way: "two_way", one_way: "one_way" }, prefix: :billed, validate: { allow_nil: true }
+  # V7-G1: commission we pay the transport-company client when its End Customer is billed: an amount (per trip / day /
+  # month, like the price) or a percent of the price before GST; GST included (Trips::Commission).
+  enum :commission_kind, { amount: "amount", percent: "percent" }, prefix: :commission, validate: { allow_nil: true }
+  # V7-G2 Who Do You Bill?: with 2+ billed parties on a School Run, their share_value is an amount (adding up to the Client
+  # Price) or a percent (adding up to 100); null otherwise.
+  enum :payer_split_by, { amount: "amount", percent: "percent" }, prefix: :split_by, validate: { allow_nil: true }
+  # V7-G1 Bill To: who gets the invoice when the trip has an End Customer (the billed trip_parties row, no column).
+  BILL_TO = %w[client end_customer].freeze
 
   minute_time :start_time, :end_time, :flight_time
 
-  accepts_nested_attributes_for :stops, :route_vias, :vehicle_requirements, :vehicle_slots, :attachments, :runs, allow_destroy: true
+  accepts_nested_attributes_for :stops, :vehicle_requirements, :vehicle_slots, :attachments, :runs, allow_destroy: true
   accepts_nested_attributes_for :standby, allow_destroy: true, update_only: true
   accepts_nested_attributes_for :dry_run, update_only: true
 
@@ -228,6 +243,7 @@ class Trip < ApplicationRecord
                    "red" => "#D93025", "pink" => "#AD1457", "yellow" => "#F9AB00", "slate" => "#5F6B70", "black" => "#212121" }.freeze
   DEFAULT_ROUTE_COLOR = ROUTE_COLORS.fetch("teal")
   DARK_TEXT_ROUTE_COLORS = [ ROUTE_COLORS.fetch("yellow") ].freeze
+  normalizes :requestor_phone, :guest_phone, :contractor_contact_phone, with: PhoneNormalizer::FREE
   normalizes :route_label, with: ->(v) { v.to_s.strip.presence }
   normalizes :route_color, with: ->(v) { v.to_s.strip.upcase.presence }
 
@@ -238,12 +254,123 @@ class Trip < ApplicationRecord
     self.price_cells_input = Array(cells.respond_to?(:values) && !cells.is_a?(Array) ? cells.values : cells).map { |c| c.to_h.symbolize_keys }
   end
 
+  # V7-R1: the End Customer is its party row (role end_customer); these keep the trip's own field for the form, the
+  # trip JSON, bookings and seeds. Applied to the rows by sync_parties.
+  # V7-G2: on a sub-contracted School Run the End Customer is its first school.
+  def client_end_customer_id
+    return @end_customer_id if @end_customer_given
+    return school_list.first&.dig(:client_id) if school_run? && subcontracted?
+
+    end_customer_party&.client_id
+  end
+
+  def client_end_customer
+    if !@end_customer_given && school_run? && subcontracted?
+      id = client_end_customer_id
+      return id && (school_parties.find { it.client_id == id }&.client || Client.find_by(id:))
+    end
+    return end_customer_party&.client unless @end_customer_given
+
+    @end_customer ||= @end_customer_id && Client.find_by(id: @end_customer_id)
+  end
+
+  def client_end_customer_id=(id)
+    @end_customer_given = true
+    @end_customer_id = id.presence&.to_i
+    @end_customer = nil
+  end
+
+  def client_end_customer=(client)
+    self.client_end_customer_id = client&.id
+    @end_customer = client
+  end
+
+  def reload(*)
+    @bill_to = nil
+    @schools_input = @payers_input = @schools_synced = nil
+    @end_customer_given = false
+    @end_customer = nil
+    super
+  end
+
+  def end_customer_party = parties.find { it.end_customer? && !it.marked_for_destruction? }
+
+  # V7-G2: a School Run's school rows in order.
+  def school_parties = parties.reject(&:marked_for_destruction?).select(&:school?).sort_by(&:position)
+
+  # V7-G2 trip form: the schools [{client_id, calendar_id, charge_no_school_days}] in order (under us the first one is
+  # the trip's client; under a main contractor they are its End Customers), and who is billed [{client_id, share_value}]
+  # (the main contractor and / or schools). Applied to the party rows by sync_parties; not sent = kept.
+  def schools=(list)
+    rows = Trip.list_input(list)
+    @schools_input = rows.empty? ? nil : rows.map do |r|
+      { client_id: r[:client_id].presence&.to_i, calendar_id: r[:calendar_id].presence&.to_i,
+        charge_no_school_days: ActiveModel::Type::Boolean.new.cast(r[:charge_no_school_days]) != false }
+    end
+  end
+
+  def payers=(list)
+    @payers_input = Trip.list_input(list).map { |r| { client_id: r[:client_id].presence&.to_i, share_value: r[:share_value].presence&.to_d } }
+  end
+
+  # [{...}] from a JSON array or a multipart hash keyed "0", "1"…
+  def self.list_input(list)
+    list = list.to_unsafe_h if list.respond_to?(:to_unsafe_h)
+    list = list.values if list.is_a?(Hash)
+    Array(list).map { |r| (r.respond_to?(:to_unsafe_h) ? r.to_unsafe_h : r.to_h).symbolize_keys }
+  end
+
+  # The schools as {client_id, calendar_id, charge_no_school_days}: what the form sent, else the saved rows.
+  def school_list
+    return [] unless school_run?
+
+    @schools_input || school_parties.map { { client_id: it.client_id, calendar_id: it.calendar_id, charge_no_school_days: it.charge_no_school_days } }
+  end
+
+  # V7-G2: a School Run serving 2+ schools runs on every day at least one of them is open, each by its own calendar
+  # (prototype calendars.runsOn); nil = the trip's own calendar_id (every other trip, and a School Run with one school).
+  def school_calendar_ids
+    list = school_list
+    list.size > 1 ? list.map { it[:calendar_id] } : nil
+  end
+
+  # The amount Who Do You Bill? shares out (prototype party.js ptTotal): the price for the whole route (each vehicle's
+  # own price added up, or the price per vehicle times the vehicles).
+  def client_price_total
+    n = vehicles_count.to_i
+    if price_each? && n > 1
+      vehicle_slots.reject(&:marked_for_destruction?).sum { it.price.to_d }
+    else
+      price.to_d * (price_per_vehicle? ? [ n, 1 ].max : 1)
+    end.round(2)
+  end
+
+  # V7-R1: the parties Client Invoices bill (one today; V7-G1 / G2 bill the End Customer or split between schools).
+  def billed_parties = parties.reject(&:marked_for_destruction?).select(&:billed?)
+
+  # V7-G1 Bill To: "end_customer" when the End Customer row is billed, else "client". Set from the trip form; applied to
+  # the party rows by sync_parties (switching back to the client clears the commission, as the prototype does).
+  def bill_to = @bill_to || (end_customer_party&.billed? ? "end_customer" : "client")
+
+  def bill_to=(value)
+    @bill_to = value.presence&.to_s || "client"
+  end
+
+  def bills_end_customer? = bill_to == "end_customer" && end_customer_allowed? && client_end_customer_id.present?
+
+  # End Customer, Bill To and commission belong to every kind except School Run and Dry Run (prototype parties.endOk).
+  def end_customer_allowed? = !school_run? && !dry_run?
+
   before_validation :fill_defaults
   before_validation :shuttle_times_from_first_run, if: :corporate_shuttle?
   before_validation :school_run_times, if: :school_run?
   before_validation :ad_hoc_stop_times, if: :ad_hoc?
   before_validation :work_out_end_time
   before_validation :work_out_last_date
+  before_save :clear_stale_paths
+  before_save :sync_parties
+  before_save :link_stop_schools
+  after_save { @schools_input = @payers_input = @schools_synced = nil }
 
   validates :title, :starts_on, presence: true
   validates :client, presence: { message: :required }, unless: :dry_run?
@@ -262,6 +389,7 @@ class Trip < ApplicationRecord
   normalizes :contractor_app_name, :contractor_app_android, with: ->(v) { v.to_s.strip.presence }
   normalizes :contractor_app_ios, with: ->(v) { v.to_s.strip.delete_prefix("id").presence }
   before_validation :keep_contractor_app_only_when_required
+  before_validation :sync_parties
   validates :contractor_app_name, length: { maximum: 80 }
   validates :contractor_app_android, format: { with: PartnerApp::PACKAGE_FORMAT, message: "looks wrong, e.g. com.grab.driver" }, allow_nil: true
   validates :contractor_app_ios, format: { with: /\A\d{6,}\z/, message: "is the number in the App Store link, e.g. 1234567890" }, allow_nil: true
@@ -271,6 +399,11 @@ class Trip < ApplicationRecord
   validate :route_complete
   validate :vehicles_complete
   validate :belongs_to_client
+  validate :parties_valid
+  validate :bill_to_valid, if: -> { @bill_to }
+  validate :schools_valid, if: :school_run?
+  validates :commission_value, numericality: { greater_than: 0, message: "Enter the commission" }, if: :commission_kind
+  validates :commission_value, numericality: { less_than_or_equal_to: 100, message: "Commission cannot be over 100%" }, if: :commission_percent?
   validate :subcontracted_needs_main_contractor, if: -> { subcontracted? && (subcontracted_changed? || client_id_changed?) }
   validate :timetable_complete, if: :corporate_shuttle?
   validate :dry_run_complete, if: :dry_run?
@@ -293,6 +426,8 @@ class Trip < ApplicationRecord
   before_update :assign_trip_numbers, if: :numbers_outgrown?
 
   scope :recurring, -> { where.not(days: []) }
+  # Trips that follow a calendar: their own, or (V7-G2) one of their schools' on a School Run with 2+ schools.
+  scope :using_calendar, ->(ids) { where(calendar_id: ids).or(where(id: TripParty.where(calendar_id: ids).select(:trip_id))) }
   # Trips with runs on or after the date (never-ending, or last date not passed).
   scope :running_on, ->(date) { where("trips.end_mode = 'never' OR COALESCE(trips.ends_on, trips.starts_on) >= ?", date) }
   # Trips that may run between two dates.
@@ -348,12 +483,26 @@ class Trip < ApplicationRecord
   # Text colour on the route chip: dark on Yellow, white on the rest (nil when there is no chip).
   def route_text_color = route_color && (DARK_TEXT_ROUTE_COLORS.include?(route_color) ? "#212121" : "#FFFFFF")
 
-  # The budget a run on an operator's bus gets as its cost when no pay is agreed (nil for a per day / per month budget);
-  # per hour is times the run's minutes.
+  # The budget a run on an operator's bus gets as its cost when no pay is agreed (pricing.spread): per hour is times the
+  # run's minutes; per month is shared over the run days of one reference month (budget_month_days), so every run costs
+  # the same; a budget for both ways of a two-way trip is halved. nil for a shuttle's per day / month budget.
   def run_operator_cost(minutes = end_time - start_time)
-    return nil unless operator_cost && RUN_COST_BASES.include?(operator_cost_basis)
+    return nil unless operator_cost
+    return nil if corporate_shuttle? && operator_cost_basis.in?(PERIOD_BUDGET_BASES)
+    return (operator_cost * minutes / 60).round(2) if operator_budget_per_hour?
 
-    operator_budget_per_hour? ? (operator_cost * minutes / 60).round(2) : operator_cost
+    days = operator_budget_per_month? ? budget_month_days : 1
+    (operator_cost / (days * budget_ways)).round(2)
+  end
+
+  # The budget as agreed pay for the Assign page would be entered (nil without one): a shuttle's one way day / month
+  # budget is doubled when the shuttle runs both directions; on a two-way pair each trip gets its half of a both ways one.
+  def budget_as_agreed_pay
+    return nil unless operator_cost
+    return (operator_cost / budget_ways).round(2) unless corporate_shuttle?
+
+    both = operator_budget_covers_one? && shuttle_return? && operator_cost_basis.in?(PERIOD_BUDGET_BASES)
+    both ? operator_cost * 2 : operator_cost
   end
 
   # V5-F2: the main contractor's own app was typed on the trip (not a listed Partner App).
@@ -361,7 +510,40 @@ class Trip < ApplicationRecord
 
   private
 
+  # V7-R6: a stop moved, added, removed or reordered clears the road pins of each leg it changed (its own and the stop
+  # before it), unless the same edit sent new pins for that leg. Each direction's stops are one route.
+  def clear_stale_paths
+    return unless association(:stops).loaded?
+    return if stops.none? { it.new_record? || it.marked_for_destruction? || it.changed? }
+
+    [ 1, 2 ].each do |dir|
+      now = stops.select { it.direction == dir && !it.marked_for_destruction? }.sort_by(&:position)
+      old = stops.select { it.persisted? && it.direction_in_database == dir }.sort_by(&:position_in_database)
+      RoutePath.clear_stale(now, RoutePath.legs(old, read: :in_database))
+    end
+  end
+
+  # 2 when this trip is one of a pair and its budget is for both ways together (never per hour; a shuttle is one trip).
+  def budget_ways
+    !corporate_shuttle? && !operator_budget_per_hour? && operator_budget_covers_both? && pair_id ? 2 : 1
+  end
+
+  # Run days a per month budget covers (the form's schMxRef): the first full month from the start date, by the trip's
+  # weekdays, calendar and public holidays. The end date does not shorten it (a month budget is for a whole month).
+  def budget_month_days
+    key = [ starts_on, days, calendar_id, school_calendar_ids, skip_public_holidays ]
+    @budget_month_days = nil unless @budget_month_key == key
+    @budget_month_key = key
+    @budget_month_days ||= begin
+      month = starts_on.day == 1 ? starts_on : starts_on.next_month.beginning_of_month
+      context = Calendars::Context.for(company, from: month, to: month)
+      count = (month..month.end_of_month).count { context.pattern_runs_on?(self, it) }
+      [ count, 1 ].max
+    end
+  end
+
   def fill_defaults
+    school_client_from_list
     self.end_mode = "none" if days.empty?
     self.end_mode = "never" if days.any? && ends_none?
     # Only a Corporate Shuttle has a head count option (a School Run counts when it has no name list, the rest never count).
@@ -371,17 +553,27 @@ class Trip < ApplicationRecord
     if corporate_shuttle?
       self.route_color ||= DEFAULT_ROUTE_COLOR
       self.pax = 0
+      self.operator_cost_way = "both" if new_record? && !operator_cost_way_came_from_user?
     else
       self.route_label = self.route_color = nil
-      self.operator_cost_basis = disposal? && hourly_rate? ? "hour" : "trip"
+      fill_budget_basis
     end
     dry_run_defaults if dry_run?
     # A trip for a main contractor is sub-contracted unless the form says otherwise (a shuttle and a dry run never are).
     self.subcontracted = true if new_record? && client&.main_contractor? && !subcontracted_changed? && !dry_run? && !corporate_shuttle?
     self.subcontracted = false if corporate_shuttle?
     clear_contractor_fields unless subcontracted?
+    self.commission_value = nil if commission_kind.nil?
     self.service_for = client_end_customer.name if client_end_customer && service_for.blank?
     self.title = default_title if title.blank?
+  end
+
+  def fill_budget_basis
+    if disposal? && hourly_rate?
+      self.operator_cost_basis = "hour"
+    elsif days.empty? || !operator_cost_basis.in?(PERIOD_BUDGET_BASES)
+      self.operator_cost_basis = "trip"
+    end
   end
 
   # Trip Name is optional: a shuttle's Route Label (the sign on the bus), else the Service For customer on a
@@ -420,7 +612,8 @@ class Trip < ApplicationRecord
     return unless ends_count? && starts_on && occurrence_count.to_i >= 1 && company
 
     ctx = Calendars::Context.for(company, from: starts_on, to: starts_on + 10.years)
-    self.ends_on = ctx.nth_run_date(starts_on, days:, count: occurrence_count, skip_public_holidays:, calendar_id:)
+    self.ends_on = ctx.nth_run_date(starts_on, days:, count: occurrence_count, skip_public_holidays:, calendar_id:,
+                                                calendar_ids: school_calendar_ids)
   end
 
   # A shuttle's start and end are its first run's (Direction 1, first timing).
@@ -515,10 +708,13 @@ class Trip < ApplicationRecord
     errors.add(:occurrence_count, "must be at least 1") if ends_count? && occurrence_count.to_i < 1
   end
 
-  # V6-D2: Main Contractor = us means the customer is the client; the contractor's customer, contact and app belong to a
+  # V6-D2: Main Contractor = us means the customer is the client; the contractor's contact and app belong to a
   # sub-contracted trip only (prototype onMc). The site is the main contractor's, so it goes when the trip turns back to us.
+  # V7-G1: with us as the main contractor a transport-company client keeps its End Customer (Add End Customer, prototype
+  # party.js endFld = sub || transport company); any other client has none.
   def clear_contractor_fields
-    self.service_for = self.client_end_customer = self.contractor_contact_name = self.contractor_contact_phone = nil
+    self.service_for = self.client_end_customer = nil unless client&.main_contractor? && end_customer_allowed?
+    self.contractor_contact_name = self.contractor_contact_phone = nil
     self.require_contractor_app = false
     self.client_site = nil if persisted? && subcontracted_changed? && !client_site_id_changed?
   end
@@ -576,7 +772,196 @@ class Trip < ApplicationRecord
 
   def belongs_to_client
     errors.add(:client_site, "is not a site of this client") if client_site && client_site.client_id != client_id
-    errors.add(:client_end_customer, "is not one of this client's customers") if client_end_customer && client_end_customer.client_id != client_id
+  end
+
+  # V7-R1: the party rows' checks (V7-R2: a main client must be managed; the End Customer must be on the client's list),
+  # shown on the trip's own fields.
+  def parties_valid
+    parties.each do |p|
+      next if p.marked_for_destruction? || p.valid?
+
+      key = if p.end_customer? then :client_end_customer
+      elsif p.school? && (subcontracted? || p.position.positive?) then :schools
+      else :client
+      end
+      p.errors.each { |e| errors.add(key, e.message) unless e.attribute == :trip }
+    end
+  end
+
+  # V7-G1: Bill To End Customer needs an End Customer and a kind that has one; the managed check is on the row.
+  def bill_to_valid
+    return errors.add(:bill_to, "must be client or end_customer") unless BILL_TO.include?(@bill_to)
+    return if @bill_to == "client"
+    return errors.add(:bill_to, "can't be the End Customer on a #{kind_name}") unless end_customer_allowed?
+
+    errors.add(:bill_to, "needs an End Customer: pick one first") if client_end_customer_id.blank?
+  end
+
+  # V7-G2 Who Do You Bill?: schools listed once, payers among the trip's parties, and with 2+ payers each has an amount
+  # and they add up to the Client Price (or 100%) (prototype party.js ptErr, parties.checkSplit).
+  def schools_valid
+    errors.add(:schools, "Pick every school, or remove the empty one") if @school_blank
+    errors.add(:schools, "The same school is on the list twice") if @school_twice
+    errors.add(:payers, "can only be the main contractor or a school of this trip") if @payer_unknown
+    payers = billed_parties
+    return if payers.size < 2
+
+    want = split_by_percent? ? 100.to_d : client_price_total
+    if !split_by_percent? && !want.positive?
+      return errors.add(:payers, "Enter the Client Price before sharing it between #{payers.size} bills")
+    end
+
+    sum = payers.sum { it.share_value.to_d }
+    return if (sum - want).abs < 0.005 && payers.all? { it.share_value.to_d.positive? }
+
+    errors.add(:payers, "The amounts under Who Do You Bill? must add up to #{split_by_percent? ? '100%' : MailFormat.money(want)}, with an amount for each")
+  end
+
+  # V7-R1: keeps the party rows in step with the trip. The main row (role client, or school for a School Run we run
+  # for the school itself) follows client_id and keeps its id; the End Customer row follows client_end_customer_id.
+  # V7-G1 Bill To: exactly one of the two is billed. V7-G2: a School Run's rows are its schools (+ the main contractor's
+  # client row when sub-contracted) and Who Do You Bill? (sync_school_parties).
+  def sync_parties
+    rows = parties.to_a
+    return sync_school_parties(rows) if school_run?
+
+    main = rows.find(&:client?) || rows.select(&:school?).min_by(&:position)
+    if client_id
+      main ||= parties.build(billed: true, position: 0)
+      main.assign_attributes(company_id:, client:, role: "client", calendar_id: nil, charge_no_school_days: true, share_value: nil)
+    elsif main
+      main.mark_for_destruction
+    end
+    rows.select(&:school?).reject { it.equal?(main) }.each(&:mark_for_destruction) # no longer a School Run
+    self.payer_split_by = nil
+    sync_end_customer(rows) if @end_customer_given
+    sync_bill_to(main)
+  end
+
+  # V7-G2: the School Run's party rows, matched by client so each school keeps its row (and the stops / students that
+  # point at it); the main row keeps its id when its client changes. Under us the first school is the trip's client;
+  # under a main contractor the client row comes first, then the schools (its End Customers).
+  def sync_school_parties(rows)
+    list = school_list_for_sync(rows)
+    school_client_from_list
+    want = (subcontracted? && client_id ? [ { client_id:, role: "client" } ] : []) + list.map { it.merge(role: "school") }
+    several = list.size > 1
+    # One school uses the trip's calendar; 2+ each have their own and the trip has none (prototype ptSrSave).
+    if several then self.calendar_id = nil
+    elsif @schools_input && list.first&.dig(:calendar_id) then self.calendar_id ||= list.first[:calendar_id]
+    end
+
+    main = rows.find(&:client?) || rows.select(&:school?).min_by(&:position)
+    kept = want.each_with_index.map do |w, i|
+      row = rows.find { |r| r.client_id == w[:client_id] }
+      row ||= main if i.zero? && main && want.none? { it[:client_id] == main.client_id }
+      row ||= parties.build(billed: false)
+      row.assign_attributes(company_id:, client_id: w[:client_id], role: w[:role], position: i,
+                            calendar_id: several && w[:role] == "school" ? w[:calendar_id] : nil,
+                            charge_no_school_days: w[:role] == "client" || w[:charge_no_school_days] != false)
+      row.client = client if w[:role] == "client"
+      row
+    end
+    (rows - kept).each(&:mark_for_destruction)
+    @end_customer_given = false
+    @end_customer = nil
+    sync_school_payers(kept)
+  end
+
+  # V7-G2: under us the first school sent is the trip's client (a transport company sent as the client is the main
+  # contractor: the trip is sub-contracted, fill_defaults).
+  def school_client_from_list
+    return unless school_run? && !subcontracted? && @schools_input&.first&.dig(:client_id)
+    return if client&.main_contractor? && client_id != @schools_input.first[:client_id]
+
+    self.client_id = @schools_input.first[:client_id]
+  end
+
+  # The schools to keep: the form's list, else the saved rows with the client (under us) or the End Customer (under a
+  # main contractor) as the first one. Switching main contractor without a list keeps only that first school (the
+  # prototype's onMc starts the list again). Blank and repeated schools are dropped here and reported by schools_valid.
+  # Worked out once per save (sync_parties runs before validation and again before saving).
+  def school_list_for_sync(rows)
+    if @schools_input
+      ids = @schools_input.map { it[:client_id] }
+      @school_blank = ids.include?(nil)
+      @school_twice = ids.compact.uniq.size < ids.compact.size
+      list = @schools_input
+    else
+      list = @schools_synced || saved_school_list(rows)
+    end
+    @schools_synced = list.select { it[:client_id] }.uniq { it[:client_id] }.reject { subcontracted? && it[:client_id] == client_id }
+  end
+
+  def saved_school_list(rows)
+    saved = rows.reject(&:marked_for_destruction?).select { it.school? || it.end_customer? }.sort_by(&:position)
+                .map { { client_id: it.client_id, calendar_id: it.calendar_id, charge_no_school_days: it.charge_no_school_days } }
+    first = if !subcontracted? then client_id
+    elsif @end_customer_given then @end_customer_id
+    elsif !subcontracted_changed? then saved.first&.dig(:client_id)
+    end
+    rest = subcontracted_changed? ? [] : saved.drop(1)
+    return rest unless first
+
+    [ saved.find { it[:client_id] == first } || { client_id: first, calendar_id: nil, charge_no_school_days: true } ] + rest
+  end
+
+  # Who Do You Bill?: the form's payers (with their shares), else the rows' own; nobody billed = the main contractor,
+  # else the first school (prototype ptBill). One payer is billed the full price (no share); 2+ share it.
+  def sync_school_payers(kept)
+    if @payers_input
+      given = @payers_input.index_by { it[:client_id] }
+      @payer_unknown = (given.keys - kept.map(&:client_id)).any?
+      kept.each do |r|
+        r.billed = given.key?(r.client_id)
+        r.share_value = given[r.client_id]&.dig(:share_value)
+      end
+    end
+    kept.first.billed = true if kept.any? && kept.none?(&:billed?)
+    payers = kept.select(&:billed?)
+    (kept - payers).each { it.share_value = nil }
+    if payers.size < 2
+      payers.each { it.share_value = nil }
+      self.payer_split_by = nil
+    else
+      self.payer_split_by ||= "amount"
+      payers.each { it.share_value = nil unless it.share_value.to_d.positive? }
+    end
+    self.commission_kind = self.commission_value = nil
+  end
+
+  # V7-G2: a stop (and each student) points at the school row it belongs to (school_client_id from the form); a school
+  # that leaves the trip leaves its stops and students without one (a student then counts for the first school).
+  def link_stop_schools
+    return unless association(:stops).loaded?
+
+    by_client = school_run? ? school_parties.index_by(&:client_id) : {}
+    stops.each do |stop|
+      next if stop.marked_for_destruction?
+
+      stop.link_school(by_client)
+      stop.students.each { it.link_school(by_client) unless it.marked_for_destruction? } if stop.association(:students).loaded?
+    end
+  end
+
+  def sync_bill_to(main)
+    ends = bills_end_customer?
+    main.billed = !ends if main && !main.marked_for_destruction?
+    end_customer_party&.billed = ends
+    self.commission_kind = self.commission_value = nil unless ends
+  end
+
+  def sync_end_customer(rows)
+    row = rows.find(&:end_customer?)
+    if @end_customer_id
+      row ||= parties.build(role: "end_customer", billed: false, position: 1)
+      row.assign_attributes(company_id:, client_id: @end_customer_id)
+      row.client = @end_customer if @end_customer
+    else
+      row&.mark_for_destruction
+    end
+    @end_customer_given = false
+    @end_customer = nil
   end
 
   def number_block_days
@@ -591,7 +976,7 @@ class Trip < ApplicationRecord
     return false unless trip_no
     return true if recurring? && trip_no_from > starts_on
 
-    recurring? && (trip_no_from + trip_no_count - 1) < (last_date || (starts_on + NEVER_BLOCK_DAYS))
+    recurring? && (trip_no_from + trip_no_count - 1) < (last_date || (starts_on + NEVER_BLOCK_DAYS - 1))
   end
 
   def assign_trip_numbers

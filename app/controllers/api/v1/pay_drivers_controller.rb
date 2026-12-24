@@ -123,7 +123,7 @@ module Api
         date = Date.parse(starts_on.to_s) if starts_on.present?
         return unless date && model.where(driver:, starts_on: date).where.not(id: except).exists?
 
-        raise ApplicationService::Error.new("Another assignment already starts on #{date.strftime('%-d %b %Y')}. Only one can apply on a day", code: "same_start")
+        raise ApplicationService::Error.new("Another assignment already starts on #{Company.date_text(date)}. Only one can apply on a day", code: "same_start")
       rescue Date::Error
         nil
       end

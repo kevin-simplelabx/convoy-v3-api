@@ -1,11 +1,11 @@
 # Create Dry Run (Scheduler trip drawer, V4-D1): a new one-off trip of kind dry_run on a date, copied from a Scheduler
-# trip: its stops (name, address, pin, driver note, Street View, times moved to the new start) and route pins, no client,
+# trip: its stops (name, address, pin, driver note, Street View, road pins to the next stop, times moved to the new start), no client,
 # no price, no driver pay, no operator cost, nobody on board, its own Trip ID. It lasts as long as the trip (a shuttle:
 # its first run). With Stop Photos = missing, photos are asked at the stops whose stop on the trip has none.
 # Goes through Trips::Save, so it is audited, its run is synced and Undo is DELETE /trips/:id.
 module Trips
   class CreateDryRun < ApplicationService
-    COPIED = %w[name use address lat lng driver_note rider_note street_view_url].freeze
+    COPIED = %w[name use address lat lng driver_note rider_note street_view_url path_after].freeze
 
     # params: date (default tomorrow), start_time (default the trip's), vehicle_id (nil = Unassigned Trips), goal,
     # photo_mode, due_at, note.
@@ -31,7 +31,6 @@ module Trips
         vehicle_requirements_attributes: [ { vehicle_type_id: vehicle_type_id, count: 1 } ],
         vehicle_slots_attributes: vehicle ? [ { slot_no: 1, vehicle_id: vehicle.id } ] : [],
         stops_attributes: stops(start - @source.start_time),
-        route_vias_attributes: @source.route_vias.select { it.direction == 1 }.map { it.slice(:direction, :from_position, :position, :lat, :lng) },
         dry_run_attributes: { source_trip_id: @source.id, goal: @params[:goal].presence || "learn",
                               photo_mode: @params[:photo_mode].presence || "missing", due_at: @params[:due_at].presence,
                               note: @params[:note] }
@@ -70,8 +69,7 @@ module Trips
         VehicleTypes::ForVehicle.type_of(vehicle, VehicleTypes::ForVehicle.types)&.id
     end
 
-    # The way-there stops (a shuttle: those of its first run, with that run's times), positions kept so the route pins
-    # still sit after the same stop. Times move with the start; a time past midnight wraps.
+    # The way-there stops (a shuttle: those of its first run, with that run's times), positions and road pins kept. Times move with the start; a time past midnight wraps.
     def stops(offset)
       first_run = @source.corporate_shuttle? ? @source.runs.select { it.direction == 1 }.min_by(&:position) : nil
       list = @source.stops_in(1)

@@ -104,7 +104,7 @@ module SchoolDashboard
     def collections(rev)
       bills = SchoolBill.issued.where(school: @school, billing_month: @month)
       paid = SchoolBillPayment.joins(:school_bill).where(school_bills: { school_id: @school.id }, voided_at: nil, paid_on: @month..@month.end_of_month)
-      over = SchoolBills::Collections.call(@school, today: @today)[:rows].select(&:overdue)
+      over = SchoolBillList.new(@school, today: @today).overdue
       { expected: rev[:error] ? nil : rev[:expected], billable: rev[:billable], billed: bills.sum(:total).to_d.round(2), bills: bills.count,
         collected: paid.sum(:amount).to_d.round(2), overdue: { bills: over.size, owed: over.sum(0.to_d, &:owed).round(2) } }
     end

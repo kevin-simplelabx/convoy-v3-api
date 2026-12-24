@@ -11,6 +11,8 @@
 #  decided_at    :datetime
 #  driver_name   :string           not null
 #  driver_phone  :string           not null
+#  make          :string
+#  model         :string
 #  paynow        :string
 #  plate         :string           not null
 #  seats         :integer
@@ -48,8 +50,8 @@ class ExternalVehicleSubmission < ApplicationRecord
   enum :status, { pending: "pending", added: "added", dismissed: "dismissed" }, validate: true
 
   normalizes :plate, with: ->(v) { v.to_s.gsub(/\s+/, "").upcase }
-  normalizes :driver_name, :company_name, :company_phone, :paynow, with: ->(v) { v.to_s.squish.presence }
-  normalizes :driver_phone, with: ->(v) { v.to_s.strip }
+  normalizes :driver_name, :company_name, :paynow, :make, :model, with: ->(v) { v.to_s.squish.presence }
+  normalizes :driver_phone, :company_phone, with: PhoneNormalizer::FREE
 
   validates :plate, presence: { message: "Enter the licence plate" }
   validates :driver_name, presence: { message: "Enter your name" }

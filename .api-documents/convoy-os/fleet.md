@@ -357,10 +357,12 @@ use the same endpoints with `kind: "external"`; see section 4.
 
 ### 3.1 List: `GET /operators?q[kind_eq]=managed`
 
-Row: `id, name, kind, uen, contact_name, phone, email, payment_method, paynow_uen, bank_id, bank_code, bank_name, branch_code,
+Row: `id, name, name_unknown, kind, uen, contact_name, phone, email, payment_method, paynow_uen, bank_id, bank_code, bank_name, branch_code,
 branch_name, account_number, account_number_sent, account_name, valid_until, cost_per_trip, cost_per_day,
 pays_by { method, to, warn }, routes_count, vehicles_count`.
 
+- `name_unknown: true` = the record of a hired bus whose company is not known ([4.2](#42-add--edit--remove)): leave it out of
+  company pickers; in the External Vehicles companies list show it as is.
 - **Pays By** column: `pays_by.method` ("PayNow UEN", "Bank Transfer", "Not set") over `pays_by.to`; orange when `warn`.
 - **Routes**: School Bus routes of running plans whose regular bus today belongs to the operator.
 - `q[name_cont]=hup` searches the name.
@@ -420,7 +422,8 @@ Buses hired one-off or short-term from companies the company does not manage.
 `GET /vehicles?ownership[]=external` (rows as in 1.1, sort by plate on the front end).
 
 - Columns: Plate (+ "Filled in by driver" when `source == "share_form"`), Seats, Driver (`driver_name`, `driver_phone`),
-  Company (`operator.name`, `operator.phone`), PayNow / UEN (`operator.paynow_uen`, else "Not given").
+  make and model under the plate (`make`, `model`), Company (`operator.name`, `operator.phone`; when `operator.name_unknown`
+  show "Company not known" in grey), PayNow / UEN (`operator.paynow_uen`, else "Not given").
 - `meta.external_cap` = `{ "used": 3, "limit": 10, "left": 7 }` → "3 of 10 external vehicles", "7 slots left".
   When `left` is 0, disable Add External Vehicle and Review and Add: "All 10 slots are used. Remove an external vehicle you no
   longer need, or contact Convoy to raise the limit".
@@ -434,13 +437,36 @@ Buses hired one-off or short-term from companies the company does not manage.
 | Remove | `DELETE /vehicles/:id` (section 1.4: refused while it has runs from now on) |
 
 ```json
-{ "plate": "PA1234X", "seats": 45, "driver_name": "Muthu", "driver_phone": "+65 9123 4567", "vehicle_id": null,
+{ "plate": "PA1234X", "seats": 45, "make": "Toyota", "model": "Coaster", "driver_name": "Muthu", "driver_phone": "+65 9123 4567", "vehicle_id": null,
   "submission_id": null,
   "company": { "name": "Kallang Bus Charter", "phone": "+65 9123 4567", "paynow_uen": "201912345K",
                "cost_per_trip": 180, "cost_per_day": 650, "valid_until": "2026-12-31" } }
 ```
 
-The company is matched by name (case-insensitive) or created. Its phone, PayNow, costs and Valid Until apply to all its buses
+`make`, `model` and the company are optional. Left out on an edit, `make` / `model` stay as they are.
+
+**Company name.**
+
+| Sent | Result |
+| --- | --- |
+| A name | The external company on file under it (any case), else a new one |
+| Blank on a new bus (or no `company`) | A record for this bus only: `name` "Company Not Known (PA1234X)", `name_unknown: true`. It follows the plate, and is reused when the bus is saved again or added again |
+| A name on such a bus | A company already on file: the bus moves to it. Otherwise the record takes the name (same `id`) |
+| Blank on an edit of a named bus | The bus gets a "not known" record |
+| `company` or `company.name` left out on an edit | The company stays |
+
+When the bus moves to a company on file, everything of the unnamed record that is not yet in a payment batch moves with it:
+runs (including runs already done), agreed pay, manual pay items and school pay runs. `422` when a school pay run of the same
+month is with Finance or approved for either ("St. Stephen's's Nov 2026 pay run is with Finance or approved. Recall or
+reopen it first"). Moving the bus with `PATCH /vehicles/:id` `operator_id` does the same.
+
+While the name is not known the operator cannot be paid: `pays_by` = `{ "method": "Not set", "to": "Add the company name in
+External Vehicles", "warn": true }` (see [finance.md § 4](finance.md#41-requests)). Another bus cannot be put on such a
+record: `422` `operator_id` "is the record of another bus. Name that company first".
+
+For the company field, offer the names of `GET /operators?q[kind_eq]=external` where `name_unknown` is false.
+
+A company's phone, PayNow, costs and Valid Until apply to all its buses
 ("Kallang Bus Charter is on file with 2 other buses. Its details were filled in. Changes here apply to all its buses").
 For the company field, offer the names of `GET /operators?q[kind_eq]=external` and fill the fields from the picked one.
 
@@ -462,10 +488,11 @@ Build the page link from the token (for example `Convoy OS.dc.html?xform=<token>
 | Send | `POST /public/share_forms/:token` |
 
 ```json
-{ "submission": { "plate": "PB 4417 R", "seats": 45, "driver_name": "Mohd Hafiz", "driver_phone": "9345 1122",
+{ "submission": { "plate": "PB 4417 R", "seats": 45, "make": "Toyota", "model": "Coaster", "driver_name": "Mohd Hafiz", "driver_phone": "9345 1122",
                   "company_name": "Kallang Bus Charter", "company_phone": "+65 9123 4567", "paynow": "201912345K" } }
 ```
 
+- `make` and `model` are optional; the company the driver drives for is still required.
 - 201 `{ "data": { "id": 12, "received": true } }` → thank-you screen ("Send another" clears the form).
 - 422 with the first thing to fix as `message` and each field in `details`: "Enter the licence plate", "Enter your name",
   "Enter your mobile number", "Enter the company you drive for".
@@ -478,10 +505,10 @@ Build the page link from the token (for example `Convoy OS.dc.html?xform=<token>
 | Action | Call |
 | --- | --- |
 | List ("2 answers waiting") | `GET /external_vehicle_submissions` (pending, newest first; `?status=added` / `dismissed` for the rest) |
-| Review and Add | Open the External Vehicle form filled from the answer (plate, seats, driver, mobile, company, company phone, PayNow), then `POST /vehicles/external` with `submission_id` |
+| Review and Add | Open the External Vehicle form filled from the answer (plate, seats, make, model, driver, mobile, company, company phone, PayNow), then `POST /vehicles/external` with `submission_id` |
 | Dismiss | `PATCH /external_vehicle_submissions/:id/dismiss`. Confirm "Dismiss the answer for PB4417R?" |
 
-Row: `id, plate, seats, driver_name, driver_phone, company_name, company_phone, paynow, status, vehicle_id, decided_at, created_at`
+Row: `id, plate, seats, make, model, driver_name, driver_phone, company_name, company_phone, paynow, status, vehicle_id, decided_at, created_at`
 → "PB4417R | Mohd Hafiz" over "Kallang Bus Charter | +65 9345 1122 | 45 seats | Sent <created_at>".
 
 ---

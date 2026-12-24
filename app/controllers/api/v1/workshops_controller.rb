@@ -4,19 +4,19 @@ module Api
     class WorkshopsController < BaseController
       def index
         authorize Workshop
-        render json: { data: policy_scope(Workshop).order(:name).map { |w| w.slice(:id, :name, :address, :phone) } }
+        render json: { data: policy_scope(Workshop).order(:name).map { |w| workshop_json(w) } }
       end
 
       def create
         w = authorize Workshop.new(workshop_params)
         w.save!
-        render json: { data: w.slice(:id, :name, :address, :phone) }, status: :created
+        render json: { data: workshop_json(w) }, status: :created
       end
 
       def update
         w = authorize Workshop.find(params[:id])
         w.update!(workshop_params)
-        render json: { data: w.slice(:id, :name, :address, :phone) }
+        render json: { data: workshop_json(w) }
       end
 
       def destroy
@@ -28,6 +28,8 @@ module Api
       end
 
       private
+
+      def workshop_json(w) = w.slice(:id, :name, :address).merge(phone: PhoneNormalizer.display(w.phone))
 
       def workshop_params = params.expect(workshop: %i[name address phone])
     end

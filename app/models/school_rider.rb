@@ -63,6 +63,8 @@ class SchoolRider < ApplicationRecord
   belongs_to :created_by, class_name: "User", optional: true
   belongs_to :dependant, optional: true
 
+  normalizes :parent_contact, with: PhoneNormalizer::FREE
+
   enum :source, { csv: "csv", manual: "manual" }, validate: true
 
   validates :rid, :name, presence: true

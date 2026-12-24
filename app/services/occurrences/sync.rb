@@ -10,7 +10,8 @@ module Occurrences
   class Sync < ApplicationService
     HORIZON_DAYS = 120
     BACKFILL_DAYS = 400
-    TRIP_INCLUDES = [ :vehicle_slots, :time_changes, :price_cells, { runs: :slots, assignments: :slots } ].freeze
+    # parties: a School Run with 2+ schools runs by their calendars (V7-G2).
+    TRIP_INCLUDES = [ :vehicle_slots, :time_changes, :price_cells, :parties, { runs: :slots, assignments: :slots } ].freeze
 
     def self.horizon = Date.current + HORIZON_DAYS
 
@@ -108,6 +109,7 @@ module Occurrences
       now = Time.current
       records = rows.map do |r|
         r.to_h.merge(company_id:, status: r.skip_reason ? "skipped" : "scheduled", source_digest: r.digest, created_at: now, updated_at: now)
+         .merge(Stamps.for(nil, r.to_h, now:)).reverse_merge(vehicle_assigned_at: nil, vehicle_assigned_by_id: nil, driver_assigned_at: nil)
       end
       ids = insert_rows(records)
       @bell.inserted(company_id, ids.zip(rows))
@@ -139,6 +141,7 @@ module Occurrences
       attrs[:status] = row.skip_reason ? "skipped" : "scheduled" if occ.removed? || ((occ.skipped? || occ.scheduled?) && !occ.overridden?(:status))
       return refresh_digest(occ, row) if same_values?(occ, attrs)
 
+      attrs.merge!(Stamps.for(occ, attrs, now: @now))
       attrs[:driver_seen_at] = nil if DRIVER_SEES.any? { |k| occ.public_send(k) != attrs[k] }
       @bell.updated(occ, attrs)
       @touched << occ << { id: occ.id, date: occ.date, driver_id: attrs[:driver_id], operator_driver_id: attrs[:operator_driver_id] }

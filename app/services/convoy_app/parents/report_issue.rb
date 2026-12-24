@@ -1,7 +1,7 @@
 # Convoy App › Contact › Report an Issue (the HTML's submitIssue): a riding child, the trip (Pick-up, Drop-off, Other),
 # what happened (7 categories), details (required) and one optional photo, saved for the company that runs the child's
 # bus as app_issue_reports (code IS-0001 per company; no Convoy OS screen yet, R22). The adult who sent it gets the
-# HTML's inbox line "Issue reported · IS-0001", already read.
+# HTML's inbox line "Issue reported | IS-0001", already read.
 #   ReportIssue.call(member:, params:) → { report, message, reply }
 module ConvoyApp
   module Parents
@@ -48,8 +48,8 @@ module ConvoyApp
       def photo = @params[:photo].respond_to?(:original_filename) ? @params[:photo] : nil
 
       def reported!(report, kid, name)
-        AppNotification.create!(app_account: @account, company_id: kid.company.id, kind: "issue_reported", title: "Issue reported · #{report.code}",
-                                body: "#{report.category_label} · #{report.child_name} · #{report.trip_label}. #{name} replies within 1 working day.",
+        AppNotification.create!(app_account: @account, company_id: kid.company.id, kind: "issue_reported", title: "Issue reported | #{report.code}",
+                                body: "#{report.category_label} | #{report.child_name} | #{report.trip_label}. #{name} replies within 1 working day.",
                                 dependant_id: kid.dependant.id, target: "contact", dedupe_key: "issue:#{report.company_id}:#{report.code}", read_at: Time.current)
         Realtime.alerts_changed([ @account.id ])
       end

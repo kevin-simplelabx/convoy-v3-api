@@ -7,7 +7,7 @@ with_company("SD") do
 
   unless TripDryRun.exists?(source_trip: source)
     Trips::CreateDryRun.call(
-      source: Trip.includes(:stops, :route_vias, :vehicle_requirements, runs: :times).find(source.id), user: admin,
+      source: Trip.includes(:stops, :vehicle_requirements, runs: :times).find(source.id), user: admin,
       params: { date: Date.current + 1, start_time: "10:30", vehicle_id: Vehicle.find_by!(plate: "PD997M").id, goal: "learn",
                 photo_mode: "missing", due_at: (Date.current + 2).in_time_zone.change(hour: 18),
                 note: "New pick-up at East Coast: take a photo of where to wait, and note where to stop safely." }
@@ -25,7 +25,7 @@ with_company("SD") do
 
   unless TripDryRun.exists?(note: marker)
     trip = Trips::CreateDryRun.call(
-      source: Trip.includes(:stops, :route_vias, :vehicle_requirements, runs: :times).find(source.id), user: admin,
+      source: Trip.includes(:stops, :vehicle_requirements, runs: :times).find(source.id), user: admin,
       params: { date: Date.current, start_time: "06:15", vehicle_id: Vehicle.find_by!(plate: "PD997M").id, goal: "time", photo_mode: "all",
                 due_at: (Date.current + 2).in_time_zone.change(hour: 18), note: marker }
     )
@@ -64,7 +64,7 @@ with_company("SD") do
 
   unless TripDryRun.exists?(note: marker)
     trip = Trips::CreateDryRun.call(
-      source: Trip.includes(:stops, :route_vias, :vehicle_requirements, runs: :times).find(source.id), user: admin,
+      source: Trip.includes(:stops, :vehicle_requirements, runs: :times).find(source.id), user: admin,
       params: { date: Date.current, start_time: "05:30", vehicle_id: Vehicle.find_by!(plate: "PD997M").id, goal: "time", photo_mode: "all", note: marker }
     )
     eric = Driver.find_by!(name: "Eric Pang")

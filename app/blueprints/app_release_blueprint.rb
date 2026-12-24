@@ -7,7 +7,7 @@ class AppReleaseBlueprint < Blueprinter::Base
   field(:created_by) { |r| r.created_by&.name }
   field(:updated_by) { |r| r.updated_by&.name }
   field(:highlights_count) { |r| r.items.size }
-  field(:summary) { |r| r.items.map(&:title_en).join(" · ") }
+  field(:summary) { |r| r.items.map(&:title_en).join(" | ") }
   # Languages written for every highlight, and the line the list shows
   field(:languages) { |r| written_languages(r) }
   field(:languages_label) do |r|

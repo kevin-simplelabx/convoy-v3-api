@@ -18,13 +18,14 @@ RSpec.describe "Settings users" do
 
     it "lists the role presets and permissions" do
       get roles_api_v1_users_path
-      expect(json.dig(:data, :permissions).first).to eq(id: "users", label: "Users")
+      expect(json.dig(:data, :permissions).first).to eq(id: "dash", label: "Company Dashboard")
+      expect(json.dig(:data, :default_permissions)).to eq(%w[dash schools plans])
       expect(json.dig(:data, :roles).pluck(:name)).to include("Super Admin", "Admin", "Planner", "Viewer")
-      expect(json.dig(:data, :roles).find { |r| r[:id] == "finops" }).to include(permissions: %w[finance finview], owner: false, all_permissions: false)
+      expect(json.dig(:data, :roles).find { |r| r[:id] == "finops" }).to include(permissions: %w[dash finance finview], owner: false, all_permissions: false)
     end
 
     it "adds a user from a role, names the role from the permissions, and limits schools" do
-      save_user(name: "Paula Planner", email: " Paula@Example.com ", password: "secret123", permissions: %w[schools plans planview],
+      save_user(name: "Paula Planner", email: " Paula@Example.com ", password: "secret123", permissions: %w[dash schools plans planview],
                 all_schools: false, school_ids: [ schools.first.id ])
       expect(response).to have_http_status(:created), json.inspect
       expect(json[:data]).to include(email: "paula@example.com", role: "member", role_label: "Planner", all_schools: false,
@@ -32,14 +33,19 @@ RSpec.describe "Settings users" do
                                      created_by: { id: owner.id, name: "Olivia Owner" }, can_edit: true, can_act: true)
       id = json.dig(:data, :id)
 
-      save_user(id:, permissions: %w[schools plans planview vehicles])
+      save_user(id:, permissions: %w[dash schools plans planview vehicles])
       expect(json[:data]).to include(role_label: "Custom", schools: [ { id: schools.first.id, name: "Alpha" } ])
 
       save_user(id:, permissions: User::PERMISSIONS, name: "Ignored")
       expect(json[:data]).to include(name: "Paula Planner", role: "admin", role_label: "Admin", all_schools: true, every_school: true, schools: [])
 
-      save_user(id:, permissions: [], all_schools: true)
-      expect(json[:data]).to include(role: "member", role_label: "Viewer", permissions: [])
+      save_user(id:, permissions: %w[dash], all_schools: true)
+      expect(json[:data]).to include(role: "member", role_label: "Viewer", permissions: %w[dash])
+    end
+
+    it "gives a new user the default permissions when none are sent" do
+      save_user(name: "New", email: "new@example.com", password: "secret123")
+      expect(json.dig(:data, :permissions)).to eq(%w[dash schools plans])
     end
 
     it "checks the password, email and permissions" do

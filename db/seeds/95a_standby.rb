@@ -69,13 +69,13 @@ with_company("SD") do
       raise "Standby samples: #{label} on #{occ.date} is not Eric's undriven run (driver #{occ.driver_id}, started #{occ.started_at})"
     end
 
-    occ.update_columns(status: "scheduled") if occ.completed? # rubocop:disable Rails/SkipsModelValidations
+    occ.update_columns(status: "scheduled", completed_via: nil, missed_at: nil) if occ.completed? || occ.missed? # rubocop:disable Rails/SkipsModelValidations
     list.each_with_index do |(action, minutes, params), i|
       DriverApp::Drive.call(account:, member: eric, occ: occ.reload, action:,
                             params: { client_id: Digest::UUID.uuid_v5(Digest::UUID::OID_NAMESPACE, "#{label}-#{occ.date}-#{i}"),
                                       at: (occ.starts_at + minutes.minutes).iso8601, **params.to_h })
     end
   end
-  Occurrences::Complete.call
+  complete_past_runs
   puts "  Standby samples: #{samples.keys.join(', ')}"
 end

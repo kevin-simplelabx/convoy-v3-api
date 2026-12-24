@@ -17,7 +17,7 @@ module BusRequests
       ApplicationRecord.transaction do
         @req.update!(status: "Under Review", acked_at: Time.current, acked_by: @user, answer_by: @answer_by, ack_note: @note.presence,
                      ack_plan_weeks: set.plan_weeks)
-        @req.log!("Acknowledged. Answer expected by #{@answer_by.strftime('%d/%m/%Y')}#{". Note to the parent: #{@note}" if @note.present?}", by: @user)
+        @req.log!("Acknowledged. Answer expected by #{Company.date_text(@answer_by)}#{". Note to the parent: #{@note}" if @note.present?}", by: @user)
       end
       @req
     rescue Date::Error

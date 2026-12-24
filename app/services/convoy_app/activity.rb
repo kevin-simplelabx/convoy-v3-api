@@ -14,7 +14,7 @@ module ConvoyApp
     DAYS_AHEAD = 7
     BOOKINGS_BACK = 30
     PAST = 8
-    STATE_BADGES = { "ended" => [ "Completed", "neutral" ], "started" => [ "Started", "warning" ], "on_the_way" => [ "On the way", "warning" ],
+    STATE_BADGES = { "ended" => [ "Completed", "neutral" ], "missed" => [ "Missed", "danger" ], "started" => [ "Started", "warning" ], "on_the_way" => [ "On the way", "warning" ],
                      "scheduled" => [ "Scheduled", "neutral" ] }.freeze
 
     def initialize(account:, service: nil, now: Time.current)
@@ -73,13 +73,13 @@ module ConvoyApp
         end
         live = Portal::RunState.on_road?(state) && !absent && !occ.cancelled?
         plate = occ.vehicle&.plate
-        title = am ? "Pick-up · #{dep.first_name}" : "Drop-off · #{dep.first_name}"
+        title = am ? "Pick-up | #{dep.first_name}" : "Drop-off | #{dep.first_name}"
         sub = am ? [ stop.name, plate ] : [ "Leaves school #{occ.school_route.start_time_hm}", plate ]
-        open = if am && live then { kind: "live", bus: "#{occ.school_route_id}-#{occ.date}" }
+        open = if am && live && occ.vehicle then { kind: "live", bus: "#{occ.school_route_id}-#{occ.date}" }
         else { kind: "bus_info", dependant_id: dep.id, session: }
         end
-        row("school", occ.date, am ? stop.scheduled_time_hm : occ.school_route.start_time_hm, title, sub.compact.join(" · "), label, tone,
-            live:, done: !live && (state == "ended" || absent || occ.cancelled? || occ.date < today), open:)
+        row("school", occ.date, am ? stop.scheduled_time_hm : occ.school_route.start_time_hm, title, sub.compact.join(" | "), label, tone,
+            live:, done: !live && (Portal::RunState.over?(state) || absent || occ.cancelled? || occ.date < today), open:)
       end
     end
 
@@ -105,16 +105,16 @@ module ConvoyApp
         worst = Shuttles::Change.worst(changes)
         states = list.reject(&:cancelled?).map { Portal::RunState.call(it, @now) }
         live = states.any? { Portal::RunState.on_road?(it) }
-        ended = states.empty? || states.all?("ended")
+        ended = states.empty? || states.all? { Portal::RunState.over?(it) }
         label, tone = case worst
         when "cancelled" then [ "Cancelled", "danger" ]
         when "bus" then [ "Different bus", "warning" ]
         when "driver" then [ "Relief driver", "warning" ]
-        else STATE_BADGES[live ? (states.include?("started") ? "started" : "on_the_way") : ended ? "ended" : "scheduled"]
+        else STATE_BADGES[live ? (states.include?("started") ? "started" : "on_the_way") : ended ? (states.any? && states.all?("missed") ? "missed" : "ended") : "scheduled"]
         end
         plates = list.reject(&:cancelled?).filter_map { it.vehicle&.plate }.uniq.join(", ").presence
-        row("shuttle", date, list.first.start_time_hm, "#{trip.title} · #{Shuttles::DIRECTIONS[run.direction]}",
-            [ stop&.name_in(run.direction), plates ].compact.join(" · "), label, tone, live:, done: !live && (ended || date < today),
+        row("shuttle", date, list.first.start_time_hm, "#{trip.title} | #{Shuttles::DIRECTIONS[run.direction]}",
+            [ stop&.name_in(run.direction), plates ].compact.join(" | "), label, tone, live:, done: !live && (ended || date < today),
             open: { kind: "shuttle_route", employer_id: employer.id, route_id: trip.id })
       end
     end
@@ -138,8 +138,8 @@ module ConvoyApp
           st = Bookings::Status.trip(t, b, runs, today)
           last = t.out_points.last&.name
           buses = t.vehicles_count
-          row("booking", t.date, t.start_time_hm, [ b.title || b.number, last ].compact.join(" · "),
-              [ t.kind_name, "#{buses} #{buses == 1 ? 'bus' : 'buses'}", acc.tc ].join(" · "), Bookings::Status::TRIP_LABELS[st], Bookings::Status::TRIP_TONES[st],
+          row("booking", t.date, t.start_time_hm, [ b.title || b.number, last ].compact.join(" | "),
+              [ t.kind_name, "#{buses} #{buses == 1 ? 'bus' : 'buses'}", acc.tc ].join(" | "), Bookings::Status::TRIP_LABELS[st], Bookings::Status::TRIP_TONES[st],
               live: st == "live", done: %w[done cancelled].include?(st) || t.date < today,
               open: st == "live" ? { kind: "track", booking_id: b.id } : { kind: "booking", booking_id: b.id })
         end

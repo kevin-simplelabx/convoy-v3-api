@@ -8,17 +8,21 @@
 #   - default driver changes are written whoever applies (no approval in the prototype);
 #   - a version of Live after the writes is saved, the draft is marked applied.
 # Notices (V4-E1, source plan) are sent after the commit when the rule / choice says so.
-#   notice      send (default) | pending | skip — the ask rule (1 hour – 7 days)
+#   notice      send_now | send_later (default) | keep_pending | dont_send — notices 1 hour – 7 days ahead
+#   send_at     Send Later's full hour (default: the next one)
+#   notice_soon send_now (default) | dont_send — notices under 1 hour ahead
 #   notify_now  the opt rule (over 7 days)
 #   pay         { item_key => amount } per run, for a move to an operator bus
 module FleetPlan
   class Apply < ApplicationService
     Result = Data.define(:draft, :written, :requests, :drivers, :notices, :version)
 
-    def initialize(draft:, user:, notice: nil, notify_now: false, pay: {}, force: false, lock_version: nil, now: Time.current)
+    def initialize(draft:, user:, notice: nil, send_at: nil, notice_soon: nil, notify_now: false, pay: {}, force: false, lock_version: nil, now: Time.current)
       @draft = draft
       @user = user
-      @notice = notice
+      @notice = notice.presence
+      @send_at = send_at
+      @notice_soon = notice_soon.presence
       @notify_now = notify_now
       @pay = pay.to_h.transform_keys(&:to_s)
       @force = ActiveModel::Type::Boolean.new.cast(force) || false
@@ -29,9 +33,9 @@ module FleetPlan
     def call
       raise Error.new("This draft is already applied", code: "applied") if @draft.applied?
       raise Error.new("Its Takes Effect On date has passed. Edit the draft to pick a new date", code: "date_passed") if @draft.effective_from < @now.to_date
-      raise Error, "Choose Send Now, Keep Pending or Don't Send" if @notice.present? && !BusChangeNotices::Create::CHOICES.include?(@notice.to_s)
-
-      writer = Write.new(draft: @draft, user: @user, effective_from: @draft.effective_from, notice: @notice, notify_now: @notify_now, now: @now)
+      send_at = check_notice!
+      writer = Write.new(draft: @draft, user: @user, effective_from: @draft.effective_from, notice: @notice, send_at:,
+                         notice_soon: @notice_soon, notify_now: @notify_now, now: @now)
       result = FleetPlanDraft.transaction do
         Drafts.lock!(@draft, @lock_version)
         items = Drafts.live(@draft)
@@ -57,6 +61,16 @@ module FleetPlan
     end
 
     private
+
+    # Returns Send Later's hour, if one was picked.
+    def check_notice!
+      raise Error, BusChangeNotices::CHOICES_TEXT if @notice && !BusChangeNotices::CHOICES.include?(@notice.to_s)
+      raise Error, "Choose Send Now or Don't Send" if @notice_soon && !BusChangeNotices::SOON_CHOICES.include?(@notice_soon.to_s)
+
+      send_at = BusChangeNotices.parse_send_at(@send_at)
+      BusChangeNotices.check_send_at!(send_at, now: @now) if send_at
+      send_at
+    end
 
     # Clashes and Unassigned on the draft's placement: the FE shows them and sends force: true to go ahead.
     def confirm!(state, items)

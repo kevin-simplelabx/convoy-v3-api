@@ -44,7 +44,7 @@ RSpec.describe "HR drivers" do
 
   it "keeps assignments from overlapping and checks dates" do
     assign("schemes", pay_scheme_id: data[:monthly].id, starts_on: "2026-09-01")
-    expect(json.dig(:error, :details, :starts_on)).to eq([ "Starts on can go back up to 1 month, to 2 Oct 2026" ])
+    expect(json.dig(:error, :details, :starts_on)).to eq([ "Starts on can go back up to 1 month, to 02/10/2026" ])
 
     assign("schemes", pay_scheme_id: data[:monthly].id, starts_on: "2026-10-15")
     assign("schemes", pay_scheme_id: data[:basic].id, starts_on: "2026-12-01")
@@ -70,7 +70,7 @@ RSpec.describe "HR drivers" do
 
     assign("schemes", pay_scheme_id: data[:basic].id, starts_on: "2026-11-02")
     expect(response).to have_http_status(:unprocessable_content)
-    expect(json[:error]).to include(code: "same_start", message: "Another assignment already starts on 2 Nov 2026. Only one can apply on a day")
+    expect(json[:error]).to include(code: "same_start", message: "Another assignment already starts on 02/11/2026. Only one can apply on a day")
 
     assign("schemes", pay_scheme_id: data[:basic].id, starts_on: "2026-11-10")
     first_id = json.dig(:data, :pay_schemes, 1, :id)
@@ -133,12 +133,12 @@ RSpec.describe "HR drivers" do
       assign("schemes", pay_scheme_id: data[:monthly].id, starts_on: "2026-10-15")
       assign("schemes", pay_scheme_id: data[:basic].id, starts_on: "2026-11-02") # from today: the cut is not audited
       get api_v1_pay_audit_log_path, params: { item: "driver_assignment" }
-      expect(json[:data].map { |e| e[:details] }).to eq([ "Assigned a scheme from 2 Nov 2026", "Assigned a scheme from 15 Oct 2026" ])
+      expect(json[:data].map { |e| e[:details] }).to eq([ "Assigned a scheme from 02/11/2026", "Assigned a scheme from 15/10/2026" ])
 
       assign("schemes", pay_scheme_id: data[:monthly].id, starts_on: "2026-10-25") # backdated: shortens the 15 Oct row
       expect(schemes.map { |a| a.slice(:starts_on, :ends_on) }.last).to eq(starts_on: "2026-10-15", ends_on: "2026-10-24")
       get api_v1_pay_audit_log_path, params: { item: "driver_assignment" }
-      expect(json[:data].map { |e| e[:details] }).to include("Ends on changed to 24 Oct 2026")
+      expect(json[:data].map { |e| e[:details] }).to include("Ends on changed to 24/10/2026")
     end
   end
 end

@@ -5,9 +5,9 @@ module ConvoyApp
   module Shuttles
     class Timings
       # Loaded once for the buses, drivers, stop events and times the page shows.
-      INCLUDES = [ :stop_events, :school_route, :driver, :operator_driver, :replacement, { vehicle: :live_position }, { trip_run: :times }, { trip: [ { stops: %i[client_site photos] }, :route_vias ] } ].freeze
+      INCLUDES = [ :stop_events, :school_route, :driver, :operator_driver, :replacement, { vehicle: :live_position }, { trip_run: :times }, { trip: [ { stops: %i[client_site photos] } ] } ].freeze
       # What a timing says when its buses differ: on the road first, a pending one next, then finished, cancelled last.
-      PRIORITY = %w[started on_the_way scheduled ended].freeze
+      PRIORITY = %w[started on_the_way scheduled ended missed].freeze
 
       Timing = Data.define(:run, :occurrences, :state, :change, :changes)
 

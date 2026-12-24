@@ -8,6 +8,9 @@ module Api
         authorize Calendar
         calendars = policy_scope(Calendar).kept.order(:name)
         trips = Trip.kept.recurring.where(calendar_id: calendars.select(:id)).group(:calendar_id).count
+        # V7-G2: + School Runs whose schools follow it (2+ schools; such a trip has no calendar of its own)
+        TripParty.joins(:trip).merge(Trip.kept.recurring).where(calendar_id: calendars.select(:id)).group(:calendar_id)
+                 .distinct.count(:trip_id).each { |id, n| trips[id] = trips[id].to_i + n }
         render_list calendars, CalendarBlueprint, trips_count: trips
       end
 

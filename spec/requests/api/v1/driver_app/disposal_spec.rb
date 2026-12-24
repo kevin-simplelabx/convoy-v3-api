@@ -151,7 +151,7 @@ RSpec.describe "Driver app disposal" do
     travel_to Time.zone.local(2026, 11, 3, 9, 0)
     within_tenant(company) { f[:trip].update!(requestor_name: "Priya", requestor_phone: "+6591110000", guest_is_requestor: true) }
     get api_v1_driver_app_run_path(f[:runs].first.id), headers: as(token)
-    expect(json.dig(:data, :contacts)).to eq([ { role: "coordinator", name: "Priya", phone: "+6591110000", note: nil } ])
+    expect(json.dig(:data, :contacts)).to eq([ { role: "coordinator", name: "Priya", phone: "+65 9111 0000", note: nil } ])
 
     within_tenant(company) do
       booking = Bookings::Save.call(booking: Booking.new, actor: create(:user, :admin, company:), params: {
@@ -164,10 +164,10 @@ RSpec.describe "Driver app disposal" do
     end
     get api_v1_driver_app_run_path(f[:runs].first.id), headers: as(token)
     expect(json.dig(:data, :contacts)).to eq([ { role: "coordinator", name: "Alex Hwang", phone: "+65 9345 6612", note: "DBS Events" },
-                                               { role: "requestor", name: "Priya", phone: "+6591110000", note: nil } ])
+                                               { role: "requestor", name: "Priya", phone: "+65 9111 0000", note: nil } ])
   end
 
-  it "answers ended to every disposal action on a block the job completed before the driver started it" do
+  it "answers trip_missed to every disposal action on a block the driver did not start in time" do
     occ = f[:runs].first
     token = driver_token("91234567")
     travel_to Time.zone.local(2026, 11, 3, 16, 30)
@@ -175,7 +175,7 @@ RSpec.describe "Driver app disposal" do
 
     %i[disposal_start disposal_run_start disposal_extend disposal_end].each do |action|
       act(token, occ, action, start_odometer: 1200, minutes: 30, operations_told: true, signed_by: "Alex", end_odometer: 1300)
-      expect([ action, response.status, json.dig(:error, :code) ]).to eq([ action, 422, "ended" ])
+      expect([ action, response.status, json.dig(:error, :code) ]).to eq([ action, 422, "trip_missed" ])
     end
   end
 end

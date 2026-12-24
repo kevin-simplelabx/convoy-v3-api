@@ -47,6 +47,8 @@ module Bookings
       # The choices of the cancel dialogs: the whole booking (the rest of it once a part has gone), each day (bookings of
       # more than one day), each trip; only trips that can be cancelled now.
       def choices(booking, now: Time.current, runs: self.runs(booking, now))
+        return [] if booking.client_id.nil? # a public request with no client yet is declined, not cancelled (V7-R8c)
+
         open = booking.days.flat_map { |d| d.trips.sort_by(&:position).select { cancellable?(booking, it, now, runs) } }
         return [] if open.empty?
 
@@ -62,6 +64,10 @@ module Bookings
       end
 
       def choice(booking, key, now: Time.current, runs: self.runs(booking, now))
+        if booking.client_id.nil?
+          raise ApplicationService::Error.new("This request has no client yet: decline it, or pick the client first", code: "client_required")
+        end
+
         choices(booking, now:, runs:).find { it.key == key.to_s } or
           raise ApplicationService::Error.new("This can't be cancelled any more: it has gone, is under way or a cancellation is already waiting", code: "not_cancellable")
       end

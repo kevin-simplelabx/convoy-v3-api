@@ -1,0 +1,13 @@
+<%# Built from mail_designs/e16_public_request by bin/rails mail:build. Edit the design, not this file. -%>
+Hi <%= @name %>,
+
+<%= @company %> has received your booking request <%= @booking_ref %>. They will check it and reply to this email address. Nothing is booked until <%= @company %> confirms it.
+
+<% @trips.each do |row| %>
+<%= row[:trip_date] %>, <%= row[:pickup_time] %>: <%= row[:route] %> | <%= row[:vehicles] %> <%= row[:price] %>
+<% end %>
+<% if @estimate.present? %>
+Estimate: <%= @estimate %>
+<% end %>
+
+<%= @price_note %>

@@ -100,7 +100,7 @@ RSpec.describe "Convoy App fees" do
     api(:get, api_v1_convoy_app_fees_path)
     d = json[:data]
     expect(d[:outstanding]).to include(total: "50.0", count: 1, pay_first_id: bill.id)
-    expect(d[:invoices].sole).to include(number: bill.number, period: "Registration · AY2027", owed: "50.0", can_pay: true, status: { label: "Due", tone: "info" })
+    expect(d[:invoices].sole).to include(number: bill.number, period: "Registration | AY2027", owed: "50.0", can_pay: true, status: { label: "Due", tone: "info" })
     expect(d[:payments]).to eq([])
 
     api(:get, api_v1_convoy_app_fee_invoice_path(bill))

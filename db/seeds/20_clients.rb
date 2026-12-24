@@ -1,7 +1,7 @@
 # SimpleDrive's Managed Clients: companies, individuals and a main contractor, with sites and saved points.
 with_company("SD") do
   # A lambda, not `def`: a top-level def becomes a private Object#client and shadows `client` in decorators (Draper delegation).
-  client = ->(name, **attrs) { Client.find_or_initialize_by(name:).tap { |c| c.update!(attrs) } }
+  client = ->(name, **attrs) { Client.managed.find_or_initialize_by(name:).tap { |c| c.update!(attrs) } }
 
   google = client.("Google Asia Pacific", kind: :company, uen: "200817984R", contact_name: "Priya Raman",
                   phone: "+65 6521 8000", email: "transport@google.com", billing_address: "70 Pasir Panjang Road, #03-71 Mapletree Business City, Singapore 117371")
@@ -28,5 +28,11 @@ with_company("SD") do
 
   eastern = client.("Eastern Coaches", kind: :transport_company, uen: "199803456W", contact_name: "Mr Goh",
                                       phone: "+65 6345 6789", email: "ops@easterncoaches.sg")
-  [ "Mapletree Investments", "Nanyang Polytechnic" ].each { |name| eastern.end_customers.find_or_create_by!(name:) }
+  # V7-R2: End Customers are clients rows on Eastern's list (not Managed Clients until Add as Client).
+  [ "Mapletree Investments", "Nanyang Polytechnic" ].each { |name| eastern.end_customers.find_or_create_by!(name:) { it.managed = false } }
+  # An End Customer already added as a Managed Client (Add as Client), so V7-G1 can bill it: on Eastern's list and in Managed Clients.
+  eastern.end_customers.find_or_create_by!(name: "F&N Foods") do |c|
+    c.assign_attributes(managed: true, kind: :company, uen: "193100031M", contact_name: "Lim Hui Min", email: "logistics@fn.com.sg",
+                        billing_address: "214 Pasir Panjang Road, Singapore 117589")
+  end
 end

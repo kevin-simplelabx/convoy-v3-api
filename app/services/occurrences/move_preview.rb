@@ -1,6 +1,6 @@
 # What the drop dialog shows before a run moves to a bus: the choices, the runs moving with it, warnings
 # (the bus already has a run then, too few seats, operator hire ending), the operator cost to prefill and the Bus Change
-# Notice rule (V4-E1: auto | ask | opt | none, who is told, the message for each scope).
+# Notice rule (V4-E1: window soon | ask | opt | none, Send Later hours, who is told, the message for each scope).
 module Occurrences
   class MovePreview < ApplicationService
     def initialize(occurrence:, vehicle:)
@@ -33,7 +33,7 @@ module Occurrences
         scopes: @vehicle.nil? ? %w[perm] : %w[one range perm], members: 1, warnings:,
         regular: regular&.plate, operator: route_op&.slice(:id, :name),
         same_operator: route_op.present? && route_op.id == new_op&.id,
-        ask_who_arranges: route_op.present? && route_op.id != new_op&.id, notice: { rule: "none" }
+        ask_who_arranges: route_op.present? && route_op.id != new_op&.id, notice: { window: "none" }
       }
     end
 

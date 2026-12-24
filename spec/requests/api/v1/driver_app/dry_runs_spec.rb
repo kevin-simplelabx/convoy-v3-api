@@ -24,7 +24,7 @@ RSpec.describe "Driver app dry runs" do
                             { position: 2, name: "Mapletree Business City", use: "do", lat: 1.2747, lng: 103.7993, scheduled_time: "09:00" } ],
         vehicle_requirements_attributes: [ { vehicle_type_id: type.id, count: 1 } ], vehicle_slots_attributes: [ { slot_no: 1, vehicle_id: bus.id } ]
       }).trip
-      dry = Trips::CreateDryRun.call(source: Trip.includes(:stops, :route_vias, :vehicle_requirements, runs: :times).find(source.id), user: admin,
+      dry = Trips::CreateDryRun.call(source: Trip.includes(:stops, :vehicle_requirements, runs: :times).find(source.id), user: admin,
                                      params: { date: "2026-11-02", start_time: "08:00", vehicle_id: bus.id, goal: "learn", photo_mode: "all",
                                                due_at: "2026-11-03T18:00:00+08:00", note: "Take your time" })
       { eric:, other:, bus:, dry:, occ: TripOccurrence.find_by!(trip_id: dry.id) }

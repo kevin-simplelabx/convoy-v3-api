@@ -6,7 +6,8 @@ This guide covers the first part of the School Bus menu (rail icon `school`):
 - these Year Setup steps: School Levels, Terms & Semesters, Bus Sessions and Bus Attendants (Bus Fares, Payment & Refund
   Policy, Payment Methods and Operator Pay are in [school-bus-money.md](school-bus-money.md));
 - Holidays & Special Days;
-- the setup strip and the Summary.
+- the setup strip and the Summary;
+- Set Up School Bus, the guided setup of a new school (§ 11).
 
 Conventions are in [README.md](../README.md); paths start with `/api/v1`.
 
@@ -16,6 +17,7 @@ Conventions are in [README.md](../README.md); paths start with `/api/v1`.
 | --- | --- |
 | Lists, the school record and riders (read) | Any company user, limited to the schools they may open |
 | Add a school, Route Labels, upload or delete Rider Data, Add Rider | `schools` |
+| Set Up School Bus (welcome, New School, Continue Setup) | `schools`; its Fares and Sign-up and Payment steps also need `finance` |
 | Year Setup and Holidays (change) | `plans` or `schools` |
 | Delete Year | Admins (`users`) |
 
@@ -42,6 +44,7 @@ users with *All Schools*; everyone else sees only the schools picked for them in
 8. [Setup strip and Summary](#8-setup-strip-and-summary)
 9. [How the Scheduler uses this](#9-how-the-scheduler-uses-this)
 10. [Front-end only](#10-front-end-only)
+11. [Set Up School Bus](#11-set-up-school-bus)
 
 ---
 
@@ -54,8 +57,13 @@ users with *All Schools*; everyone else sees only the schools picked for them in
 ```json
 [ { "id": 3, "name": "St. Stephen's School", "short_name": "SSS", "address": "20 Siglap View, Singapore 455789", "postal": "455789",
     "lat": 1.3138, "lng": 103.9283, "client": { "id": 4, "name": "St. Stephen's School" },
-    "datasets_count": 1, "rider_data_from": "2026-01-02" } ]
+    "datasets_count": 1, "rider_data_from": "2026-01-02",
+    "setup_wizard": { "step": 5, "done": 3, "total": 6, "finished": false, "hidden": false } } ]
 ```
+
+`setup_wizard` is `null` for a school that was not added by Set Up School Bus. **Continue Setup** strip (Schools page and
+School Bus Dashboard): show it for the first school whose `setup_wizard` is not `finished` and not `hidden`, when the
+user may write (`schools`): "Setup of <name> is not finished", "<done> of <total> steps done". See § 11.
 
 `rider_data_from` is the Effective From date of the rider list in use on `date` (default today). Show it as
 "From <date>"; `null` shows as "None".
@@ -75,7 +83,8 @@ users with *All Schools*; everyone else sees only the schools picked for them in
 | "OneMap cannot be reached. Try again in a moment" | OneMap is down |
 | "Name has already been taken" | Duplicate school name |
 
-The prototype has no Edit or Delete School.
+The prototype has no Edit or Delete School. Since V7-K1 the New School button opens **Set Up School Bus** (§ 11),
+which creates the school in its first step; this call stays for other uses.
 
 A new school is also added to **Convoy's school directory** (the list parents search in the Convoy App child form), so
 parents can pick it at once.
@@ -224,10 +233,11 @@ The CSV and XLSX templates are built by the FE, as in the prototype.
               "gender": "F", "grade": "P3", "address": "…", "postal": "460100", "lat": 1.32, "lng": 103.92, "located": true,
               "am": true, "pm": true, "cca_days": [2, 4], "starts_on": null, "ends_on": null,
               "parent_name": "Tan Ah Kow", "parent_contact": "91234000", "remarks": null, "source": "csv", "rider_dataset_id": 7 } ],
-  "meta": { "page": 1, "limit": 20, "count": 65, "pages": 4, "date": "2026-11-02",
+  "meta": { "page": 1, "limit": 100, "count": 65, "pages": 4, "date": "2026-11-02",
             "counts": { "all": 65, "am": 65, "pm": 57, "cca": 13, "unlocated": 0 }, "dataset": { "file_name": "SSS riders 2026.csv", … } } }
 ```
 
+- 100 riders a page (`limit` overrides it); `counts` are of the whole list (every filter, with the search), not of the page.
 - `date` is the Plan For date.
 - `q` searches name, rider ID, grade, address and postal code.
 - `counts` follow `q` but not `filter`; they drive the chips.
@@ -420,8 +430,8 @@ Bus Sessions belong to an academic year and need that year's calendar to be lock
 
 ```json
 { "position": 2, "name": "PM Departure", "direction": "to_home", "cca": false, "service": "d2d", "max_journey_minutes": 60,
-  "days": [1,2,3,4,5], "arrive_from": "14:00", "arrive_to": "15:00", "dismissal": "13:30", "depart": "13:45", "notes": null,
-  "variants": [ { "days": [3], "arrive_from": "12:30", "arrive_to": "13:30", "dismissal": "12:00", "depart": "12:15" } ] }
+  "days": [1,2,3,4,5], "arrive_from": "13:15", "arrive_to": "13:35", "dismissal": "13:30", "depart": "13:45", "notes": null,
+  "variants": [ { "days": [3], "arrive_from": "11:45", "arrive_to": "12:05", "dismissal": "12:00", "depart": "12:15" } ] }
 ```
 
 The add buttons create these defaults:
@@ -445,16 +455,19 @@ Rules (422 messages name the session):
 | "set the arrival window" / "the arrival window must end after it starts" | Bad arrival window |
 | "set the dismissal and departure times" | To-home session without them |
 | "departure must be at or after dismissal" | `depart` before `dismissal` |
-| "arrival home cannot start before departure" | `arrive_from` before `depart` |
+| "buses must arrive before departure" | To-home session: `arrive_from` after `depart` (the window is when buses arrive at the school, before they leave; prototype rule, fixed 23/12/2026) |
 | "Different Timing N: pick days the session runs" | Variant uses days outside the session |
 | "Different Timing N: a day is in two timings" | Two variants share a day |
 
 ## 7. Bus Attendants
 
+The Year Setup step is now called **Attendant Rules** (the step `label`; the paths and fields are unchanged).
+
 `GET /schools/:id/bus_attendants`:
 
 ```json
 { "needs": "statutory", "sizes": [], "provided_by": "operator", "needed_sizes": ["LARGE_45","LARGE_40"], "saved": true,
+  "handover_adult": true, "handover_levels": ["P1","P2"], "levels": ["P1","P2","P3","P4","P5","P6"],
   "locked": { "at": "…", "by": "…" },
   "bus_types": [ { "key": "LARGE_45", "label": "45-seater", "seats": 45, "required_by_law": true, "ba_operator": "300.0", "ba_us": "250.0" } ],
   "routes": [ { "id": 41, "label": "AM 1", "session": "am", "bus_type": "LARGE_45" } ] }
@@ -463,8 +476,13 @@ Rules (422 messages name the session):
 **Save & Lock:**
 
 ```
-PATCH /schools/:id/bus_attendants { needs: statutory|all|selected, sizes: [...], provided_by: operator|us }
+PATCH /schools/:id/bus_attendants { needs: statutory|all|selected, sizes: [...], provided_by: operator|us,
+                                     handover_adult: true|false, handover_levels: ["P1","P2"] }
 ```
+
+- **Hand Over to an Adult** card (V7-K1): `handover_adult` on/off and the levels (`levels` = the school's level names to
+  pick from). Unknown names are dropped and the list is kept in level order. On with no level: `422` "Pick the levels
+  handed over to an adult". The prototype turns it on with the first two levels picked.
 
 - An empty body is `422` "Send needs, sizes or provided_by" and nothing is saved or locked.
 - `routes[].bus_type` is `null` for a route that has none (a hand-made route, old data): it needs no attendant. Routes from the routing engine always have one.
@@ -525,3 +543,107 @@ The FE handles these without the API:
 - Typing the key or `UNLOCK` before unlocking.
 - Rider CSV / XLSX templates.
 - The map of riders.
+
+## 11. Set Up School Bus
+
+The guided setup of a new school (V7-K1, prototype `logic/mixins/sbwiz.js`): six steps, one screen each. Each **Next**
+checks the step, then saves it into the Year Setup tables and **locks** it in one transaction, the same as Save & Lock on
+the Year Setup pages (there is no second copy of the settings). The welcome page, "See It With a Sample School" (saves
+nothing) and the end page are FE only.
+
+| Step | Writes (locked) |
+| --- | --- |
+| 1 School | the school (name, address, postal placed by OneMap), School Levels of the picked sections (last = final level), the Bus Bay name |
+| 2 Calendar | the academic year holding term 1 (made when missing), Terms & Semesters (locked), Holidays (special days kept) |
+| 3 School Times | Bus Sessions (needs the calendar): one per line on the school's open days; To Home / CCA: buses at the school 30 to 10 min before they leave, dismissal 15 min before |
+| 4 Bus Requirements | route rules (longest ride, seats kept free), Attendant Rules with Hand Over to an Adult; the bus sessions again when written (ride time, door to door) |
+| 5 Fares | Bus Fares (needs the calendar): month prices 2-way / 1-way, by distance tiers, one price, or the school pays; billed every month with school days |
+| 6 Sign-up and Payment | Payment & Refund Policy version 1 from today (due date, notice; other rules default), Bus Service Registration as a **draft** (nothing is sent), Bills Sent for the first school only |
+
+### 11.1 Calls
+
+| Call | What it does |
+| --- | --- |
+| `GET /schools/setup_defaults[?first_day=YYYY-MM-DD][&school_id=]` | Starting answers, MOE calendars, Bills Sent, lists (§ 11.2). `first_day` works the sign-up dates out again |
+| `POST /schools/wizard { answers }` | Step 1: creates the school and its setup. `201` with the setup (§ 11.3) |
+| `GET /schools/:id/wizard` | The setup (Continue Setup opens `step`). `404` when the school has none |
+| `PUT /schools/:id/wizard/steps/:n { answers, skip }` | Next (`skip: false`) or Skip (`skip: true`, steps 2–6) of step `n`. Answers the setup with `next_step` (7 = the end page) |
+| `PATCH /schools/:id/wizard { step, answers, hidden }` | Close (keeps the answers and the step, checks and writes nothing: "Saved. Carry on any time with Continue Setup") and Hide This (`hidden: true`; `false` shows it again) |
+
+Send JSON. `answers` may hold any step's fields; they are merged into the saved answers. A new setup starts from the
+defaults, so pressing Next all the way gives a working school.
+
+Permissions: `schools` for every write; steps 5 and 6 (Next) also need `finance` (they write Bus Fares and the policy;
+`can_money` says so, so offer Skip instead). View-only users get `403`: do not show the welcome, New School or Continue
+Setup to them.
+
+### 11.2 Answers
+
+```json
+{ "name": "Opera Estate Primary", "address": "", "postal": "455789", "sections": ["pri"], "bus_bay": "Gate 2",
+  "contact_name": "Mdm Lim", "contact_email": "office@oeps.example",
+  "calendar": "moe", "year": 2027, "label": "Term", "days": [1,2,3,4,5],
+  "terms": [ { "starts_on": "2027-01-04", "ends_on": "2027-03-12" } ],
+  "holidays": [ { "name": "Good Friday", "starts_on": "2027-03-26", "ends_on": "2027-03-26", "public_holiday_id": 12 } ],
+  "sessions": [ { "kind": "school", "name": "Morning", "arrive_from": "07:00", "arrive_to": "07:20", "days": [1,2,3,4,5] },
+                { "kind": "home", "name": "Afternoon", "leave": "13:45", "days": [1,2,3,4,5] } ],
+  "max_ride_minutes": 45, "free_seats_pct": 10, "attendants": "statutory", "attendants_by": "us", "door_to_door": true,
+  "handover_adult": true, "handover_levels": ["P1","P2"],
+  "payer": "distance", "tiers": [ { "max_km": 2, "fare": 150, "one_way_fare": 95 }, { "max_km": null, "fare": 240, "one_way_fare": 155 } ],
+  "one_price": { "fare": 180, "one_way_fare": 115 },
+  "opens_on": "2026-12-30", "closes_on": "2027-01-13", "service_starts_on": "2027-01-25",
+  "due": "b14", "bill_days_before": 7, "notice_months": 1, "renew": true, "show_fare": true }
+```
+
+- `sections`: keys of `options.sections` (pre, pri, sec, jc, grd, yr). `days`: 1 = Monday … 7 = Sunday.
+- `calendar`: `moe` | `own` | `ai` (the screen's pick only). `label`: `Term` (3 or 4 terms) or `Semester` (2): the
+  Year Setup tables allow only these counts. MOE Calendar: copy `moe_calendars[]` for the year into `terms` / `holidays`
+  (public holidays of the company + one-day MOE school holidays inside the terms). Upload a Calendar (Convoy AI):
+  `POST /document_reads { kind: "school_calendar", file | input_text }`, poll `GET /document_reads/:id` (as every Claude read,
+  [README](../README.md)); when `done`, `result` is `{ label, year, terms: [{ starts_on, ends_on }], holidays: [{ name, starts_on, ends_on }] }`
+  (terms sorted, `ends_on` of a holiday = `starts_on` for one day, `label` `Semester` for two periods). Show it for review, then copy
+  `terms` / `holidays` / `label` into the answers with `calendar: "ai"` and save step 2 as usual; the read saves nothing. A file that is
+  not a calendar, or has no terms, ends `failed` with `error` ("This does not look like a school calendar" / "No terms found in the calendar").
+- `sessions[].kind`: `school` (arrive window) | `home` | `cca` (`leave` time). CCA is always point to point.
+- `attendants`: `statutory` (Only Where the Law Needs One) | `all`; `attendants_by`: `us` | `operator`.
+- `payer`: `distance` (uses `tiers`, last `max_km` null) | `one_price` | `school` (uses `one_price`; needs `contact_email`).
+- `due`: `b14` | `b7` | `d1` | `d7` | `d14` (`options.due`). `bill_days_before`: 7 | 14 | 21. `notice_months`: 0–12.
+- `GET /schools/setup_defaults` also answers `moe_calendars [{ year, label, terms, holidays }]` (years the server has),
+  `bills_sent { draft_days, start_rule, editable }` and `options { sections, due, bill_days_before, free_seats_pct, payers, session_kinds }`.
+- Sign-up dates rule (also on `?first_day=`): opens in 7 days, closes 21 days before the first day; when that leaves under
+  a week open, it stays open 14 days and the service starts the Monday a week after it closes.
+
+### 11.3 The setup
+
+```json
+{ "school_id": 9, "school_name": "Opera Estate Primary", "academic_year_id": 31, "year": "2027",
+  "step": 5, "next_step": 5, "done": 3, "total": 6, "done_steps": [1,3,4], "saved_steps": [1,4],
+  "finished": false, "finished_at": null, "hidden": false,
+  "steps": [ { "number": 3, "key": "times", "label": "School Times", "done": true, "saved": false, "waiting_for_calendar": true } ],
+  "answers": { "…": "…" }, "bills_sent": { "draft_days": 7, "start_rule": "prorate", "editable": false }, "can_money": true,
+  "warning": null, "started_by": "Kevin Tan", "updated_by": "Kevin Tan", "updated_at": "…" }
+```
+
+- `done_steps` = answered with Next; `saved_steps` = written. Steps 3, 5 and 6 need the calendar: answered before it
+  (`waiting_for_calendar`), they are kept and written in the same call that saves step 2. Saving step 2 again writes
+  3, 5 and 6 again for the new calendar.
+- `finished` once all six steps are done. `step` = where Continue Setup opens (after step 6: the first step not done).
+- `warning` (step 1): "The postal code was not found on the map. Check it later in Schools" — the school is saved without
+  a map place (also when OneMap is down). Flash it and go on.
+- Bills Sent is one company setting (Finance › School Bus Collections settings). It is written only while this is the
+  company's only school (`bills_sent.editable`); otherwise show it read-only.
+- A step written earlier by the setup is unlocked and written again on Next. A step locked on the Year Setup pages by
+  someone else is not overwritten: `422` "<Step> is locked. Unlock to edit".
+- A Registration already scheduled is not changed: `422` "Bus Service Registration of AY 2027 is scheduled. Change it there".
+- Errors are `422` with the prototype's words and `details.step`, e.g. "Enter the school name", "The postal code has 6
+  digits", "A term calendar has 3 or 4 terms", "The longest ride is between 10 and 180 minutes", "Each distance must be
+  further than the one before", "Sign-up opens tomorrow at the earliest". Errors from the Year Setup checks (e.g. "Term 2
+  must be inside AY 2027 …") come through as they are.
+
+### 11.4 Route rules
+
+New route plans of the school start from its route rules while the company has saved no Route Plans parameters of its
+own: hard cap = longest ride, target = 85 % of it (at most the engine default 50), seat buffer = free % / 100 on every
+bus size. `GET /routing/settings?school_id=` answers `school_params` (what a Run Routing of that school starts from) and
+`route_rule { max_ride_minutes, free_seats_pct }`; fill the Parameters panel from `school_params`.
+

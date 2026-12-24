@@ -45,7 +45,7 @@ module OpsControl
                picking_up: nil, first_pickup_at: @c.first_pickup_at, app_open: @c.logged_in?, ended_at: nil,
                on_contractor_app: @c.on_contractor_app? }
       case base[:step]
-      when "ended" then base.merge(ended_at: @occ.ended_at || @occ.ends_at)
+      when "ended" then base.merge(ended_at: @occ.finished_at || @occ.ends_at)
       when "at_standby" then base.merge(report_by: report_by)
       when "at_point"
         p = @points[last_reached]
@@ -58,7 +58,7 @@ module OpsControl
     end
 
     def step
-      return "ended" if @c.done?
+      return "ended" if @c.done? && !@c.missed?
       return "not_started" unless @c.started?
       return "at_standby" if standby?
       return "to_point" if last_reached.nil?

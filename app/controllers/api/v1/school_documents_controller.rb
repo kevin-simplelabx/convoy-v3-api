@@ -3,12 +3,13 @@
 module Api
   module V1
     class SchoolDocumentsController < BaseController
-      # GET /schools/:school_id/documents?type=inv|cn|dn|rcp&payer=family:<id>|school&q=
+      # GET /schools/:school_id/documents?type=inv|cn|dn|rcp|pv&payer=family:<id>|school&q=&page=&limit= — paged, newest first;
+      # meta.counts = every type over the whole list (+ all).
       def index
         authorize :finance, :index?
-        out = SchoolBills::Documents.call([ find_school ], type: params[:type], payer: params[:payer], q: params[:q])
-        render json: { data: out[:rows], meta: { count: out[:count], shown: out[:rows].size, counts: out[:counts], payers: out[:payers],
-                                                 types: SchoolBills::Documents::TYPES } }
+        docs = SchoolBills::Documents.new([ find_school ], type: params[:type], payer: params[:payer], q: params[:q])
+        out = docs.call
+        render_page(out[:scope], meta: { counts: out[:counts], payers: out[:payers], types: SchoolBills::Documents::TYPES }) { docs.rows(it) }
       end
 
       # GET /schools/:school_id/statement?payer=family:<id>|school
@@ -47,7 +48,7 @@ module Api
 
         use = case d.credit_use
         when "reduce" then "Taken off #{bill&.number}"
-        when "refund" then "Refunded on #{d.refund_on&.strftime('%d/%m/%Y')} by #{d.method}#{", ref #{d.reference}" if d.reference}"
+        when "refund" then "Refunded on #{Company.date_text(d.refund_on)} by #{d.method}#{", ref #{d.reference}" if d.reference}"
         when "carry" then d.applied_bill ? "Taken off #{d.applied_bill.number}" : "Will be taken off the next bill"
         end
         base.merge(bill: bill && { id: bill.id, number: bill.number }, lines: [ { description: d.description, amount: d.subtotal } ], subtotal: d.subtotal,

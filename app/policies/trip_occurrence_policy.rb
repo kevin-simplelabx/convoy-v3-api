@@ -9,6 +9,8 @@ class TripOccurrencePolicy < ApplicationPolicy
   def share? = write?
   def note? = write?
   def correct? = write?
+  # Completed by hand counts for driver pay: whoever edits the Scheduler.
+  def office_done? = permitted?(:vehicles)
 
   def permitted_attributes_for_correct
     [ :outcome, :vehicle_id, :vehicle_plate, :driver_id, :driver_name, :reason, { stops: %i[position arrived_at departed_at boarded alighted] } ]
