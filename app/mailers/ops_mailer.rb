@@ -1,6 +1,9 @@
 # Ops Control emails to Convoy OS users: an action alert not acknowledged in time (E12, OpsControl::Escalation).
 class OpsMailer < ApplicationMailer
+  # Checked again at delivery, so mails queued before the setting went off are dropped (no mail call = nothing sent).
   def escalation(alert, user)
+    return unless OpsControl::Escalation.emails?
+
     run = alert.occurrence.decorate
     @manager_name = user.shown_name
     @alert_name = OpsControl::Escalation::NAMES.fetch(alert.kind, alert.kind.humanize)

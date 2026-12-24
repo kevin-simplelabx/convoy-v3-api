@@ -79,6 +79,7 @@ RSpec.describe "Ops Control" do
   end
 
   it "escalates unacknowledged action alerts, acknowledges a trip and logs alerts until they clear" do
+    stub_const("ENV", ENV.to_h.merge("TRIP_ALERT_EMAILS" => "1"))
     create(:user, :admin, company:, name: "Kevin Tan", email: "kevin@simpledrive.sg")
     create(:user, company:, name: "Ops Lead", email: "lead@simpledrive.sg", permissions: %w[dash schools plans planview vehicles finview])
     get api_v1_ops_control_path
@@ -120,6 +121,24 @@ RSpec.describe "Ops Control" do
     statuses = json[:data].select { |a| a[:plate] == "SBA0001A" }.map { |a| [ a[:kind], a[:status] ] }
     expect(statuses).to contain_exactly(%w[login cleared], %w[start cleared])
     expect(json[:data].find { |a| a[:plate] == "SBA0004D" }).to include(status: "escalated", kind: "gps")
+  end
+
+  it "escalates without emailing while TRIP_ALERT_EMAILS is off, and drops mails already queued (E12 off, V8-A1)" do
+    create(:user, :admin, company:, name: "Kevin Tan", email: "kevin@simpledrive.sg")
+    stub_const("ENV", ENV.to_h.except("TRIP_ALERT_EMAILS"))
+    get api_v1_ops_control_path
+    travel 4.minutes
+    perform_enqueued_jobs { get api_v1_ops_control_path }
+    expect(json.dig(:data, :banner, :trips).map { |t| t[:escalated] }).to all(be(true))
+    expect(ActionMailer::Base.deliveries).to be_empty
+
+    alert = within_tenant(company) { OpsAlert.first! }
+    user = User.find_by!(email: "kevin@simpledrive.sg")
+    stub_const("ENV", ENV.to_h.merge("TRIP_ALERT_EMAILS" => "1"))
+    OpsMailer.escalation(alert, user).deliver_later
+    stub_const("ENV", ENV.to_h.except("TRIP_ALERT_EMAILS"))
+    perform_enqueued_jobs
+    expect(ActionMailer::Base.deliveries).to be_empty
   end
 
   it "shows the open alerts on the Dashboard" do

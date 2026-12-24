@@ -33,7 +33,7 @@ Each front end must serve these paths. The hosts are server settings: `OS_WEB_UR
 | E9 | The person who booked (Client Portal / Convoy App; not bookings made in Convoy OS) | Received (it reached the company: sent with no approval, or the client's approval done), confirmed (each Approve), changed (an edit they must accept), cancelled (the company declined a trip, or cancelled its run in the Scheduler not at the client's request). One email per action, about the earliest trip it touched |
 | E10 | The Client Portal people the current approval step waits for | A booking needs their approval (on Submit, and when an approval moves to the next step) |
 | E11 | The trip's requestor (guests) and the riders' guardians with an email (parents) | A replacement saved with Notify › Email |
-| E12 | The owner, Admins and users with the Operations Manager permissions | An Action alert not acknowledged in 3 minutes (once per alert) |
+| E12 | The owner, Admins and users with the Operations Manager permissions | **Off (24/12/2026).** Was: an Action alert not acknowledged in 3 minutes (once per alert). The alerts stay in Ops Overview only; a server setting (`TRIP_ALERT_EMAILS`, off) can turn it back on |
 | E13a | The family's Billing Contact | A family bill issued (period bill, first invoice of an accepted request) |
 | E13b | Same | 1, 7 and 14 days past the due date and grace days, while money is owed (09:00) |
 | E13c | Same | On the 1st (09:00): last month's statement, when the month had a bill, payment or note, or money is owed |

@@ -4,6 +4,12 @@ Changes to existing Convoy OS endpoints made while building other apps (Convoy D
 on (renamed, removed or changed fields and endpoints). New optional fields are not listed here; they are in the menu
 documents. Newest first. Each item: what changed, before → after, and what the front-end has to do.
 
+## 24/12/2026 — No emails for late trips (E12 off, V8-A1)
+
+| What changed | Before → after | Front-end |
+| --- | --- | --- |
+| E12 "Unacknowledged alert" email | Sent to the owner, Admins and Operations Managers 3 min after an Action alert → **not sent** (server setting `TRIP_ALERT_EMAILS`, off). Alerts, Acknowledge, the sound, `escalated` and the Alert Log are unchanged | Ops Overview › How It Works: say the alerts show on this page only (note `os-no-emails-for-late-trips`) |
+
 ## 24/12/2026 — Download links and Public Booking Form old short names
 
 | What changed | Before → after | Front-end |
