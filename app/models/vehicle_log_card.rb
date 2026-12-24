@@ -5,7 +5,6 @@
 #
 #  id             :bigint           not null, primary key
 #  current        :boolean          default(TRUE), not null
-#  file           :string           not null
 #  plate_conflict :boolean          default(FALSE), not null
 #  plate_on_card  :string
 #  created_at     :datetime         not null
@@ -32,7 +31,7 @@ class VehicleLogCard < ApplicationRecord
   include TenantScoped
   audited
 
-  mount_uploader :file, DocumentUploader
+  has_attachment :file, profile: :document
 
   belongs_to :vehicle
   belongs_to :uploaded_by, class_name: "User", optional: true

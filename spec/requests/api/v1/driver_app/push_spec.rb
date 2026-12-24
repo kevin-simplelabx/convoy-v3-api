@@ -110,11 +110,11 @@ RSpec.describe "Driver app push" do
       register(driver_token("91234567"))
       notices = within_tenant(company) { %w[ack view].map { DriverNotice.create!(kind: it, title: "Gate closed", starts_at: Time.current) } }
       perform_enqueued_jobs do
-        %w[run_assigned run_changed run_cancelled run_removed run_unassigned vehicle_switch].each { bell_line(kumar, kind: it) }
+        %w[run_assigned run_changed trip.cancelled trip.restored run_removed run_unassigned vehicle_switch].each { bell_line(kumar, kind: it) }
         notices.each { bell_line(kumar, notice: it) }
       end
       expect(fake_push.sent.map { [ it[:data][:kind], it[:data][:notice_id], it.fetch(:alert, false) ] }).to eq([
-        [ "run_assigned", nil, true ], [ "run_changed", nil, true ], [ "run_cancelled", nil, true ], [ "run_removed", nil, true ],
+        [ "run_assigned", nil, true ], [ "run_changed", nil, true ], [ "trip.cancelled", nil, true ], [ "trip.restored", nil, true ], [ "run_removed", nil, true ],
         [ "run_unassigned", nil, false ], [ "vehicle_switch", nil, false ],
         [ "notice", notices[0].id.to_s, true ], [ "notice", notices[1].id.to_s, false ]
       ])

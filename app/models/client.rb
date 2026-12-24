@@ -11,15 +11,15 @@
 #  brand_logo_ratio   :decimal(5, 2)
 #  code               :string           not null
 #  contact_name       :string
-#  default_po         :string
 #  discarded_at       :datetime
 #  email              :string
 #  kind               :string           default("company"), not null
 #  managed            :boolean          default(TRUE), not null
 #  name               :string           not null
 #  on_time_allowance  :integer          default(3), not null
+#  pay_day            :integer
 #  payment_terms_days :integer
-#  payment_timing     :string
+#  payment_timing     :string           not null
 #  phone              :string
 #  uen                :string
 #  created_at         :datetime         not null
@@ -56,11 +56,12 @@
 # `managed = false` until Add as Client. Lists of clients use `managed` (ClientPolicy::Scope does by default).
 class Client < ApplicationRecord
   include TenantScoped
+  self.ignored_columns += %w[default_po] # V8-B6: the PO lives on bookings and invoices only
   audited
   has_associated_audits
   include Discard::Model
 
-  has_many :sites, class_name: "ClientSite", dependent: :destroy, inverse_of: :client
+  has_many :sites, class_name: "ClientSite", dependent: :destroy, inverse_of: :client, index_errors: :nested_attributes_order
   has_many :contacts, -> { kept.order(:name) }, class_name: "ClientContact", dependent: :destroy, inverse_of: :client
   # End Customers: the main contractor's own list (kept rows; a removed one in use is discarded, not deleted).
   belongs_to :main_contractor, class_name: "Client", optional: true, inverse_of: :end_customers
@@ -72,7 +73,8 @@ class Client < ApplicationRecord
   # V7-R1: the trips this client is a party of (client, End Customer or school).
   has_many :trip_parties, dependent: :restrict_with_error, inverse_of: :client
   has_many :end_customer_bookings, class_name: "Booking", foreign_key: :client_end_customer_id, dependent: :restrict_with_error, inverse_of: :client_end_customer
-  has_many :pickup_points, class_name: "ClientPickupPoint", dependent: :destroy, inverse_of: :client
+  has_many :pickup_points, class_name: "ClientPickupPoint", dependent: :destroy, inverse_of: :client,
+                           index_errors: :nested_attributes_order
   has_many :bookings, dependent: :restrict_with_error
   # Its own cancellation policy (Managed Clients > Cancellation Policy, Own Policy); none = the company's.
   has_one :cancellation_policy, dependent: :destroy
@@ -105,6 +107,8 @@ class Client < ApplicationRecord
   scope :managed, -> { where(managed: true) }
 
   before_validation :assign_code, on: :create
+  before_validation :default_payment_timing, on: :create
+  before_validation :clear_pay_day
   normalizes :email, with: ->(v) { v.to_s.strip.downcase.presence }
   normalizes :uen, with: ->(v) { Uen.normalize(v) }
   normalizes :name, with: ->(v) { v.to_s.squish }
@@ -115,19 +119,20 @@ class Client < ApplicationRecord
   validates :name, presence: true
   validates :name, uniqueness: { scope: :company_id, case_sensitive: false, conditions: -> { kept.managed.where.not(kind: "individual") } },
                    if: -> { managed? && !individual? }
-  validates :name, uniqueness: { scope: :main_contractor_id, case_sensitive: false, conditions: -> { kept }, message: "is already on the list" },
+  validates :name, uniqueness: { scope: :main_contractor_id, case_sensitive: false, conditions: -> { kept }, message: "%{value} is already one of this client's End Customers. Nothing was added" },
                    if: :main_contractor_id?
   validates :code, presence: true, uniqueness: { scope: :company_id }
   validates :email, format: { with: URI::MailTo::EMAIL_REGEXP }, allow_blank: true
   validates :uen, format: { with: Uen::FORMAT, message: Uen::MESSAGE }, allow_nil: true
   validates :on_time_allowance, numericality: { only_integer: true, in: 0..15 }
   validates :payment_terms_days, numericality: { only_integer: true, in: 0..365 }, allow_nil: true
-  validates :payment_timing, inclusion: { in: BookingPayments::TIMINGS.keys }, allow_nil: true
+  validates :payment_timing, inclusion: { in: BookingPayments::TIMINGS.keys, message: "Pick when this client pays: after the trip monthly, after the trip per booking, or before the trip" }
+  validates :pay_day, numericality: { only_integer: true, in: 1..31, message: "Enter the usual pay day as a day of the month from 1 to 30, or the last day" }, allow_nil: true
   validates :brand_color, format: { with: /\A#\h{6}\z/, message: "Enter the colour as a hex code like #004F59" }, allow_nil: true
   validate :individual_reachable
   validate :main_contractor_valid, if: -> { main_contractor_id? && will_save_change_to_main_contractor_id? }
   validate :operator_valid, if: -> { operator_id? && will_save_change_to_operator_id? }
-  validates :main_contractor, presence: { message: "is needed for an End Customer" }, unless: :managed?
+  validates :main_contractor, presence: { message: "Pick the main contractor this End Customer belongs to" }, unless: :managed?
 
   before_save :measure_brand_logo, if: :brand_logo_changed?
 
@@ -136,8 +141,11 @@ class Client < ApplicationRecord
   # Invoice terms (days): set on the client, else 0 for individuals ("Due on receipt") and 30 for others.
   def terms_days = payment_terms_days || (individual? ? 0 : 30)
 
-  # When They Pay (V3 F2): set in Billing Details, else before the trip for individuals and monthly for the others.
-  def payment_timing_now = BookingPayments.timing_of(payment_timing, individual: individual?)
+  # The choice a new client starts with (V8-B6): before the trip for individuals, monthly for the others.
+  def self.default_payment_timing(kind) = kind.to_s == "individual" ? "before" : "month"
+
+  # Usual Pay Day as a sentence (reference only), nil when none.
+  def pay_day_text = BookingPayments.pay_day_text(pay_day)
 
   # The legal name invoices are billed to (Billing Name in Finance, Legal Name in the Client Portal), else the name.
   def bill_name = billing_name || name
@@ -161,6 +169,15 @@ class Client < ApplicationRecord
 
   private
 
+  def default_payment_timing
+    self.payment_timing = self.class.default_payment_timing(kind) if payment_timing.blank?
+  end
+
+  # Usual Pay Day only goes with After the trip, monthly (changing the way to pay removes it).
+  def clear_pay_day
+    self.pay_day = nil unless payment_timing == "month"
+  end
+
   def assign_code
     self.code ||= format("CL%05d", CompanySequence.next!(:client_code))
   end
@@ -171,17 +188,17 @@ class Client < ApplicationRecord
 
   def main_contractor_valid
     if main_contractor_id == id || !main_contractor&.main_contractor?
-      errors.add(:main_contractor, "must be a transport company client")
+      errors.add(:main_contractor, "The main contractor must be a transport company client. Pick another one")
     end
   end
 
   def operator_valid
-    return errors.add(:operator, "is only for a transport company client (it receives the commission)") unless transport_company?
+    return errors.add(:operator, "Only a transport company client has an operator for commission. Clear it, or change the client type") unless transport_company?
 
-    errors.add(:operator, "must be a named operator on file") if operator.nil? || operator.discarded? || operator.name_unknown?
+    errors.add(:operator, "Pick a named operator from Transport Operators to receive the commission") if operator.nil? || operator.discarded? || operator.name_unknown?
   end
 
   def individual_reachable
-    errors.add(:base, "An individual needs a mobile or email") if individual? && phone.blank? && email.blank?
+    errors.add(:phone, :blank, message: "Enter a mobile or an email: an individual client needs one of them") if individual? && phone.blank? && email.blank?
   end
 end

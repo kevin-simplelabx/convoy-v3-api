@@ -37,9 +37,9 @@ class SchoolRoutePrice < ApplicationRecord
   belongs_to :created_by, class_name: "User", optional: true
 
   validates :mode, inclusion: { in: %w[fixed rider] }
-  validates :effective_from, presence: true, uniqueness: { scope: :school_route_id }
+  validates :effective_from, presence: true, uniqueness: { scope: :school_route_id, message: "This route already has a price from %{value}. Pick another date" }
   validate do
-    if mode == "fixed" then errors.add(:monthly, "is needed") if monthly.nil?
+    if mode == "fixed" then errors.add(:monthly, "Enter the monthly price") if monthly.nil?
     elsif [ base_price, riders_included, per_rider ].any?(&:nil?) then errors.add(:base, "Enter the base price, riders included and extra per rider")
     end
   end

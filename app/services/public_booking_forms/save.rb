@@ -37,7 +37,7 @@ module PublicBookingForms
     def assign_slug
       # Spaces and signs are dropped first, as the input box does, so "Simple Co" keeps its "co".
       slug = PublicBookingForm.slugify(@params[:slug].to_s.downcase.gsub(/[^a-z0-9]/, ""))
-      raise Error.new("Enter the short name for the link", code: "slug_required") if slug.blank?
+      raise Error.new("Enter the short name for the link, for example simpledrive. Use letters and numbers only", code: "slug_required", field: :slug) if slug.blank?
 
       previous = @form.slug
       # Newest last; only the last OLD_SLUGS_KEPT are kept.
@@ -51,7 +51,7 @@ module PublicBookingForms
       return unless @form.new_record? || @form.slug_changed?
       return unless PublicBookingForm.slug_taken?(@form.slug, company_id: @form.company_id)
 
-      raise Error.new("Another company uses this short name. Pick a different one", code: "slug_taken")
+      raise Error.new("#{@form.slug} is used by another company. Enter a different short name for the link", code: "slug_taken", field: :slug)
     end
 
     # nil (or the default card) = follow the company's default card.
@@ -60,7 +60,7 @@ module PublicBookingForms
       return @form.rate_card = nil if id.nil?
 
       card = RateCard.active.find_by(id:)
-      raise Error, "Pick a rate card from the list" if card.nil?
+      raise Error.new("That rate card is not available any more. Pick a rate card from the list", field_code: "not_in_list", field: :rate_card_id) if card.nil?
 
       @form.rate_card = card.default_card? ? nil : card
     end
@@ -68,14 +68,14 @@ module PublicBookingForms
     def picked_type_ids
       settings = Settings.new(@form)
       ids = @params.key?(:vehicle_type_ids) ? requested_type_ids(settings) : settings.vehicle_type_ids
-      raise Error.new("Pick at least one vehicle type", code: "vehicle_type_required") if ids.empty?
+      raise Error.new("Pick at least one vehicle type people can ask for on the form", code: "vehicle_type_required", field: :vehicle_type_ids) if ids.empty?
 
       ids
     end
 
     def requested_type_ids(settings)
       ids = Array(@params[:vehicle_type_ids]).compact_blank.map(&:to_i).uniq
-      raise Error, "Pick vehicle types from the list" unless (ids - settings.types.map(&:id)).empty?
+      raise Error.new("One of the vehicle types is not one your company offers. Pick vehicle types from the list", field_code: "not_in_list", field: :vehicle_type_ids) unless (ids - settings.types.map(&:id)).empty?
 
       ids
     end

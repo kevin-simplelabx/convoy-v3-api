@@ -75,7 +75,7 @@ module BusRequests
     case req.start_when
     when "asap" then "As soon as possible"
     when "first" then "From the first school day, #{d}"
-    when "fixed" then "From #{d}, not earlier#{" (#{why})" if why.present?}"
+    when "fixed" then "From #{d} at the earliest#{" (#{why})" if why.present?}"
     when "pref" then "From #{d}, earlier is fine"
     else d ? "From #{d}" : "Not given"
     end
@@ -88,7 +88,7 @@ module BusRequests
   def start_error(req, date)
     return unless req.start_when == "fixed" && req.start_on && date && date < req.start_on
 
-    "The family needs the bus from #{Company.date_text(req.start_on)}, not earlier#{" (#{req.fixed_why})" if req.fixed_why.present?}"
+    "The family needs the bus from #{Company.date_text(req.start_on)} at the earliest#{" (#{req.fixed_why})" if req.fixed_why.present?}"
   end
 
   def tags(req, set)

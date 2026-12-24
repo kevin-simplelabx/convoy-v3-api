@@ -7,7 +7,8 @@ module ConvoyApp
     module Changes
       module_function
 
-      def actor(account, booking) = booking.paid_by_self? ? account.app_account : account.client_user
+      # A Personal account (its own bookings, and bookings added by their Booking ID, V8-B3) acts as the person.
+      def actor(account, booking) = account.personal? || booking.paid_by_self? ? account.app_account : account.client_user
       def actor_name(actor) = actor.is_a?(AppAccount) ? actor.display_name : actor.name
 
       def accept!(account:, booking:)

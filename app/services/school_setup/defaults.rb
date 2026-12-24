@@ -18,7 +18,7 @@ module SchoolSetup
     def call(today: Date.current, first_day: nil, school: nil)
       {
         answers: start(today:, first_day:),
-        moe_calendars: Moe.years(today).map { Moe.calendar(it) },
+        moe_calendars: Moe.all(today),
         bills_sent: bills_sent(school),
         options: {
           sections: SchoolLevel::SECTIONS.map { |k, (name, group, text, levels)| { key: k, name:, group:, description: text, levels: } },

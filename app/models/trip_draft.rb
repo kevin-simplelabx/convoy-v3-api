@@ -64,6 +64,6 @@ class TripDraft < ApplicationRecord
   private
 
   def form_size
-    errors.add(:form, "is too big (200 KB at most)") if form.to_json.bytesize > MAX_FORM_BYTES
+    errors.add(:form, "The unfinished trip is too big to save (200 KB at most). Shorten the notes or student lists") if form.to_json.bytesize > MAX_FORM_BYTES
   end
 end

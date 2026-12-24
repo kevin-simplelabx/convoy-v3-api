@@ -20,7 +20,7 @@ module Api
       def unschedule
         year = find_year
         authorize year.school, :setup?
-        raise ApplicationService::Error, "Registration is already a draft" unless year.registration&.scheduled?
+        raise ApplicationService::Error, "Registration is already a draft, so there is nothing to unschedule" unless year.registration&.scheduled?
 
         save("draft")
       end
@@ -29,13 +29,13 @@ module Api
       def release
         year = find_year
         authorize year.school, :setup?
-        reg = year.registration or raise ApplicationService::Error, "Save the registration first"
-        raise ApplicationService::Error, "Schedule the registration before releasing a message" unless reg.scheduled?
+        reg = year.registration or raise ApplicationService::Error, "Save the registration first, then release the message"
+        raise ApplicationService::Error, "Schedule the registration first, then release the message" unless reg.scheduled?
 
         msg = reg.messages.find_by!(key: params.require(:key))
         name = msg.preset[:name]
-        raise ApplicationService::Error, "#{name} goes out by itself" unless msg.preset[:manual]
-        raise ApplicationService::Error, "#{name} is off" unless msg.enabled
+        raise ApplicationService::Error, "#{name} goes out by itself, so it cannot be released by hand" unless msg.preset[:manual]
+        raise ApplicationService::Error, "#{name} is off. Turn it on first" unless msg.enabled
         raise ApplicationService::Error, "#{name} is sent automatically by date" if msg.scheduled
         raise ApplicationService::Error, "#{name} was already released" if msg.released_at
 

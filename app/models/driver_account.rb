@@ -90,12 +90,12 @@ class DriverAccount < ApplicationRecord
   validates :phone, presence: true, uniqueness: true, phone: { possible: true, allow_blank: true }
   validates :preferred_name, length: { maximum: PREFERRED_NAME_MAX }
   validates :email, uniqueness: true, format: { with: URI::MailTo::EMAIL_REGEXP }, allow_nil: true
-  validates :password, length: { within: Devise.password_length, message: "needs at least 8 characters" }, confirmation: true, allow_nil: true
+  validates :password, length: { within: Devise.password_length, message: "Make the password at least 8 characters long" }, confirmation: true, allow_nil: true
   validate :password_rules
   validates :country, inclusion: { in: ->(_) { Country.codes } }, allow_nil: true
   validates :suspended_reason, length: { maximum: 300 }
   validates :residential_status, inclusion: { in: RESIDENTIAL_STATUSES }, allow_nil: true
-  validates :postal_code, format: { with: /\A\d{6}\z/, message: "must be 6 digits" }, allow_blank: true
+  validates :postal_code, format: { with: /\A\d{6}\z/, message: "Enter the postal code as 6 digits, like 238801" }, allow_blank: true
   validate :date_of_birth_in_past
 
   normalizes :id_number, with: ->(v) { v.to_s.gsub(/\s+/, "").upcase.presence }
@@ -208,10 +208,10 @@ class DriverAccount < ApplicationRecord
 
   def password_rules
     missing = PASSWORD_RULES.reject { |rule, _| password.to_s.match?(rule) }.values
-    errors.add(:password, "needs #{missing.to_sentence}") if password && missing.any?
+    errors.add(:password, "Make the password stronger: it needs #{missing.to_sentence}") if password && missing.any?
   end
 
   def date_of_birth_in_past
-    errors.add(:date_of_birth, "must be in the past") if date_of_birth && date_of_birth >= Date.current
+    errors.add(:date_of_birth, "Enter a date of birth in the past. #{date_of_birth} has not happened yet") if date_of_birth && date_of_birth >= Date.current
   end
 end

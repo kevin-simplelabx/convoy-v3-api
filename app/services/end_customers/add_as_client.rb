@@ -13,7 +13,7 @@ module EndCustomers
     end
 
     def call
-      raise Error, "#{@end_customer.name} is already a Managed Client" if @end_customer.managed?
+      raise Error, "#{@end_customer.name} is already a Managed Client. Reload the list" if @end_customer.managed?
 
       Client.transaction do
         @end_customer.lock!
@@ -27,7 +27,7 @@ module EndCustomers
 
     def merge_into(client)
       if client.main_contractor_id
-        raise Error.new("#{client.name} is already a Managed Client as an End Customer of #{client.main_contractor.name}", code: "end_customer_elsewhere")
+        raise Error.new("#{client.name} is already a Managed Client as an End Customer of #{client.main_contractor.name}. Rename one of them first", code: "end_customer_elsewhere")
       end
 
       main = @end_customer.main_contractor

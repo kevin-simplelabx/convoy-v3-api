@@ -46,7 +46,7 @@ class FeasibilityStudy < ApplicationRecord
   validates :name, presence: true
   validates :school_mode, inclusion: { in: %w[existing prospect] }
   validates :pickup, inclusion: { in: %w[door lib] }
-  validates :prospect_postal, format: { with: /\A\d{6}\z/, message: "must be 6 digits" }, allow_blank: true
+  validates :prospect_postal, format: { with: /\A\d{6}\z/, message: "%{value} is not a 6-digit postal code. Correct it" }, allow_blank: true
   validates :walk_m, numericality: { only_integer: true, greater_than_or_equal_to: 0 }
 
   # Where the school is: { name, short, address, lat, lng } or nil.

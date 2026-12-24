@@ -1,6 +1,7 @@
 # Cancel a whole booking, one day or one trip (V3 F1; prototype Convoy.cancel.apply + cxDo), from every channel:
 #   Convoy OS cancelling for the client (mode done: the client phoned; Asked By, How, Their Reason; Policy Fee, Reduce Fee
-#   or Waive Fee with an internal reason), the Client Portal and the Convoy App (mode request).
+#   or Waive Fee with an internal reason), the Client Portal, the Convoy App and the public booking link (V8-B2: no
+#   sign-in, no actor, the booker's name) (mode request).
 # Trips not confirmed yet are cancelled at once with no fee. Confirmed trips: in the Client Portal / Convoy App they become a
 # request with the policy fee measured now (the trips stay booked until Convoy OS confirms it: Bookings::Cancel.confirm);
 # in Convoy OS they are cancelled with the final fee, split over the trips. Cancelling confirmed trips cancels their
@@ -31,7 +32,8 @@ module Bookings
         return "cancelled" if trip.cancelled?
         return "requested" if requested_ids(booking).include?(trip.id)
         return "done" if trip.date < now.to_date || runs&.ended?(trip)
-        return "live" if runs&.live?(trip)
+        # The pick-up time is the cancel cut-off; the run itself is on the road only once the driver started it (V8-A2).
+        return "live" if runs&.live?(trip) || now >= trip.date.in_time_zone + trip.start_time.minutes
 
         nil
       end
@@ -45,9 +47,11 @@ module Bookings
       end
 
       # The choices of the cancel dialogs: the whole booking (the rest of it once a part has gone), each day (bookings of
-      # more than one day), each trip; only trips that can be cancelled now.
-      def choices(booking, now: Time.current, runs: self.runs(booking, now))
-        return [] if booking.client_id.nil? # a public request with no client yet is declined, not cancelled (V7-R8c)
+      # more than one day), each trip; only trips that can be cancelled now. A public request with no client yet is
+      # declined in Convoy OS, not cancelled (V7-R8c); on the booking link its booker may cancel it (link: true, V8-B2:
+      # nothing can be confirmed without a client, so it goes at once with no fee).
+      def choices(booking, now: Time.current, runs: self.runs(booking, now), link: false)
+        return [] if booking.client_id.nil? && !link
 
         open = booking.days.flat_map { |d| d.trips.sort_by(&:position).select { cancellable?(booking, it, now, runs) } }
         return [] if open.empty?
@@ -63,12 +67,12 @@ module Bookings
         list
       end
 
-      def choice(booking, key, now: Time.current, runs: self.runs(booking, now))
-        if booking.client_id.nil?
+      def choice(booking, key, now: Time.current, runs: self.runs(booking, now), link: false)
+        if booking.client_id.nil? && !link
           raise ApplicationService::Error.new("This request has no client yet: decline it, or pick the client first", code: "client_required")
         end
 
-        choices(booking, now:, runs:).find { it.key == key.to_s } or
+        choices(booking, now:, runs:, link:).find { it.key == key.to_s } or
           raise ApplicationService::Error.new("This can't be cancelled any more: it has gone, is under way or a cancellation is already waiting", code: "not_cancellable")
       end
 
@@ -104,9 +108,11 @@ module Bookings
                             .where(client_invoices: { booking_id: booking.id, kind: "invoice", status: "issued", booking_cancellation_id: nil }).sum(:amount)
       end
 
-      # Who the booking is billed to: the site billed as its own entity, the client, or the person who paid.
+      # Who the booking is billed to: the site billed as its own entity, the client, or the person who paid (or who sent a
+      # public request with no client yet).
       def bill_to(booking)
         return booking.receipt_name.presence || booking.created_by_name || booking.coordinator_name if booking.paid_by_self?
+        return booking.coordinator_org.presence || booking.coordinator_name if booking.client.nil?
 
         site = booking.client_site
         site&.own_billing? ? site.billing_name.presence || booking.client.bill_name : booking.client.bill_name
@@ -125,13 +131,13 @@ module Bookings
       # waive need the internal reason. Nothing to lower when the policy fee is 0.
       def check_override(policy_fee, override)
         kind = override&.dig(:kind).to_s.presence || "policy"
-        raise ApplicationService::Error, "Pick Policy Fee, Reduce Fee or Waive Fee" unless FEE_KINDS.include?(kind)
+        raise ApplicationService::Error.new("Pick Policy Fee, Reduce Fee or Waive Fee", field: :fee_kind) unless FEE_KINDS.include?(kind)
         return nil if kind == "policy" || !policy_fee.positive?
-        raise ApplicationService::Error, "Enter the reason for the lower fee (internal, never shown to the customer)" if override[:reason].to_s.strip.empty?
+        raise ApplicationService::Error.new("Enter the reason for the lower fee (internal, never shown to the customer)", field_code: "required", field: :internal_reason) if override[:reason].to_s.strip.empty?
 
         if kind == "reduce"
           amount = BigDecimal(override[:amount].to_s, exception: false)
-          raise ApplicationService::Error, "Enter a fee below the policy fee of #{Cancellations.money(policy_fee)}" unless amount && amount >= 0 && amount < policy_fee
+          raise ApplicationService::Error.new("Enter a fee below the policy fee of #{Cancellations.money(policy_fee)}", field: :amount) unless amount && amount >= 0 && amount < policy_fee
 
           return { kind:, amount: amount.round(2), reason: override[:reason].to_s.strip }
         end
@@ -169,7 +175,7 @@ module Bookings
         Booking.transaction do
           booking = Booking.lock.find(request.booking_id)
           request = booking.cancellations.find(request.id)
-          raise ApplicationService::Error, "This request is #{request.status} already" unless request.open?
+          raise ApplicationService::Error, "This request is #{request.status} already. Reload the booking" unless request.open?
 
           request.update!(status: "declined", resolved_at: Time.current, resolved_by: user, resolution_note: note.to_s.squish.presence)
           ConvoyApp::Alerts.safely { ConvoyApp::Alerts::Bookings.call(booking:, kind: "cancel_declined", request:) }
@@ -179,8 +185,9 @@ module Bookings
     end
 
     # choice: from .choice (nil when confirming a request). actor: User (Convoy OS), ClientUser (Client Portal, a school
-    # account in the Convoy App) or AppAccount (Convoy App). source: os | portal | app. mode: done | request.
-    # requested_by_name / how: who asked and how (Convoy OS cancelling for the client). override: Reduce / Waive.
+    # account in the Convoy App), AppAccount (Convoy App) or nil (booking link). source: os | portal | app | link.
+    # mode: done | request. requested_by_name / how: who asked and how (Convoy OS cancelling for the client; on the link
+    # the booker's name). override: Reduce / Waive.
     def initialize(booking:, choice:, actor:, source:, mode:, reason: nil, note: nil, how: nil, requested_by_name: nil, override: nil,
                    at: Time.current, request: nil)
       @booking = booking
@@ -226,13 +233,15 @@ module Bookings
     def scope_day = @request ? @request.booking_day : @choice.day
     def scope_trip = @request ? @request.booking_trip : @choice.trip
     def os? = @source == "os"
+    def link? = @source == "link"
     def why = [ @reason, @note ].compact.join(": ").presence
-    def by_name = @actor.is_a?(AppAccount) ? @actor.display_name : (@actor.respond_to?(:shown_name) ? @actor.shown_name : @actor.name)
+    def by_name = link? ? @asked_by : name_of_actor
+    def name_of_actor = @actor.is_a?(AppAccount) ? @actor.display_name : (@actor.respond_to?(:shown_name) ? @actor.shown_name : @actor.name)
 
     def choice_items
       raise ArgumentError, "Only Convoy OS cancels confirmed trips at once" if @mode == "done" && !@actor.is_a?(User)
-      raise Error, "Enter who asked to cancel" if os? && @asked_by.nil?
-      raise Error, "Pick how they asked: Phone, Email, WhatsApp or In person" if os? && !BookingCancellation.hows.key?(@how)
+      raise Error.new("Enter who asked to cancel", field_code: "required", field: :requested_by_name) if os? && @asked_by.nil?
+      raise Error.new("Pick how they asked: Phone, Email, WhatsApp or In person", field_code: "required", field: :how) if os? && !BookingCancellation.hows.key?(@how)
 
       trips = @booking.trips.select { |t| @choice.trips.any? { it.id == t.id } }
       runs = self.class.runs(@booking, @at)
@@ -243,7 +252,7 @@ module Bookings
     # The request's trips still approved, with the price and fee kept when it was asked.
     def request_items
       @request = @booking.cancellations.find { it.id == @request.id } or raise ActiveRecord::RecordNotFound
-      raise Error, "This request is #{@request.status} already" unless @request.open?
+      raise Error, "This request is #{@request.status} already. Reload the booking" unless @request.open?
 
       trips = @booking.trips.index_by(&:id)
       @request.items.filter_map do |i|
@@ -274,7 +283,7 @@ module Bookings
                               how: @request.how, requested_by_id: @request.requested_by_id, requested_by_client_user_id: @request.requested_by_client_user_id,
                               requested_by_app_account_id: @request.requested_by_app_account_id)
       else
-        row.stamp_actor(:requested, os? ? nil : @actor, name: os? ? @asked_by : nil)
+        row.stamp_actor(:requested, os? ? nil : @actor, name: os? || link? ? @asked_by : nil)
         row.assign_attributes(requested_at: @at, reason: @reason, note: @note, how: (@how if os?))
       end
       row
@@ -292,14 +301,14 @@ module Bookings
       b = Cancellations.billing(0, paid)
       row = asked(log!(items, finals: items.map { 0.to_d }, kind: "cancellation", status: "done", fee: 0, paid_amount: paid, billing: b.billing,
                                                             refund_amount: b.refund, bill_to_name: self.class.bill_to(@booking), cancelled_at: @at))
-      row.stamp_actor(:cancelled, @actor)
+      row.stamp_actor(:cancelled, @actor, name: (@asked_by if link?))
       row.save!
       app_refunded(row, Prepaid.refund!(booking: @booking, trips:, note: "Cancelled before it was confirmed"))
       close_approval
       unless os?
         what = trips.size == @booking.trips.size ? "the booking" : trips.map { "the #{it.kind_name} on #{it.date.strftime('%a %-d/%-m')}" }.join(", ")
         Notify.call(booking: @booking, trip: (trips.first if trips.one?), kind: "client_cancelled", actor_name: by_name, at: @at,
-                    message: "#{by_name} cancelled #{what} in the #{BookingCancellation::SOURCE_LABELS[@source]} (not confirmed yet)#{": #{why}" if why}")
+                    message: "#{by_name} cancelled #{what} #{BookingCancellation.where_text(@source)} (not confirmed yet)#{": #{why}" if why}")
       end
       row
     end
@@ -368,7 +377,7 @@ module Bookings
         Occurrences::Sync.call(trips: [ trip ], from: Date.current)
       else
         at = [ @request&.requested_at || @at, @at ].min
-        runs.select { |r| r.scheduled? && r.starts_at > @at }.each { |r| Occurrences::Edit.new(r, @actor).cancel!(by_client: true, at:) }
+        runs.select { |r| r.scheduled? && r.starts_at > @at }.each { |r| Occurrences::Edit.new(r, @actor).cancel!(by_client: true, at:, source: @source) }
       end
     end
   end

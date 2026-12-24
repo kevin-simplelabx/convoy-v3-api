@@ -121,3 +121,7 @@ group :development, :test do
   gem "rubocop-rspec", require: false
   gem "rubocop-performance", require: false
 end
+
+# Per-company feature switches (approved 2026-12-26; V8-D1 NRIC files). ActiveRecord adapter, no UI (API only).
+gem "flipper", "~> 1.5"
+gem "flipper-active_record", "~> 1.5"

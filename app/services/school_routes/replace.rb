@@ -21,11 +21,11 @@ module SchoolRoutes
     end
 
     def call
-      raise Error, "Pick the start date" unless @from
-      raise Error, "End date is before the start date" if @to < @from
-      raise Error, "Enter the replacement bus plate" if @vehicle.nil? && @plate.nil?
-      raise Error, "Enter the company that owns the bus" if @vehicle.nil? && @operator_id.nil? && @company.nil?
-      raise Error, "Enter the cost per day" if @rep[:arranged_by] == "us" && @rep[:daily_rate].to_d <= 0
+      raise Error.new("Pick the first day of the replacement", field: :from) unless @from
+      raise Error.new("The replacement ends on #{Company.date_text(@to)}, before it starts on #{Company.date_text(@from)}. Change the end date", field: :to) if @to < @from
+      raise Error.new("Enter the replacement bus plate, or pick one of your vehicles", field: :plate) if @vehicle.nil? && @plate.nil?
+      raise Error.new("Enter the company that owns the bus, or pick a Transport Operator", field: :company) if @vehicle.nil? && @operator_id.nil? && @company.nil?
+      raise Error.new("Enter the cost per day, more than 0", field: :daily_rate) if @rep[:arranged_by] == "us" && @rep[:daily_rate].to_d <= 0
 
       SchoolRoute.transaction do
         vehicle = @vehicle || outside_bus

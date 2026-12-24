@@ -83,7 +83,7 @@ user may write (`schools`): "Setup of <name> is not finished", "<done> of <total
 | "OneMap cannot be reached. Try again in a moment" | OneMap is down |
 | "Name has already been taken" | Duplicate school name |
 
-The prototype has no Edit or Delete School. Since V7-K1 the New School button opens **Set Up School Bus** (§ 11),
+The prototype has no Edit School; Delete School is in § 1.3. Since V7-K1 the New School button opens **Set Up School Bus** (§ 11),
 which creates the school in its first step; this call stays for other uses.
 
 A new school is also added to **Convoy's school directory** (the list parents search in the Convoy App child form), so
@@ -111,6 +111,19 @@ Each label set is keyed by its `session`; the rows carry no `id`.
 - Sessions you leave out keep their values.
 
 The response is the school record.
+
+**Delete School** (a school added by mistake, e.g. a test school from Set Up School Bus; needs `schools`):
+
+```
+DELETE /schools/:id   → 204
+```
+
+Removes the school with its setup: years (calendar, holidays, sessions, fares, sign-up), levels, Bus Bay, policy, payment
+methods, Operator Pay, the wizard, Route Labels. Its name leaves the Convoy App school search unless a child is on it.
+Refused while the school is in use: `422`, `code: "in_use"`, `details.uses` lists what it has (`riders`, `rider_datasets`,
+`families`, `bus_requests`, `plans`, `school_stops`, `own_stops`, `bills`, `payouts`, `documents`, `cca_bookings`,
+`feasibility_studies`, `client_sites`, `notices`), message e.g. "Opera Estate Primary has riders and route plans, so it cannot
+be deleted. Use Hide This to hide its setup instead". No undo: ask first.
 
 ### 1.4 Bus Bay tab: School Bus Bay
 
@@ -608,7 +621,8 @@ Setup to them.
 - `attendants`: `statutory` (Only Where the Law Needs One) | `all`; `attendants_by`: `us` | `operator`.
 - `payer`: `distance` (uses `tiers`, last `max_km` null) | `one_price` | `school` (uses `one_price`; needs `contact_email`).
 - `due`: `b14` | `b7` | `d1` | `d7` | `d14` (`options.due`). `bill_days_before`: 7 | 14 | 21. `notice_months`: 0–12.
-- `GET /schools/setup_defaults` also answers `moe_calendars [{ year, label, terms, holidays }]` (years the server has),
+- `GET /schools/setup_defaults` also answers `moe_calendars [{ year, label, terms, holidays }]` (this year and next, when the
+  built-in MOE School Calendar has their four terms; V8-R5: read from that calendar, which Convoy Admin keeps),
   `bills_sent { draft_days, start_rule, editable }` and `options { sections, due, bill_days_before, free_seats_pct, payers, session_kinds }`.
 - Sign-up dates rule (also on `?first_day=`): opens in 7 days, closes 21 days before the first day; when that leaves under
   a week open, it stays open 14 days and the service starts the Monday a week after it closes.

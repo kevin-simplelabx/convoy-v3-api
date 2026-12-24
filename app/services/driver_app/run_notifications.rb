@@ -6,8 +6,10 @@
 #   a run no longer planned         → run_removed
 # A driver who gains a recurring trip (runs on 2+ dates in one write, none held before) gets one run_assigned line for the
 # whole series instead, opening its first run, also when that run is after tomorrow.
-# Office cancel / restore, a one-date time change (time_changed, any date in the horizon) and a new bus from a time
-# (vehicle switch) are class methods.
+# Office cancel / restore (trip.cancelled / trip.restored, V8-A3), a one-date time change (time_changed, any date in the
+# horizon) and a new bus from a time (vehicle switch) are class methods. A cancelled run is moved or re-timed silently:
+# no line until it is restored (V8-A3).
+# Bus / driver changes on runs starting soon are also passed to Bookings::BusEmails (Bus Details E17, then E11; V8-B4).
 module DriverApp
   class RunNotifications
     DRIVER = %i[driver_id operator_driver_id].freeze
@@ -15,12 +17,14 @@ module DriverApp
     def initialize(now: Time.current)
       @now = now
       @changes = []
+      @bus = []
     end
 
     def self.window?(date, starts_at, now = Time.current) = date.between?(now.to_date, now.to_date + 1) && starts_at > now
 
     def inserted(company_id, ids_and_rows)
       ids_and_rows.each do |id, row|
+        @bus << { id:, date: row.date, before: nil } if row.trip_id && row.vehicle_id && !row.skip_reason && Bookings::BusEmails.watch?(row.starts_at, @now)
         next if row.skip_reason || row.starts_at <= @now || !(row.driver_id || row.operator_driver_id)
 
         window = self.class.window?(row.date, row.starts_at, @now)
@@ -32,6 +36,9 @@ module DriverApp
 
     # A run's driver, time or bus before and after a change.
     def changed(occ, before, after)
+      return if occ.cancelled?
+
+      bus_changed(occ, before, after)
       window = self.class.window?(occ.date, after[:starts_at], @now)
       gained = occ.trip_id && after[:starts_at] > @now && before.values_at(*DRIVER) != after.values_at(*DRIVER)
       return unless window || gained
@@ -47,6 +54,8 @@ module DriverApp
     end
 
     def flush
+      Bookings::BusEmails.after_change(@bus)
+      @bus = []
       return if @changes.empty?
 
       series = new_series
@@ -65,25 +74,27 @@ module DriverApp
       Push.later("driver", ids)
     end
 
-    # The office cancelled a run, or brought it back.
-    def self.cancelled(occ, restored: false)
+    # The office cancelled a run (trip.cancelled), or brought it back (trip.restored, to the driver it has now). Never the
+    # reason or a fee.
+    def self.cancelled(occ) = cancel_line(occ, "trip.cancelled", "Trip cancelled", "was cancelled")
+    def self.restored(occ) = cancel_line(occ, "trip.restored", "Trip back on", "is back on")
+
+    def self.cancel_line(occ, kind, title, text)
       return unless window?(occ.date, occ.starts_at) && (occ.driver_id || occ.operator_driver_id)
 
-      text = restored ? "is back on" : "was cancelled"
       DriverNotification.create!(company_id: occ.company_id, driver_id: occ.driver_id, operator_driver_id: occ.operator_driver_id,
-                                 kind: restored ? "run_changed" : "run_cancelled", title: restored ? "Trip back on" : "Trip cancelled",
-                                 body: "#{title_of(occ)} #{when_text(occ)} #{text}.", occurrence_id: occ.id, occurrence_date: occ.date)
+                                 kind:, title:, body: "#{title_of(occ)} #{when_text(occ)} #{text}.", occurrence_id: occ.id, occurrence_date: occ.date)
     end
 
     # This Date Only (V5-A2): "Time changed: Thu 24 Dec" for any run in the horizon that has a driver, opening the run.
     # The Why is the note saved at send time (a note added later is not in a push already sent).
     def self.time_changed(occ, change)
-      return unless occ.driver_id || occ.operator_driver_id
+      return if occ.cancelled? || !(occ.driver_id || occ.operator_driver_id)
 
       why = change.note.present? ? " Why: #{change.note}" : ""
       DriverNotification.create!(company_id: occ.company_id, driver_id: occ.driver_id, operator_driver_id: occ.operator_driver_id,
                                  kind: "time_changed", title: "Time changed: #{occ.date.strftime('%a %-d %b')}",
-                                 body: "#{title_of(occ)} now starts at #{occ.start_time_hm} instead of #{Clock.hm(occ.start_time - occ.shift_minutes)}.#{why}",
+                                 body: "#{title_of(occ)} now starts at #{occ.start_time_hm} instead of #{occ.usual_start_time_hm}.#{why}",
                                  occurrence_id: occ.id, occurrence_date: occ.date)
     end
 
@@ -114,6 +125,14 @@ module DriverApp
     private
 
     def pick(h) = h.slice(:driver_id, :operator_driver_id, :starts_at, :vehicle_id, :replacement_id)
+
+    BUS = %i[vehicle_id driver_id operator_driver_id].freeze
+
+    def bus_changed(occ, before, after)
+      return unless occ.trip_id && Bookings::BusEmails.watch?(after[:starts_at], @now) && before.values_at(*BUS) != after.values_at(*BUS)
+
+      @bus << { id: occ.id, date: occ.date, before: before.slice(*BUS) }
+    end
 
     # [driver_id, operator_driver_id, trip_id] => that driver's new runs (first run first), for recurring trips they did not
     # have. A replacement is temporary cover, not a series.

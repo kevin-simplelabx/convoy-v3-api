@@ -19,7 +19,7 @@ module Pay
         start = Date.new(@today.year, @today.month <= 6 ? 1 : 7, 1)
         months(start, 8, 6) { |d| "H#{d.month == 1 ? 1 : 2} #{d.year}, #{d.strftime('%b')} to #{(d >> 5).strftime('%b')}" }
       when "yearly" then months(@today.beginning_of_year, 6, 12) { |d| d.year.to_s }
-      else raise ApplicationService::Error, "Daily bonuses pick dates"
+      else raise ApplicationService::Error.new("#{@frequency.presence || 'This'} is not a period to pick from. Daily bonuses pick dates, the others pick weekly, monthly, quarterly, half_yearly or yearly periods", field: :frequency)
       end
     end
 

@@ -24,12 +24,12 @@ module ConvoyApp
         last = Date.parse(@params[:last_on].to_s)
         why = WHY.key?(@params[:why].to_s) ? @params[:why].to_s : "leave"
         note = @params[:why_note].to_s.strip
-        raise Error, "Say why the bus is no longer needed" if why == "other" && note.empty?
+        raise Error.new("Say why the bus is no longer needed. Write a few words in the note", field: :why_note, code: "required") if why == "other" && note.empty?
 
         now = Time.current
         ApplicationRecord.transaction { kids.map { create(it, last, why, note, now) } }
       rescue Date::Error
-        raise Error, "Pick a last day from tomorrow"
+        raise Error.new("Pick a last day from tomorrow", field: :last_on)
       end
 
       private
@@ -37,9 +37,9 @@ module ConvoyApp
       def create(kid, last, why, note, now)
           Parents.within(kid.company) do
             today = Date.current
-            raise Error, "Pick a last day from tomorrow" if last <= today
+            raise Error.new("Pick a last day from tomorrow", field: :last_on) if last <= today
             if BusRequest.where(school_rider_id: kid.rider.id, kind: "stop").where(status: %w[Requested Stopping]).exists?
-              raise Error, "#{kid.dependant.first_name} already has a request to stop"
+              raise Error.new("#{kid.dependant.first_name} already has a request to stop the bus. Wait for the transport company to answer", field: :children)
             end
 
             n = self.class.notice(kid.school, today)

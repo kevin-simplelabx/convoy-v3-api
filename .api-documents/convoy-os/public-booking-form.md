@@ -127,8 +127,9 @@ Each trip is priced on the form's card as the Convoy OS booking form prices it (
 
 ```json
 { "data": {
-  "trips": [ { "day": 0, "trip": 0, "priced": true, "amount": "150.00" }, { "day": 0, "trip": 1, "priced": false, "amount": null } ],
-  "total": "150.00", "all_priced": false,
+  "trips": [ { "day": 0, "trip": 0, "priced": true, "amount": "150.00", "amount_with_gst": null, "distance_note": null },
+             { "day": 0, "trip": 1, "priced": false, "amount": null, "amount_with_gst": null, "distance_note": null } ],
+  "total": "150.00", "gst_on": false, "total_with_gst": null, "all_priced": false,
   "note": "Not every trip has a price yet. This is an estimate. SimpleDrive confirms the final price before the trip."
 } }
 ```
@@ -136,7 +137,10 @@ Each trip is priced on the form's card as the Convoy OS booking form prices it (
 `day` / `trip` are the indexes as sent. A trip is unpriced when a vehicle type has no price on the card, or no vehicle is
 picked. `total` is `null` when nothing is priced (`note`: "SimpleDrive confirms the price when they reply."). Types not
 offered are ignored. Send `distance_km` / `return_distance_km` from your road route to price distance (as in Convoy OS).
-Call it after a change (debounced), not on every key press: it is rate limited.
+`gst_on` = the company charges GST on top of its prices: show `amount_with_gst` / `total_with_gst` ("S$87.20 incl. GST");
+both are `null` when it does not (or prices already include GST). `distance_note` = `"plus distance"` when the form's card
+charges by distance and the trip has no `distance_km` yet: show it after the price. A request saves `distance_km` /
+`return_distance_km` with its trips. Call it after a change (debounced), not on every key press: it is rate limited.
 
 422: `estimate_hidden` (the form hides the estimate), `form_closed`.
 
@@ -173,12 +177,16 @@ sets: `label`, `adults`, `wait_minutes`, `standby`, `return_standby` (ignored if
 `201`:
 
 ```json
-{ "data": { "reference": "SD26000142", "email": "grace@example.com", "sent_text": "SimpleDrive will check your request and reply to grace@example.com." } }
+{ "data": { "reference": "SD26000142", "code": "K7MP3XQT", "booking_url": "https://convoy.sg/booking/K7MP3XQT",
+            "view_url": "https://convoy.sg/view/V9HD4RWN", "email": "grace@example.com",
+            "sent_text": "SimpleDrive will check your request and reply to grace@example.com." } }
 ```
 
-Show "Request sent", the `sent_text` and "Reference <reference>". Nothing else about the booking is returned.
+Show "Request sent", the `sent_text`, the Booking ID (`code`) and **View My Booking** (`booking_url`, the booking link:
+[public-booking-link.md](../public-booking-link.md); V8-B1). `reference` is the company's Booking No. Nothing else about the
+booking is returned.
 
-Preview (`?preview=1` + staff token): every check runs, nothing is saved, emailed or stored: `200 { "preview": true, "saved": false, "reference": null }`.
+Preview (`?preview=1` + staff token): every check runs, nothing is saved, emailed or stored: `200 { "preview": true, "saved": false, "reference": null, "code": null }`.
 
 422 `error.message` (the page's own wording; the trip is named "Day 2, Trip 1: …" when there are several):
 

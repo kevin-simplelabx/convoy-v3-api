@@ -70,7 +70,7 @@ class FinanceSetting < ApplicationRecord
 
   # Convoy App Personal bookings (Pay Myself): card with a fee in %, PayNow (no fee); at least one stays on.
   validates :booking_card_fee_pct, numericality: { in: 0..20 }
-  validate { errors.add(:base, "Keep card or PayNow on for personal bookings") unless booking_card_on || booking_paynow_on }
+  validate { errors.add(:base, "Card and PayNow are both off. Keep at least one on, so personal bookings can be paid") unless booking_card_on || booking_paynow_on }
 
   DOC_TYPES.each_key { |t| normalizes :"prefix_#{t}", with: ->(v) { v.to_s.upcase.gsub(/[^A-Z0-9]/, "")[0, 6] } }
 

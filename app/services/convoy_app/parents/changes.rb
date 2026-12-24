@@ -9,7 +9,7 @@ module ConvoyApp
       def initialize(member:, kind:)
         @member = member
         @household = member.household
-        @kind = KINDS.include?(kind.to_s) ? kind.to_s : raise(ApplicationService::Error, "Pick renew, svc or stop")
+        @kind = KINDS.include?(kind.to_s) ? kind.to_s : raise(ApplicationService::Error.new("Pick renew, svc or stop for the kind of change", field: :kind, code: "not_in_list"))
       end
 
       def call

@@ -68,7 +68,7 @@ class OperatorDriver < ApplicationRecord
   validates :vehicle_id, uniqueness: true, allow_nil: true
   validate :vehicle_of_operator, if: :vehicle
   validate :only_active_on_bus, if: :vehicle
-  validate(if: -> { vehicle_id && will_save_change_to_vehicle_id? && account_suspended? }) { errors.add(:base, "#{name} #{AssignableDriverValidator::MESSAGE}") }
+  validate(if: -> { vehicle_id && will_save_change_to_vehicle_id? && account_suspended? }) { errors.add(:vehicle, "#{name} #{AssignableDriverValidator::MESSAGE}. Pick another driver") }
 
   before_validation { self.vehicle = nil if !active? || (persisted? && operator_id_changed? && vehicle&.operator_id != operator_id) }
   # Runs on the bus it left and the bus it joined take their new driver.
@@ -94,10 +94,10 @@ class OperatorDriver < ApplicationRecord
   end
 
   def vehicle_of_operator
-    errors.add(:vehicle, "belongs to another operator") if vehicle.operator_id != operator_id
+    errors.add(:vehicle, "#{vehicle.plate} is another operator's bus. Pick a bus of this operator") if vehicle.operator_id != operator_id
   end
 
   def only_active_on_bus
-    errors.add(:vehicle, "can only be given to an active driver") unless active?
+    errors.add(:vehicle, "#{name} is not an active driver. Only active drivers can be given a bus") unless active?
   end
 end

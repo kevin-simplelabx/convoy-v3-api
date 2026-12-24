@@ -45,8 +45,8 @@ class FamilyGuardian < ApplicationRecord
 
   validates :relationship, inclusion: { in: RELATIONSHIPS }
   validates :name_order, inclusion: { in: %w[first last] }
-  validates :phone, format: { with: PHONE, message: "doesn't look like a phone number" }, allow_blank: true
-  validates :email, format: { with: /\A[^@\s]+@[^@\s]+\.[^@\s]+\z/, message: "doesn't look like an email" }, allow_blank: true
+  validates :phone, format: { with: PHONE, message: "%{value} does not look like a phone number. Check it" }, allow_blank: true
+  validates :email, format: { with: /\A[^@\s]+@[^@\s]+\.[^@\s]+\z/, message: "%{value} does not look like an email. Check it" }, allow_blank: true
   validate { errors.add(:base, "Enter a first name or last name") if first_name.blank? && last_name.blank? }
 
   def name = [ first_name, last_name ].compact_blank.then { name_order == "first" ? it : it.reverse }.join(" ")

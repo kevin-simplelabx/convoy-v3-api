@@ -14,8 +14,8 @@ module Api
         scope = scope.where(driver_id: params[:driver_id]) if params[:driver_id].present?
         return render_page(scope, DriverTimeOffBlueprint) unless params[:from].present? && params[:to].present?
 
-        from = Date.parse(params[:from])
-        to = Date.parse(params[:to])
+        from = date_param(:from)
+        to = date_param(:to)
         return render_error(:bad_request, "Pick up to #{SchedulerController::MAX_DAYS} days") if to < from || (to - from).to_i >= SchedulerController::MAX_DAYS
 
         scope = scope.overlapping(from, to)
@@ -46,10 +46,10 @@ module Api
       # 422 not_overlapping when the run is not on one of the time off's buses at that time.
       def keep
         time_off = authorize(find)
-        date = Date.parse(params.require(:date))
+        date = date_param(:date)
         occurrence_id = params[:occurrence_id].to_i
         unless DriverTimeOffBlocks.new([ time_off ], from: date, to: date).overlaps?(time_off, occurrence_id, date)
-          raise ApplicationService::Error.new("This run is not in the time off", code: "not_overlapping")
+          raise ApplicationService::Error.new("This run is not in the time off, so there is nothing to keep. Reload the Scheduler", code: "not_overlapping")
         end
 
         time_off.keeps.create_or_find_by!(occurrence_id:, occurrence_date: date) { it.assign_attributes(company_id: time_off.company_id, kept_by: current_user) }
@@ -59,11 +59,17 @@ module Api
       # DELETE /driver_time_offs/:id/keeps/:occurrence_id?date= — back to "to decide".
       def unkeep
         time_off = authorize(find, :keep?)
-        time_off.keeps.where(occurrence_id: params[:occurrence_id], occurrence_date: Date.parse(params.require(:date))).find_each(&:destroy!)
+        time_off.keeps.where(occurrence_id: params[:occurrence_id], occurrence_date: date_param(:date)).find_each(&:destroy!)
         render_full time_off
       end
 
       private
+
+      def date_param(name)
+        Date.parse(params.require(name).to_s)
+      rescue ArgumentError
+        raise ApplicationService::Error.new("#{params[name]} is not a date. Send it as YYYY-MM-DD, like 2026-12-24", field: name)
+      end
 
       def find = policy_scope(DriverTimeOff).includes(*INCLUDES).find(params[:id])
 

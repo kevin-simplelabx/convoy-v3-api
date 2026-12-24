@@ -28,7 +28,7 @@ module Api
         start = Date.iso8601(params.require(:start_date))
         render json: { data: OperatorPays::Calculator.new(school, year, settings).call(start:, price: params[:price].presence) }
       rescue Date::Error
-        raise ApplicationService::Error, "Pick a start date"
+        raise ApplicationService::Error.new("Pick a start date", field: :start_date)
       end
 
       private

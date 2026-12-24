@@ -70,19 +70,20 @@ module ConvoyApp
 
     # The start a child asked for: { start_when:, start_on: } (HTML kWhen). Before term: the first school day or a date;
     # mid-year: as soon as possible (next weekday) or a date. Raises with the HTML's wording when the date cannot be used.
-    def start_for(win, today, start_when: nil, start_on: nil, fix_why: nil, fix_note: nil)
+    def start_for(win, today, at: nil, start_when: nil, start_on: nil, fix_why: nil, fix_note: nil)
       mid = mid?(win, today)
+      path = ->(name) { [ at, name ].compact.join(".") }
       w = start_when.to_s
       w = mid ? "asap" : "first" if w.blank? || (mid ? w == "first" : w == "asap")
-      raise ApplicationService::Error, "Pick when the bus should start" unless WHEN.key?(w)
+      raise ApplicationService::Error.new("Pick when the bus should start", field_code: "not_in_list", field: path.("start_when")) unless WHEN.key?(w)
       return { start_when: "first", start_on: win.starts_on } if w == "first"
       return { start_when: "asap", start_on: next_weekday(today + 1) } if w == "asap"
 
       date = start_on.presence && Date.parse(start_on.to_s)
-      raise ApplicationService::Error, "Pick a start date from tomorrow" if date.nil? || date <= today
-      raise ApplicationService::Error, "Pick a date from the first school day, #{long(win.starts_on)}" if !mid && date < win.starts_on
+      raise ApplicationService::Error.new("Pick a start date from tomorrow", field_code: "required", field: path.("start_on")) if date.nil? || date <= today
+      raise ApplicationService::Error.new("Pick a date from the first school day, #{long(win.starts_on)}", field_code: "out_of_range", field: path.("start_on")) if !mid && date < win.starts_on
       if date > win.ends_on
-        raise ApplicationService::Error, "Pick a date in the #{win.year.key} school year, up to #{long(win.ends_on)}. Requests for a later year open with its registration"
+        raise ApplicationService::Error.new("Pick a date in the #{win.year.key} school year, up to #{long(win.ends_on)}. Requests for a later year open with its registration", field_code: "out_of_range", field: path.("start_on"))
       end
 
       out = { start_when: w, start_on: date, fix_why: nil, fix_note: nil }
@@ -90,23 +91,23 @@ module ConvoyApp
 
       why = FIX_WHY.key?(fix_why.to_s) ? fix_why.to_s : "move"
       note = fix_note.to_s.strip
-      raise ApplicationService::Error, "Say why the bus has to start on this date" if why == "other" && note.empty?
+      raise ApplicationService::Error.new("Say why the bus has to start on this date", field_code: "required", field: path.("fix_note")) if why == "other" && note.empty?
 
       out.merge(fix_why: why, fix_note: why == "other" ? note : nil)
     rescue Date::Error
-      raise ApplicationService::Error, "Pick a start date from tomorrow"
+      raise ApplicationService::Error.new("Pick a start date from tomorrow", field: path.("start_on"))
     end
 
     def long(date) = date&.strftime("%-d %b %Y")
 
     # A pick-up or drop-off point: the Family's home, or another point typed as a postal code and "Block, street, unit",
     # placed on the map by OneMap when it knows the code. { home:, address:, postal:, lat:, lng: }
-    def point(household, input, label:)
+    def point(household, input, label:, at: "point")
       input = (input || {}).to_h.symbolize_keys
       if input[:point].to_s == "other"
         postal = input[:postal].to_s.gsub(/\D/, "")
         address = input[:address].to_s.squish
-        raise ApplicationService::Error, "Enter the #{label} postal code and address" unless postal.match?(/\A\d{6}\z/) && address.present?
+        raise ApplicationService::Error.new("Enter the #{label} postal code (6 digits) and address", field_code: "required", field: "#{at}.postal") unless postal.match?(/\A\d{6}\z/) && address.present?
 
         hit = locate(postal)
         return { home: false, address:, postal:, lat: hit&.dig(:lat), lng: hit&.dig(:lng) }

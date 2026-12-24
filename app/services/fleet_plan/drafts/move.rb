@@ -14,12 +14,12 @@ module FleetPlan
         raise Error.new("Move an unconfirmed trip with PATCH /fleet_plan/unconfirmed_trips/:id", code: "unconfirmed_trip") if Unconfirmed.id_from(@key)
 
         vehicle = @vehicle_id && Vehicle.kept.find_by(id: @vehicle_id)
-        raise Error, "That bus is no longer in use" if @vehicle_id && vehicle.nil?
+        raise Error.new("That bus is no longer in use. Pick another bus", field: :vehicle_id) if @vehicle_id && vehicle.nil?
 
         FleetPlanDraft.transaction do
           Drafts.lock!(@draft, @lock_version)
           item = Drafts.live(@draft).find { it.key == @key && !it.one_off }
-          raise Error.new("This trip is not in Live on #{@draft.company.format_date(@draft.effective_from)}", code: "not_in_live") unless item
+          raise Error.new("This trip is not in Live on #{@draft.company.format_date(@draft.effective_from)}", code: "not_in_live", field: :key) unless item
 
           row = @draft.items.find_or_initialize_by(item_key: @key) do |r|
             r.assign_attributes(base_vehicle_id: item.vehicle_id, based_at: Time.current, company_id: @draft.company_id)

@@ -66,9 +66,9 @@ RSpec.describe "Fleet rental vehicles" do
     patch api_v1_vehicle_path(id), params: { rental: {}, document_read_id: agreement_read.id }, as: :json
     expect(json.dig(:error, :message)).to eq("This agreement is for PE7001K, not PE9999Z. Use Anyway or Remove File first")
     patch api_v1_vehicle_path(id), params: { rental: {}, document_read_id: agreement_read(kind: "log_card").id }, as: :json
-    expect(json.dig(:error, :message)).to eq("That read was for a log card")
+    expect(json.dig(:error, :message)).to eq("That file was read as a log card, not a rental agreement. Upload the right file")
     patch api_v1_vehicle_path(id), params: { rental: {}, document_read_id: agreement_read(status: "pending").id }, as: :json
-    expect(json.dig(:error, :message)).to eq("The agreement is still being read")
+    expect(json.dig(:error, :message)).to eq("The agreement is still being read. Wait a moment, then save again")
     patch api_v1_vehicle_path(id), params: { rental: {}, document_read_id: agreement_read(status: "failed").id }, as: :json
     expect(json[:error]).to include(code: "read_failed", message: "The agreement could not be read. Remove the file or try another one")
     patch api_v1_vehicle_path(id), params: { rental: {}, document_read_id: agreement_read.id, use_anyway: true }, as: :json
@@ -131,7 +131,7 @@ RSpec.describe "Fleet rental vehicles" do
 
     it "does not take a purchase or loan for a rental bus" do
       patch api_v1_finance_vehicle_path(bus), params: { financial: { funding: "cash", purchase_price: 1 } }, as: :json
-      expect(json.dig(:error, :message)).to eq("A rental bus has no purchase or loan. Its rent is the Rental line")
+      expect(json.dig(:error, :message)).to eq("PE7001K is a rental bus, so it has no purchase or loan. Enter its rent on the Rental line instead")
     end
   end
 end

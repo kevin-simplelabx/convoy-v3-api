@@ -15,14 +15,14 @@ RSpec.describe "Finance settings" do
     expect(json[:data]).to include(gst_on: false, gst_rate: "9.0", approval: "single", prefix_inv: "INV", prefix_pb: "PB", locked: false)
 
     save(gst_on: true, gst_rate: 0)
-    expect(json.dig(:error, :message)).to eq("Enter a GST rate between 0 and 100")
+    expect(json.dig(:error, :message)).to eq("Enter a GST rate above 0 and below 100, for example 9. GST is on, so it needs a rate")
     save(prefix_cn: "inv")
-    expect(json.dig(:error, :message)).to eq("Each document type needs its own prefix")
+    expect(json.dig(:error, :message)).to eq("INV is the prefix of more than one document type. Give each document type its own prefix")
     save(gst_on: true)
-    expect(json.dig(:error, :message)).to eq("Add at least one approver for operator pay runs")
+    expect(json.dig(:error, :message)).to eq("Add at least one approver, someone who can approve operator pay runs")
 
     save(approval: "maker", approvers: [ { user_id: finset.id, can_approve: true } ])
-    expect(json.dig(:error, :message)).to eq("Maker-checker needs at least two people: add a second approver or a preparer")
+    expect(json.dig(:error, :message)).to eq("Maker-checker needs two different people: one who prepares and one who approves. Add a second approver or a preparer")
     save(gst_on: true, gst_reg_no: "M90012345A", approval: "maker", prefix_inv: "sd-inv!",
          approvers: [ { user_id: finset.id, can_approve: true }, { user_id: other.id, can_prepare: true, can_approve: false } ])
     expect(response).to have_http_status(:ok), json.inspect
@@ -38,7 +38,7 @@ RSpec.describe "Finance settings" do
     save(approvers: [ { user_id: finset.id, can_approve: true } ], lock: true)
     expect(json[:data]).to include(locked: true, locked_by: { id: finset.id, name: "Marcus Lim" })
     save(gst_on: true)
-    expect(json.dig(:error, :message)).to eq("Finance Settings are locked. Unlock to change them")
+    expect(json.dig(:error, :message)).to eq("Finance Settings are locked. Unlock them first, then save your changes")
     post unlock_api_v1_finance_settings_path
     expect(response).to have_http_status(:forbidden)
 

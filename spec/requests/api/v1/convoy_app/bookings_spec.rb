@@ -59,6 +59,14 @@ RSpec.describe "Convoy App bookings" do
   def show(who, id) = get("/api/v1/app/bookings/#{id}", headers: who[:h]) && json
   def list(who, tab, account: who[:key]) = get("/api/v1/app/bookings", params: { account:, tab: }, headers: who[:h]) && json
 
+  # The driver pressed Start on every run of the booking.
+  def start_runs(id)
+    within_tenant(company) do
+      trips = Trip.where(booking_trip_id: Booking.find(id).trips.select(:id))
+      TripOccurrence.where(trip: trips).update_all(started_at: Time.current) # rubocop:disable Rails/SkipsModelValidations
+    end
+  end
+
   def approve_all(id)
     within_tenant(company) do
       b = Booking.find(id)
@@ -167,7 +175,7 @@ RSpec.describe "Convoy App bookings" do
       expect(alert).to have_attributes(title: start_with("#{b.number} confirmed by"), target: "booking", target_id: b.id)
       expect(AppNotification.where(app_account_id: other_rachel[:account].id, kind: "booking_confirmed")).to be_empty
     end
-    expect(submit(rachel, payer: "client").dig(:error, :message)).to eq("Personal bookings are paid by you")
+    expect(submit(rachel, payer: "client").dig(:error, :message)).to eq("Personal bookings are paid by you. Pick Myself as the payer")
   end
 
   # Booking alerts reach a teacher's link only while it can open the booking: not once the work email is past its 12 months.
@@ -229,7 +237,7 @@ RSpec.describe "Convoy App bookings" do
     expect(scopes[1][:rows].sole).to include(tier: "Free, not confirmed yet", fee: "0.0")
 
     post "/api/v1/app/bookings/#{data[:id]}/cancel", params: { scope: scopes[1][:key], reason: "Nope" }, headers: rachel[:h], as: :json
-    expect(json.dig(:error, :message)).to eq("Pick a reason")
+    expect(json.dig(:error, :message)).to eq("Pick a reason for cancelling")
     post "/api/v1/app/bookings/#{data[:id]}/cancel", params: { scope: scopes[1][:key], reason: "Trip postponed", note: "Rain" }, headers: rachel[:h], as: :json
     expect(response).to have_http_status(:ok), json.inspect
     expect(json.dig(:meta, :request_id)).to be_nil
@@ -293,7 +301,8 @@ RSpec.describe "Convoy App bookings" do
     rachel = person
     data = submit(rachel, payer: "self", method: "paynow", booking: booking(days: [ [ "2026-11-16", [ trip(start: "09:20") ] ] ]))[:data]
     approve_all(data[:id])
-    travel 5.minutes # 09:05: on the way (30 min before the start), still before the pick-up time
+    travel 5.minutes # 09:05: still before the pick-up time; the driver pressed Start (V8-A2: only the driver puts it on the road)
+    start_runs(data[:id])
     get "/api/v1/app/bookings/#{data[:id]}/cancel", headers: rachel[:h]
     expect(json.dig(:data, :scopes)).to be_empty
     post "/api/v1/app/bookings/#{data[:id]}/cancel", params: { scope: "booking", reason: "Trip called off" }, headers: rachel[:h], as: :json
@@ -329,8 +338,8 @@ RSpec.describe "Convoy App bookings" do
       first = BookingCancellation.find(json.dig(:meta, :request_id))
       stale = BookingCancellation.find(first.id)
       Bookings::Cancel.confirm(request: first, user: ops)
-      expect { Bookings::Cancel.confirm(request: stale, user: ops) }.to raise_error(ApplicationService::Error, "This request is accepted already")
-      expect { Bookings::Cancel.decline(request: stale, user: ops) }.to raise_error(ApplicationService::Error, "This request is accepted already")
+      expect { Bookings::Cancel.confirm(request: stale, user: ops) }.to raise_error(ApplicationService::Error, "This request is accepted already. Reload the booking")
+      expect { Bookings::Cancel.decline(request: stale, user: ops) }.to raise_error(ApplicationService::Error, "This request is accepted already. Reload the booking")
       expect(Booking.find(data[:id]).payments.count(&:refund?)).to eq(1)
     end
 
@@ -339,10 +348,10 @@ RSpec.describe "Convoy App bookings" do
     post "/api/v1/app/bookings/#{pending[:id]}/cancel", params: { scope: "booking", reason: "Trip postponed" }, headers: rachel[:h], as: :json
     expect(response).to have_http_status(:ok), json.inspect
     within_tenant(company) do
-      expect { Bookings::Approve.call(trip: a, user: ops, trip_value: 300) }.to raise_error(ApplicationService::Error, "This trip is cancelled already")
+      expect { Bookings::Approve.call(trip: a, user: ops, trip_value: 300) }.to raise_error(ApplicationService::Error, "This trip is cancelled already. Reload the booking")
       expect(Trip.where(booking_trip_id: a.id)).to be_empty
       expect { Bookings::TripAction.call(trip: b, action: "reject", actor: ops, reason: "No bus") }
-        .to raise_error(ApplicationService::Error, "This trip is cancelled, so it can't be changed here")
+        .to raise_error(ApplicationService::Error, "This trip is cancelled, so it can't be changed here. Reload the booking to see it")
       expect(Booking.find(pending[:id]).payments.count(&:refund?)).to eq(1) # the cancel's refund only, none for the decline
     end
   end
@@ -510,6 +519,9 @@ RSpec.describe "Convoy App bookings" do
 
     travel_to Time.zone.local(2026, 11, 17, 9, 40)
     rachel[:h] = app_as(app_token(mobile: "9188 2045"))
+    get "/api/v1/app/bookings/#{data[:id]}/track", headers: rachel[:h]
+    expect(response).to have_http_status(:not_found) # 20 minutes before: not on the road until the driver starts (V8-A2)
+    start_runs(data[:id])
     get "/api/v1/app/bookings/#{data[:id]}/track", headers: rachel[:h]
     expect(response).to have_http_status(:ok), json.inspect
     trip = json.dig(:data, :trips, 0)

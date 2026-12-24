@@ -10,12 +10,12 @@ module AcademicYears
     end
 
     def call
-      raise Error, "Pick the start year and month" unless @start_year.between?(2000, 2100) && @start_month.between?(1, 12)
+      raise Error.new("Pick the start year (2000 to 2100) and the start month of the academic year", field: @start_year.between?(2000, 2100) ? :start_month : :start_year) unless @start_year.between?(2000, 2100) && @start_month.between?(1, 12)
 
       starts = Date.new(@start_year, @start_month, 1)
       ends = starts.next_year - 1
       clash = @school.academic_years.find_by("starts_on <= ? AND ends_on >= ?", ends, starts)
-      raise Error, "This overlaps AY #{clash.key}" if clash
+      raise Error.new("This academic year overlaps AY #{clash.key}. Pick another start year or month", field: :start_year) if clash
 
       AcademicYear.transaction do
         year = @school.academic_years.create!(

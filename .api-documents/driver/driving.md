@@ -53,8 +53,9 @@ With a separate standby area: start → standby_arrive → standby_leave (or sta
 
 Swipe to start (On the Way). `{ client_id, at }`.
 
-- Allowed from 60 minutes before the start: `422` code `too_early` "You can start this trip from 07:00" (show the
-  countdown until then). Starting more than 30 minutes late is allowed, up to 120 minutes after `starts_at` (the app shows its warning from `starts_at`; the
+- Allowed from 60 minutes before the start, or before the first leg before Point 1 with a time (V8-D4: the bus
+  attendant's pick-up, the standby report time) when that is earlier: the card's `start_opens_at`. `422` code
+  `too_early` "You can start this trip from 07:00" (show the countdown until then). Starting more than 30 minutes late is allowed, up to 120 minutes after `starts_at` (the app shows its warning from `starts_at`; the
   "more than 30 min late, confirm" dialog is the app's own, the server does not ask).
 - **More than 120 minutes after `starts_at`** (V7-A1): `422` code `trip_missed` "This trip can no longer be started here. If it was
   driven, tell your office", `details.start_closed_at`. Judged by `at` (the swipe on the phone), not by when the server gets it: a
@@ -329,6 +330,55 @@ reporting record: nothing extra is sent. Standby actions answer `no_standby`.
 
 Errors: `not_started`, `no_standby`, `standby_not_arrived`, `standby_arrived`, `standby_left`, `standby_done`, and the
 usual `replaced` / `cancelled` / `ended` (§ 13). Disposals have no standby step (`standby: null`).
+
+### 14.1 Legs before and after the stops (V8-R1): `leg_arrive` · `leg_leave` · `leg_skip` · `leg_board`
+
+Standby and the bus attendant's pick-up / drop-off (School Run, V8-D3) are **legs**. The card and Trip Details carry
+`legs_before` (between Swipe to start and Point 1, **in the order to drive them**) and `legs_after` (after the last
+point), each:
+
+```json
+{ "kind": "attendant_pickup", "side": "before", "position": 0, "at": "else", "drive": true,
+  "time": "06:20", "time_estimated": false, "minutes": null,
+  "attendant": { "name": "Mdm Siti", "phone": "+65 9111 2222" },
+  "name": "Blk 139 Tampines St 11", "address": "…", "lat": 1.3459, "lng": 103.9441, "note": "Void deck", "street_view_url": null,
+  "photos": [ … ],
+  "event": { "arrived_at": null, "left_at": null, "skipped_at": null, "boarded": null, "boarded_at": null } }
+```
+
+- `kind`: `standby` | `attendant_pickup` | `attendant_dropoff`. `drive: false` = no drive of its own (a standby at the
+  first pick-up point, a pick-up at the first stop, a drop-off at the last stop): no place, nothing to tap. `time`:
+  standby = its report time; attendant = the time set, else `time_estimated: true` (drop-off "about"; never judge the
+  driver late on it); `null` = show `--:--`. `minutes` = standby minutes. `note` = the driver's note only. `photos` only in
+  Trip Details. A standby leg comes with `standby` as before (§ 14).
+- Actions `{ client_id, at, leg }` (`leg` = the kind): `leg_arrive`, `leg_leave`, `leg_skip` (before arriving; also
+  counts as left). `standby_arrive` / `standby_leave` / `standby_skip` are the same as `leg_*` with `leg: "standby"`.
+- Order: a leg before the stops needs the ones before it left or skipped (`422 leg_order` "Finish the bus attendant's
+  pick-up first, or skip it"). Point 1 can't be arrived at while one is open (`standby_open` for the standby, `leg_open`
+  for another). A leg after the stops needs the last point reached (`leg_too_soon`).
+- `leg_board { client_id, at, boarded: true | false }`: the bus attendant got on or not, at their pick-up or at Point 1
+  (pick-up at the first stop). It can change until the bus leaves Point 1 (`board_closed`). `boarded: false` = no
+  drop-off (`legs_after` loses it).
+- Errors: `no_leg` / `no_standby` (no such leg to drive), `leg_not_arrived` / `standby_not_arrived`, `leg_arrived` /
+  `standby_arrived`, `leg_left` / `standby_left`, `leg_done` / `standby_done`, `leg_order`, `leg_too_soon`,
+  `board_closed`; field `leg` `not_in_list`, `boarded` `required`.
+- No automatic arrive / leave at these places (the geofence is for points only). Clients, parents and riders never see them.
+
+**Bus attendant on a School Run (V8-D4).** The card has `attendant_line` ("Pick up Mdm Siti 06:20 | Blk 139 Tampines St
+11", "--:--" with no time, or "Mdm Siti gets on at Point 1"; null = none) and `start_opens_at`; Point of Contact lists the
+attendant first (`role: "attendant"`). Buttons:
+- Before Point 1 (pick-up `drive: true`): Arrive at Attendant Pick-Up (`leg_arrive`), On Board, Go to Point 1 / Go to
+  Standby (`leg_board { boarded: true }` + `leg_leave`), Not Here → Go Without an Attendant (`leg_board { boarded: false }`
+  + `leg_skip`). At the first stop (`drive: false`): On Board / Not Here at Point 1 with `leg_board`, changeable until the
+  bus leaves Point 1 (`board_closed`). Not answered stays `boarded: null` (the office sees "Not answered").
+- `boarded: false` puts "Left without the bus attendant" in the office bell at once (queue it offline like any action);
+  On Board later takes it away. No drop-off then.
+- After the last point (drop-off `drive: true`): leave the last point (`leave`) → Go to Attendant Drop-Off
+  (`leg_arrive`, `422 leg_too_soon` "Leave the last point first" before) → Complete Trip. They Got Off Here = `leg_skip`
+  on the drop-off (from the arrival at the last point). At the last stop (`drive: false`): nothing to tap.
+- **The client's trip ends when the bus leaves the last point** (run `last_point_left_at`; Client Portal and Convoy App
+  show Ended), the run stays open for the driver until Complete Trip.
+- Dry runs have no attendant (no legs, no bell).
 
 ---
 

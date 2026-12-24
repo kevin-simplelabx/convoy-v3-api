@@ -55,7 +55,7 @@ module Api
         a = SchoolStops::Assignment.new(school, date:)
         render json: { data: a.riders, meta: { date:, counts: a.counts, stops_changed_at: school.stops_changed_at } }
       rescue Date::Error
-        raise ApplicationService::Error, "Date must look like 2026-11-02"
+        raise ApplicationService::Error.new("The date cannot be read. Enter it like 2026-11-02", field: :date)
       end
 
       # POST /schools/:school_id/rider_links { stop_point_id, rids: [], postals: [] } — Select Riders › link as an alternative.
@@ -73,8 +73,8 @@ module Api
         school = find_school
         authorize Stop, :update?
         links = params.permit(links: %i[rid postal point_id]).to_h.deep_symbolize_keys[:links]
-        raise ApplicationService::Error, "Pick the links to remove" if links.blank?
-        raise ApplicationService::Error, "Each link needs a rid or a postal code" if links.any? { it[:rid].blank? && it[:postal].blank? }
+        raise ApplicationService::Error.new("Tick the links to remove", field: :links) if links.blank?
+        raise ApplicationService::Error.new("Each link needs a rider or a postal code", field: :links) if links.any? { it[:rid].blank? && it[:postal].blank? }
 
         render json: { data: { unassigned: SchoolStops::Links.remove(school, links, user: current_user) } }
       end

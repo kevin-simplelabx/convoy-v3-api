@@ -13,7 +13,7 @@ module FleetPlan
         FleetPlanDraft.transaction do
           Drafts.lock!(@draft, @lock_version, touch: false)
           @draft.name = @attrs[:name].to_s.strip if @attrs.key?(:name)
-          raise Error, "Give the draft a name" if @draft.name.blank?
+          raise Error.new("Give the draft a name", field: :name) if @draft.name.blank?
 
           @draft.note = @attrs[:note].to_s.strip.presence if @attrs.key?(:note)
           date = @attrs.key?(:effective_from) ? Drafts.date!(@attrs[:effective_from]) : @draft.effective_from

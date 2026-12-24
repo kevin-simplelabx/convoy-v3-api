@@ -50,7 +50,7 @@ RSpec.describe "School Bus feasibility scenarios, fare source and clearing stude
     it "refuses a school without locked distance fares, and a missing school" do
       get fare_source_api_v1_feasibility_studies_path, params: { school_id: school.id }
       expect(response).to have_http_status(:unprocessable_content)
-      expect(json.dig(:error, :message)).to eq("St. Stephen's School has no locked distance fares this year")
+      expect(json.dig(:error, :message)).to eq("St. Stephen's School has no locked distance fares this year. Save & Lock distance fares first, or pick another school")
 
       within_tenant(company) { AcademicYears::Create.call(school:, start_year: 2026, start_month: 1) } # a year, but no fares yet
       get fare_source_api_v1_feasibility_studies_path, params: { school_id: school.id }

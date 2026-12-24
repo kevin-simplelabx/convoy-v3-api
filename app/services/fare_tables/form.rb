@@ -23,12 +23,12 @@ module FareTables
     def areas(list, label)
       Array(list).each_with_index.map do |a, i|
         ring = Array(a[:latlngs]).map { |ll| Array(ll).first(2).map { Float(it) } }
-        raise ApplicationService::Error, "#{label}: area #{i + 1} needs at least 3 corners" if ring.size < 3 || ring.any? { it.size < 2 }
+        raise ApplicationService::Error, "#{label}: area #{i + 1} needs at least 3 corners. Draw it again" if ring.size < 3 || ring.any? { it.size < 2 }
 
         { exclude: ActiveModel::Type::Boolean.new.cast(a[:exclude]) || false, latlngs: ring }
       end
     rescue ArgumentError, TypeError
-      raise ApplicationService::Error, "#{label}: map corners must be [lat, lng] numbers"
+      raise ApplicationService::Error, "#{label}: the drawn area cannot be read. Draw it again"
     end
 
     # A home counts when it is inside an outline that is not a cut-out (HTML areaHas: at least one "add" ring).

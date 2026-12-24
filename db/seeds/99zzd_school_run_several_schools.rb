@@ -19,9 +19,9 @@ with_company("SD") do
 
   next if Trip.kept.exists?(label: "seed-two-schools")
 
-  moe = Calendar.kept.find_by!(name: "MOE School Calendar")
+  moe = Calendar.kept.own.find_by!(name: "MOE School Calendar")
   Trips::Save.call(trip: Trip.new(label: "seed-two-schools"), user: admin, attributes: {
-    kind: "school_run", session: "pm", title: "St. Stephen's + Bedok Green PM 13",
+    kind: "school_run", direction: "home", title: "St. Stephen's + Bedok Green PM 13",
     starts_on: Date.new(2027, 1, 4), days: [ 1, 2, 3, 4, 5 ], end_mode: "date", ends_on: Date.new(2027, 11, 19),
     start_time: "13:40", end_time: "14:35", price: 2000, price_basis: "month",
     schools: [ { client_id: sss.id, calendar_id: moe.id }, { client_id: bedok.id, calendar_id: cal.id, charge_no_school_days: false } ],

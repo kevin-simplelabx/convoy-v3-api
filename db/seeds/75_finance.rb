@@ -19,7 +19,7 @@ end
 # and a draft for the next one, so Ready to Invoice, Drafts and Unpaid all have rows.
 with_company("SD") do
   ops = User.find_by!(email: "ops@simpledrive.sg")
-  Client.find_by(name: "Google Asia Pacific")&.update!(payment_terms_days: 30, default_po: "PO-GAP-2026")
+  Client.find_by(name: "Google Asia Pacific")&.update!(payment_terms_days: 30)
   last = Date.current.prev_month.beginning_of_month
   unless ClientInvoice.exists?
     entities = ClientInvoices::Billable.call(month: last).select { |e| e.bill.any? || e.fees.any? }.sort_by(&:name)

@@ -61,7 +61,7 @@ module ConvoyApp
         case req.start_when
         when "asap" then "As soon as possible"
         when "first" then "From the first school day, #{d}"
-        when "fixed" then "From #{d}, not earlier#{" (#{why})" if why.present?}"
+        when "fixed" then "From #{d} at the earliest#{" (#{why})" if why.present?}"
         else "From #{d}, earlier is fine"
         end
       end

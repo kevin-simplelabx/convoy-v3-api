@@ -13,12 +13,12 @@ module DriverApp
 
     def call
       kind = @params["kind"].to_s
-      raise Error.new("Pick the driving or the vocational licence", details: { kind: [ "is not dl or vl" ] }) unless KINDS.include?(kind)
+      raise Error.new("Pick the driving or the vocational licence", field_code: "not_in_list", field: :kind, details: { kind: [ "is not dl or vl" ] }) unless KINDS.include?(kind)
 
       version = @params["card_version"].presence || "physical"
-      raise Error.new("Pick physical or digital", details: { card_version: [ "is not physical or digital" ] }) unless DriverLicence::CARD_VERSIONS.include?(version)
+      raise Error.new("Pick physical card or digital licence", field_code: "not_in_list", field: :card_version, details: { card_version: [ "is not physical or digital" ] }) unless DriverLicence::CARD_VERSIONS.include?(version)
       if version == "digital" && @account.country != "SG"
-        raise Error.new("The Singpass digital licence is only for Singapore", details: { card_version: [ "is only for Singapore" ] })
+        raise Error.new("The Singpass digital licence is only for Singapore. Photograph the physical card instead", field: :card_version, details: { card_version: [ "is only for Singapore" ] })
       end
 
       licence = @account.licences.find_or_initialize_by(kind:)
@@ -26,7 +26,7 @@ module DriverApp
       attach_photos(licence, version)
       licence.expires_on = @params["expires_on"].presence if @params.key?("expires_on")
       if kind == "vl" && licence.expires_on.blank?
-        raise Error.new("Add the expiry date of the vocational licence", details: { expires_on: [ "can't be blank" ] })
+        raise Error.new("Add the expiry date of your vocational licence", field_code: "required", field: :expires_on, details: { expires_on: [ "can't be blank" ] })
       end
 
       @account.transaction do
@@ -46,8 +46,10 @@ module DriverApp
       missing << "card_front" if front.nil?
       missing << "card_back" if version == "physical" && back.nil?
       if missing.any?
-        raise Error.new(version == "digital" ? "Add the screenshot of your digital licence" : "Add the front and the back of your licence",
-                        details: missing.index_with { [ "can't be blank" ] })
+        texts = { "card_front" => version == "digital" ? "Add the screenshot of your digital licence" : "Add a photo of the front of your licence",
+                  "card_back" => "Add a photo of the back of your licence" }
+        raise Error.new(version == "digital" ? texts["card_front"] : "Add the front and the back of your licence", details: missing.index_with { [ "can't be blank" ] },
+                        fields: missing.map { { field: it, code: "required", message: texts[it] } })
       end
 
       licence.card_front = front

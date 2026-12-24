@@ -35,12 +35,12 @@ RSpec.describe "Standby Area" do
 
   it "saves At the First Pick-up Point on a trip and its return, and asks for a place otherwise" do
     post api_v1_trips_path, params: { trip: base.merge(standby_attributes: { minutes: 10 }) }, as: :json
-    expect(json.dig(:error, :message)).to eq("Enter the standby location, or turn off Standby Area")
+    expect(json.dig(:error, :message)).to eq("Standby is on, but there is no place for it. Enter the standby location, or turn standby off")
 
     back = { start_time: "17:00", end_time: "18:00", standby_attributes: { same: true, minutes: 20 },
              stops_attributes: [ { position: 0, name: "Mapletree Business City", use: "pu" }, { position: 1, name: "Labrador Park MRT", use: "do" } ] }
     post api_v1_trips_path, params: { trip: base, return_trip: back.merge(standby_attributes: { same: false, minutes: 10 }) }, as: :json
-    expect(json.dig(:error, :message)).to eq("Enter the standby area for the return, or turn it off")
+    expect(json.dig(:error, :message)).to eq("Standby is on for the way back, but there is no place for it. Enter it on the Way Back tab, or turn it off")
     post api_v1_trips_path, params: { trip: base.merge(standby_attributes: { same: true, minutes: 15, location: "Old place", lat: 1.3, lng: 103.8 }),
                                       return_trip: back }, as: :json
     expect(response).to have_http_status(:created), json.inspect
@@ -93,7 +93,7 @@ RSpec.describe "Standby Area" do
                                as: :json
     expect(response).to have_http_status(:created), json.inspect
     bt = json.dig(:data, :days, 0, :trips, 0)
-    expect(bt[:standby]).to eq(same: true, location: nil, minutes: 15, lat: nil, lng: nil, note: nil)
+    expect(bt[:standby]).to eq(same: true, location: nil, minutes: 15, lat: nil, lng: nil, address: nil, note: nil, place: nil, address_by_hand: false)
     expect(bt[:return_standby]).to include(same: true, minutes: 5)
 
     post approve_api_v1_booking_trip_path(bt[:id]), params: { trip_value: 1, return_trip_value: 1 }, as: :json

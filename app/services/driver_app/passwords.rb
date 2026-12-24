@@ -12,7 +12,7 @@ module DriverApp
     # Answer { email, expires_in (+ dev_code when sent) }.
     def send_code(email:, ip: nil)
       email = DriverAccount.normalize_value_for(:email, email)
-      raise ApplicationService::Error.new("Enter your email", details: { email: [ "can't be blank" ] }) if email.blank?
+      raise ApplicationService::Error.new("Enter your email", field_code: "required", field: :email, details: { email: [ "can't be blank" ] }) if email.blank?
 
       account = DriverAccount.find_by(email:)
       code = nil
@@ -28,7 +28,7 @@ module DriverApp
       email = DriverAccount.normalize_value_for(:email, email)
       record = DriverCode.verify!(purpose: :reset_password, target: email.to_s, code:)
       account = record.driver_account
-      raise ApplicationService::Error, "That code has expired. Send a new one" unless account&.email == email
+      raise ApplicationService::Error.new("That code has expired. Ask for a new code", code: "expired", field: :code) unless account&.email == email
 
       { reset_token: verifier.generate({ "a" => account.id, "fp" => fingerprint(account) }, expires_in: 15.minutes),
         expires_in: 15.minutes.to_i }
@@ -53,9 +53,9 @@ module DriverApp
     # Change Password: needs the current password. Other phones are logged out. Returns how many.
     def change(jwt:, current_password:, password:, password_confirmation: nil)
       account = jwt.driver_account
-      raise ApplicationService::Error, "Add an email and password first" unless account.password_set?
+      raise ApplicationService::Error.new("Add an email and a password to your account first, then you can change the password here", code: "password_needed") unless account.password_set?
       unless account.valid_password?(current_password.to_s)
-        raise ApplicationService::Error.new("Your current password is not right", details: { current_password: [ "is not right" ] })
+        raise ApplicationService::Error.new("Your current password is not right. Check it and enter it again", code: "wrong_password", field: :current_password, details: { current_password: [ "is not right" ] })
       end
 
       account.transaction do
@@ -65,7 +65,7 @@ module DriverApp
     end
 
     def save!(account, password, confirmation)
-      raise ApplicationService::Error.new("Enter a password", details: { password: [ "can't be blank" ] }) if password.blank?
+      raise ApplicationService::Error.new("Enter a new password", field_code: "required", field: :password, details: { password: [ "can't be blank" ] }) if password.blank?
 
       account.update!(password:, password_confirmation: confirmation || password, password_set_at: Time.current)
     end

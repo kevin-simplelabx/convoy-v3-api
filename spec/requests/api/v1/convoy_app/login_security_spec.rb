@@ -28,7 +28,7 @@ RSpec.describe "Convoy App log-in security" do
       post new_device_code_api_v1_convoy_app_session_path, params: { pending_token: }, as: :json
       expect(json.dig(:data, :next)).to eq("new_device")
       post new_device_api_v1_convoy_app_session_path, params: { pending_token:, code: "000000" }, as: :json
-      expect(json.dig(:error, :message)).to eq("That code is not right. Try again")
+      expect(json.dig(:error, :message)).to eq("That code is not right. Check the code you were sent and enter it again")
       post new_device_api_v1_convoy_app_session_path, params: { pending_token:, code: "123456" }, as: :json
       expect(json.dig(:data, :account, :id)).to eq(account.id)
       expect(account.phones.count).to eq(2)
@@ -105,10 +105,10 @@ RSpec.describe "Convoy App log-in security" do
   describe "Forgot Password" do
     it "refuses an unknown or work email, then code → reset token → new password → logged in here, out everywhere else" do
       post code_api_v1_convoy_app_password_path, params: { email: "nobody@gmail.com" }, as: :json
-      expect(json[:error]).to include(code: "no_account", message: "No account with this email. Check for a typo")
+      expect(json[:error]).to include(code: "no_account", message: "There is no account with nobody@gmail.com. Check for a typo")
       create(:app_identity, :work, app_account: account, value: "rachel@google.com")
       post code_api_v1_convoy_app_password_path, params: { email: "rachel@google.com" }, as: :json
-      expect(json[:error]).to include(code: "work_email", message: "This is a work email. Use the Work tab.")
+      expect(json[:error]).to include(code: "work_email", message: "This is a work email. Use the Work tab to log in")
 
       other = app_token(mobile: "9188 2045", device_id: "old-phone")
       account.phones.sole.biometric_on!(public_key)
@@ -150,7 +150,7 @@ RSpec.describe "Convoy App log-in security" do
       account.phones.find_each { it.biometric_on!(public_key) }
 
       put api_v1_convoy_app_password_path, params: { password: "NewPass123" }, headers: app_as(here), as: :json
-      expect(json[:error]).to include(code: "wrong_password", message: "Current password is wrong")
+      expect(json[:error]).to include(code: "wrong_password", message: "Current password is wrong. Check it and try again")
       put api_v1_convoy_app_password_path, params: { current_password: "Convoy123", password: "nonumber" }, headers: app_as(here), as: :json
       expect(json[:error]).to include(message: "Set a password that meets every rule", details: { password: [ "needs a number" ] })
       put api_v1_convoy_app_password_path, params: { current_password: "Convoy123", password: "NewPass123" }, headers: app_as(here), as: :json

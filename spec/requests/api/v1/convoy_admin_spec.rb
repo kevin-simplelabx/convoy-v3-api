@@ -9,7 +9,7 @@ RSpec.describe "Convoy Admin" do
 
   it "creates a company with its admin and lists companies with counts" do
     post api_v1_companies_path, params: { company: { name: "Eastern Coaches" }, admin: { name: "Mr Goh", email: "goh@eastern.sg", password: "short" } }, as: :json
-    expect(json.dig(:error, :message)).to eq("Password needs at least 8 characters")
+    expect(json.dig(:error, :message)).to eq("Make the admin's password at least 8 characters long. It has 5")
     post api_v1_companies_path, params: { company: { name: "Eastern Coaches" }, admin: { name: "Mr Goh", email: "goh@eastern.sg", password: "Eastern123!" } }, as: :json
     expect(response).to have_http_status(:created), json.inspect
     expect(json[:data]).to include(name: "Eastern Coaches", code: "EC", admin: { name: "Mr Goh", email: "goh@eastern.sg", mobile: nil }, users_count: 1, is_current: false)
@@ -30,7 +30,7 @@ RSpec.describe "Convoy Admin" do
     post api_v1_message_terms_path, params: { message_term: { term: " Combi ", means: "13-seater minibus", kind: "veh" } }, as: :json
     expect(json[:data]).to include(term: "Combi", kind_label: "Vehicle", created_by: "Convoy Admin")
     post api_v1_message_terms_path, params: { message_term: { term: "combi", means: "x", kind: "veh" } }, as: :json
-    expect(json.dig(:error, :details, :term)).to eq([ "Term is already on the list" ])
+    expect(json.dig(:error, :details, :term)).to eq([ "combi is already a message term, so it was not added again. Enter a different term, or edit the one that is there" ])
     id = MessageTerm.find_by(term: "Combi").id
     patch api_v1_message_term_path(id), params: { message_term: { means: "13-seater" } }, as: :json
     expect(json[:data]).to include(means: "13-seater")

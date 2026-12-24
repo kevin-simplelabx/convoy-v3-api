@@ -43,13 +43,17 @@ Add: `POST /clients`. Edit: `PATCH /clients/:id`.
 ```
 
 - `kind`: `company`, `individual` (name label "Full Name"; no UEN / contact), `transport_company` (Main Contractor).
-- `uen` is upper-cased; `422` "Uen looks wrong. Examples: 53012345A, 201912345K, T09LL1234A".
-- An individual needs a phone or an email. Individuals may share a name (the name stays unique among the other kinds). The
+- `uen` is upper-cased; `422` "UEN looks wrong. Examples: 53012345A, 201912345K, T09LL1234A".
+- **Name already used** (company and transport company; capitals and spaces at the ends ignored): `422` code
+  `client_exists`, field `name`, `details.client { id, code, name }` = the client that is there. Create: "Bright Steps
+  (CL00006) is already one of your clients, so it was not added again. Use this client, or enter a different name." (offer
+  **Use This Client** and keep the form). Rename: "… so the name was not changed. Enter a different name."
+- An individual needs a phone or an email (field `phone`). Individuals may share a name (the name stays unique among the other kinds). The
   Convoy App makes one **Individual** per person who books personally (named after them, their mobile / email); its bookings
   are paid in the app (`payer: "self"`).
 - **This Client Is a School** (only `company`, shown when School Bus has schools): `school_id` links the school to this client
-  (`null` / empty unlinks it). `422` "<school> is already linked to <client>".
-- **School Calendar** (only with a school): `school_calendar_id`, a calendar with `kind: school` (`422` "Pick a school calendar").
+  (`null` / empty unlinks it). `422` "<school> is already linked to <client>. Pick another school" (field `school_id`).
+- **School Calendar** (only with a school): `school_calendar_id`, a calendar with `kind: school` (`422` "Pick a school calendar from the list", field `school_calendar_id`).
   It is the school's calendar: its holidays stop the school's buses (they re-sync in the background).
 - Changing `kind` away from `company` unlinks the school.
 - **Managed Operator** (V7-G1, only `transport_company`): `operator_id` = our Managed Operator record of this company
@@ -81,10 +85,10 @@ the same tiers as the company policy ([trips § Cancellations](trips.md#cancella
 
 Same 422 messages as the company policy. Existing bookings keep the policy they were made under.
 
-<a id="payment-card"></a>**Payment card** (V3 F2): `payment: { timing, timing_label, set, terms_days, text }` on the record →
+<a id="payment-card"></a>**Payment card** (V3 F2): `payment: { timing, timing_label, terms_days, text, pay_day, pay_day_text }` on the record →
 "When They Pay: `timing_label`", the sentence `text` and a **Billing Details** button (Finance › Client Invoices › Billing
-Details, `GET /finance/billing/:client_id`, [finance § 2.3](finance.md#23-billing-details)). `set: false` = the default for
-the client's kind (individuals before the trip, others monthly).
+Details, `GET /finance/billing/:client_id`, [finance § 2.3](finance.md#23-billing-details)). `pay_day_text` ("Usually pays on the 15th
+of the following month", V8-B6) goes under it when set. When They Pay always has one of three choices (no Default).
 
 ### 1.4 Delete Client: `DELETE /clients/:id`
 
@@ -120,14 +124,14 @@ Edit Site body:
                                          { "name": "Mr Lim", "email": "", "send_as": "to", "attention": true } ] } }
 ```
 
-- **This Site Is a School**: `school_id` (or `null`). One school per client or site: `422` "School is already linked to <client>".
+- **This Site Is a School**: `school_id` (or `null`). One school per client or site: `422` "<school> is already linked to <client>. Pick another school, or unlink it there first" (field `school_id`).
 - **Billed as its own legal entity**: `own_billing: true` needs `billing_name`. `own_billing: false` clears the billing fields and people.
 - **Send Invoices To**: send the whole list (up to 6, empty rows are dropped). Each person needs an email unless ticked under
   Attention; an Attention person needs a name; when anyone has an email, at least one must be `to`
-  (`422` "Send the invoice To at least one person, not only CC").
+  (`422` "Set at least one person to To, not only CC, so the invoice has someone to go to", field `billing_contacts`).
 - Remove is refused while a trip (not deleted) is for the site or has a stop marked as the site:
-  "HQ is on 2 shuttle trips. Unmark it in Stop Details first".
-- `422` "Name is already a site of this client" (any case).
+  "HQ is on 2 shuttle trips, so it cannot be deleted. Unmark it in Stop Details first".
+- `422` "<name> is already a site of this client. Enter a different site name" (any case, field `name`).
 
 **Customer sites (V4-B3).** A site can belong to a main contractor's customer: send `client_end_customer_id` (one of this client's
 customers, else `422`) on Add / Edit Site; the trip form's "Add as a Site of [customer]" sends it. `GET /clients/:client_id/sites`
@@ -140,15 +144,15 @@ every site comes back. Trip form: when we are the sub-contractor and the Service
 End Customers (V7-R2): each one is a client record of ours with a main contractor (`managed: false` until **Add as Client**). Only a **Transport Company** client has End Customers (`422` `main_contractor` "must be a transport company client" otherwise).
 
 `GET /clients/:client_id/end_customers` → `{ data: [{ id, client_id, name, managed, created_at }] }` by name. `client_id` = the main contractor; `managed: true` = it is also in Managed Clients (it can be billed, V7-G1). `id` is what `PATCH` / `DELETE` / `add_as_client`, `client_end_customer_id` on trips / bookings / contacts / sites and `?end_customer_id=` take.
-`POST /clients/:client_id/end_customers { client_end_customer: { name } }` (**201**), `PATCH /clients/:client_id/end_customers/:id { client_end_customer: { name } }` (**200**, renames; the same name check). `422` "Name is already on the list" (any case, this main contractor's list only: two transport companies may both serve "NUS", and an End Customer may share a Managed Client's name).
+`POST /clients/:client_id/end_customers { client_end_customer: { name } }` (**201**), `PATCH /clients/:client_id/end_customers/:id { client_end_customer: { name } }` (**200**, renames; the same name check). Same name on this list (capitals and spaces at the ends ignored; two transport companies may both serve "NUS", and an End Customer may share a Managed Client's name): `422` code `end_customer_exists`, field `name`, `details.end_customer { id, name }` + `details.client { id, name }`, "NUS is already one of ABC Transport's End Customers. Nothing was added." (rename: "… The name was not changed.").
 
 `DELETE /clients/:client_id/end_customers/:id` → **204**: deleted when nothing uses it (its contacts go, its sites lose the tag); hidden from the list but kept when trips or bookings use it (they keep showing it). `422` `managed` "<name> is a Managed Client. Delete it in Managed Clients instead".
 
 **Add as Client:** `POST /clients/:client_id/end_customers/:id/add_as_client` → **200** `{ data: <End Customer row> }` with `managed: true`.
 - No Managed Client has that name: the row itself becomes a Managed Client (same `id`; it now shows in `GET /clients` too and stays on this list).
 - A Managed Client of that name exists with no main contractor: **merged** into it. The returned `id` is that client's: replace the old id in the form. Its trips, bookings, contacts and sites move to it.
-- That Managed Client is already another transport company's End Customer: `422` `end_customer_elsewhere` "<name> is already a Managed Client as an End Customer of <company>".
-- Already managed: `422` "<name> is already a Managed Client".
+- That Managed Client is already another transport company's End Customer: `422` `end_customer_elsewhere` "<name> is already a Managed Client as an End Customer of <company>. Rename one of them first".
+- Already managed: `422` "<name> is already a Managed Client. Reload the list".
 
 `GET /clients` (and every client picker: rate cards, Live Ops clients) lists Managed Clients only; an End Customer that is not managed answers `404` on `/clients/:id` and its nested pages. A trip or booking can't use one as its client (`422` `client` "<name> is not in Managed Clients. Add it as a client first").
 
@@ -209,8 +213,9 @@ Portal (Settings › Users), shown read-only here. The list's Users column: `use
   Site roles need at least one site when the client has sites (`422` "Pick at least one site for a Site Admin").
   Hint: no sites → "This client has no sites, so access covers everything".
 - On edit, leave `site_ids` out to keep the sites. Name and email are not changed after adding.
-- `422`: "Email is already a user of this client", "<email> belongs to a Convoy OS user of your company",
-  "Keep at least one Super Admin for <client>" (changing or removing the last one), "Some sites are not sites of <client>".
+- `422` (each with `fields`): "<email> is already a user of this client. Edit that user, or enter a different email",
+  "<email> belongs to a Convoy OS user of your company. Enter a different email", "<client> needs at least one Super Admin…" /
+  "<name> is the only Super Admin of <client>…" (changing / removing the last one), "Some sites are not sites of <client>. Pick the sites again".
 - After adding: "They sign in to the Client Portal with this email, get a one-time code the first time and set their own password."
 
 ### 3.1 Staff Riders (Convoy App): `GET /clients/:client_id/riders`
@@ -320,7 +325,7 @@ Client users added here (§ 3) sign in there.
 | `POST` / `PATCH /clients` | Saved any UEN | UEN checked (`422`); new fields `school_id`, `school_calendar_id` |
 | `GET /clients/:id` | Sites, customers, points | Also `school`, `school_calendar`, `bookable_vehicle_type_ids`; sites have school / billing fields; points have `created_by` |
 | `POST` / `PATCH /clients/:client_id/sites` | name, address, pin | Also school and billing (§ 2.1); `DELETE` refused while trips use the site |
-| `POST /clients/:client_id/end_customers` | Case-sensitive duplicate check | Any case: "Name is already on the list" |
+| `POST /clients/:client_id/end_customers` | Case-sensitive duplicate check | Any case: `end_customer_exists` |
 | `GET /clients` | Client fields | Also `users_count` |
 | `DELETE /clients/:id` | Always deleted | Refused while trips run or bookings are open |
 

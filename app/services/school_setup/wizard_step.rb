@@ -17,8 +17,8 @@ module SchoolSetup
     end
 
     def call
-      raise Error, "Pick a step from 1 to 6" unless SchoolSetupWizard::NUMBERS.include?(@n)
-      raise Error, "The School step cannot be skipped" if @skip && @n == 1
+      raise Error.new("Pick a step from 1 to 6", field: :number) unless SchoolSetupWizard::NUMBERS.include?(@n)
+      raise Error, "The School step cannot be skipped. Fill it in" if @skip && @n == 1
       raise Error, "Start with the School step" if @school.new_record? && @n != 1
 
       warning = nil
@@ -27,7 +27,8 @@ module SchoolSetup
         wizard = (@school.persisted? && SchoolSetupWizard.lock.find_by(school: @school)) || SchoolSetupWizard.new(school: @school, started_by: @user, answers: Defaults.start(today: @today).as_json)
         a = wizard.answers.merge(@answers)
         unless @skip
-          problem = Answers.problem(@n, a, today: @today) and raise Error.new(problem, details: { step: @n })
+          message, field = Answers.problem(@n, a, today: @today)
+          raise Error.new(message, details: { step: @n }, field: "answers.#{field}") if message
         end
         warning = place!(a) if @n == 1
         wizard.answers = a
@@ -36,7 +37,7 @@ module SchoolSetup
       end
       [ wizard, warning ]
     rescue ActiveRecord::RecordInvalid => e
-      raise Error, e.record.errors.full_messages.to_sentence
+      raise Error.for(e.record, prefix: "answers")
     end
 
     private

@@ -184,6 +184,13 @@ GEM
     ffi (1.17.4)
     ffi (1.17.4-aarch64-linux-gnu)
     ffi (1.17.4-x86_64-linux-gnu)
+    flipper (1.5.1)
+      concurrent-ruby (< 2)
+      logger (< 2)
+      pstore (< 1)
+    flipper-active_record (1.5.1)
+      activerecord (>= 4.2, < 9)
+      flipper (~> 1.5.1)
     fog-aws (3.33.5)
       base64 (>= 0.2, < 0.4)
       fog-core (~> 2.6)
@@ -541,6 +548,8 @@ DEPENDENCIES
   factory_bot_rails
   faker
   faraday
+  flipper (~> 1.5)
+  flipper-active_record (~> 1.5)
   fog-aws (~> 3.30)
   googleauth
   groupdate

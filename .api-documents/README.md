@@ -12,6 +12,7 @@ folder with one document per menu, listing the screen actions and the API call b
 
 Live updates for the Driver app and the Convoy App come over a WebSocket (no polling): [websocket.md](websocket.md).
 Emails the API sends, and the front-end pages their links open: [emails.md](emails.md).
+The public booking link (Booking ID, the booker's page and the passengers' view-only page; no sign-in): [public-booking-link.md](public-booking-link.md).
 
 ## Convoy OS
 
@@ -158,8 +159,44 @@ Lists are paged:
 ## Errors
 
 ```json
-{ "error": { "code": "invalid", "message": "Enter the drop-off point", "details": { "base": ["Enter the drop-off point"] } } }
+{ "error": { "code": "invalid", "message": "PD3318K is already used for another vehicle. Enter a different plate",
+             "details": { "plate": ["Plate has already been taken"] },
+             "fields": [ { "field": "plate", "code": "exists", "message": "PD3318K is already used for another vehicle. Enter a different plate" } ] } }
 ```
+
+Every error has the same four keys:
+
+| Key | What it is |
+| --- | --- |
+| `code` | What went wrong, for code (table below). `invalid` for most 422s; a named code where the screen reacts to it (`client_exists`, `reason_required`...) |
+| `message` | One sentence to show the user as is: what is wrong (with the real name / time / number), where, and what to do. With several problems it is the **first** one, in the order of the form from the top |
+| `fields` | **New 24/12/2026 (V8-B7).** The params to mark red: `[{ field, code, message }]`, first problem first. `[]` when no field is to blame (a rule on the whole record, 401, 404...) |
+| `details` | As before (`{ field: [full messages] }`, or what a screen needs, e.g. `retry_after`). Kept so nothing breaks; prefer `fields` |
+
+**`field`** is the path of the param you sent, without the wrapper key: `name`, `client_id` (a picker is named by its key),
+`stops_attributes[1].scheduled_time` (index = position in the list you sent, multipart `"1"` keys too),
+`return_trip.start_time` (a second object in the same request). Mark that input red, scroll to the first one, keep the rest
+of the form. Show `message` in the toast (or under the input); each `fields[].message` is a whole sentence too.
+
+**Field codes** (`fields[].code`):
+
+| `code` | Meaning |
+| --- | --- |
+| `required` | Empty, or nothing picked ("Enter the stop name", "Pick the client") |
+| `exists` | Already used by another record ("PD3318K is already used for another vehicle. Enter a different plate") |
+| `invalid` | Not in the right form, or a rule of ours with no own code |
+| `too_long` / `too_short` / `wrong_length` | Text length |
+| `not_a_number` / `not_an_integer` | Not a number / not a whole number |
+| `greater_than` / `greater_than_or_equal_to` / `less_than` / `less_than_or_equal_to` / `equal_to` / `other_than` / `odd` / `even` / `out_of_range` | Number limits (the message has the limit) |
+| `not_in_list` | Not one of the choices |
+| `reserved` | A value that cannot be used |
+| `must_be_empty` | Must be left empty |
+| `does_not_match` | Confirmation does not match |
+| `must_accept` | A box that must be ticked |
+| `code` of a field row vs the top | A rule with one field to blame answers top-level `code` `invalid` (or its named code) and the field row's own code (`required`, `exists`, `not_in_list`...), so check `fields[].code` for those |
+| any other | A named rule of ours; the endpoint's document lists it (e.g. `reason_required`, `client_exists`, `end_customer_exists`, later `stop_time_order`) |
+
+**Status codes** (`code` at the top):
 
 | Status | `code` | When |
 | --- | --- | --- |
@@ -167,19 +204,43 @@ Lists are paged:
 | 401 | `unauthorized` | No / bad / expired / signed-out token (`"Sign in to continue"`), or wrong email / password |
 | 403 | `forbidden` | Not allowed. Convoy Admin writing company data gets `"View only. Convoy Admin cannot change company data"` |
 | 404 | `not_found` | The record does not exist or belongs to another company |
-| 409 | `conflict` | Someone else changed the record (see `lock_version`) |
+| 409 | `conflict` / `held` | Someone else changed the record (see `lock_version`), or is moving this trip right now |
 | 410 | `gone` | A public tracking link has closed |
-| 422 | `invalid` / `unprocessable_content` | Validation failed or a business rule was broken; `message` is a sentence to show the user as is; `details` lists field errors |
+| 410 | `over` | A public booking link after the last trip's day ([public-booking-link.md](public-booking-link.md)) |
+| 422 | `invalid` or a named code | Validation failed or a business rule was broken; see `fields` |
 | 429 | `too_many_requests` | Too many requests from one IP (or for one email on sign-in). See Rate limits below |
+| 503 | `routing_unavailable` / `geo_unavailable` | The routing service / map search cannot be reached |
 
-Show `error.message` in the toast. It is written for end users and matches the wording of the Convoy OS prototype.
+The messages are written for end users and match the wording of the Convoy OS prototype. Never show a server text with
+your own words around it.
+
+### How the server builds errors (for API developers)
+
+One body for the whole API, built in one place: `ApiError.body` (`app/lib/api_error.rb`), used by `ErrorHandling`,
+rack-attack and service errors. Model errors become `fields` in `ErrorFields` (`app/lib/error_fields.rb`, pure functions;
+templates in `config/locales/en.yml` `errors.fields.*`, field names in `activerecord.attributes`). How to write a new error,
+or convert an old one (V8-B7 passes 2–7):
+
+1. **A model validation** that names a field: `errors.add(:start_time, :stop_time_order, message: "Stop 2 is at 07:50, not after stop 1 at 08:00. Change one of the times")`.
+   A named symbol = the field code; a message starting with a capital is used as it is (otherwise Rails puts the field name in front).
+   A plain `validates :x, presence: true` needs nothing: the template writes "Enter the x" (add a better name to `activerecord.attributes` when the column name reads badly).
+   Move `errors.add(:base, ...)` to the field the user must change when there is one; keep `:base` only for a rule on the whole record.
+2. **Nested rows**: give the `has_many` `index_errors: :nested_attributes_order` (done for every `accepts_nested_attributes_for` list) so `field` is `stops_attributes[1].name`.
+3. **A service rule**: `raise Error.new("Give a reason", code: "reason_required", field: :reason)`; several fields: `fields: [{ field:, code:, message: }]`.
+   A record the service built itself and that failed: `raise Error.for(record, prefix: "return_trip")` (message, fields and details from the record).
+   Keep `details` only when a screen reads it (`details.client { id, code, name }` for Use This Client); do not add new `details: { x: [..] }` lists.
+4. **Words**: what is wrong (with the real value), where, what to do. No raw Rails text ("has already been taken", "is invalid").
+5. **Specs**: `expect(json).to have_error_field("stops_attributes[1].name", code: "required")` (`spec/support/error_matchers.rb`;
+   `message:` takes a string or regexp, `.first` checks it is the top `message`); `expect(error_fields).to eq([])`.
+   Unit-test a model's own rule with `ErrorFields.from(record)` (`spec/lib/error_fields_spec.rb`).
+6. Add a new named code to the endpoint's FE document and, if it is general, to the table above.
 
 ### Rate limits
 
 A refused request answers `429` with a `Retry-After` header (seconds) and the usual error object:
 
 ```json
-{ "error": { "code": "too_many_requests", "message": "Too many tries. Try again in 42 seconds", "details": { "retry_after": 42 } } }
+{ "error": { "code": "too_many_requests", "message": "Too many tries. Try again in 42 seconds", "details": { "retry_after": 42 }, "fields": [] } }
 ```
 
 Show the message, and keep the button disabled for `retry_after` seconds (counting down if you like).
@@ -194,6 +255,7 @@ Show the message, and keep the button disabled for `retry_after` seconds (counti
 | Driver app credential checks: `POST /driver/session`, `…/email`, `…/new_device`, `…/biometric`, `POST /driver/password/verify`, `…/reset` | 10 a minute per IP, 5 a minute per mobile or email |
 | Share Form answers `POST /public/share_forms/:token` | 10 an hour per IP |
 | Public Booking Form page `/public/booking_forms/:slug` (production only) | page 60 a minute, estimate 120 a minute, requests 5 per 10 minutes and 20 a day per IP; requests 60 an hour per short name |
+| Public booking link `/public/bookings/:code`, `/public/view/:view_code` (production only) | pages 60 a minute, cancel + accept 10 a minute, 20 unknown IDs an hour per IP; cancel / accept also lock per booking for 1 hour after 5 wrong last-4 answers |
 | What's new `GET /apps/:app/releases` (public) | 60 a minute per IP |
 | Everything else under `/api` | 300 a minute per IP |
 
@@ -228,9 +290,37 @@ if someone else saved in between, the API answers `409` and the screen should re
 
 Log cards, insurance papers, workshop invoices, route lists and pasted trip messages are read by Claude in the background:
 
-1. `POST /document_reads` with `kind` and a `file` (multipart) or `input_text` → **202** `{ "data": { "id": 7, "status": "pending", ... } }`.
-2. Poll `GET /document_reads/:id` every 2–3 s until `status` is `done` (use `result`) or `failed` (show `error`).
+1. `POST /document_reads` with `kind` and a `file` (multipart) and / or `input_text` → **202** `{ "data": { "id": 7, "status": "pending", ... } }`.
+2. Poll `GET /document_reads/:id` every 2–3 s until `status` is `done` (use `result`), `failed` (show `error`) or `cancelled`.
+   While it is `pending`, `progress` says what Convoy AI has found so far (below).
 3. When saving the form, send `document_read_id` so the server attaches the same file; there is no second upload.
+
+**Thinking panel, Stop and the time limit (V8-E2, every kind).** The answer is streamed on the server, and the poll shows its
+parts as they arrive:
+
+```json
+{ "status": "pending", "started_at": "...",
+  "progress": { "stage": "answering", "found": { "kind": "trip_request", "trips": 1,
+                                                 "route": { "from": "Marina Bay Sands", "to": "Changi Airport T3" }, "client": "Apex Events" } } }
+```
+
+- `progress` is `null` until the job starts; `stage` = `reading` (Claude is reading, nothing written yet), `answering` (parts
+  found), `done`. `found` holds only parts that are complete; show a line per key and never invent one. Keys:
+  `trip_message` / `trip_fill` trip requests: `trips`, `route { from, to }` (first trip), `client` (as written);
+  `route_list` / `trip_fill` lists: `label`, `session` (`am` / `pm`), `school`, `students`; `trip_fill` also `kind`
+  (say "It is a school bus route list" / "a trip request" as soon as it is there); other kinds (log card, insurance,
+  rental agreement, …): the filled text fields as Claude wrote them (e.g. `plate`, `coe_expires_on`) and a count per list.
+  These are raw values for the panel: fill the form from `result` only.
+- **Stop:** `POST /document_reads/:id/cancel` → **200** the read with `status: "cancelled"` (only the user who started it; another
+  user gets 404). The server closes the Claude stream within about a second, so no more AI credit is used, and never writes a
+  result afterwards. A read that already ended is returned as it is (check `status`: an answer that comes after Stop is ignored
+  by the FE anyway). Cancelled reads still count towards the daily limit.
+- **Time limit:** 150 s from `POST` (queue time included). Then the read ends `failed` with `error`
+  "It took too long. Try again, or fill in the details yourself". A read whose job died is failed the same way by the next poll
+  (after 3 minutes) or a sweeper that runs every minute. Keep the FE's own 150 s limit as well.
+- A file Claude cannot read answers **422** at once, before any paid call, on field `file`: code `old_excel` ("The file AM13.xls is an
+  old Excel file. Save it as .xlsx or CSV, then try again") or `file_type` ("The file list.docx is not a PDF, Excel, photo or CSV
+  file. Add one of those, or paste the text"). Readable: PDF, photos (jpeg, png, gif, webp, heic), .xlsx, .csv, .txt.
 
 Limits (each read is a paid Claude call). Show the `error.message` as it comes:
 
@@ -246,15 +336,18 @@ Limits (each read is a paid Claude call). Show the `error.message` as it comes:
 | `log_card` | Edit Vehicle > Log Card |
 | `insurance` | Edit Vehicle > Insurance |
 | `maintenance_invoice` | Maintenance > Record the Work |
-| `route_list` | Trip form (School Run) > Import Route List |
-| `trip_message` | Trip form > Fill from Message (`input_text`) |
+| `trip_fill` | **New 25/12/2026 (V8-E1).** Fill with Convoy AI: New Trip, New Booking, a saved School Run's Update From a New Route List (text and / or file, works out trip request vs route list; [scheduler § 7.8](convoy-os/scheduler.md#78-fill-with-convoy-ai)) |
+| `route_list` | Trip form (School Run) > Import Route List (kept; **403** `route_list_import_off` when the company does not have Route List Import) |
+| `trip_message` | Trip form > Fill from Message (`input_text`; kept, `trip_fill` replaces it in the new forms) |
 | `school_calendar` | Set Up School Bus > Calendar > Upload a Calendar ([school-bus-setup § 11](convoy-os/school-bus-setup.md#11-set-up-school-bus)) |
 | `fuel_receipt` | Fuel > Drop a Receipt ([fleet § 8.3](convoy-os/fleet.md#83-reading-a-receipt)) |
 | `vehicle_loan_schedule` | Vehicle Financials > Upload the lender's schedule ([finance § 6](convoy-os/finance.md#6-vehicle-financials-purchase-and-loan)) |
 
 ```json
 { "data": { "id": 7, "kind": "log_card", "status": "done", "error": null, "result": { "plate": "PD3318K", "make": "Toyota" },
-            "file": { "url": "...", "name": "card.pdf" }, "created_at": "...", "finished_at": "..." } }
+            "progress": { "stage": "done", "found": { "plate": "PD3318K", "make": "Toyota" } }, "prefer": null, "context": null,
+            "source_name": "card.pdf", "file": { "url": "...", "name": "card.pdf" },
+            "created_at": "...", "started_at": "...", "finished_at": "...", "cancelled_at": null } }
 ```
 
 Only the user who started a read can see it. Without an Anthropic key on the server, reads end `failed` with

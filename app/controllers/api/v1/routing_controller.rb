@@ -1,5 +1,5 @@
 # School Bus › Route Plans: the engine's parameters (defaults from the routing service and the company's overrides),
-# Run Routing for a school's session (a background run: poll it), and a run's state.
+# Run Routing for a school's session (a background run: poll it), and a run's state (with its Undo step when done).
 module Api
   module V1
     class RoutingController < BaseController
@@ -33,8 +33,8 @@ module Api
         authorize Stop, :update?
         school = policy_scope(School).find(params[:school_id])
         session = params.require(:session)
-        raise ApplicationService::Error, "Pick AM, PM or ASA / CCA" unless SchoolPlan::SESSIONS.key?(session)
-        raise ApplicationService::Error, "Place the school on the map first (postal code)" unless school.lat
+        raise ApplicationService::Error.new("Pick AM, PM or ASA / CCA", field: :session) unless SchoolPlan::SESSIONS.key?(session)
+        raise ApplicationService::Error, "#{school.name} is not on the map yet. Add its postal code under the school's details" unless school.lat
 
         date = params[:date].present? ? Date.iso8601(params[:date]) : Date.current
         builder = Routing::Input.new(school, session, date, params: params.fetch(:params, {}).permit!.to_h)
@@ -44,7 +44,7 @@ module Api
         RoutingRunJob.perform_later(run.id)
         render json: { data: run_row(run) }, status: :accepted
       rescue Date::Error
-        raise ApplicationService::Error, "Date must look like 2026-11-02"
+        raise ApplicationService::Error.new("The date cannot be read. Enter it like 2026-11-02", field: :date)
       end
 
       # GET /routing_runs/:id
@@ -60,7 +60,8 @@ module Api
         { id: run.id, school_id: run.school_id, session: run.session, plan_date: run.plan_date, status: run.status, error: run.error,
           riders: run.input["groups"].sum { it["riders"].size }, stops: run.input["groups"].size,
           no_stop: Routing.rider_list(run.school, run.no_stop_rids), conflicts: Routing.rider_list(run.school, run.conflict_rids),
-          ms: run.ms, plan_id: run.plan&.id, created_at: run.created_at, finished_at: run.finished_at, progress: progress(run) }
+          ms: run.ms, plan_id: run.plan&.id, created_at: run.created_at, finished_at: run.finished_at, progress: progress(run),
+          step: SchoolPlanStep.find_by(routing_run_id: run.id)&.as_meta } # V8-F1: the Undo step of Run Routing / Route Again once done
       end
 
       # The loader: the service's live progress while running; when done, the route options checked.

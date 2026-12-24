@@ -9,10 +9,14 @@ module SchoolRuns
 
     # read: a done DocumentRead of kind route_list; joins: [bool per row] (row i joins the stop above); trip: when importing onto one
     def initialize(read:, joins: nil, trip: nil)
-      raise Error, "That read was not a route list" unless read.kind == "route_list"
-      raise Error, "The list is still being read" unless read.done?
+      raise Error.new("The list is still being read. Wait a moment and try again", field: :document_read_id) if read.pending?
 
-      @data = read.data
+      raise Error.new("That list was not read (#{read.status}). Add it again", field: :document_read_id) unless read.done?
+
+      # V8-E1: a route_list read, or a trip_fill read (Fill with Convoy AI) that found a route list.
+      @data = read.route_list_data
+      raise Error.new("That was not read as a route list. Add the route list", field: :document_read_id) if @data.nil?
+
       @rows = @data[:rows]
       @joins = joins
       @trip = trip
@@ -100,9 +104,9 @@ module SchoolRuns
       school = { name: @data[:school] || "School", address: @data[:school_address], time: am? ? @data[:arrive_by] : @data[:leave_by], rows: [] }
       ordered = am? ? stops + [ school ] : [ school ] + stops
       {
-        kind: "school_run", session: @data[:session], title: @trip&.title || [ @data[:school], @data[:label] ].compact.join(" ").presence,
+        kind: "school_run", direction: (@data[:session] == "pm" ? "home" : "to_school"), title: @trip&.title || [ @data[:school], @data[:label] ].compact.join(" ").presence,
         starts_on: @trip ? nil : @data[:start_date], days: @trip ? nil : WEEKDAYS, end_mode: @trip ? nil : "never",
-        notes: @data[:notes],
+        notes: @data[:notes], route_list_name: @trip ? nil : @read.source_name,
         stops_attributes: ordered.each_with_index.map do |s, i|
           {
             position: i, name: s[:name], use: use_at(i, ordered.size), address: s[:address], lat: s[:lat], lng: s[:lng],

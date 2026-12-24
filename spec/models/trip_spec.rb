@@ -57,7 +57,7 @@ RSpec.describe Trip, :tenant do
     no_drop = build(:trip)
     no_drop.stops = [ no_drop.stops.first ]
     expect(no_drop).not_to be_valid
-    expect(no_drop.errors[:base]).to include("Enter the drop-off point")
+    expect(no_drop.errors[:stops]).to include("Enter the drop-off: the last stop on the route is empty")
   end
 
   it "keeps changes to its stops in the trip's history" do

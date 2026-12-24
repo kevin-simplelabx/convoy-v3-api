@@ -10,11 +10,11 @@ module SchoolRiders
     end
 
     def call
-      raise Error, "Choose a CSV or XLSX file" unless @file.respond_to?(:path)
-      raise Error, "Pick the Effective From date" if @effective_from.nil?
+      raise Error.new("Choose a CSV or XLSX file", field: :file) unless @file.respond_to?(:path)
+      raise Error.new("Pick the Effective From date of the list", field: :effective_from) if @effective_from.nil?
 
       result = FileReader.call(@file.path, File.extname(@file.original_filename))
-      raise Error, result.errors.map { it[:message] }.join(". ") if result.rows.empty?
+      raise Error.new(result.errors.map { it[:message] }.join(". "), field: :file) if result.rows.empty?
 
       dataset = RiderDataset.transaction do
         set = @school.rider_datasets.create!(effective_from: @effective_from, file: @file, file_name: @file.original_filename,

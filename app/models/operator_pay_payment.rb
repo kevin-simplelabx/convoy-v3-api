@@ -32,7 +32,7 @@ class OperatorPayPayment < ApplicationRecord
   belongs_to :operator_pay_batch_operator
   belongs_to :recorded_by, class_name: "User", optional: true
 
-  validates :paid_on, presence: { message: "Pick the date paid" }
-  validates :amount, numericality: { greater_than: 0, message: "Enter the amount paid" }
+  validates :paid_on, presence: { message: "Pick the date the money was paid" }
+  validates :amount, numericality: { greater_than: 0, message: "Enter the amount paid, more than S$0" }
   validates :method, inclusion: { in: METHODS }
 end

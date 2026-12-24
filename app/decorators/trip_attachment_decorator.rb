@@ -1,2 +1,0 @@
-class TripAttachmentDecorator < ApplicationDecorator
-end

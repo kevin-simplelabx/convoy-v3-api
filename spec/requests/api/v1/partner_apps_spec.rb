@@ -13,7 +13,7 @@ RSpec.describe "Partner Apps" do
     expect(json[:data]).to include(name: "Eastern Driver", android_package: "sg.eastern.driver", ios_app_id: "1590012345", active: true)
     id = json.dig(:data, :id)
     post api_v1_partner_apps_path, params: { partner_app: { name: "eastern driver", android_package: "x.y.z" } }, as: :json
-    expect(json.dig(:error, :details, :name)).to eq([ "Name is already on the list" ])
+    expect(json.dig(:error, :details, :name)).to eq([ "eastern driver is already a partner app. Use it, or enter a different name" ])
     post api_v1_partner_apps_path, params: { partner_app: { name: "No store" } }, as: :json
     expect(json.dig(:error, :details, :base)).to eq([ "Enter the Android package id or the Apple App Store id" ])
     post api_v1_partner_apps_path, params: { partner_app: { name: "Bad", android_package: "nodots" } }, as: :json
@@ -62,7 +62,7 @@ RSpec.describe "Partner Apps" do
       expect([ json.dig(:data, :partner_app_id), json.dig(:data, :partner_app) ]).to eq([ nil, nil ])
       post api_v1_trips_path, params: { trip: trip(require_contractor_app: true, partner_app_id: off.id) }, as: :json
       expect(response).to have_http_status(:unprocessable_content)
-      expect(json.dig(:error, :details, :partner_app)).to eq([ "Partner app is switched off" ])
+      expect(json.dig(:error, :details, :partner_app)).to eq([ "Old App is switched off. Pick another app, or turn it on in Partner Apps" ])
     end
 
     it "does not delete an app a trip uses, and lets it go once that trip is deleted" do

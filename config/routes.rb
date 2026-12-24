@@ -146,6 +146,11 @@ Rails.application.routes.draw do
             post :standby_arrive
             post :standby_leave
             post :standby_skip
+            # V8-R1: one set of actions for every leg before / after the stops ({ leg, client_id, at }; leg_board { boarded })
+            post :leg_arrive
+            post :leg_leave
+            post :leg_skip
+            post :leg_board
             patch :route
             post :geofence
             post :disposal_start
@@ -315,6 +320,9 @@ Rails.application.routes.draw do
         post "bookings/estimate", to: "bookings#estimate", as: :booking_estimate
         get "bookings/points", to: "booking_points#index", as: :booking_points
         post "bookings/points", to: "booking_points#create"
+        # Add a Booking by its Booking ID (V8-B3)
+        get "bookings/link/preview", to: "booking_links#preview", as: :booking_link_preview
+        post "bookings/link", to: "booking_links#create", as: :booking_link
         resources :bookings, only: %i[index show create], constraints: { id: /\d+/ } do
           member do
             post :accept_changes, to: "booking_actions#accept_changes"
@@ -337,6 +345,10 @@ Rails.application.routes.draw do
 
       # Convoy Admin
       resources :message_terms, only: %i[index create update destroy]
+      # V8-C4: the built-in MOE School Calendar's days and terms (every company reads them)
+      scope "admin/calendars/moe", as: :admin_moe_calendar do
+        resources :days, controller: :moe_calendar_days, only: %i[index create update destroy]
+      end
       resources :regions, only: %i[index update], param: :code
       # Convoy Admin > Sign-ups > Drivers (V5-A4)
       resources :driver_accounts, only: %i[index show update destroy] do
@@ -386,7 +398,7 @@ Rails.application.routes.draw do
       delete "dashboard/roles/:role", to: "dashboard#reset_role", as: nil
 
       # School Bus
-      resources :schools, only: %i[index show create] do
+      resources :schools, only: %i[index show create destroy] do
         get :setup_defaults, on: :collection, to: "school_setup_wizards#defaults"
         post :wizard, on: :collection, to: "school_setup_wizards#create"
         resource :wizard, controller: :school_setup_wizards, only: %i[show update] do
@@ -565,6 +577,8 @@ Rails.application.routes.draw do
           get :estimate
           post :adopt
           post :cancel_adoption
+          post :undo # V8-F1 { step }
+          post :redo
         end
       end
       resources :stop_photo_requests, only: %i[index create destroy] do
@@ -687,6 +701,7 @@ Rails.application.routes.draw do
       get "geo/postal/:code", to: "geo#postal", as: :geo_postal
       get "geo/search", to: "geo#search", as: :geo_search
       get "geo/reverse", to: "geo#reverse", as: :geo_reverse
+      post "roads/estimate", to: "roads#estimate", as: :roads_estimate # V8-C3
       scope "live_map", controller: :live_map, as: :live_map do
         get "/", action: :index
         get "vehicles/:id", action: :vehicle, as: :vehicle
@@ -836,7 +851,9 @@ Rails.application.routes.draw do
         end
       end
       get "downloads/:token", to: "downloads#show", as: :download
-      resources :document_reads, only: %i[create show]
+      resources :document_reads, only: %i[create show] do
+        post :cancel, on: :member # V8-E2 Stop
+      end
 
       # Calendars
       resources :public_holidays, only: %i[index create update destroy] do
@@ -914,7 +931,14 @@ Rails.application.routes.draw do
         get :assign_preview, on: :collection
         patch :assign_vehicle, on: :member
       end
-      resources :attendants, only: %i[index create update destroy]
+      # Bus Attendants + Managed Bus Attendants (?kind=); files nric | licence | other, a 5-minute link per file (V8-D1)
+      resources :attendants, only: %i[index show create update destroy] do
+        member do
+          post :files, action: :add_file
+          delete "files/:file_id", action: :remove_file, as: :file
+          post "files/:file_id/link", action: :file_link, as: :file_link
+        end
+      end
 
       # Fuel & Energy
       # new: the blank form (API mode leaves :new out of resources unless named)
@@ -1065,6 +1089,12 @@ Rails.application.routes.draw do
         get "booking_forms/:slug", to: "booking_forms#show", as: :booking_page
         post "booking_forms/:slug/estimate", to: "booking_forms#estimate", as: :booking_page_estimate
         post "booking_forms/:slug/requests", to: "booking_forms#requests", as: :booking_page_requests
+        # Public booking link (V8-B2): the booker's page (Booking ID) and the passengers' view-only page
+        get "bookings/:code", to: "booking_links#show", as: :booking_link
+        post "bookings/:code/cancel", to: "booking_links#cancel", as: :booking_link_cancel
+        post "bookings/:code/accept", to: "booking_links#accept", as: :booking_link_accept
+        get "view/:view_code", to: "booking_links#view", as: :booking_view_link
+        post "view/:view_code/:step", to: "booking_links#view_only", as: :booking_view_link_step, constraints: { step: /cancel|accept/ }
       end
       # What's new for the Driver app (driver) and the Convoy App (consumer), no sign-in
       get "apps/:app/releases", to: "public/app_releases#index", as: :app_store_releases

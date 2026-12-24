@@ -14,7 +14,7 @@ RSpec.describe "HR pay schemes" do
 
   it "saves a scheme with bands and tiers, and keeps one default" do
     save(pay_rate_plan_id: nil)
-    expect(json.dig(:error, :details, :rate_plan)).to eq([ "Rate plan must be picked" ])
+    expect(json.dig(:error, :details, :rate_plan)).to eq([ "Pick the rate plan this pay scheme takes its rates from" ])
 
     save(basic_salary: 500, basic_covers_daily_trips: true, basic_covered_daily_trips: 1, has_guarantee: true, guaranteed_amount: 2200,
          on_top_ph: true, shift_working_days: %w[mon sat xx], shift_start_time: "07:30",
@@ -35,14 +35,14 @@ RSpec.describe "HR pay schemes" do
     expect(json[:data].to_h { |s| [ s[:id], s[:is_default] ] }).to eq(first => false, second => true)
 
     delete api_v1_pay_scheme_path(second)
-    expect(json.dig(:error, :message)).to eq("Make another scheme the default first")
+    expect(json.dig(:error, :message)).to eq("Monthly is the default pay scheme. Make another scheme the default first, then delete this one")
     delete api_v1_pay_scheme_path(first)
     expect(response).to have_http_status(:no_content)
     delete api_v1_pay_scheme_path(second)
-    expect(json.dig(:error, :message)).to eq("Keep at least one pay scheme")
+    expect(json.dig(:error, :message)).to eq("Monthly is the only pay scheme, so it cannot be deleted. Add another scheme first")
 
     delete api_v1_pay_rate_plan_path(plan)
-    expect(json.dig(:error, :message)).to eq("Used by Monthly. Pick another rate plan there first")
+    expect(json.dig(:error, :message)).to eq("Standard is used by Monthly, so it cannot be deleted. Pick another rate plan for them first")
   end
 
   it "refuses to save a locked scheme" do

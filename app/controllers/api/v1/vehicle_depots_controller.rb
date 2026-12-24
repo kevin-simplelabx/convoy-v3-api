@@ -34,7 +34,7 @@ module Api
       def date
         params[:date].present? ? Date.iso8601(params[:date]) : Date.current
       rescue Date::Error
-        raise ApplicationService::Error, "date must be like 2026-12-15"
+        raise ApplicationService::Error.new("Enter the date like 2026-12-15", field: :date)
       end
 
       def home(on)

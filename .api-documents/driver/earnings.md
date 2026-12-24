@@ -94,7 +94,8 @@ previous; the right arrow is grey on the first item). It goes back to the driver
 **Trips this month** — `days`, newest first, runs up to today (upcoming runs are not listed): header `date` + `total`;
 each run `start_time`, `title`, sub "#{trip_label} · trip value {trip_value}" (or "{hours} hours" for runs paid by the
 hour), right side by `status`: `completed` → `amount` (can be `0.0` when the run is included in basic pay), `on_hold` →
-"On hold" (orange), `missed` → "Missed" (red, no amount), `after` → "Assigned After Start" (grey, no amount), `cancelled` → "Cancelled" (grey), `running` → "In progress".
+"On hold" (orange), `missed` → "Missed" (red, no amount), `after` → "Assigned After Start" (grey, no amount), `cancelled` → "Cancelled" (grey), `running` → "In progress" (you pressed Start), `not_started` → "Not Started" (orange, no
+amount; V8-A2: the start time passed and you have not pressed Start).
 
 Footer (app text): "Worked out from your company's pay rules. Your company confirms the month after it ends; the
 confirmed amount is what you are paid. Questions about pay go to your company."

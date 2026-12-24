@@ -19,7 +19,7 @@ module Api
         trip = authorize school_run(params[:trip_id]), :update?
         review = SchoolRuns::RouteListReview.call(read:, joins:, trip:)
         SchoolRuns::ApplyRouteList.call(trip:, review:, apply_from: Date.parse(params.require(:apply_from)), user: current_user,
-                                        file_name: read.file&.file&.filename)
+                                        file_name: read.source_name)
         render_data Trip.includes(*Trip::FULL_INCLUDES).find(trip.id), TripBlueprint, view: :full
       end
 

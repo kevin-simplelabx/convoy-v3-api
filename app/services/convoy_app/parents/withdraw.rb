@@ -11,11 +11,11 @@ module ConvoyApp
       end
 
       def call
-        raise Error, "Only a bus service application can be withdrawn here" unless @req.kind == "new"
+        raise Error.new("Only a bus service application can be withdrawn here. Call the transport company to change this request", code: "not_withdrawable") unless @req.kind == "new"
 
         @req.with_lock do
           # Checked on the row as it is now: a first invoice paid meanwhile made it Active.
-          raise Error, "This request can no longer be withdrawn" unless ALLOWED.include?(@req.live_status)
+          raise Error.new("This request can no longer be withdrawn. Call the transport company if you need a change", code: "not_withdrawable") unless ALLOWED.include?(@req.live_status)
 
           @req.update!(status: "Withdrawn")
           @req.log!("Withdrawn by the parent (#{@account.display_name})", by: "Parent")

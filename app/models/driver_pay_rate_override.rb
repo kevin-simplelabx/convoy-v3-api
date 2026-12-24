@@ -47,10 +47,10 @@ class DriverPayRateOverride < ApplicationRecord
   normalizes :note, with: ->(v) { v.to_s.strip.presence }
   normalizes :reason, with: ->(v) { v.to_s.strip.presence }
 
-  validates :mode, inclusion: { in: MODES, message: "must be as or min" }
-  validates :reason, inclusion: { in: REASONS.keys, message: "must be one of #{REASONS.keys.join(', ')}" }, allow_nil: true
-  validates :reason, presence: { message: "must be picked so others know why the driver has this rate" }, unless: :legacy_without_reason?
-  validates :note, presence: { message: "is needed for Other" }, if: -> { reason == "other" }
+  validates :mode, inclusion: { in: MODES, message: "Pick how the rate applies: as it is or as a minimum" }
+  validates :reason, inclusion: { in: REASONS.keys, message: "Pick the reason from the list: #{REASONS.keys.join(', ')}" }, allow_nil: true
+  validates :reason, presence: { message: "Pick why this driver has a different rate, so others can see the reason" }, unless: :legacy_without_reason?
+  validates :note, presence: { message: "Write the note. The reason is Other, so say what it is" }, if: -> { reason == "other" }
   validates :note, length: { maximum: 500 }
 
   def at_least? = mode == "min"

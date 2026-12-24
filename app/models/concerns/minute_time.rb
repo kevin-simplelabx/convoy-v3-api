@@ -16,7 +16,7 @@ module MinuteTime
       end
 
       validate do
-        Array(@minute_time_errors).uniq.each { |col| errors.add(col, "must be a time like 07:30") }
+        Array(@minute_time_errors).uniq.each { |col| errors.add(col, :invalid, message: "Enter the #{self.class.human_attribute_name(col).downcase_first} as a time like 07:30") }
       end
     end
   end

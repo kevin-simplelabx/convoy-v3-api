@@ -9,7 +9,7 @@ RSpec.describe DriverApp::Runs, ".requires" do
   def requires(trip) = within_tenant(company) { described_class.requires(Struct.new(:trip, :date, :school_route).new(trip, date, nil)) }
 
   it "counts a School Run without a name list and asks for names once it has one" do
-    trip = within_tenant(company) { create(:trip, kind: :school_run, session: :am) }
+    trip = within_tenant(company) { create(:trip, kind: :school_run, direction: "to_school") }
     expect(requires(trip)).to eq("count")
     within_tenant(company) { trip.stops.first.students.create!(name: "Tan Wei") }
     expect(requires(trip)).to eq("attendance")

@@ -15,7 +15,7 @@ module Plans
 
     # entries: [{ stop_point_id, riders: [rid] }] in travel order; vias: [[[lat, lng], …] per leg]
     def set_stops(route, entries, vias: nil, type: nil)
-      raise ApplicationService::Error, "A route needs at least one stop with riders" if entries.empty?
+      raise ApplicationService::Error.new("A route needs at least one stop with riders. Add a stop", field: :stops) if entries.empty?
 
       stops = engine_stops(entries)
       SchoolPlan.transaction do
@@ -39,7 +39,7 @@ module Plans
 
     def change_type(route, type)
       stops = route.engine_route&.dig("stops") || []
-      raise ApplicationService::Error, "Add stops to the route first" if stops.empty?
+      raise ApplicationService::Error.new("Add stops to the route first", field: :stops) if stops.empty?
 
       SchoolPlan.transaction do
         retime(route, stops.map(&:symbolize_keys), vias: route.vias, type:)
@@ -154,9 +154,9 @@ module Plans
       points = StopPoint.where(id: entries.map { it[:stop_point_id] }, stop: Stop.visible_to(@school)).includes(:stop).index_by(&:id)
       known = SchoolRider.where(school: @school, rid: entries.flat_map { Array(it[:riders]) }).pluck(:rid).to_set
       entries.map do |e|
-        p = points[e[:stop_point_id].to_i] or raise ApplicationService::Error, "Pick stops from the Stop Library"
+        p = points[e[:stop_point_id].to_i] or raise ApplicationService::Error.new("That stop is not in the Stop Library. Pick stops from the Stop Library", field: "stops[#{entries.index(e)}].stop_point_id")
         rids = Array(e[:riders]).map(&:to_s)
-        raise ApplicationService::Error, "#{p.pudo_code}: pick riders of this school" unless rids.all? { known.include?(it) }
+        raise ApplicationService::Error.new("#{p.pudo_code}: some riders are not riders of this school. Pick the riders again", field: "stops[#{entries.index(e)}].riders") unless rids.all? { known.include?(it) }
 
         { uid: p.stop_id.to_s, stopId: p.stop.code, name: p.stop.name, pid: p.id.to_s, sfx: p.suffix, ll: [ p.lat.to_f, p.lng.to_f ], n: rids.size, riders: rids }
       end

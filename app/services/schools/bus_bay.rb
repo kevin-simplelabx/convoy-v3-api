@@ -10,7 +10,7 @@ module Schools
     def self.app_card(school)
       bay = school.bus_bay
       { name: bay&.name.presence || SchoolBusBay.placeholder(school), where_to_wait: bay&.where_to_wait, street_view_url: bay&.street_view_url,
-        photos: (bay&.photos || []).map { |p| p.decorate.file_info(:photo, versions: [ :thumb ]) } }
+        photos: (bay&.photos || []).map { it.decorate.photo_info } }
     end
 
     def initialize(school:, actor:)
@@ -25,13 +25,13 @@ module Schools
     end
 
     def add_photo(file)
-      raise ApplicationService::Error.new("Choose a photo", details: { photo: [ "is missing" ] }) if file.blank?
+      raise ApplicationService::Error.new("Choose a photo of the bus bay", details: { photo: [ "is missing" ] }, field: :photo) if file.blank?
 
       bay = row
       bay.with_lock do
-        raise ApplicationService::Error.new("Up to #{SchoolBusBay::MAX_PHOTOS} photos", details: { photo: [ "limit reached" ] }) if bay.photos.count >= SchoolBusBay::MAX_PHOTOS
+        raise ApplicationService::Error.new("The bus bay already has #{SchoolBusBay::MAX_PHOTOS} photos, the most allowed. Remove one first", details: { photo: [ "limit reached" ] }, field: :photo) if bay.photos.count >= SchoolBusBay::MAX_PHOTOS
 
-        bay.photos.create!(photo: file, position: (bay.photos.maximum(:position) || -1) + 1)
+        bay.photos.create!(file:, position: (bay.photos.maximum(:position) || -1) + 1)
         bay.update!(updated_by: @actor, updated_at: Time.current)
       end
       bay.reload

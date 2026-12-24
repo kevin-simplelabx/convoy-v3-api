@@ -19,15 +19,15 @@ module DriverAccounts
     private
 
     def suspend
-      raise Error.new("#{label} is already suspended", code: "already_suspended") if @account.suspended?
-      raise Error.new("Give a reason", code: "reason_required", details: { reason: [ "can't be empty" ] }) if @reason.blank?
+      raise Error.new("#{label} is already suspended, so there is nothing to do. Reload the page", code: "already_suspended") if @account.suspended?
+      raise Error.new("Give a reason for suspending #{label}", code: "reason_required", field: :reason, details: { reason: [ "can't be empty" ] }) if @reason.blank?
 
       @account.update!(suspended_at: Time.current, suspended_reason: @reason, suspended_by: @by)
       DriverApp::SignOutOthers.call(account: @account)
     end
 
     def lift
-      raise Error.new("#{label} is not suspended", code: "not_suspended") unless @account.suspended?
+      raise Error.new("#{label} is not suspended, so there is nothing to lift. Reload the page", code: "not_suspended") unless @account.suspended?
 
       @account.update!(suspended_at: nil, suspended_reason: nil, suspended_by: nil)
     end

@@ -49,7 +49,7 @@ class AppSignInCode < ApplicationRecord
   # hour (OtpLimits). Returns the record.
   def self.issue!(target, purpose:, account: nil, ip: nil)
     if OtpLimits.on? && where(target:, created_at: 1.hour.ago..).count >= PER_HOUR
-      raise ApplicationService::Error, "Too many codes asked for. Try again in an hour"
+      raise ApplicationService::Error.new("Too many codes were asked for. Wait an hour, then ask for a new code", code: "too_many_codes")
     end
 
     email = target.include?("@")
@@ -67,8 +67,8 @@ class AppSignInCode < ApplicationRecord
   # Checks the latest usable code of the target (for this purpose / account); raises the message the screen shows.
   def self.check!(target, code, purpose:, account: nil)
     record = usable.where(target:, purpose:, app_account_id: account&.id).order(created_at: :desc).first
-    raise ApplicationService::Error, "That code has expired. Send a new one" unless record
-    raise ApplicationService::Error.new("That code is not right. Try again", details: { code: [ "is not right" ] }) unless record.check!(code)
+    raise ApplicationService::Error.new("That code has expired. Ask for a new code", code: "code_expired", field: :code) unless record
+    raise ApplicationService::Error.new("That code is not right. Check the code you were sent and enter it again", code: "code_wrong", field: :code, details: { code: [ "is not right" ] }) unless record.check!(code)
 
     record
   end

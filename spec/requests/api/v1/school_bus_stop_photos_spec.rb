@@ -27,7 +27,7 @@ RSpec.describe "School Bus stop photo requests" do
     req = json[:data]
     expect(req).to include(pudo_code: "BDSZ03-0001A", audience: "parents", max_submissions: 12, status: "open", live: 0)
     post api_v1_stop_photo_requests_path, params: { stop_point_id: f[:a].id, audience: "driver" }
-    expect(json.dig(:error, :message)).to eq("BDSZ03-0001A already has an open photo request")
+    expect(json.dig(:error, :message)).to eq("BDSZ03-0001A already has an open photo request. Close it before asking again")
 
     subs = within_tenant(company) do
       r = StopPhotoRequest.find(req[:id])
@@ -79,7 +79,7 @@ RSpec.describe "School Bus stop photo requests" do
     id = json.dig(:data, :id)
     photo = -> { fixture_file_upload("photo.png", "image/png") }
     post submissions_api_v1_stop_photo_request_path(id), params: { photos: [ photo.() ], submitted_by_name: "", role: "driver" }
-    expect(json.dig(:error, :message)).to eq("Enter who sent it")
+    expect(json.dig(:error, :message)).to eq("Enter who sent the photos")
     post submissions_api_v1_stop_photo_request_path(id), params: { photos: [ photo.(), photo.(), photo.() ], submitted_by_name: "Kumar", role: "driver",
                                                                    street_view_url: "https://maps.app.goo.gl/x" }
     expect(response).to have_http_status(:created)
@@ -90,9 +90,9 @@ RSpec.describe "School Bus stop photo requests" do
     get api_v1_stop_photo_requests_path, params: { status: "review" }
     expect(json[:data].map { it[:id] }).to eq([ id ])
     post reopen_api_v1_stop_photo_request_path(id)
-    expect(json.dig(:error, :message)).to eq("Already at the max photos. Raise the max or decline some first")
+    expect(json.dig(:error, :message)).to eq("This request already has 2 photos, its maximum. Raise the maximum or decline some first")
     post submissions_api_v1_stop_photo_request_path(id), params: { photos: [ photo.() ], submitted_by_name: "Kumar", role: "driver" }
-    expect(json.dig(:error, :message)).to eq("This request is closed")
+    expect(json.dig(:error, :message)).to eq("This photo request is closed. Ask for photos again")
   end
 
   it "opens automatic requests for points with no photo and removes unanswered ones when turned off" do

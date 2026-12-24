@@ -34,5 +34,6 @@ class ClientBillFund < ApplicationRecord
 
   normalizes :name, with: ->(v) { v.to_s.squish }
 
-  validates :name, presence: true, uniqueness: { scope: :client_id, case_sensitive: false, conditions: -> { kept } }
+  validates :name, presence: true, uniqueness: { scope: :client_id, case_sensitive: false, conditions: -> { kept },
+                                                 message: "%{value} is already a fund of this client. Enter a different name" }
 end

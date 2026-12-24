@@ -26,8 +26,8 @@ module Occurrences
       OccurrencePassenger.transaction do
         @marks.each do |m|
           key = m[:key].to_s
-          raise Error.new("#{key} is not on this trip", code: "not_on_trip", details: { key: }) unless names.key?(key)
-          raise Error, "Mark boarded, alighted, not_boarded, not_boarding or expected" unless STATES.include?(m[:state].to_s)
+          raise Error.new("#{key} is not on this trip. Reload the passenger list", code: "not_on_trip", details: { key: }) unless names.key?(key)
+          raise Error.new("Mark each passenger Boarded, Alighted, Not Boarded, Not Boarding or Expected", field: :state) unless STATES.include?(m[:state].to_s)
 
           mark(rows[key] || @occ.passenger_marks.build(company_id: @occ.company_id, passenger_key: key), m, names[key])
         end

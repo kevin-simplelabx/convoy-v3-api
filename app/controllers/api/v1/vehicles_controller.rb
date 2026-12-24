@@ -21,7 +21,7 @@ module Api
       def create
         vehicle = authorize Vehicle.new(vehicle_params)
         if operator_vehicle? && vehicle.operator_id.blank?
-          raise ApplicationService::Error.new("Pick the operator this bus belongs to", details: { operator_id: [ "Pick the operator this bus belongs to" ] })
+          raise ApplicationService::Error.new("Pick the operator this bus belongs to", field: :operator_id, details: { operator_id: [ "Pick the operator this bus belongs to" ] })
         end
 
         save_with_rental vehicle

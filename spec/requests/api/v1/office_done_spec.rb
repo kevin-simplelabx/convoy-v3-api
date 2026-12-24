@@ -71,7 +71,7 @@ RSpec.describe "Completed switch by the office" do
   it "refuses other runs, a repeat, a confirmed pay month and a stale version" do
     upcoming = make_run(start: 900)
     switch(upcoming, true)
-    expect(json.dig(:error, :message)).to include("Only a Missed or Assigned After Start run")
+    expect(json.dig(:error, :message)).to include("Only a Missed, Not Started or Assigned After Start run")
     switch(upcoming, false)
     expect(response).to have_http_status(:unprocessable_content)
 
@@ -81,7 +81,7 @@ RSpec.describe "Completed switch by the office" do
 
     switch(occ, true)
     switch(occ, true)
-    expect(json.dig(:error, :message)).to eq("This run is already marked Completed")
+    expect(json.dig(:error, :message)).to eq("This run is already marked Completed. Reload the Scheduler to see it")
 
     within_tenant(company) { DriverPayMonth.create!(company_id: company.id, driver: eric, month: day.beginning_of_month, total: 0, trips: 0, runs_count: 0, confirmed_by: user, confirmed_at: Time.current) }
     switch(occ, false)
@@ -103,7 +103,7 @@ RSpec.describe "Completed switch by the office" do
     occ = missed_run
     switch(occ, true)
     patch cancel_api_v1_occurrence_path(occ), as: :json
-    expect(reload(occ)).to have_attributes(status: "cancelled", completed_via: nil, ended_at: nil, ended_by_id: nil)
+    expect(reload(occ)).to have_attributes(status: "cancelled", completed_via: nil, ended_at: nil, ended_by: nil)
   end
 
   it "needs the Scheduler permission, never Convoy Admin" do

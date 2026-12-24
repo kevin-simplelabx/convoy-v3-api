@@ -10,7 +10,7 @@ module Auth
 
     def call
       user = User.reset_password_by_token(reset_password_token: @token, password: @password, password_confirmation: @password_confirmation)
-      raise Error, "This link has expired or was already used. Ask for a new one" if user.errors.include?(:reset_password_token)
+      raise Error.new("This link has expired or was already used. Go back to Forgot Password and ask for a new link", code: "link_expired", field: :token) if user.errors.include?(:reset_password_token)
       raise ActiveRecord::RecordInvalid, user if user.errors.any?
 
       user.allowlisted_jwts.destroy_all

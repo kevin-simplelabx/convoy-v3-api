@@ -44,7 +44,7 @@ RSpec.describe "Staff Access" do
 
     it "checks the form as the HTML does" do
       [ [ { domain: "google" }, "Enter the email domain, for example google.com" ],
-        [ { domain: "gmail.com", contact_email: "a@gmail.com" }, "Personal email providers cannot be a company domain" ],
+        [ { domain: "gmail.com", contact_email: "a@gmail.com" }, "Domain gmail.com is a personal email provider, not a company domain. Enter the company's own domain" ],
         [ { contact_name: " " }, "Enter the contact person at the client who confirms it" ],
         [ { contact_email: "grace@gmail.com" }, "The contact must have an email at google.com, so only someone inside the company can confirm" ],
         [ { contact_email: "grace@mail.google.com" }, "The contact must have an email at google.com, so only someone inside the company can confirm" ] ].each do |attrs, message|
@@ -59,7 +59,7 @@ RSpec.describe "Staff Access" do
       add
       dbs = within_tenant(company) { create(:client, name: "DBS Bank") }
       add(dbs)
-      expect(json.dig(:error, :message)).to eq("google.com is already on a client of yours")
+      expect(json.dig(:error, :message)).to eq("google.com is already on a client of yours. Enter a different domain, or remove it from that client first")
 
       ClientEmailDomain.sole.update!(status: "declined")
       add(dbs)
@@ -68,20 +68,20 @@ RSpec.describe "Staff Access" do
       other = create(:company, name: "Island Coaches")
       within_tenant(other) { create(:client_email_domain, :live, client: create(:client), domain: "google.com") }
       add(domain: "google.com", contact_email: "x@google.com")
-      expect(json.dig(:error, :message)).to eq("google.com is already on a client of yours") # still SimpleDrive's own dbs row
+      expect(json.dig(:error, :message)).to eq("google.com is already on a client of yours. Enter a different domain, or remove it from that client first") # still SimpleDrive's own dbs row
       expect(ClientEmailDomain.where(domain: "google.com").count).to eq(3)
     end
 
     it "is only for company clients of a company with Corporate Shuttle" do
       person = within_tenant(company) { create(:client, name: "Tan", kind: "individual", phone: "+6591234567") }
       add(person)
-      expect(json.dig(:error, :message)).to eq("Staff Access is only for company clients")
+      expect(json.dig(:error, :message)).to eq("Tan is not a company client. Staff Access is only for company clients")
       get api_v1_client_email_domains_path(person)
       expect(json[:meta]).to eq(available: false, reason: "not_company_client")
 
       company.update!(corporate_shuttle_enabled: false)
       add
-      expect(json.dig(:error, :message)).to eq("Corporate Shuttle is not enabled for this company")
+      expect(json.dig(:error, :message)).to eq("Corporate Shuttle is not switched on for your company, so Staff Access is not available. Ask Convoy to switch it on")
       get api_v1_client_email_domains_path(google)
       expect(json[:meta]).to eq(available: false, reason: "corporate_shuttle_off")
     end
@@ -100,7 +100,7 @@ RSpec.describe "Staff Access" do
       expect(response.body).to include("This link no longer works")
       post fresh, params: { answer: "confirm" }
       post resend_api_v1_client_email_domain_path(google, id)
-      expect(json.dig(:error, :message)).to eq("Only a domain waiting for the client to confirm can be sent again")
+      expect(json.dig(:error, :message)).to eq("This domain is not waiting for the client to confirm, so there is nothing to send again. Reload the page")
     end
 
     it "Remove deletes the row (audit kept); other companies' rows are not reachable" do
@@ -203,9 +203,9 @@ RSpec.describe "Staff Access" do
       patch approve_api_v1_staff_access_request_path(waiting)
       expect(json[:data]).to include(status: "live", decided_by: "Kevin (Convoy)", reason: nil, can_decide: false)
       patch decline_api_v1_staff_access_request_path(waiting)
-      expect(json.dig(:error, :message)).to eq("Only a domain the client confirmed can be declined")
+      expect(json.dig(:error, :message)).to eq("This domain is not confirmed by the client yet, so it cannot be declined. Wait for the client to confirm it")
       patch approve_api_v1_staff_access_request_path(sent)
-      expect(json.dig(:error, :message)).to eq("Only a domain the client confirmed can be approved")
+      expect(json.dig(:error, :message)).to eq("This domain is not confirmed by the client yet, so it cannot be approved. Wait for the client to confirm it")
 
       waiting.reload.update!(status: "confirmed")
       patch decline_api_v1_staff_access_request_path(waiting)

@@ -113,12 +113,12 @@ class AppIdentity < ApplicationRecord
 
   def value_format
     if mobile?
-      errors.add(:value, "is not a valid mobile number") unless self.class.valid_mobile?(value)
-      errors.add(:tag, "of a mobile is always personal") if work?
+      errors.add(:value, "Enter a valid mobile number") unless self.class.valid_mobile?(value)
+      errors.add(:tag, "A mobile number is always personal") if work?
     elsif !self.class.valid_email?(value)
-      errors.add(:value, "is not a valid email")
+      errors.add(:value, "Enter a valid email address")
     elsif work? && ConvoyApp.free_mail?(domain)
-      errors.add(:value, "is a personal provider and can't be a work email")
+      errors.add(:value, "A personal email provider can't be used as a work email. Add it as your personal email instead")
     end
   end
 end

@@ -3,7 +3,21 @@ class BookingMailerPreview < ActionMailer::Preview
   def update_confirmed
     SeededPreview.with do
       booking = Booking.where(source: "portal").first!
-      BookingMailer.update(booking, booking.trips.first, "confirmed", "mo@google.com", "Mei Lin Ong")
+      BookingMailer.update(booking, booking.trips.to_a, "confirmed", "mo@google.com", "Mei Lin Ong")
+    end
+  end
+
+  def update_declined
+    SeededPreview.with do
+      booking = Booking.where(source: "portal").first!
+      BookingMailer.update(booking, [ booking.trips.first ], "declined", "mo@google.com", "Mei Lin Ong", reason: "No bus is free at that time")
+    end
+  end
+
+  def bus_details
+    SeededPreview.with do
+      run = TripOccurrence.joins(:trip).where.not(trips: { booking_trip_id: nil }).where.not(vehicle_id: nil).first!
+      BookingMailer.bus_details(run, "lena.tan@example.com", "Lena Tan")
     end
   end
 

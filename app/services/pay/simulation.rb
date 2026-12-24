@@ -66,7 +66,7 @@ module Pay
         end
       end
     rescue ArgumentError, Date::Error
-      raise ApplicationService::Error, "Check the dates and times of the jobs"
+      raise ApplicationService::Error.new("A job has a date or time that cannot be read. Enter dates like 2026-12-31 and times like 07:30", field: :jobs)
     end
 
     def route_trips

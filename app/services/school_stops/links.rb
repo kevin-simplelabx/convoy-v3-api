@@ -6,7 +6,7 @@ module SchoolStops
     module_function
 
     def link(school, point, rids: [], postals: [], user: nil)
-      raise ApplicationService::Error, "Pick riders or postal codes" if rids.empty? && postals.empty?
+      raise ApplicationService::Error.new("Tick riders or enter postal codes to link", field: :rids) if rids.empty? && postals.empty?
 
       RiderPointLink.transaction do
         targets = rids.map { { rid: it } } + postals.map { { postal: it } }

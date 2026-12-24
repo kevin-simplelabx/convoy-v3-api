@@ -19,7 +19,7 @@ module BusRequests
         @req.update!(status: "Stopped", reason: "Service stops from the move date")
         @req.log!("Service stops from #{Company.date_text(@req.effective_on)}", by: @user)
         PlanSync.call(@req, user: @user)
-      else raise Error, "Pick keep or stop"
+      else raise Error.new("Pick keep the old arrangement or stop the service", field: :choice)
       end
       @req
     end

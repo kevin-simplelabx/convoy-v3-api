@@ -22,15 +22,15 @@ module ConvoyApp
           raise ActiveRecord::RecordNotFound if dirs.empty?
 
           direction = @direction.presence ? @direction.to_i : dirs.first
-          raise ApplicationService::Error, "This route has no #{DIRECTIONS[direction].to_s.downcase} direction" unless dirs.include?(direction)
+          raise ApplicationService::Error.new("This route has no #{DIRECTIONS[direction].to_s.downcase} direction", field: :direction, code: "not_in_list") unless dirs.include?(direction)
 
           last = today + SCHEDULE_DAYS
           first_of = today.beginning_of_month
           date = @date.present? ? parse(@date) : today
-          raise ApplicationService::Error, "Pick a day from today to #{last}" unless date.between?(today, last)
+          raise ApplicationService::Error.new("Pick a day from today to #{last}", field: :date, code: "out_of_range") unless date.between?(today, last)
 
-          month = @month.present? ? parse("#{@month}-01").beginning_of_month : date.beginning_of_month
-          raise ApplicationService::Error, "Pick a month from #{first_of.strftime('%Y-%m')} to #{last.strftime('%Y-%m')}" unless month.between?(first_of, last.beginning_of_month)
+          month = @month.present? ? parse("#{@month}-01", :month).beginning_of_month : date.beginning_of_month
+          raise ApplicationService::Error.new("Pick a month from #{first_of.strftime('%Y-%m')} to #{last.strftime('%Y-%m')}", field: :month, code: "out_of_range") unless month.between?(first_of, last.beginning_of_month)
 
           days = Days.new(trip, month, [ month.end_of_month, today ].max)
           usual = UsualOf.for(@account, @employer.client)
@@ -44,17 +44,17 @@ module ConvoyApp
 
       private
 
-      def parse(text)
+      def parse(text, field = :date)
         Date.iso8601(text.to_s)
       rescue Date::Error
-        raise ApplicationService::Error, "That is not a date"
+        raise ApplicationService::Error.new("That is not a date. Send it as YYYY-MM-DD, like 2026-12-28", field: field)
       end
 
       def month_days(days, month, today, last)
         (month..month.end_of_month).map do |d|
           day = days.day(d)
           { date: d, weekday: d.wday, state: day.state, reason: day.reason, changes: day.changes, past: d < today, beyond: d > last,
-            shifts: day.shifts.map { { direction: it[:direction], minutes: it[:minutes] } } }
+            shifts: day.shifts.map { { direction: it[:direction], minutes: it[:minutes] } }, time_changes: day.time_changes }
         end
       end
 
@@ -62,14 +62,15 @@ module ConvoyApp
         day = days.day(date)
         stops = trip.stops_in(direction)
         header = stops.map { { stop_id: it.id, name: it.name_in(direction) } }
-        return { day: { state: day.state, reason: day.reason }, stops: header, timings: [] } if day.state == "no_service"
+        return { day: { state: day.state, reason: day.reason, time_changes: [], your_run: nil }, stops: header, timings: [] } if day.state == "no_service"
 
         timings = Timings.new(trip, date, days:, now: @now).list(direction).map do |t|
           lead = t.occurrences.find { !it.cancelled? } || t.occurrences.first
-          { run_id: t.run.id, time: lead.start_time_hm, state: t.state, usual: usual.run?(t.run), change: t.change,
-            times: Occurrences::Stops.planned(lead).map { it[:planned_time] } }
+          start = days.usual_start(lead)
+          { run_id: t.run.id, time: lead.start_time_hm, usual_time: Clock.hm(start), shift_minutes: lead.start_time - start, state: t.state,
+            usual: usual.run?(t.run), change: t.change, times: Occurrences::Stops.planned(lead).map { it[:planned_time] } }
         end
-        { day: { state: day.state, reason: day.reason }, stops: header, timings: }
+        { day: RoutePage.day_json(day, trip, usual).slice(:state, :reason, :time_changes, :your_run), stops: header, timings: }
       end
     end
   end

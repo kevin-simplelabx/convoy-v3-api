@@ -2,7 +2,8 @@
 # for an earlier month, the statement (the same data as HR > Earnings > Export Statement; the app prints it).
 # Issue reasons are the office's notes and are not sent: a held run is only "on_hold".
 class DriverEarningBlueprint < Blueprinter::Base
-  RUN_STATUSES = { "completed" => "completed", "issue" => "on_hold", "after" => "after", "missed" => "missed", "cancelled" => "cancelled", "running" => "running" }.freeze
+  RUN_STATUSES = { "completed" => "completed", "issue" => "on_hold", "after" => "after", "missed" => "missed", "cancelled" => "cancelled", "running" => "running",
+                   "not_started" => "not_started" }.freeze
 
   field :state
   field :scope

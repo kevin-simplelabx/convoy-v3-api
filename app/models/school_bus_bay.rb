@@ -35,14 +35,14 @@ class SchoolBusBay < ApplicationRecord
 
   belongs_to :school, inverse_of: :bus_bay
   belongs_to :updated_by, class_name: "User", optional: true
-  has_many :photos, -> { order(:position, :id) }, class_name: "SchoolBusBayPhoto", dependent: :destroy, inverse_of: :bus_bay
+  has_attachments :photos, role: "photo", profile: :bus_bay
 
   normalizes :name, :street_view_url, with: ->(v) { v.to_s.squish.presence }
   normalizes :where_to_wait, with: ->(v) { v.to_s.strip.presence }
 
   validates :name, length: { maximum: 120 }
   validates :where_to_wait, length: { maximum: 1000 }
-  validates :street_view_url, length: { maximum: 2000 }, format: { with: %r{\Ahttps?://\S+\z}i, message: "must be a web link (https://…)" }, allow_nil: true
+  validates :street_view_url, length: { maximum: 2000 }, format: { with: %r{\Ahttps?://\S+\z}i, message: "Enter the Street View link as a web link (https://…)" }, allow_nil: true
 
   # The name shown when none is saved: "[School] bus bay".
   def self.placeholder(school) = "#{school.name} bus bay"

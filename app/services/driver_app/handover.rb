@@ -21,7 +21,7 @@ module DriverApp
 
     def call
       client_id = @params[:client_id].to_s.downcase
-      raise Error.new("Send a client_id (UUID)", details: { client_id: [ "must be a UUID" ] }) unless client_id.match?(Drive::UUID)
+      raise Error.new("The app did not send a valid action id. Close the app, open it again and try again", code: "invalid", field: :client_id, details: { client_id: [ "must be a UUID" ] }) unless client_id.match?(Drive::UUID)
 
       done = VehicleHandover.find_by(driver_account_id: @account.id, client_id:)
       return [ done, true ] if done
@@ -29,8 +29,9 @@ module DriverApp
       vehicle, schedule = vehicle!
       photos = @params[:photos] || {}
       missing = VehicleHandover::SIDES.reject { photos[it.to_sym].present? }
-      raise Error.new("Take all 6 photos", code: "photos_needed", details: { missing: }) if missing.any?
-      raise Error.new("Tick the declaration", code: "declaration_needed") unless ActiveModel::Type::Boolean.new.cast(@params[:declaration])
+      raise Error.new("Take all 6 photos of the bus. #{missing.map { it.to_s.humanize.downcase }.to_sentence.upcase_first} #{missing.one? ? 'is' : 'are'} still missing", code: "photos_needed",
+                      details: { missing: }, fields: missing.map { { field: "photos[#{it}]", code: "required", message: "Take the #{it.to_s.humanize.downcase} photo of the bus" } }) if missing.any?
+      raise Error.new("Tick the declaration to confirm the bus is as shown in the photos", code: "declaration_needed", field: :declaration) unless ActiveModel::Type::Boolean.new.cast(@params[:declaration])
 
       highlights = self.highlights
 
@@ -48,7 +49,7 @@ module DriverApp
       end
       [ handover, false ]
     rescue ArgumentError
-      raise Error.new("at must be an ISO 8601 time", details: { at: [ "is not a time" ] })
+      raise Error.new("The time the app sent is not valid. Update the app and try again", code: "invalid", field: :at, details: { at: [ "is not a time" ] })
     end
 
     private
@@ -60,7 +61,7 @@ module DriverApp
       return [ current[:vehicle], current[:schedule] ] if current && current[:vehicle].id == id
 
       switch = Vehicles.switches(@member).find { it[:vehicle].id == id }
-      raise Error.new("This bus is not yours today", code: "not_your_bus") unless switch
+      raise Error.new("This bus is not yours today. Pick the bus you are driving", code: "not_your_bus", field: :vehicle_id) unless switch
 
       [ switch[:vehicle], switch[:schedule] ]
     end
@@ -75,8 +76,8 @@ module DriverApp
       list = list.sort_by { |k, _| k.to_s.to_i }.map(&:last) if list.is_a?(Hash)
       list = Array(list)
       max = VehicleHandover::MAX_HIGHLIGHTS
-      raise Error.new("Add #{max} highlight photos at most", details: { highlights: [ "too many (#{max} at most)" ] }) if list.size > max
-      raise Error.new("Each highlight needs a photo", details: { highlights: [ "photo is missing" ] }) if list.any? { it.is_a?(Hash) ? it[:photo].blank? : true }
+      raise Error.new("Add #{max} highlight photos at most", field_code: "too_long", field: :highlights, details: { highlights: [ "too many (#{max} at most)" ] }) if list.size > max
+      raise Error.new("Each highlight needs a photo. Add a photo or remove the highlight", field_code: "required", field: :highlights, details: { highlights: [ "photo is missing" ] }) if list.any? { it.is_a?(Hash) ? it[:photo].blank? : true }
 
       list
     end

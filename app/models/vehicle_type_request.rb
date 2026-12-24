@@ -70,6 +70,6 @@ class VehicleTypeRequest < ApplicationRecord
   private
 
   def not_listed
-    errors.add(:name, "#{name} #{seats} seats is already listed. Turn it on above") if name.present? && VehicleType.matching(name, seats)
+    errors.add(:name, :listed, message: "#{name.upcase_first} #{seats} seats is already listed. Turn it on above") if name.present? && VehicleType.matching(name, seats)
   end
 end

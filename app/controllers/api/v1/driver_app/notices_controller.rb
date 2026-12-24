@@ -15,7 +15,7 @@ module Api
 
         # POST /driver/notices/:id/acknowledge
         def acknowledge
-          raise ApplicationService::Error, "This notice needs no acknowledgement" unless notice.ack?
+          raise ApplicationService::Error.new("This notice does not need to be acknowledged", code: "no_ack_needed") unless notice.ack?
 
           now = Time.current
           recipient.update!(read_at: recipient.read_at || now, acknowledged_at: recipient.acknowledged_at || now)

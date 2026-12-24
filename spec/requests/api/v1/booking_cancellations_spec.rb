@@ -46,10 +46,10 @@ RSpec.describe "Booking cancellations" do
     expect(json.dig(:data, :tiers)).to eq([ { when: "hours", hours: 48, fee: "pct", value: 50, text: "50%, less than 48 hours before" },
                                            { when: "day", hours: nil, fee: "pct", value: 100, text: "Full, on the day" } ])
 
-    { [ { when: "hours", fee: "pct", value: 50 } ] => "Enter the hours for each tier",
-      [ { when: "hours", hours: 24, fee: "pct", value: 120 } ] => "A percentage is 0 to 100",
-      [ { when: "day", fee: "pct", value: 50 }, { when: "day", fee: "amount", value: 80 } ] => "Only one On the Day tier",
-      [ { when: "hours", hours: 24, fee: "pct", value: 50 }, { when: "hours", hours: 24, fee: "amount", value: 10 } ] => "Two tiers have the same hours" }.each do |tiers, error|
+    { [ { when: "hours", fee: "pct", value: 50 } ] => "Tier 1: enter the hours, a whole number above 0",
+      [ { when: "hours", hours: 24, fee: "pct", value: 120 } ] => "Tier 1: enter a whole percentage from 0 to 100",
+      [ { when: "day", fee: "pct", value: 50 }, { when: "day", fee: "amount", value: 80 } ] => "There is more than one On the Day tier. Keep one",
+      [ { when: "hours", hours: 24, fee: "pct", value: 50 }, { when: "hours", hours: 24, fee: "amount", value: 10 } ] => "Two tiers say Under 24 hours. Change one of them" }.each do |tiers, error|
       put api_v1_cancellation_policy_path, params: { tiers: }, as: :json
       expect(json.dig(:error, :message)).to eq(error)
     end

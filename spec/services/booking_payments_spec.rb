@@ -5,11 +5,16 @@ require "rails_helper"
 RSpec.describe BookingPayments do
   let(:d) { ->(s) { Date.iso8601(s) } }
 
-  it "defaults When They Pay (company monthly, individual before) and works out due dates before the trip" do
-    expect([ described_class.timing_of(nil, individual: false), described_class.timing_of(nil, individual: true), described_class.timing_of("booking", individual: true),
-             described_class.due_before(d.("2027-01-01"), d.("2027-01-30")), described_class.due_before(d.("2027-01-01"), d.("2027-01-06")),
+  it "works out due dates before the trip" do
+    expect([ described_class.due_before(d.("2027-01-01"), d.("2027-01-30")), described_class.due_before(d.("2027-01-01"), d.("2027-01-06")),
              described_class.due_before(d.("2027-01-01"), d.("2027-01-03")) ])
-      .to eq([ "month", "before", "booking", d.("2027-01-08"), d.("2027-01-03"), d.("2027-01-01") ])
+      .to eq([ d.("2027-01-08"), d.("2027-01-03"), d.("2027-01-01") ])
+  end
+
+  it "words the Usual Pay Day (reference only)" do
+    expect([ described_class.pay_day_text(nil), described_class.pay_day_text(1), described_class.pay_day_text(15), described_class.pay_day_text(22), described_class.pay_day_text(31) ])
+      .to eq([ nil, "Usually pays on the 1st of the following month", "Usually pays on the 15th of the following month",
+               "Usually pays on the 22nd of the following month", "Usually pays on the last day of the following month" ])
   end
 
   it "labels each status: before the trip, after the trip, cancellations and app cards" do

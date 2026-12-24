@@ -125,9 +125,9 @@ RSpec.describe "Convoy App School Bus: Bus Not Required, calendar, contact, stop
       mark(%w[2026-11-03])
       expect(json.dig(:error, :message)).to eq("For today, call the bus attendant")
       mark(%w[2026-11-07])
-      expect(json.dig(:error, :message)).to eq("No bus on Sat 7 Nov")
+      expect(json.dig(:error, :message)).to eq("There is no bus on Sat 7 Nov. Pick a school day with a bus")
       mark(%w[2026-11-04 2026-11-09])
-      expect(json.dig(:error, :message)).to eq("No bus on Mon 9 Nov")
+      expect(json.dig(:error, :message)).to eq("There is no bus on Mon 9 Nov. Pick a school day with a bus")
       expect(absences).to be_empty # all or nothing
       mark(%w[2027-03-15])
       expect(json.dig(:error, :message)).to eq("Pick a day within the next 120 days")
@@ -208,7 +208,7 @@ RSpec.describe "Convoy App School Bus: Bus Not Required, calendar, contact, stop
 
       send_report = ->(**p) { post issues_api_v1_convoy_app_school_path, params: { dependant_id: ethan.id, trip: "am", category: "late", details: "Came 20 min late" }.merge(p), headers: app_as(rachel[1]) }
       send_report.(details: " ")
-      expect(json.dig(:error, :message)).to eq("Add a few details")
+      expect(json.dig(:error, :message)).to eq("Add a few details so the transport company knows what happened")
       send_report.(category: "")
       expect(json.dig(:error, :message)).to eq("Choose what happened")
       send_report.(dependant_id: kara.id)
@@ -256,7 +256,7 @@ RSpec.describe "Convoy App School Bus: Bus Not Required, calendar, contact, stop
       send_photos([])
       expect(json.dig(:error, :message)).to eq("Add at least one photo")
       send_photos([ photo ] * 4)
-      expect(json.dig(:error, :message)).to eq("Up to 3 photos")
+      expect(json.dig(:error, :message)).to eq("You can send up to 3 photos at a time. Remove some and send again")
       send_photos([ photo, photo ], arrows: [ { x: 0.5, y: 0.7 }, nil ].to_json, token: david[1])
       expect(response).to have_http_status(:created)
       expect(json.dig(:data, :message)).to eq("Thank you. 2 photos sent to SimpleDrive")
@@ -269,7 +269,7 @@ RSpec.describe "Convoy App School Bus: Bus Not Required, calendar, contact, stop
       expect(subs.second.annotations).to be_nil
 
       send_photos([ photo ])
-      expect(json.dig(:error, :message)).to eq("Your photos are waiting for SimpleDrive's check")
+      expect(json.dig(:error, :message)).to eq("Your photos are waiting for SimpleDrive's check. You can send more once they are checked")
 
       # After the company's check the Family may send again; the request's max closes it.
       within_tenant(company) do

@@ -2,8 +2,8 @@
 module Plans
   module_function
 
-  # "AM Plan 3": the next number among the school's plans of the session.
-  def next_name(school, session) = "#{SchoolPlan::SESSIONS[session]} Plan #{school.plans.where(session:).count + 1}"
+  # "AM Plan 3": the next number among the school's plans of the session (deleted ones too: Undo can bring them back).
+  def next_name(school, session) = "#{SchoolPlan::SESSIONS[session]} Plan #{school.all_plans.where(session:).count + 1}"
 
   # Route label of the n-th route of a session from the school's Route Labels.
   def label(school, session, n) = school.labels.find { it.session == session }.label(n)

@@ -10,7 +10,7 @@ module StaffAccess
 
     def call
       @row.with_lock do
-        raise Error, "Only a domain the client confirmed can be #{@approve ? 'approved' : 'declined'}" unless @row.confirmed?
+        raise Error.new("This domain is not confirmed by the client yet, so it cannot be #{@approve ? 'approved' : 'declined'}. Wait for the client to confirm it", code: "not_confirmed") unless @row.confirmed?
 
         @row.update!(status: @approve ? "live" : "declined", decided_at: Time.current, decided_by: @actor, decided_by_name: @actor.name,
                      reason: @approve ? nil : ClientEmailDomain::DECLINED_BY_CONVOY)

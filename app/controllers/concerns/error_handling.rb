@@ -1,4 +1,6 @@
-# Every error leaves the API as { error: { code, message, details } } with the matching HTTP status.
+# Every error leaves the API as { error: { code, message, details, fields } } with the matching HTTP status.
+# fields (V8-B7) = [{ field, code, message }], the params to mark red, first problem first; [] when no field is to blame.
+# message = the first field's message when there is one. details stays as it was (field => [full messages]).
 module ErrorHandling
   extend ActiveSupport::Concern
 
@@ -15,8 +17,9 @@ module ErrorHandling
     rescue_from Workspace::Held, with: ->(e) { render_error(:conflict, "#{e.by} is moving this trip right now", code: "held", details: { by: e.by }) }
     rescue_from ActionController::ParameterMissing, with: ->(e) { render_error(:bad_request, e.message) }
     rescue_from Pundit::NotAuthorizedError, with: :render_forbidden
-    rescue_from ApplicationService::Error, with: ->(e) { render_error(:unprocessable_content, e.message, code: e.code || "invalid", details: e.details) }
-    rescue_from ApplicationService::Forbidden, with: ->(e) { render_error(:forbidden, e.message, code: e.code, details: e.details) }
+    rescue_from ApplicationService::Error, with: ->(e) { render_error(:unprocessable_content, e.message, code: e.code || "invalid", details: e.details, fields: e.fields) }
+    rescue_from ApplicationService::Forbidden, with: ->(e) { render_error(:forbidden, e.message, code: e.code, details: e.details, fields: e.fields) }
+    rescue_from ApplicationService::Conflict, with: ->(e) { render_error(:conflict, e.message, code: e.code, details: e.details, fields: e.fields) }
     rescue_from ActsAsTenant::Errors::NoTenantSet, with: -> { render_error(:unprocessable_content, "Pick a company first") }
     rescue_from Routing::Client::Unavailable, with: :render_routing_unavailable
     rescue_from Geo::OneMap::Unavailable, with: :render_geo_unavailable
@@ -24,10 +27,9 @@ module ErrorHandling
 
   private
 
-  def render_error(status, message, details: nil, code: nil)
-    body = { code: code || Rack::Utils::SYMBOL_TO_STATUS_CODE.key(Rack::Utils.status_code(status)).to_s, message: }
-    body[:details] = details if details
-    render json: { error: body }, status:
+  def render_error(status, message, details: nil, code: nil, fields: nil)
+    code ||= Rack::Utils::SYMBOL_TO_STATUS_CODE.key(Rack::Utils.status_code(status))
+    render json: ApiError.body(code:, message:, details:, fields:), status:
   end
 
   # An old lock_version: when the last change was made by a person, details { by, at } name them ("Name just moved this trip").
@@ -37,9 +39,10 @@ module ErrorHandling
     render_error(:conflict, message, details: change)
   end
 
-  def render_invalid(record)
-    render_error(:unprocessable_content, record.errors.full_messages.to_sentence.presence || "Invalid",
-                 details: record.errors.to_hash(true), code: "invalid")
+  # A model that failed to save: message = its first problem, fields = one row per field (ErrorFields).
+  def render_invalid(record, prefix: nil)
+    error = ApiError.invalid(record, prefix:)
+    render_error(:unprocessable_content, error[:message], **error.except(:message))
   end
 
   # Safety net: a required column left empty that no validation caught (a multipart "" is nil) is a 422, not a 500.
@@ -48,7 +51,9 @@ module ErrorHandling
     column = exception.cause.try(:result)&.error_field(PG::Result::PG_DIAG_COLUMN_NAME)
     return render_error(:unprocessable_content, "Fill in the required fields", code: "invalid") unless column
 
-    render_error(:unprocessable_content, "#{column.humanize} can't be empty", code: "invalid", details: { column => [ "can't be empty" ] })
+    message = "Enter the #{column.humanize(capitalize: false)}"
+    render_error(:unprocessable_content, message, code: "invalid", details: { column => [ "can't be empty" ] },
+                                                  fields: [ { field: column, code: "required", message: } ])
   end
 
   def render_forbidden(exception)

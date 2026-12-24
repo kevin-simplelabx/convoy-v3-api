@@ -72,7 +72,7 @@ RSpec.describe "Fuel & Energy" do
 
   it "refuses a bus that is not your own and checks the amounts" do
     post api_v1_fuel_entries_path, params: { fuel_entry: { vehicle_id: f[:managed].id, kind: "diesel", date: "2026-11-01", quantity: 0, cost: 10 } }, as: :json
-    expect(json.dig(:error, :details)).to include(vehicle: [ "Vehicle must be one of your own buses" ], quantity: [ "Quantity must be greater than 0" ])
+    expect(json.dig(:error, :details)).to include(vehicle: [ a_string_ending_with("Fuel entries are for your own buses only") ], quantity: [ "Quantity must be greater than 0" ])
   end
 
   it "gives a blank form with the bus's last kind and odometer" do
@@ -107,7 +107,7 @@ RSpec.describe "Fuel & Energy" do
     expect(json[:data].size).to eq(9)
 
     put bulk_api_v1_fuel_companies_path, params: { companies: [ { name: "Shell", kind: "both" } ] }, as: :json
-    expect(json.dig(:error, :message)).to eq("Esso is used by 1 entry, so it can't be deleted")
+    expect(json.dig(:error, :message)).to eq("Esso is used by 1 entry, so it can't be deleted. Keep it in the list")
 
     put bulk_api_v1_fuel_companies_path, params: { companies: [ { id: f[:esso].id, name: "Esso Mobil" }, { name: "Cnergy", kind: "elec" } ] }, as: :json
     expect(json[:data].map { |c| c.slice(:name, :kind) }).to eq([ { name: "Esso Mobil", kind: "fuel" }, { name: "Cnergy", kind: "elec" } ])

@@ -28,9 +28,9 @@ RSpec.describe "Managed operators" do
     expect(json[:data]).to include(uen: "199801234D", paynow_uen: "199801234D", pays_by: { method: "PayNow UEN", to: "199801234D", warn: false })
 
     save(name: "Bad", uen: "12345")
-    expect(json.dig(:error, :details, :uen)).to eq([ "Uen looks wrong. Examples: 53012345A, 201912345K, T09LL1234A" ])
+    expect(json.dig(:error, :details, :uen)).to eq([ "The UEN looks wrong. Examples: 53012345A, 201912345K, T09LL1234A" ])
     save(name: "None")
-    expect(json.dig(:error, :details, :paynow_uen)).to eq([ "Paynow uen is needed, or pick Bank Transfer" ])
+    expect(json.dig(:error, :details, :paynow_uen)).to eq([ "Enter the PayNow UEN, or pick Bank Transfer" ])
   end
 
   it "works out the branch from the account number by the bank's rule" do
@@ -49,7 +49,7 @@ RSpec.describe "Managed operators" do
     expect(json[:data]).to include(branch_code: "011", bank_name: "Citibank")
 
     save(account_number: "123", id:)
-    expect(json.dig(:error, :details, :account_number)).to eq([ "Account number should be 6 to 14 digits" ])
+    expect(json.dig(:error, :details, :account_number)).to eq([ "The account number must be 6 to 14 digits. Check it and enter it again" ])
   end
 
   it "lists banks and the branch of an account as it is typed" do
@@ -84,6 +84,6 @@ RSpec.describe "Managed operators" do
     expect(json[:data].first).to include(name: "Hup Seng", routes_count: 1, vehicles_count: 1)
 
     delete api_v1_operator_path(hup)
-    expect(json.dig(:error, :message)).to eq("Remove the 1 vehicle of Hup Seng first")
+    expect(json.dig(:error, :message)).to eq("Remove the 1 vehicle of Hup Seng first, then delete the operator")
   end
 end

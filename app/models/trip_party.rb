@@ -71,7 +71,7 @@ class TripParty < ApplicationRecord
   private
 
   def client_managed
-    errors.add(:client, "#{client.name} is not in Managed Clients. Add it as a client first") unless client.managed?
+    errors.add(:client, "#{client.name} is not in Managed Clients. Add it as a client first, then pick it here") unless client.managed?
   end
 
   def end_customer_billable
@@ -79,10 +79,10 @@ class TripParty < ApplicationRecord
   end
 
   def end_customer_of_main_contractor
-    errors.add(:client, school? ? "#{client.name} is not one of this main contractor's schools" : "is not one of this client's customers") if client.main_contractor_id != trip&.client_id
+    errors.add(:client, school? ? "#{client.name} is not one of this main contractor's schools" : "#{client.name} is not one of this client's End Customers. Pick one from the list") if client.main_contractor_id != trip&.client_id
   end
 
   def calendar_ours
-    errors.add(:calendar, "is not one of your calendars") unless Calendar.exists?(id: calendar_id)
+    errors.add(:calendar, "That school calendar is not one of yours. Pick a calendar from the list") unless Calendar.exists?(id: calendar_id)
   end
 end

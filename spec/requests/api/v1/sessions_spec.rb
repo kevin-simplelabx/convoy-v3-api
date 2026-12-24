@@ -47,7 +47,7 @@ RSpec.describe "Session" do
   it "rejects a wrong password" do
     post api_v1_session_path, params: { email: user.email, password: "wrong" }, as: :json
     expect(response).to have_http_status(:unauthorized)
-    expect(json.dig(:error, :message)).to eq("Email or password is incorrect")
+    expect(json.dig(:error, :message)).to eq("Email or password is incorrect. Check them and try again")
   end
 
   it "rejects a suspended user" do

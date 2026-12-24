@@ -124,7 +124,7 @@ module Occurrences
       # route-list stops are matched to points by name, in order: the second stop of a name is the second point of it
       by_name = @points.reject { it[:waypoint] }.group_by { it[:name] }
       seen = Hash.new(0)
-      pm = @occ.trip.session == "pm"
+      pm = @occ.trip.heading_home?
       school = pm ? @points.first : @points.last
       list.flat_map do |stop|
         same = by_name[stop[:name]] || []

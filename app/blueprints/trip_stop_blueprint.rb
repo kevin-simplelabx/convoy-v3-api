@@ -1,5 +1,9 @@
 class TripStopBlueprint < ApplicationBlueprint
+  extend PlaceBlueprint
+
   fields :direction, :position, :name, :return_name, :use, :address, :lat, :lng, :driver_note, :rider_note, :street_view_url, :client_site_id
+  # V8-C1: the place picked (Reset Pin), address_by_hand, one note for driver and riders unless notes_split.
+  place_fields notes_split: true
   # Dry Run (V4-D1): a photo is asked at this stop; the trip stop it was copied from.
   fields :photo_asked, :source_stop_id
   # V7-R6: road pins to the next stop in this direction ([] = the router's road).
@@ -13,5 +17,5 @@ class TripStopBlueprint < ApplicationBlueprint
       st.slice(:id, :key, :position, :name, :class_name, :parent_name, :phone, :phone2, :phone2_name, :note).merge(school_client_id: st.school_client_id)
     end
   end
-  field(:photos) { |s| s.photos.map { |p| { id: p.id, position: p.position }.merge(p.decorate.file_info(:photo, versions: [ :thumb ])) } }
+  field(:photos) { |s| s.photos.map { |p| { id: p.id, position: p.position }.merge(p.decorate.photo_info) } }
 end

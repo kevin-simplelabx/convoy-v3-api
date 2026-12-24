@@ -1,6 +1,6 @@
 # Why a run's time was changed for one date (This Date Only, V5-A2): the office's note, who changed it last and when, and
 # up to 5 files. One row per run while its shift_minutes is not 0 (written only by Occurrences::Edit; Trips::MoveTime
-# deletes it with the shift). The usual time is the run's start_time - shift_minutes.
+# deletes it with the shift). The usual time is the run's usual_start_time (V8-R6).
 # == Schema Information
 #
 # Table name: occurrence_time_changes
@@ -38,7 +38,7 @@ class OccurrenceTimeChange < ApplicationRecord
   belongs_to :occurrence, class_name: "TripOccurrence", foreign_key: %i[occurrence_id occurrence_date], primary_key: %i[id date],
                           inverse_of: :time_change
   belongs_to :changed_by, class_name: "User", optional: true
-  has_many :files, -> { order(:id) }, class_name: "OccurrenceTimeChangeFile", inverse_of: :time_change, dependent: :destroy
+  has_attachments :files, profile: :time_change, limit: MAX_FILES, counter: :files_count, limit_message: "Up to #{MAX_FILES} files per time change"
 
   normalizes :note, with: ->(v) { v.strip.presence }
   validates :changed_at, presence: true

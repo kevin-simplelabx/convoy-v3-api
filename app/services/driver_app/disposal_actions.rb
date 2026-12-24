@@ -15,7 +15,7 @@ module DriverApp
     def disposal_start
       disposal_trip!
       started!
-      raise Error.new("The disposal has started", code: "started") if @occ.disposal
+      raise Error.new("The disposal has started already", code: "started") if @occ.disposal
 
       first = points.reject { it[:waypoint] }.first
       event = event_for(first)
@@ -32,13 +32,13 @@ module DriverApp
 
     def disposal_run_start
       disposal = open_disposal!
-      raise Error, "A run is on: end it first" if disposal.runs.any?(&:open?)
+      raise Error.new("A run is still on. End it before you start another", code: "run_open") if disposal.runs.any?(&:open?)
 
       disposal.runs.create!(started_at: @at, from_road: road(:from_road), from_lat: @params[:lat], from_lng: @params[:lng])
     end
 
     def disposal_run_end
-      run = open_disposal!.runs.find(&:open?) or raise Error, "No run is on"
+      run = open_disposal!.runs.find(&:open?) or raise Error.new("No run is on, so there is nothing to end. Start a run first", code: "no_run")
       run.update!(ended_at: @at, to_road: road(:to_road), to_lat: @params[:lat], to_lng: @params[:lng],
                   pax: @params.key?(:pax) ? count_param(:pax) : run.pax)
     end
@@ -47,12 +47,12 @@ module DriverApp
     def disposal_extend
       disposal = open_disposal!
       minutes = Integer(@params[:minutes].to_s, exception: false)
-      raise Error.new("Extend in steps of #{STEP} minutes", details: { minutes: [ "must be 0, 30, 60…" ] }) unless minutes && minutes >= 0 && (minutes % STEP).zero?
-      raise Error, "Add or remove time first" if minutes == disposal.extension_minutes
-      raise Error.new("Confirm that operations was told", code: "tell_operations") unless ActiveModel::Type::Boolean.new.cast(@params[:operations_told])
+      raise Error.new("Extend in steps of #{STEP} minutes (0, 30, 60 and so on)", code: "invalid", field: :minutes, details: { minutes: [ "must be 0, 30, 60…" ] }) unless minutes && minutes >= 0 && (minutes % STEP).zero?
+      raise Error.new("The extension is still #{disposal.extension_minutes} minutes. Add or remove time first", code: "no_change", field: :minutes) if minutes == disposal.extension_minutes
+      raise Error.new("Tell operations about the extension, then confirm that you did", code: "tell_operations", field: :operations_told) unless ActiveModel::Type::Boolean.new.cast(@params[:operations_told])
 
       name = @params[:signed_by].to_s.squish
-      raise Error.new("The client signs with their name", details: { signed_by: [ "can't be blank" ] }) if name.length < 2
+      raise Error.new("Ask the client to sign with their name", field_code: "required", field: :signed_by, details: { signed_by: [ "can't be blank" ] }) if name.length < 2
 
       disposal.extensions.create!(at: @at, from_minutes: disposal.extension_minutes, to_minutes: minutes, signed_by: name,
                                   signature: @params[:signature].presence, operations_told: true)
@@ -62,7 +62,7 @@ module DriverApp
     def disposal_end
       disposal = open_disposal!
       name = @params[:released_by].to_s.squish.presence
-      raise Error.new("A signature needs the name of who released the bus", details: { released_by: [ "can't be blank" ] }) if @params[:release_signature].present? && name.nil?
+      raise Error.new("Enter the name of who released the bus, because a signature was added", field_code: "required", field: :released_by, details: { released_by: [ "can't be blank" ] }) if @params[:release_signature].present? && name.nil?
 
       disposal.runs.select(&:open?).each { it.update!(ended_at: @at) }
       disposal.assign_attributes(ended_at: @at, end_odometer: odometer(:end_odometer), end_photo: @params[:end_photo].presence,
@@ -95,7 +95,7 @@ module DriverApp
 
     def odometer(key)
       value = Integer(@params[key].to_s.delete(",").presence || "", exception: false)
-      raise Error.new("Type the odometer reading", details: { key => [ "must be a whole number" ] }) unless value&.positive?
+      raise Error.new("Type the odometer reading as a whole number, like 123456", field_code: "required", field: key, details: { key => [ "must be a whole number" ] }) unless value&.positive?
 
       value
     end

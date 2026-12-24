@@ -16,8 +16,8 @@ module VehicleFinance
     end
 
     def call
-      raise Error, "Vehicle Financials are for own vehicles" unless @vehicle.own?
-      raise Error, "A rental bus has no purchase or loan. Its rent is the Rental line" if @vehicle.rented?
+      raise Error.new("#{@vehicle.plate} is not an own vehicle, so it has no Vehicle Financials. Only own vehicles have a purchase or loan", code: "not_own") unless @vehicle.own?
+      raise Error.new("#{@vehicle.plate} is a rental bus, so it has no purchase or loan. Enter its rent on the Rental line instead", code: "rented") if @vehicle.rented?
 
       fin = @vehicle.financial || @vehicle.build_financial(company_id: @vehicle.company_id)
       VehicleFinancial.transaction do
@@ -33,13 +33,13 @@ module VehicleFinance
     private
 
     def apply_reading(fin)
-      raise Error, "That read was for a #{@read.kind.humanize.downcase}" unless @read.kind == "vehicle_loan_schedule"
-      raise Error.new("The schedule could not be read. Remove the file or try another one", code: "read_failed") if @read.failed?
-      raise Error, "The schedule is still being read" unless @read.done?
+      raise Error.new("That file was read as a #{@read.kind.humanize.downcase}, not a loan schedule. Upload the loan schedule again", field: :document_read_id) unless @read.kind == "vehicle_loan_schedule"
+      raise Error.new("The loan schedule could not be read. Remove the file and upload another one, or type the loan in", code: "read_failed", field: :document_read_id) if @read.failed?
+      raise Error.new("The loan schedule is still being read. Wait a moment, then save again", code: "still_reading", field: :document_read_id) unless @read.done?
 
       r = (@read.result || {}).deep_symbolize_keys
       if r[:plate].present? && r[:plate] != @vehicle.plate.delete(" ") && !@use_anyway
-        raise Error, "This schedule is for #{r[:plate]}, not #{@vehicle.plate}. Use Anyway or Remove File first"
+        raise Error.new("This schedule is for #{r[:plate]}, not #{@vehicle.plate}. Use it anyway, or remove the file and upload the right one", code: "plate_mismatch", field: :document_read_id)
       end
 
       FIELDS.each { |k| fin[k] = r[k] if fin[k].blank? && r[k].present? }

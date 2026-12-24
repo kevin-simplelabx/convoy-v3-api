@@ -29,7 +29,7 @@ RSpec.describe "Convoy App rate limits" do
     ask_code("9199 9999")
     expect(response).to have_http_status(:too_many_requests)
     expect(response.headers["Retry-After"]).to eq("42")
-    expect(json[:error]).to eq(code: "too_many_requests", message: "Too many tries. Try again in 42 seconds", details: { retry_after: 42 })
+    expect(json[:error]).to eq(code: "too_many_requests", message: "Too many tries. Try again in 42 seconds", details: { retry_after: 42 }, fields: [])
     ask_code("9199 9999", ip: "10.0.0.2")
     expect(response).to have_http_status(:unprocessable_content)
     post code_api_v1_convoy_app_signup_path, params: { mobile: "9199 9999" }, as: :json, headers: { "REMOTE_ADDR" => "10.0.0.1" }
@@ -102,7 +102,7 @@ RSpec.describe "Convoy App rate limits" do
     5.times { |i| ask_code("9188 2045", ip: "10.0.5.#{i}") }
     ask_code("9188 2045", ip: "10.0.5.9")
     expect(response).to have_http_status(:unprocessable_content)
-    expect(json.dig(:error, :message)).to eq("Too many codes asked for. Try again in an hour")
+    expect(json.dig(:error, :message)).to eq("Too many codes were asked for. Wait an hour, then ask for a new code")
   end
 
   it "has no code limits when OTP_LIMITS_OFF=1 (staging)" do

@@ -53,7 +53,7 @@ module Api
         runs = @trip.runs.index_by(&:key)
         Array(keys).map do |key|
           run_key, slot = key.to_s.split("|")
-          raise ApplicationService::Error, "No run #{run_key}" unless run_key == "trip" || runs[run_key]
+          raise ApplicationService::Error.new("The trip has no run #{run_key}. Reload the trip and tick the runs again", field: :slots) unless run_key == "trip" || runs[run_key]
 
           [ run_key == "trip" ? nil : runs[run_key].id, slot.to_i ]
         end

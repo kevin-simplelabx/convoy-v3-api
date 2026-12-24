@@ -18,12 +18,12 @@ RSpec.describe "School Bus policy and payment methods" do
     expect(draft[:reminders].map { |r| [ r[:timing], r[:days] ] }).to eq([ [ "before", 7 ], [ "on", 0 ], [ "after", 3 ] ])
 
     post api_v1_school_policy_path(school), params: draft.merge(effective_on: "2026-11-01"), as: :json
-    expect(json.dig(:error, :message)).to eq("The effective date cannot be in the past")
+    expect(json.dig(:error, :message)).to eq("01/11/2026 is in the past. Pick today or a later date")
     post api_v1_school_policy_path(school), params: draft.merge(due_rule: "day", due_day: 30), as: :json
     expect(json.dig(:error, :message)).to eq("Pick a due day from 1 to 28")
     bad = draft[:reminders].map(&:dup).tap { |r| r[2][:whatsapp_body] = "" }
     post api_v1_school_policy_path(school), params: draft.merge(reminders: bad), as: :json
-    expect(json.dig(:error, :message)).to eq("3 days after due: pick a channel and fill in each message")
+    expect(json.dig(:error, :message)).to eq("3 days after due: pick a channel and fill in each of its messages")
 
     post api_v1_school_policy_path(school), params: draft, as: :json
     expect(response).to have_http_status(:created)
@@ -53,7 +53,7 @@ RSpec.describe "School Bus policy and payment methods" do
     put api_v1_school_payment_methods_path(school), params: { bank: { on: false }, paynow: { on: false }, card: { on: false } }, as: :json
     expect(json.dig(:error, :message)).to eq("Turn on at least one way to pay")
     put api_v1_school_payment_methods_path(school), params: { paynow: { on: true }, card: { on: true, fee_kind: "pct", fee: 12 } }, as: :json
-    expect(json.dig(:error, :message)).to eq("The admin fee for Card looks too high: use a percentage up to 10")
+    expect(json.dig(:error, :message)).to eq("The admin fee of 12% for Card is too high. Use a percentage up to 10")
     put api_v1_school_payment_methods_path(school), params: { paynow: { on: true } }, as: :json
     expect(json.dig(:error, :message)).to start_with("PayNow needs the company's PayNow UEN")
 

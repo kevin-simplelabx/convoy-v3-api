@@ -32,7 +32,7 @@ class PayRatePeriod < ApplicationRecord
   normalizes :days, with: ->(v) { DAYS & Array(v).map(&:to_s) }
 
   validates :name, presence: true
-  validates :days, presence: { message: "must be picked" }
+  validates :days, presence: { message: "Pick the days for this period. It needs at least one day" }
 
   def takes_priority = id.present? && plan.priority_period_id == id
   alias_method :takes_priority?, :takes_priority

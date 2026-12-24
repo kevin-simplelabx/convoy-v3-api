@@ -1,7 +1,7 @@
 # Booking payments (V3 F2, decided 08/12/2026; prototype logic/bkpay.js): when a client pays and the payment status of a
 # booking, the same in Convoy OS, the Client Portal and the Convoy App. Pure rules here (no database); the facts come from
 # BookingPayments::Loader (invoices, payments, credit notes, cancellations) and the views from BookingPayments::View.
-# When They Pay (clients.payment_timing, copied onto each new booking with the Payment Terms):
+# When They Pay (clients.payment_timing, always one of these three, copied onto each new booking with the Payment Terms):
 #   month   = after the trip, monthly: the month's trips on the month-end invoice, due by the Payment Terms
 #   booking = after the trip, per booking: one invoice once the booking's trips are done (Invoice Booking), due by the terms
 #   before  = before the trip: invoiced once the booking is confirmed, due 7 days after the invoice and no later than 3 days
@@ -29,16 +29,21 @@ module BookingPayments
 
   module_function
 
-  # A client's setting: its own, else before the trip for individuals and monthly for the others.
-  def timing_of(timing, individual:) = TIMINGS.key?(timing) ? timing : (individual ? "before" : "month")
-
   def label(timing) = TIMINGS.fetch(timing, TIMINGS["month"])
 
-  # A client's When They Pay (Billing Details, Managed Clients Payment card): set = chosen in Billing Details (else the
-  # default for its kind).
+  # A client's When They Pay (Billing Details, Managed Clients Payment card). pay_day / pay_day_text = the Usual Pay Day of a
+  # monthly client (reference only: never a due date, a reminder or a status).
   def client_card(client)
-    timing = client.payment_timing_now
-    { timing:, timing_label: label(timing), set: client.payment_timing.present?, terms_days: client.terms_days, text: text(timing, client.terms_days) }
+    timing = client.payment_timing
+    { timing:, timing_label: label(timing), terms_days: client.terms_days, text: text(timing, client.terms_days),
+      pay_day: client.pay_day, pay_day_text: client.pay_day_text }
+  end
+
+  # "Usually pays on the 15th of the following month" / "…on the last day of the following month"; nil when no day.
+  def pay_day_text(day)
+    return nil if day.blank?
+
+    "Usually pays on #{day.to_i >= 31 ? 'the last day' : "the #{day.to_i.ordinalize}"} of the following month"
   end
 
   # One line for the booking / Billing Details: "Before the trip: due 7 days after the invoice, no later than 3 days before

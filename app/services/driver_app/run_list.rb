@@ -25,12 +25,18 @@ module DriverApp
         assigned_at: (occ.driver_assigned_at if mine), assigned_after_start: Runs.assigned_after_start?(occ, @member),
         started_at: occ.started_at, ended_at: occ.finished_at, office_done: office_done(occ), gps_off_at: occ.gps_off_at, early_min: occ.early_min, late_min: occ.late_min, driver_end: driver_end(occ),
         points_count: points.size, first_point: points.first&.dig(:name), last_point: points.last&.dig(:name),
-        standby: Runs.standby(occ, points: planned), expected_pax: expected(occ), requires: Runs.requires(occ), contractor: Runs.contractor(occ), partner_app: Runs.partner_app(occ), vehicle: vehicle && { id: vehicle.id, plate: vehicle.plate },
-        replaced_by: (status == "replaced" ? replaced_by(occ) : nil), dry_run: DryRun.info(occ), time_change: Runs.time_change(occ)
+        standby: Runs.standby(occ, points: planned), **legs(occ, planned), attendant_line: Runs.attendant_line(occ, points: planned),
+        start_opens_at: Runs.start_opens_at(occ, points: planned), expected_pax: expected(occ), requires: Runs.requires(occ), contractor: Runs.contractor(occ), partner_app: Runs.partner_app(occ), vehicle: vehicle && { id: vehicle.id, plate: vehicle.plate },
+        replaced_by: (status == "replaced" ? replaced_by(occ) : nil), dry_run: DryRun.info(occ), time_change: Runs.time_change(occ),
+        # V8-A3: the cancelled card and the back-on line ({ at, by }; null otherwise).
+        cancelled: (Runs.cancel_info(occ, :cancelled) if status == "cancelled"), back: (Runs.cancel_info(occ, :back) unless occ.cancelled?)
       }
     end
 
     private
+
+    # V8-R1: legs_before / legs_after (standby and the bus attendant; Runs.legs).
+    def legs(occ, planned, detail: false) = Runs.legs(occ, points: planned, detail:).then { { legs_before: it[:before], legs_after: it[:after] } }
 
     def with_school(occ, points)
       return points unless occ.school_route

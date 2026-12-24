@@ -17,7 +17,7 @@ module ConvoyApp
 
       def call
         unless ChildSkipRequest::REASONS.key?(@reason)
-          raise Error.new("Choose a reason", details: { reason: [ "is not one of #{ChildSkipRequest::REASONS.keys.join(', ')}" ] })
+          raise Error.new("Choose a reason", field_code: "not_in_list", field: :reason, details: { reason: [ "is not one of #{ChildSkipRequest::REASONS.keys.join(', ')}" ] })
         end
 
         Child.with_ride(@child) do |ride, company|

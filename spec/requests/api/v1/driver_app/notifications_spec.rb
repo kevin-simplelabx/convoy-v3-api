@@ -55,8 +55,8 @@ RSpec.describe "Driver app notifications" do
     kumar = driver_token("91234567")
     expect(lines(kumar).first(4)).to eq([
       [ "vehicle_assigned", "From 06:30 tomorrow. Take it over before your first trip: walk around it, check it and take the photos the app asks for." ],
-      [ "run_changed", "Google Shuttle today, 08:30 is back on." ],
-      [ "run_cancelled", "Google Shuttle today, 08:30 was cancelled." ],
+      [ "trip.restored", "Google Shuttle today, 08:30 is back on." ],
+      [ "trip.cancelled", "Google Shuttle today, 08:30 was cancelled." ],
       [ "time_changed", "Google Shuttle now starts at 08:30 instead of 08:00." ] # This Date Only (V5-A2)
     ])
     expect(lines(kumar)).to include([ "run_unassigned", "Google Shuttle on tomorrow, 08:00 is now driven by another driver." ])
@@ -101,11 +101,11 @@ RSpec.describe "Driver app notifications" do
 
     # Today: cancelled, then back on and taken by a replacement (Replaced) — Trip Details still opens.
     within_tenant(company) { Occurrences::Edit.new(TripOccurrence.find_by!(id: today), admin).cancel! }
-    expect(open.call.select { it[1] == today }).to eq([ [ "run_cancelled", today, true ], [ "run_assigned", today, true ] ])
+    expect(open.call.select { it[1] == today }).to eq([ [ "trip.cancelled", today, true ], [ "run_assigned", today, true ] ])
     within_tenant(company) { Occurrences::Edit.new(TripOccurrence.find_by!(id: today), admin).restore! }
     as_admin.call
     post api_v1_replacements_path, params: { occurrence_id: today, replacement: { kind: "crew", vehicle_id: f[:b].id } }, as: :json
-    expect(open.call.select { it[1] == today }.first(2)).to eq([ [ "run_unassigned", today, true ], [ "run_changed", today, true ] ])
+    expect(open.call.select { it[1] == today }.first(2)).to eq([ [ "run_unassigned", today, true ], [ "trip.restored", today, true ] ])
 
     # The assignment is taken back: tomorrow's run is Kumar's again, so its old lines open again.
     as_admin.call
@@ -181,7 +181,7 @@ RSpec.describe "Driver app notifications" do
     get api_v1_driver_app_notice_path(view.id), headers: as(kumar)
     expect(json[:data]).to include(kind: "view", link: { url: "https://simpledrive.sg/depot", label: "Depot map (PDF)" }, needs_ack: false, read_at: be_present)
     post acknowledge_api_v1_driver_app_notice_path(view.id), headers: as(kumar)
-    expect(json.dig(:error, :message)).to eq("This notice needs no acknowledgement")
+    expect(json.dig(:error, :message)).to eq("This notice does not need to be acknowledged")
 
     get api_v1_driver_app_notice_path(ack.id), headers: as(kumar)
     expect(json[:data]).to include(needs_ack: true, acknowledged_at: nil, from_name: "SimpleDrive Operations")

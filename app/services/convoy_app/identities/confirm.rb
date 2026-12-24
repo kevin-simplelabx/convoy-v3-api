@@ -27,7 +27,7 @@ module ConvoyApp
           end
         elsif password.present?
           unless account.password_set? && account.valid_password?(password.to_s)
-            raise ApplicationService::Error.new("Wrong password", code: "wrong_password", details: { password: [ "is wrong" ] })
+            raise ApplicationService::Error.new("Wrong password. Check it and try again", code: "wrong_password", field: :password, details: { password: [ "is wrong" ] })
           end
         elsif code.present?
           AppSignInCode.check!(identity.value, code, purpose: :confirm, account:)

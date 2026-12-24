@@ -12,7 +12,7 @@ module OperatorDrivers
     end
 
     def call
-      raise Error, "Pick a driver or a bus" if @driver.nil? && @vehicle.nil?
+      raise Error.new("Pick a driver or a bus", field: :driver_id) if @driver.nil? && @vehicle.nil?
       return take_off(@vehicle.operator_driver, nil) if @driver.nil?
       return take_off(@driver, @driver.vehicle) if @vehicle.nil?
 
@@ -37,9 +37,11 @@ module OperatorDrivers
     end
 
     def check!
-      raise Error, "#{@vehicle.plate} is not a bus of #{@driver.operator.name}" if @vehicle.operator_id != @driver.operator_id
-      raise Error, "#{@driver.name} has not accepted the invite yet" unless @driver.active?
-      raise Error, "#{@driver.name} #{AssignableDriverValidator::MESSAGE}" if @driver.account_suspended?
+      if @vehicle.operator_id != @driver.operator_id
+        raise Error.new("#{@vehicle.plate} is not a bus of #{@driver.operator.name}. Pick one of their buses", field: :vehicle_id)
+      end
+      raise Error.new("#{@driver.name} has not accepted the invite yet. Pick another driver", field: :driver_id) unless @driver.active?
+      raise Error.new("#{@driver.name} #{AssignableDriverValidator::MESSAGE}. Pick another driver", field: :driver_id) if @driver.account_suspended?
     end
 
     def result(effects, swap, changed, driver_id = nil, vehicle_id = nil)

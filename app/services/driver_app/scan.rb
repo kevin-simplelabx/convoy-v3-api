@@ -33,8 +33,8 @@ module DriverApp
     end
 
     def call
-      raise Error.new("Only School Bus trips have boarding passes", code: "no_passes") unless @occ.school_route
-      raise Error.new("Send mode board or alight", details: { mode: [ "is not board or alight" ] }) unless MODES.include?(@mode)
+      raise Error.new("Only School Bus trips have boarding passes. This trip has none to scan", code: "no_passes") unless @occ.school_route
+      raise Error.new("The app did not say whether the child boards or gets off. Update the app and try again", field_code: "not_in_list", field: :mode, details: { mode: [ "is not board or alight" ] }) unless MODES.include?(@mode)
 
       @points = Occurrences::Stops.detailed(@occ)
       here = point!
@@ -68,12 +68,12 @@ module DriverApp
         found = @points.find { it[:position] == Integer(@position, exception: false) }
         return found[:position] if found
 
-        raise Error.new("Unknown point #{@position}", details: { position: [ "is not a point of this trip" ] })
+        raise Error.new("Point #{@position} is not on this trip. Pick one of its stops", field_code: "not_in_list", field: :position, details: { position: [ "is not a point of this trip" ] })
       end
       open = @occ.stop_events.find { it.arrived_at && !it.departed_at && !it.skipped }
       return open.position if open
 
-      raise Error.new("Send the point (position) of the scan", details: { position: [ "is missing" ] })
+      raise Error.new("Arrive at a stop first, then scan the pass", field_code: "required", field: :position, details: { position: [ "is missing" ] })
     end
 
     # The child's row on this run's list, through the Family rider of the pass's child at this run's school.

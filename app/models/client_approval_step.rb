@@ -39,7 +39,7 @@ class ClientApprovalStep < ApplicationRecord
   private
 
   def known_groups
-    errors.add(:who, "needs at least one group") if who.empty?
-    errors.add(:who, "has a group that does not exist") unless (who - WHO.keys).empty?
+    errors.add(:who, "Pick who approves this step: tick at least one group") if who.empty?
+    errors.add(:who, "This step has a group that does not exist. Tick the groups from the list") unless (who - WHO.keys).empty?
   end
 end

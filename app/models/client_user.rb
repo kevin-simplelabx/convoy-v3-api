@@ -84,8 +84,8 @@ class ClientUser < ApplicationRecord
   normalizes :email, with: ->(v) { v.to_s.strip.downcase }
 
   validates :name, presence: true
-  validates :email, presence: true, format: { with: URI::MailTo::EMAIL_REGEXP, message: "looks wrong" }
-  validates :email, uniqueness: { scope: :client_id, conditions: -> { kept }, message: "is already a user of this client" },
+  validates :email, presence: true, format: { with: URI::MailTo::EMAIL_REGEXP, message: "%{value} is not an email address. Correct it" }
+  validates :email, uniqueness: { scope: :client_id, conditions: -> { kept }, message: "%{value} is already a user of this client. Edit that user, or enter a different email" },
                     if: -> { kept? && will_save_change_to_email? }
 
   validate :team_and_manager_of_client
@@ -103,10 +103,10 @@ class ClientUser < ApplicationRecord
   private
 
   def team_and_manager_of_client
-    errors.add(:team, "is not a team of this client") if will_save_change_to_client_team_id? && team && team.client_id != client_id
+    errors.add(:team, "The team is not one of this client's. Pick a team from the list") if will_save_change_to_client_team_id? && team && team.client_id != client_id
     return unless will_save_change_to_manager_id? && manager
 
-    errors.add(:manager, "can't be themselves") if manager_id == id
-    errors.add(:manager, "is not a user of this client") if manager.client_id != client_id || manager.discarded?
+    errors.add(:manager, "A person cannot be their own manager. Pick someone else") if manager_id == id
+    errors.add(:manager, "The manager is not a user of this client. Pick one from the list") if manager.client_id != client_id || manager.discarded?
   end
 end

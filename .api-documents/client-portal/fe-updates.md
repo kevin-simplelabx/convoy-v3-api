@@ -4,6 +4,64 @@ Answers to the front-end's findings (API-ISSUES.md) about the Client Portal, and
 make. Newest first. Each row: the claim, the class, the answer and, for a BE bug, what changed.
 Class: **BE bug** (fixed), **Doc gap** (documented now), **FE answer** (works as designed), **Not valid**. **B** = breaking.
 
+## 26/12/2026 — A trip ends when the bus leaves the last point (V8-D4)
+
+Run `state` (Home Today's Shuttles, Map, Bookings) turns `ended` once the bus leaves the trip's last point, even while the
+driver's run stays open (e.g. a School Run that still drops the bus attendant off). Before, `ended` waited for the driver or
+the office to end the run. Same values; nothing to change.
+
+## 26/12/2026 — Estimate with GST and "plus distance" (V8-B5)
+
+`POST /portal/bookings/estimate`: each trip + `amount_with_gst`, `distance_note`; the answer + `gst_on`, `total_with_gst`.
+GST on top (`gst_on: true`): show the price with GST ("S$87.20 incl. GST"); else both are `null`. `distance_note` =
+`"plus distance"` when the card charges by distance and the trip has no `distance_km`: show it after the price. Send
+`distance_km` / `return_distance_km` (road km of the path) on each trip. Public holidays are priced at the Weekend and PH rate.
+
+## 25/12/2026 — Booking emails link the booking page (V8-B4)
+
+E9 (subject now "Booking <Booking ID> <state>", new Declined version) and E14 open the booking link page
+(`convoy.sg/booking/<code>`) instead of the Portal's `/bookings/:id`; they also carry the View-Only link. No Portal API
+change; the Portal's `/bookings/:id` stays for E10 (Approve / Decline).
+
+## 25/12/2026 — Planned stop times follow the run's shift
+
+Map / run stop times now move with the run on its date (Every Run From, calendar Changed Times / Early / Late, This Date
+Only); before, a stop with its own time kept the old time while the start moved. Nothing to change.
+
+## 24/12/2026 — Booking ID and the public booking link (V8-B1, V8-B2)
+
+| Claim / change | Class | Answer |
+| --- | --- | --- |
+| Booking (list + detail) | Change | + `code` (the Booking ID) and `view_url` (View-Only link for passengers, `convoy.sg/view/<id>`). Additive. The booker can also open the booking without signing in at `convoy.sg/booking/<code>`: [public-booking-link.md](../public-booking-link.md) |
+| Cancellation `source` | Change | + `link` ("on the booking link") when the booker cancelled on the public link |
+
+## 24/12/2026 — Trip status follows the driver, not the clock (V8-A2)
+
+| Claim / change | Class | Answer |
+| --- | --- | --- |
+| Run `state` (Home Today's Shuttles, Map, bookings) | Change | Only the driver moves it: `scheduled` until the driver starts (also past the start time; was `on_the_way` 30 min before and `started` at the start), `on_the_way` once started, `started` once the bus left the first stop, `ended` when the driver or the office ends it (a run on the road past its end stays on the road; was `ended` at the planned end). `missed` as before (School Bus routes too). Map row "On the map from <time>" → show the bus once the driver starts. No new values |
+| Booking cancel "Under way" | Change | Unchanged for the customer: from the pick-up time (or once the driver started) a trip cannot be cancelled online and says "Under way. To cancel, call…" |
+
+## 24/12/2026 — One table for uploaded files (V8-R7)
+
+Booking files are kept in the server's one file table now. The JSON of `attachments` is the same (`id`, `url`, `name`,
+`size`, `content_type`); their `id`s are renumbered once at the release, and links made before it stop working (they
+expire after 1 hour anyway). Reload the booking before removing a file. Nothing else to change.
+
+## 24/12/2026 — Clear errors: Portal, public form, sign-in (V8-B7, pass 7)
+
+Texts are rewritten; do not match on them. New `fields`: Billing Details (`legal_name`, `billing_email`, `billing_address`, `uen`), approval flows (`steps[1].people_ids`, `site_ids`, `booker_ids`, `team_ids`), decline `note`, sign-in `code`, `email`, set-password `set_password_token`, Add Customer `name`. Wrong sign-in code: `code_expired` / `code_wrong` (field `code`). The 401 now reads "Email or password is incorrect. Check them and try again" (same `code`). Too many codes: `too_many_codes`.
+The public booking form (`POST /public/booking_forms/:slug/requests`) names the field: `days[0].date`, `days[1].trips[0].pax`, `days[0].trips[0].vehicles`, `coordinator_name`, `coordinator_phone`, `coordinator_email`, `files`; `form_closed` text is longer.
+
+
+## 24/12/2026 — Clearer booking, user and site errors (V8-B7, passes 2–3)
+
+Texts of New Booking, cancel and Users errors are rewritten; do not match on them. New `fields` on the booking form (`days[0].trips[1].points[0].name`, `days[0].trips[1].vehicles`, `client_site_id`), Users (`email`, `role`, `site_ids`) and cancel. Past first day now reads "01/11/2026 has passed. Pick today or a later date". `POST /portal/end_customers` is unchanged (an existing name returns that customer).
+
+## 24/12/2026 — Errors name the field (V8-B7, pass 1)
+
+Every error body adds **`fields: [{ field, code, message }]`** (always there, `[]` when no field is to blame); `code`, `message` and `details` stay. `field` is the param you sent (`name`, `client_id`, `stops_attributes[1].name`); mark it and move to the first. A model's 422 `message` is now the first problem only, as a whole sentence (before: every problem joined in one Rails sentence); the rest are in `fields`. Codes and shape: [../README.md](../README.md) § Errors. Area wording follows in the next passes.
+
 ## 24/12/2026 — End Customers are client records (V7-R2)
 
 No change to the Portal calls: `POST /portal/end_customers`, the booking form's `end_customers` and `client_end_customer_id` keep their shape. The ids are new (data moved): re-fetch the form instead of reusing a cached id.

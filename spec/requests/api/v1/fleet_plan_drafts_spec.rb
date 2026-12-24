@@ -101,7 +101,7 @@ RSpec.describe "Plan drafts" do
     expect(json.dig(:data, :draft, :driver_changes_count)).to eq(2)
 
     patch driver_api_v1_fleet_plan_draft_path(draft, vehicle_id: f[:pc3].id), params: { driver_id: f[:eric].id }, as: :json
-    expect(json.dig(:error, :message)).to eq("Only your own buses have a default driver")
+    expect(json.dig(:error, :message)).to match(a_string_ending_with("Only your own buses have a default driver"))
 
     # back to the driver the bus has: no change
     patch driver_api_v1_fleet_plan_draft_path(draft, vehicle_id: f[:pd2].id), params: { driver_id: f[:tony].id }, as: :json

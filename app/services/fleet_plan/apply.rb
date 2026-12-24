@@ -31,8 +31,8 @@ module FleetPlan
     end
 
     def call
-      raise Error.new("This draft is already applied", code: "applied") if @draft.applied?
-      raise Error.new("Its Takes Effect On date has passed. Edit the draft to pick a new date", code: "date_passed") if @draft.effective_from < @now.to_date
+      raise Error.new("This draft is already applied. Make a new draft to change more", code: "applied") if @draft.applied?
+      raise Error.new("Its Takes Effect On date has passed. Edit the draft to pick a new date", code: "date_passed", field: :effective_from) if @draft.effective_from < @now.to_date
       send_at = check_notice!
       writer = Write.new(draft: @draft, user: @user, effective_from: @draft.effective_from, notice: @notice, send_at:,
                          notice_soon: @notice_soon, notify_now: @notify_now, now: @now)
@@ -42,7 +42,7 @@ module FleetPlan
         state = DraftState.new(@draft, items)
         changes = state.changes
         drivers = state.driver_changes(Home.default_drivers(Vehicle.kept.own.to_a, @draft.effective_from).transform_values(&:id))
-        raise Error.new("This draft has no changes from Live", code: "no_changes") if changes.empty? && drivers.empty?
+        raise Error.new("This draft has no changes from Live. Move a trip or change a driver first", code: "no_changes") if changes.empty? && drivers.empty?
 
         confirm!(state, items)
         kinds = FleetPlan.approver_kinds(@user)
@@ -64,8 +64,8 @@ module FleetPlan
 
     # Returns Send Later's hour, if one was picked.
     def check_notice!
-      raise Error, BusChangeNotices::CHOICES_TEXT if @notice && !BusChangeNotices::CHOICES.include?(@notice.to_s)
-      raise Error, "Choose Send Now or Don't Send" if @notice_soon && !BusChangeNotices::SOON_CHOICES.include?(@notice_soon.to_s)
+      raise Error.new(BusChangeNotices::CHOICES_TEXT, field: :notice) if @notice && !BusChangeNotices::CHOICES.include?(@notice.to_s)
+      raise Error.new("Choose Send Now or Don't Send", field: :notice_soon) if @notice_soon && !BusChangeNotices::SOON_CHOICES.include?(@notice_soon.to_s)
 
       send_at = BusChangeNotices.parse_send_at(@send_at)
       BusChangeNotices.check_send_at!(send_at, now: @now) if send_at
@@ -93,7 +93,9 @@ module FleetPlan
       return nil if value.blank?
 
       amount = BigDecimal(value.to_s, exception: false)
-      raise Error, "Enter the operator pay per run as an amount" if amount.nil? || amount.negative?
+      if amount.nil? || amount.negative?
+        raise Error.new("Enter the operator pay per run for #{change.item.title} as an amount, 0 or more", field: :pay)
+      end
 
       amount.round(2)
     end

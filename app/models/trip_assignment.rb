@@ -70,7 +70,7 @@ class TripAssignment < ApplicationRecord
   def vehicle_fits
     return if vehicle.nil?
 
-    errors.add(:vehicle, "must be one of your own buses") if to_own? && !vehicle.own?
-    errors.add(:vehicle, "belongs to another operator") if to_operator? && vehicle.operator_id != operator_id
+    errors.add(:vehicle, "#{vehicle.plate} is not one of your own buses. Pick an own bus") if to_own? && !vehicle.own?
+    errors.add(:vehicle, "#{vehicle.plate} belongs to another operator. Pick a bus of the chosen operator") if to_operator? && vehicle.operator_id != operator_id
   end
 end

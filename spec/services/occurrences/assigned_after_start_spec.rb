@@ -38,8 +38,8 @@ RSpec.describe "Assigned After Start" do
   it "shows a run that gets its first bus after the start, whatever the scope or the trip's repeat" do
     trips = [ make, make(recurring: true), make(recurring: true) ]
     travel_to nine + 1.hour
-    complete # no bus: the clock completed them
-    expect(run(trips[0]).grid_status).to eq("done")
+    complete # no bus: stays unassigned, the clock never completes it (V8-A2)
+    expect([ run(trips[0]).status, run(trips[0]).grid_status ]).to eq(%w[scheduled unassigned])
 
     { trips[0] => "one", trips[1] => "one", trips[2] => "later" }.each do |trip, scope|
       occ = move(trip, vehicle, scope:)
@@ -53,14 +53,16 @@ RSpec.describe "Assigned After Start" do
     travel_to nine + 4.hours
     complete
     occ = move(trip, vehicle)
-    expect([ occ.status, occ.grid_status, occ.done_for_pay? ]).to eq([ "missed", "after", false ])
+    expect([ occ.status, occ.grid_status, occ.done_for_pay? ]).to eq([ "scheduled", "after", false ])
+    complete
+    expect([ occ.reload.status, occ.grid_status, occ.done_for_pay? ]).to eq([ "missed", "after", false ])
   end
 
   it "never counts a bus moved to another bus" do
     trip = make(recurring: true, bus: vehicle)
     travel_to nine + 30.minutes
     occ = move(trip, other)
-    expect([ occ.vehicle_id, occ.assigned_after_start?, occ.grid_status ]).to eq([ other.id, false, "live" ])
+    expect([ occ.vehicle_id, occ.assigned_after_start?, occ.grid_status ]).to eq([ other.id, false, "not_started" ])
   end
 
   it "covers a trip entered after its start" do
@@ -138,6 +140,8 @@ RSpec.describe "Assigned After Start" do
     travel_to nine + 4.hours
     complete
     occ = move(trip, vehicle)
+    complete
+    occ.reload
     within_tenant(company) do
       expect(TripHistory.outcome(occ)).to eq("after")
       expect(TripOccurrence.left_joins(:correction).where(id: occ.id).pick(Arel.sql(TripHistoryQuery::OUTCOME_SQL))).to eq("after")

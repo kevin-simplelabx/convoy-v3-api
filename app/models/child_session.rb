@@ -83,7 +83,7 @@ class ChildSession < ApplicationRecord
   # Saves the phone's push token (and platform); a token another child session had moves here.
   def register_push!(token, platform: nil)
     token = token.to_s.strip
-    raise ApplicationService::Error.new("Send the push token", details: { push_token: [ "is missing" ] }) if token.empty?
+    raise ApplicationService::Error.new("Send the push token", field_code: "required", field: :push_token, details: { push_token: [ "is missing" ] }) if token.empty?
 
     transaction do
       self.class.where(push_token: token).where.not(id:).update_all(push_token: nil) # rubocop:disable Rails/SkipsModelValidations

@@ -174,14 +174,15 @@ module Occurrences
       if has_records || occ.issue? || occ.overridden_fields.any? || occ.cancelled?
         bump(occ, status: "removed")
       else
+        OccurrenceStatusChange.where(occurrence_id: occ.id, occurrence_date: occ.date).delete_all
         occ.delete
       end
       occ.id
     end
 
     # Tables that point at a run and can be filled before it starts: the Driver app's Edit Route and actions (marks, stop
-    # events), office notes and attendance, a driver report.
-    RECORDS = [ OccurrencePassenger, OccurrencePassengerEvent, OccurrenceStopEvent, DriverAppAction, OccurrenceNote, OccurrenceDriverReport, OccurrenceDisposal ].freeze
+    # events, leg events), office notes and attendance, a driver report.
+    RECORDS = [ OccurrencePassenger, OccurrencePassengerEvent, OccurrenceStopEvent, OccurrenceLegEvent, DriverAppAction, OccurrenceNote, OccurrenceDriverReport, OccurrenceDisposal ].freeze
 
     # Ids of the runs that have records pointing at them.
     def with_records(runs)

@@ -45,7 +45,7 @@
 #  fk_rails_...  (trip_id => trips.id) ON DELETE => nullify
 #
 # One line in a Convoy App account's inbox (the Alerts tab), written by services when something happens (ConvoyApp::Alerts):
-# School Bus (trip started, bus 10 min away, running late, different bus, boarded / alighted, notice), shuttle (bus change,
+# School Bus (trip started, bus 10 min away, running late, different bus, boarded / alighted, notice), shuttle (bus change, back on (V8-A4),
 # cancelled, no / changed service, notice, Bus Change Notice from the office (V4-E1)), a Family bill issued, a bus request answered, a booking confirmed / changed /
 # declined / cancelled, an organisation or Family invite. `dedupe_key` makes every alert fire once per account;
 # `occurrence_id` + `occurrence_date` point at the run (partitioned table, so no foreign key); `target` + `target_id` say
@@ -57,6 +57,7 @@ class AppNotification < ApplicationRecord
     "shuttle_bus_change" => [ "swap_horiz", "warning", nil, nil ],
     "shuttle_cancelled" => [ "event_busy", "danger", nil, nil ],
     "shuttle_service_day" => [ "event_note", "warning", nil, nil ],
+    "shuttle_restored" => [ "event_available", "success", nil, nil ],
     "shuttle_notice" => [ "campaign", "info", "notices", nil ],
     "trip_notice" => [ "campaign", "info", "notices", nil ],
     "bus_change_notice" => [ "swap_horiz", "warning", nil, nil ],

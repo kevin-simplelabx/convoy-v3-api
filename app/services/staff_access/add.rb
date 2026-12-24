@@ -15,7 +15,7 @@ module StaffAccess
       row = ClientEmailDomain.new(company_id: @client.company_id, client: @client, sent_by: @actor, status: "sent",
                                   **@params.to_h.symbolize_keys.slice(:domain, :contact_name, :contact_email))
       token = row.issue_link
-      raise Error.new(row.errors.first.message, details: row.errors.to_hash) unless row.valid?
+      raise Error.for(row) unless row.valid?
 
       taken!(row.domain) if taken?(row.domain)
       save(row)
@@ -27,7 +27,7 @@ module StaffAccess
 
     def taken?(domain) = ClientEmailDomain.where(company_id: @client.company_id, domain:).where.not(status: "declined").exists?
 
-    def taken!(domain) = raise(Error.new("#{domain} is already on a client of yours", details: { domain: [ "is already on a client of yours" ] }))
+    def taken!(domain) = raise(Error.new("#{domain} is already on a client of yours. Enter a different domain, or remove it from that client first", field_code: "exists", field: :domain, details: { domain: [ "is already on a client of yours" ] }))
 
     # Two Sends at once: the unique index answers the second.
     def save(row)

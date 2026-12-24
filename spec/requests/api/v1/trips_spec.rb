@@ -57,7 +57,7 @@ RSpec.describe "Trips" do
 
       post api_v1_trips_path, params: { trip: shuttle_attrs }, as: :json
       expect(response).to have_http_status(:unprocessable_content)
-      expect(json.dig(:error, :message)).to eq("Corporate Shuttle is not enabled for this company")
+      expect(json.dig(:error, :message)).to eq("Corporate Shuttle is not switched on for your company. Pick another trip type, or ask Convoy to switch it on")
 
       patch api_v1_trip_path(shuttle_id), params: { trip: { title: "Office Shuttle 2" } }, as: :json
       expect(response).to have_http_status(:ok), json.inspect
@@ -175,7 +175,16 @@ RSpec.describe "Trips" do
   it "refuses a return that starts before the trip ends" do
     post api_v1_trips_path, params: { trip: base, return_trip: { start_time: "09:00", end_time: "10:00", stops_attributes: base[:stops_attributes] } }, as: :json
     expect(response).to have_http_status(:unprocessable_content)
-    expect(json.dig(:error, :message)).to eq("The return starts before the outbound trip ends")
+    expect(json.dig(:error, :message)).to eq("The return starts at 09:00, before the way there ends at 09:15. Pick a later return start, or set the drop-off time yourself")
+    expect(json).to have_error_field("return_trip.start_time")
+  end
+
+  it "names the empty drop-off and marks it" do
+    stops = base[:stops_attributes].map(&:dup)
+    stops.last[:name] = ""
+    post api_v1_trips_path, params: { trip: base.merge(stops_attributes: stops) }, as: :json
+    expect(json).to have_error_field("stops_attributes[#{stops.size - 1}].name", code: "required",
+                                                                                message: "Enter the drop-off: the last stop on the route is empty")
   end
 
   it "reorders stops in one save and uploads stop photos" do

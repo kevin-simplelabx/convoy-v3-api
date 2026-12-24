@@ -49,7 +49,7 @@ class DriverLicence < ApplicationRecord
   validates :kind, inclusion: { in: KINDS.keys }
   validates :name, presence: true
   validates :card_version, inclusion: { in: CARD_VERSIONS }, allow_nil: true
-  validates :kind, uniqueness: { scope: :driver_account_id, message: "is already on your list" }, if: -> { kind.in?(%w[dl vl]) }
+  validates :kind, uniqueness: { scope: :driver_account_id, message: "You already have this licence on your list. Edit it instead" }, if: -> { kind.in?(%w[dl vl]) }
 
   before_validation { self.name ||= KINDS[kind] }
 

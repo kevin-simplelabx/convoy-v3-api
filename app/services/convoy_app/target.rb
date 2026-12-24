@@ -18,9 +18,9 @@ module ConvoyApp
 
       value = ConvoyApp.normalize(@kind, @value)
       if @kind == "mobile"
-        raise Error.new(AppIdentity.mobile_error(@value), details: { mobile: [ "is not valid" ] }) unless AppIdentity.valid_mobile?(value)
+        raise Error.new(AppIdentity.mobile_error(@value), field: :mobile, details: { mobile: [ "is not valid" ] }) unless AppIdentity.valid_mobile?(value)
       elsif !AppIdentity.valid_email?(value)
-        raise Error.new("Enter a valid email address", details: { email: [ "is not valid" ] })
+        raise Error.new("Enter a valid email address, like name@example.com", field: :email, details: { email: [ "is not valid" ] })
       end
       Result.new(kind: @kind, value:)
     end

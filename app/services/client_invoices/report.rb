@@ -24,7 +24,8 @@ module ClientInvoices
       issued.group_by { |i| [ i.client_id, i.client_site_id ] }.map do |(client_id, site_id), list|
         first = list.first
         { client_id:, client_site_id: site_id, name: site_id ? "#{first.bill_to_name} | #{first.client_site&.name}" : first.client.name,
-          balance: list.sum(0.to_d, &:balance), invoices: list.size, overdue: list.count { overdue?(it) } }
+          balance: list.sum(0.to_d, &:balance), invoices: list.size, overdue: list.count { overdue?(it) },
+          pay_day_text: first.client.pay_day_text }
       end.sort_by { |r| -r[:balance] }
     end
 

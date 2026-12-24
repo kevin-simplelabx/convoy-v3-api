@@ -28,9 +28,9 @@ module Trips
     def call
       Trip.transaction do
         @trip.assign_attributes(@attributes)
-        check_standby_place!(@trip, "Enter the standby location, or turn off Standby Area")
+        check_standby_place!(@trip, "Standby is on, but there is no place for it. Enter the standby location, or turn standby off")
         # A shuttle's Route Label is its one label (the sign on the bus, and its name when Trip Name is blank).
-        raise Error, "Enter the Route Label" if @trip.corporate_shuttle? && @trip.route_label.blank?
+        raise Error.new("Enter the Route Label: it is the sign on the bus", field_code: "required", field: :route_label) if @trip.corporate_shuttle? && @trip.route_label.blank?
         @trip.created_by ||= @user
         creating = @trip.new_record?
         @trip.dry_run.created_by ||= @user if @trip.dry_run? && @trip.dry_run
@@ -53,9 +53,11 @@ module Trips
     private
 
     # Somewhere Else needs the place; At the First Pick-up Point (same) needs only the minutes.
-    def check_standby_place!(trip, message)
+    def check_standby_place!(trip, message, prefix: nil)
       s = trip.standby
-      raise Error, message if s && !s.marked_for_destruction? && !s.same && s.location.blank?
+      return unless s && !s.marked_for_destruction? && !s.same && s.location.blank?
+
+      raise Error.new(message, field_code: "required", field: [ prefix, "standby_attributes.location" ].compact.join("."))
     end
 
     # A shuttle with a Standby Area needs at least one run ticked for it (Needed For These Runs).
@@ -63,17 +65,17 @@ module Trips
       return unless @trip.corporate_shuttle? && @trip.standby && !@trip.standby.destroyed?
       return if @trip.runs.none? || @trip.runs.where(standby_needed: true).exists?
 
-      raise Error, "Tick at least one run that needs standby, or turn off Standby Area"
+      raise Error.new("Tick at least one run that needs standby, or turn off Standby Area", field: :runs_attributes)
     end
 
     def create_return!
-      raise Error, "Only a new Ad Hoc / Charter trip can have a return" unless @trip.ad_hoc?
+      raise Error.new("Only a new Ad Hoc / Charter trip can have a return. Remove the Way Back, or change the trip type", field: :return_trip) unless @trip.ad_hoc?
 
       ret = Trip.new(@trip.attributes.slice(*RETURN_COPY))
       ret.client_end_customer_id = @trip.client_end_customer_id # V7-R1: a party row, not a column
       ret.bill_to = @trip.bill_to # V7-G1: the billed party row
       ret.assign_attributes(@return_attributes.except(:return_billing))
-      check_standby_place!(ret, "Enter the standby area for the return, or turn it off")
+      check_standby_place!(ret, "Standby is on for the way back, but there is no place for it. Enter it on the Way Back tab, or turn it off", prefix: "return_trip")
       ret.title = "#{@trip.title} (Return)"
       ret.is_return = true
       ret.pair = @trip
@@ -93,13 +95,20 @@ module Trips
     def check_return_time!(ret)
       return if ret.start_time.nil? || @trip.end_time.nil? || @trip.end_time >= 1440
 
-      raise Error, "The return starts before the outbound trip ends" if ret.start_time < @trip.end_time
+      return if ret.start_time >= @trip.end_time
+
+      from_stops = @trip.ad_hoc? && @trip.outbound_stops.any?(&:scheduled_time)
+      raise Error.new("The return starts at #{Clock.hm(ret.start_time)}, before the way there ends at #{Clock.hm(@trip.end_time)}. " \
+                      "Pick a later return start#{', or set the drop-off time yourself' unless from_stops}", field: "return_trip.start_time")
     end
 
     def save_return!(ret)
       ret.save!
     rescue ActiveRecord::RecordInvalid => e
-      raise Error, "Return trip: #{e.record.errors.full_messages.to_sentence}"
+      # "Way Back:" says which tab; the field carries the return_trip. prefix.
+      error = ApiError.invalid(e.record, prefix: "return_trip")
+      raise Error.new("Way Back: #{error[:message]}", details: error[:details],
+                      fields: error[:fields].map { it.merge(message: "Way Back: #{it[:message]}") })
     end
 
     # Two-way while every stop on the way back is within 200 m of a stop on the way there; else billed as 2 one-way trips.

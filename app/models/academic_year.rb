@@ -95,6 +95,6 @@ class AcademicYear < ApplicationRecord
   end
 
   def period_count_fits
-    errors.add(:period_count, "must be #{STRUCTURES[structure].to_sentence(two_words_connector: ' or ', last_word_connector: ' or ')}") unless STRUCTURES[structure]&.include?(period_count)
+    errors.add(:period_count, "A #{structure} year has #{STRUCTURES[structure]&.to_sentence(two_words_connector: ' or ', last_word_connector: ' or ')} periods. Change the number") unless STRUCTURES[structure]&.include?(period_count)
   end
 end

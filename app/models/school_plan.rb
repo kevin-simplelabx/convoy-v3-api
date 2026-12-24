@@ -6,6 +6,7 @@
 #  id                 :bigint           not null, primary key
 #  adopted_at         :timestamptz
 #  days               :integer          default([1, 2, 3, 4, 5]), not null, is an Array
+#  discarded_at       :timestamptz
 #  effective_from     :date             not null
 #  effective_to       :date
 #  in_use             :boolean          default(TRUE), not null
@@ -29,6 +30,7 @@
 # Indexes
 #
 #  index_school_plans_on_company_id      (company_id)
+#  index_school_plans_on_discarded_at    (discarded_at) WHERE (discarded_at IS NOT NULL)
 #  index_school_plans_on_routing_run_id  (routing_run_id)
 #  index_school_plans_on_school_id       (school_id)
 #
@@ -43,9 +45,11 @@
 # A route plan of a school for one session (AM, PM, CCA), in use between two dates on its weekdays. Made by a routing
 # run (source "engine"), drawn by hand ("manual") or seeded; a draft until adopted (in_use from effective_from:
 # Scheduled before that date, Current after, Replaced once a later plan takes over). stale = Out of Date (its stops
-# or riders changed since). summary / unassigned / params are the engine's figures as last worked out.
+# or riders changed since). summary / unassigned / params are the engine's figures as last worked out. A deleted draft
+# is discarded (V8-F1: Undo brings it back) and purged later (Plans::Purge); School#plans lists kept plans only.
 class SchoolPlan < ApplicationRecord
   include TenantScoped
+  include Discard::Model
   audited
 
   SESSIONS = { "am" => "AM", "pm" => "PM", "asa" => "CCA" }.freeze
@@ -57,6 +61,7 @@ class SchoolPlan < ApplicationRecord
   has_many :routes, -> { order(:number) }, class_name: "SchoolRoute", dependent: :destroy, inverse_of: :plan
   has_many :comments, -> { order(:created_at) }, class_name: "PlanComment", dependent: :delete_all
   has_many :plan_changes, -> { order(:created_at, :id) }, class_name: "SchoolPlanChange", dependent: :delete_all
+  has_many :steps, -> { order(:seq) }, class_name: "SchoolPlanStep", dependent: :delete_all, inverse_of: :plan
 
   enum :session, SESSIONS.keys.index_by(&:itself), prefix: :session, validate: true
 

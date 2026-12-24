@@ -10,7 +10,7 @@ module Api
         authorize :scheduler
         from = Date.parse(params.require(:from))
         to = params[:to].present? ? Date.parse(params[:to]) : from
-        return render_error(:bad_request, "Pick up to #{MAX_DAYS} days") if (to - from).to_i >= MAX_DAYS || to < from
+        return render_error(:bad_request, "Pick up to #{MAX_DAYS} days, with the start on or before the end") if (to - from).to_i >= MAX_DAYS || to < from
 
         search = VehicleSearch.new(policy_scope(Vehicle).kept, params)
         runs = OccurrenceWindow.new(from:, to:).all
@@ -74,7 +74,7 @@ module Api
       def iso_date(value)
         Date.iso8601(value.to_s)
       rescue Date::Error
-        raise ApplicationService::Error, "Date must look like 2026-11-02"
+        raise ApplicationService::Error.new("Enter the date like 2026-11-02", field: :date)
       end
 
       # Previous and next dates that have unassigned runs (stored rows).

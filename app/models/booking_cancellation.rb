@@ -118,7 +118,7 @@ class BookingCancellation < ApplicationRecord
   enum :kind, { request: "request", cancellation: "cancellation" }, prefix: :is, validate: true
   enum :status, { open: "open", accepted: "accepted", declined: "declined", done: "done" }, validate: true
   enum :scope, { booking: "booking", day: "day", trip: "trip" }, prefix: :for, validate: true
-  enum :source, { os: "os", portal: "portal", app: "app" }, prefix: :from, validate: true
+  enum :source, { os: "os", portal: "portal", app: "app", link: "link" }, prefix: :from, validate: true
   enum :how, { phone: "phone", email: "email", whatsapp: "whatsapp", in_person: "in_person" }, prefix: :by, validate: { allow_nil: true }
   enum :override_kind, { waive: "waive", reduce: "reduce" }, prefix: :fee, validate: { allow_nil: true }
   enum :billing, { none: "none", next_invoice: "next_invoice", refund: "refund", refund_full: "refund_full", due: "due" },
@@ -126,7 +126,16 @@ class BookingCancellation < ApplicationRecord
 
   REASONS = [ "Trip postponed", "Trip called off", "Booked by mistake", "Booking again with changes", "Other reason" ].freeze
   HOW_LABELS = { "phone" => "Phone", "email" => "Email", "whatsapp" => "WhatsApp", "in_person" => "In person" }.freeze
-  SOURCE_LABELS = { "os" => "the office", "portal" => "Client Portal", "app" => "Convoy App" }.freeze
+  # link: the public booking link, no sign-in (V8-B2).
+  SOURCE_LABELS = { "os" => "the office", "portal" => "Client Portal", "app" => "Convoy App", "link" => "booking link" }.freeze
+
+  # Where it was asked, inside a sentence: "in the office", "in the Client Portal", "on the booking link".
+  def self.where_text(source)
+    return "on the booking link" if source.to_s == "link"
+
+    label = SOURCE_LABELS[source.to_s]
+    "in #{label.start_with?('the ') ? label : "the #{label}"}"
+  end
 
   validates :requested_by_name, :requested_at, presence: true
   validates :booking_trip, presence: true, if: :for_trip?

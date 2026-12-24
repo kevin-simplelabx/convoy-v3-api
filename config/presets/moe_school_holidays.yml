@@ -1,5 +1,19 @@
-# MOE school holiday preset (school calendars start from it). to empty = one day.
-moe:
+# MOE School Calendar (primary and secondary schools; not junior colleges): the SEED of the built-in calendar row
+# (calendars.key 'moe', V8-C4 / R5). Nothing reads this file at run time: the migration 20261225170100 and the seed
+# 00_1_moe_calendar copy a year into the row only when the row has no day in that year, and from then on Convoy Admin
+# keeps the row (GET/POST/PATCH/DELETE /admin/calendars/moe/days). to = from for one day.
+# 2026 / 2027 checked on moe.gov.sg (2027: press release 14/07/2026, checked 23/12/2026; P1 starts 4 Jan, P2-P6 5 Jan).
+name: "MOE School Calendar"
+terms:
+  - { from: "2026-01-02", to: "2026-03-13", label: "Term 1" }
+  - { from: "2026-03-23", to: "2026-05-29", label: "Term 2" }
+  - { from: "2026-06-29", to: "2026-09-04", label: "Term 3" }
+  - { from: "2026-09-14", to: "2026-11-20", label: "Term 4" }
+  - { from: "2027-01-04", to: "2027-03-12", label: "Term 1" }
+  - { from: "2027-03-22", to: "2027-05-28", label: "Term 2" }
+  - { from: "2027-06-28", to: "2027-09-03", label: "Term 3" }
+  - { from: "2027-09-13", to: "2027-11-19", label: "Term 4" }
+holidays:
   - { from: "2026-03-14", to: "2026-03-22", label: "March Holidays" }
   - { from: "2026-03-23", to: "2026-03-23", label: "Hari Raya Puasa Off-in-Lieu" }
   - { from: "2026-05-30", to: "2026-06-28", label: "June Holidays" }

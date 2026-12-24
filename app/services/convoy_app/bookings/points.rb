@@ -25,12 +25,12 @@ module ConvoyApp
           raise Pundit::NotAuthorizedError, "Only #{account.link? ? account.client.name : 'an organisation'}'s booking admins add points for everyone" unless can_save_org?(account)
 
           point = account.client.pickup_points.new(attrs.merge(company_id: account.client.company_id, created_by_client_user: account.client_user))
-          raise ApplicationService::Error, "#{account.client.name} already has a point called #{point.name}" unless point.save
+          raise ApplicationService::Error.new("#{account.client.name} already has a point called #{point.name}. Pick it from the list or use another name", field: :name, code: "exists") unless point.save
 
           org_json(point)
         else
           point = account.app_account.saved_points.new(attrs)
-          raise ApplicationService::Error, point.errors.full_messages.first unless point.save
+          raise ApplicationService::Error.for(point) unless point.save
 
           mine_json(point)
         end

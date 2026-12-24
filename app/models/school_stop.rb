@@ -35,7 +35,7 @@ class SchoolStop < ApplicationRecord
   belongs_to :school
   belongs_to :stop
 
-  validates :stop_id, uniqueness: { scope: :school_id }
+  validates :stop_id, uniqueness: { scope: :school_id, message: "This stop is already linked to the school. Pick another stop" }
 
   after_commit { school.update_column(:stops_changed_at, Time.current) } # rubocop:disable Rails/SkipsModelValidations
 

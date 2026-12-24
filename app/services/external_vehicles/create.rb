@@ -15,13 +15,15 @@ module ExternalVehicles
 
     def call
       plate = @params[:plate].to_s.strip
-      raise Error, "Enter the licence plate" if plate.blank?
+      raise Error.new("Enter the licence plate", field_code: "required", field: :plate) if plate.blank?
 
       Vehicle.transaction do
         vehicle = @params[:vehicle_id].present? ? Vehicle.external.kept.find(@params[:vehicle_id]) : new_vehicle
         previous = vehicle.operator
         operator = company_for(previous, plate)
         operator.assign_attributes(@params.fetch(:company, {}).slice(*COMPANY_FIELDS).compact_blank)
+        raise Error.for(operator, prefix: "company") unless operator.valid?
+
         operator.save!
         attrs = { plate:, seats: @params[:seats].presence, driver_name: @params[:driver_name],
                   driver_phone: @params[:driver_phone], operator: }

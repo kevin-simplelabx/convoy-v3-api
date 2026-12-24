@@ -20,9 +20,9 @@ RSpec.describe "School Bus schools" do
     expect(fake_one_map.searches).to eq(%w[455789])
 
     post api_v1_schools_path, params: { school: { name: "Nowhere", postal: "999999" } }
-    expect(json.dig(:error, :message)).to eq("Postal code not found on OneMap")
+    expect(json.dig(:error, :message)).to eq("Postal code 999999 was not found on OneMap. Check it")
     post api_v1_schools_path, params: { school: { name: "Short", postal: "12345" } }
-    expect(json.dig(:error, :message)).to eq("Postal code must be 6 digits")
+    expect(json.dig(:error, :message)).to eq("12345 is not a 6-digit postal code. Enter all 6 digits")
   end
 
   it "saves Route Labels" do

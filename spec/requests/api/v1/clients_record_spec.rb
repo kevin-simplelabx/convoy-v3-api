@@ -28,14 +28,14 @@ RSpec.describe "Client record" do
     expect(response).to have_http_status(:created)
     id = json.dig(:data, :id)
     site(name: "punggol centre")
-    expect(json.dig(:error, :details, :name)).to eq([ "Name is already a site of this client" ])
+    expect(json.dig(:error, :details, :name)).to eq([ "punggol centre is already a site of this client. Enter a different site name" ])
 
     site(id:, own_billing: true, billing_contacts: [ { name: "Ann", email: "ann@bs.sg", send_as: "cc" } ])
-    expect(json.dig(:error, :details, :billing_name)).to eq([ "Billing name is needed: the legal name the site is billed as" ])
+    expect(json.dig(:error, :details, :billing_name)).to eq([ "Enter the billing name: the legal name the site is billed as" ])
 
     site(id:, own_billing: true, billing_name: "Bright Steps (Punggol) Pte Ltd", billing_uen: "201912345k",
          billing_contacts: [ { name: "Ann", email: "ann@bs.sg", send_as: "cc" } ])
-    expect(json.dig(:error, :message)).to eq("Send the invoice To at least one person, not only CC")
+    expect(json.dig(:error, :message)).to eq("Set at least one person to To, not only CC, so the invoice has someone to go to")
 
     site(id:, school_id: data[:school].id, own_billing: true, billing_name: "Bright Steps (Punggol) Pte Ltd", billing_uen: "201912345k",
          billing_contacts: [ { name: "Accounts", email: "AP@bs.sg", send_as: "to" }, { name: "Mr Lim", attention: true, email: "" },
@@ -52,7 +52,7 @@ RSpec.describe "Client record" do
     site_rec = within_tenant(company) { client.sites.create!(name: "HQ") }
     trip = within_tenant(company) { create(:trip, client:, client_site: site_rec) }
     delete api_v1_client_site_path(client, site_rec)
-    expect(json.dig(:error, :message)).to eq("HQ is on 1 shuttle trip. Unmark it in Stop Details first")
+    expect(json.dig(:error, :message)).to eq("HQ is on 1 shuttle trip, so it cannot be deleted. Unmark it in Stop Details first")
 
     within_tenant(company) { trip.discard! }
     delete api_v1_client_site_path(client, site_rec)
@@ -69,7 +69,7 @@ RSpec.describe "Client record" do
     within_tenant(company) { client.update!(kind: "transport_company") } # End Customers belong to transport companies (V7-R2)
     post api_v1_client_end_customers_path(client), params: { client_end_customer: { name: "NUS" } }, as: :json
     post api_v1_client_end_customers_path(client), params: { client_end_customer: { name: " nus " } }, as: :json
-    expect(json.dig(:error, :details, :name)).to eq([ "Name is already on the list" ])
+    expect(json.dig(:error, :code)).to eq("end_customer_exists")
 
     post api_v1_client_pickup_points_path(client), params: { client_pickup_point: { name: "Main Gate", address: "1 Punggol Field", note: "Coach bay" } }, as: :json
     expect(json[:data]).to include(name: "Main Gate", note: "Coach bay", created_by: { id: user.id, name: "Rachel Tan" })

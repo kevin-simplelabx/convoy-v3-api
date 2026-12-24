@@ -2,6 +2,8 @@
 class BookingBlueprint < ApplicationBlueprint
   fields :number, :title, :source, :payer, :coordinator_name, :coordinator_org, :coordinator_email, :estimate_amount, :created_at
   field(:coordinator_phone) { |r| PhoneNormalizer.display(r.coordinator_phone) }
+  # Booking ID and the booking link (V8-B1): Edit link (change / cancel, last 4 digits) and View-Only link (passengers).
+  fields :code, :booking_url, :view_url
   # null on a public request with no client yet; client_name then reads "<organisation or name> (public form)".
   field(:client) { |b| b.client && { id: b.client.id, name: b.client.name, code: b.client.code, kind: b.client.kind } }
   field(:client_name) { |b| b.customer_name }

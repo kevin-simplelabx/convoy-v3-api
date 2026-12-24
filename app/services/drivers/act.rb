@@ -23,7 +23,7 @@ module Drivers
       @driver.transaction { public_send(@action) }
       @driver
     rescue AASM::InvalidTransition
-      raise Error, "#{@driver.name} is #{@driver.status}, so this can't be done"
+      raise Error, "#{@driver.name} is #{@driver.status}, so this can't be done. Reload the list and try again"
     end
 
     def resend

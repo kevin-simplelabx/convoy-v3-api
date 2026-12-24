@@ -49,7 +49,7 @@ class ShuttleUsual < ApplicationRecord
   private
 
   def run_and_stop_belong_to_trip
-    errors.add(:trip_run, "is not a timing of this route") if trip_run && trip_run.trip_id != trip_id
-    errors.add(:trip_stop, "is not a stop of this route") if trip_stop && trip_stop.trip_id != trip_id
+    errors.add(:trip_run, "Pick a timing of this route") if trip_run && trip_run.trip_id != trip_id
+    errors.add(:trip_stop, "Pick a stop of this route") if trip_stop && trip_stop.trip_id != trip_id
   end
 end

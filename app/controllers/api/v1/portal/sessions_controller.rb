@@ -27,8 +27,8 @@ module Api
         def verify
           account = find_account!
           record = account.sign_in_codes.usable.order(created_at: :desc).first
-          raise ApplicationService::Error, "That code has expired. Send a new one" unless record
-          raise ApplicationService::Error, "That code is not right. Check the email and try again" unless record.check!(params.require(:code))
+          raise ApplicationService::Error.new("That code has expired. Ask for a new code", code: "code_expired", field: :code) unless record
+          raise ApplicationService::Error.new("That code is not right. Check the code in your email and enter it again", code: "code_wrong", field: :code) unless record.check!(params.require(:code))
 
           render json: { data: { set_password_token: ::Portal::PasswordToken.generate(account), purpose: record.purpose } }
         end
@@ -37,7 +37,7 @@ module Api
         def create
           account = PortalAccount.find_by(email: params.require(:email).to_s.strip.downcase)
           unless account&.password_set? && account.valid_password?(params.require(:password)) && account.accounts.any?
-            return render_error(:unauthorized, "Email or password is incorrect")
+            return render_error(:unauthorized, "Email or password is incorrect. Check them and try again")
           end
 
           render_signed_in(account)
@@ -63,7 +63,7 @@ module Api
 
         def find_account!
           account = PortalAccount.find_by(email: params.require(:email).to_s.strip.downcase)
-          raise ApplicationService::Error, NO_ACCOUNT unless account&.accounts&.any?
+          raise ApplicationService::Error.new(NO_ACCOUNT, code: "no_account", field: :email) unless account&.accounts&.any?
 
           account
         end

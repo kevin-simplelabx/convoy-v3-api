@@ -29,7 +29,7 @@ RSpec.describe "HR rate plans" do
     two = body[:rate_plan][:periods].map { |p| p.merge(takes_priority: true) }
     patch api_v1_pay_rate_plan_path(plan[:id]), params: body(periods: two), as: :json
     expect(response).to have_http_status(:unprocessable_content)
-    expect(json[:error]).to include(code: "one_priority", message: "Only one period can take priority")
+    expect(json[:error]).to include(code: "one_priority", message: "More than one period takes priority. Keep it on one period and turn it off on the others")
 
     moved = body[:rate_plan][:periods].each_with_index.map { |p, i| p.merge(takes_priority: i.zero?) }
     patch api_v1_pay_rate_plan_path(plan[:id]), params: body(periods: moved), as: :json
@@ -54,7 +54,7 @@ RSpec.describe "HR rate plans" do
 
   it "saves a plan, finds the rate of a moment and shows coverage" do
     post api_v1_pay_rate_plans_path, params: body(periods: []), as: :json
-    expect(json.dig(:error, :message)).to eq("Add at least one period")
+    expect(json.dig(:error, :message)).to eq("Add at least one period, such as Weekday or Night, with its days and times")
 
     post api_v1_pay_rate_plans_path, params: body, as: :json
     expect(response).to have_http_status(:created), json.inspect

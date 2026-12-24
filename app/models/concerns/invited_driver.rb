@@ -133,12 +133,12 @@ module InvitedDriver
     return if phone.blank? || discarded? || !(pending? || active?)
 
     dup = self.class.live.where(phone:).where.not(id:).first
-    errors.add(:phone, :taken, message: "is already used by #{dup.name}") if dup
+    errors.add(:phone, :taken, message: "#{phone_display} is already used by #{dup.name}. Enter a different mobile number") if dup
   end
 
   def phone_locked
     return if phone_changed_by_driver
 
-    errors.add(:phone, "can only be changed by the driver in the Convoy Driver app") if phone_changed? && status_was != "pending"
+    errors.add(:phone, "Only the driver can change this mobile number, in the Convoy Driver app") if phone_changed? && status_was != "pending"
   end
 end

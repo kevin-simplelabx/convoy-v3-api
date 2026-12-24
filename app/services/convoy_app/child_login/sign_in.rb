@@ -7,9 +7,9 @@ module ConvoyApp
   module ChildLogin
     class SignIn < ApplicationService
       MESSAGES = {
-        "not_recognised" => "This is not a Convoy sign-in code",
-        "expired" => "This code has expired",
-        "used" => "This code was already used"
+        "not_recognised" => "This is not a Convoy sign-in code. Ask your parent to show a new one",
+        "expired" => "This code has expired. Ask your parent to show a new one",
+        "used" => "This code was already used. Ask your parent to show a new one"
       }.freeze
 
       def initialize(code:, device:)
@@ -37,7 +37,7 @@ module ConvoyApp
 
       private
 
-      def refuse!(why) = raise(Error.new(MESSAGES.fetch(why), code: "code_#{why}"))
+      def refuse!(why) = raise(Error.new(MESSAGES.fetch(why), code: "code_#{why}", field: :code))
 
       def open_session(row)
         digest = ChildSession.device_digest(@device.id)

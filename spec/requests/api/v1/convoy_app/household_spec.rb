@@ -32,7 +32,7 @@ RSpec.describe "Convoy App household" do
 
       get postal_api_v1_convoy_app_household_path, params: { postal: "12" }, headers: app_as(token)
       expect(response).to have_http_status(:unprocessable_content)
-      expect(json[:error][:message]).to eq("Enter a 6-digit postal code")
+      expect(json[:error][:message]).to eq("Enter a 6-digit postal code, like 238823")
     end
 
     it "answers null before a Family exists, then creates it with the person as Admin and Billing Contact" do
@@ -68,7 +68,7 @@ RSpec.describe "Convoy App household" do
       set_up
       set_up
       expect(response).to have_http_status(:unprocessable_content)
-      expect(json[:error][:message]).to eq("You are already in a Family")
+      expect(json[:error][:message]).to eq("You are already in a Family. Open it from Family")
     end
 
     it "needs Create Your Account first" do
@@ -120,7 +120,7 @@ RSpec.describe "Convoy App household" do
 
       api(:post, api_v1_convoy_app_household_dependants_path, dependant: child.except(:school_name).merge(school_id: 0))
       expect(response).to have_http_status(:unprocessable_content)
-      expect(json[:error][:message]).to eq("Choose the school")
+      expect(json[:error][:message]).to eq("Choose the school from the list, or type its name")
     end
 
     it "checks the form like the screen and the medical tags" do
@@ -254,7 +254,7 @@ RSpec.describe "Convoy App household" do
       api(:post, invite_link_api_v1_convoy_app_household_path)
       api(:post, join_api_v1_convoy_app_household_link_path(json[:data][:token]))
       expect(response).to have_http_status(:unprocessable_content)
-      expect(json[:error][:message]).to eq("You are already in a Family")
+      expect(json[:error][:message]).to eq("You are already in a Family. Leave it first to join another")
     end
 
     it "opens the link once even when it is sent twice" do
@@ -342,7 +342,7 @@ RSpec.describe "Convoy App household" do
       id = HouseholdMember.find_by!(status: "invited").id
       api(:post, accept_api_v1_convoy_app_household_invitation_path(id), token: david_token)
       expect(response).to have_http_status(:unprocessable_content)
-      expect(json[:error][:message]).to eq("You are already in a Family")
+      expect(json[:error][:message]).to eq("You are already in a Family. Leave it first to join another")
     end
 
     it "does not let someone else answer the invite" do
@@ -485,7 +485,7 @@ RSpec.describe "Convoy App household" do
 
       delete api_v1_convoy_app_identity_path(json[:data].find { it[:kind] == "email" }[:id]), headers: app_as(token)
       expect(response).to have_http_status(:unprocessable_content)
-      expect(json[:error][:message]).to eq("Used to sign in. Add another first, then switch") # personal: change only (R8)
+      expect(json[:error][:message]).to eq("This is how you sign in. Add another one first, then switch to it") # personal: change only (R8)
     end
 
     it "discards a Family left without an adult when the purge job removes the last account" do

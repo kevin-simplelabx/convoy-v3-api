@@ -46,14 +46,14 @@ module ClientUsers
       return if @user.email.blank?
       return unless User.kept.exists?(company_id: @client.company_id, email: @user.email)
 
-      raise Error, "#{@user.email} belongs to a Convoy OS user of your company"
+      raise Error.new("#{@user.email} belongs to a Convoy OS user of your company. Enter a different email", field_code: "exists", field: :email)
     end
 
     def save_sites
       ids = site_ids
       found = @client.sites.where(id: ids).pluck(:id)
-      raise Error, "Some sites are not sites of #{@client.name}" if found.size != ids.size
-      raise Error, "Pick at least one site for a #{@user.role_label}" if !@user.wide? && found.empty? && @client.sites.exists?
+      raise Error.new("Some sites are not sites of #{@client.name}. Pick the sites again", field: :site_ids) if found.size != ids.size
+      raise Error.new("Pick at least one site for a #{@user.role_label}", field_code: "required", field: :site_ids) if !@user.wide? && found.empty? && @client.sites.exists?
 
       @user.user_sites.where.not(client_site_id: found).delete_all
       (found - @user.user_sites.pluck(:client_site_id)).each { |id| @user.user_sites.create!(client_site_id: id) }
@@ -70,24 +70,24 @@ module ClientUsers
 
     def check_portal_actor!
       return unless portal?
-      raise Error, "You cannot add people" if @user.new_record? && !@actor.can?(:users)
-      raise Error, "You cannot change #{@user.name}" if @user.persisted? && !@actor.manages?(@user, :edit)
+      raise Error, "You cannot add people. Ask a Super Admin of your organisation" if @user.new_record? && !@actor.can?(:users)
+      raise Error, "You cannot change #{@user.name}. Ask a Super Admin of your organisation" if @user.persisted? && !@actor.manages?(@user, :edit)
 
       role = @params[:role].presence || @user.role
-      raise Error, "You cannot give this role" unless @actor.roles_to_give.include?(role)
+      raise Error.new("You cannot give this role. Pick another one", field: :role) unless @actor.roles_to_give.include?(role)
     end
 
     def check_portal_sites!
       return if !portal? || @actor.all_sites? || @user.wide?
       return if (@user.picked_site_ids - @actor.picked_site_ids).empty?
 
-      raise Error, "You can only give your own sites"
+      raise Error.new("You can only give your own sites. Untick the others", field: :site_ids)
     end
 
     def keep_a_super_admin!
       return if @user.previously_new_record? || @client.users.kept.super.exists?
 
-      raise Error, "Keep at least one Super Admin for #{@client.name}"
+      raise Error.new("#{@client.name} needs at least one Super Admin. Make someone else Super Admin first", field: :role)
     end
   end
 end

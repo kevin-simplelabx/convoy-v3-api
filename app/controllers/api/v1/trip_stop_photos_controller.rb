@@ -5,15 +5,15 @@ module Api
       before_action :set_stop
 
       def create
-        photo = authorize @stop.photos.new(photo: params.require(:photo), position: @stop.photos.size)
-        raise ApplicationService::Error, "Up to #{TripStop::MAX_PHOTOS} photos per stop" if @stop.photos.size > TripStop::MAX_PHOTOS
+        photo = authorize @stop.photos.new(file: params.require(:photo), position: @stop.photos.size), policy_class: TripStopPhotoPolicy
+        raise ApplicationService::Error, "A stop takes up to #{TripStop::MAX_PHOTOS} photos. Remove one, then add this one" if @stop.photos.size > TripStop::MAX_PHOTOS
 
         photo.save!
-        render json: { data: { id: photo.id }.merge(photo.decorate.file_info(:photo, versions: [ :thumb ])) }, status: :created
+        render json: { data: { id: photo.id }.merge(photo.decorate.photo_info) }, status: :created
       end
 
       def destroy
-        authorize(@stop.photos.find(params[:id])).destroy!
+        authorize(@stop.photos.find(params[:id]), policy_class: TripStopPhotoPolicy).destroy!
         head :no_content
       end
 

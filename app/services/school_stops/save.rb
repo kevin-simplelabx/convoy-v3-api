@@ -24,7 +24,7 @@ module SchoolStops
       if ss.catchment?
         uses = @stop.points.map(&:usage)
         unless uses.intersect?(%w[pickup both]) && uses.intersect?(%w[dropoff both])
-          raise Error, "Stops with postal codes or areas need both pick-up and drop-off points"
+          raise Error.new("#{@stop.code} needs both a pick-up and a drop-off point for postal codes or areas. Add the missing point in the Stop Library", field: :postal_codes)
         end
       end
       ss.save!
@@ -36,7 +36,7 @@ module SchoolStops
     def areas(list)
       Array(list).map.with_index(1) do |a, i|
         ring = Array(a[:latlngs]).map { |ll| Array(ll).first(2).map(&:to_f) }
-        raise Error, "Area #{i} needs at least 3 corners" if ring.size < 3
+        raise Error.new("Area #{i} needs at least 3 corners. Draw it again", field: "areas[#{i - 1}].latlngs") if ring.size < 3
 
         { "name" => a[:name].presence, "latlngs" => ring, "exclude" => ActiveModel::Type::Boolean.new.cast(a[:exclude]) || false, "how" => a[:how].presence || "lasso" }
       end

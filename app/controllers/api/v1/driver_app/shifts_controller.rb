@@ -13,8 +13,8 @@ module Api
         def index
           to = date_param(:to) || Date.current
           from = date_param(:from) || (to - (DAYS - 1))
-          raise ::ApplicationService::Error.new("from must be on or before to", details: { from: [ "is after to" ] }) if from > to
-          raise ::ApplicationService::Error.new("Ask for #{MAX_DAYS} days at most", details: { from: [ "is too far back" ] }) if (to - from).to_i >= MAX_DAYS
+          raise ::ApplicationService::Error.new("The first day (#{from}) is after the last day (#{to}). Pick the days again", field: :from, details: { from: [ "is after to" ] }) if from > to
+          raise ::ApplicationService::Error.new("Ask for #{MAX_DAYS} days at most", field_code: "out_of_range", field: :from, details: { from: [ "is too far back" ] }) if (to - from).to_i >= MAX_DAYS
 
           window = from.in_time_zone...(to + 1).in_time_zone
           periods = current_account.shifts.logged.where(started_at: ...window.end).where("ended_at IS NULL OR ended_at > ?", window.begin).to_a
@@ -26,7 +26,7 @@ module Api
         # already stored = no change (the phone's offline queue may send twice).
         def update
           on = ActiveModel::Type::Boolean.new.cast(params.require(:on))
-          raise ::ApplicationService::Error.new("on must be true or false", details: { on: [ "is not true or false" ] }) if on.nil?
+          raise ::ApplicationService::Error.new("Say whether you are On Shift or Off Shift", code: "invalid", field: :on, details: { on: [ "is not true or false" ] }) if on.nil?
 
           render json: { data: ::DriverApp::Shift.set(account: current_account, on:, at:, source:, event_id: params[:event_id].presence&.to_s&.first(64),
                                                       company: current_membership&.company) }
@@ -38,20 +38,20 @@ module Api
           given = params[:at].presence && Time.zone.iso8601(params[:at].to_s)
           [ given || Time.current, Time.current ].min
         rescue ArgumentError
-          raise ::ApplicationService::Error.new("at must be an ISO 8601 time", details: { at: [ "is not a time" ] })
+          raise ::ApplicationService::Error.new("The time the app sent is not valid. Update the app and try again", code: "invalid", field: :at, details: { at: [ "is not a time" ] })
         end
 
         def source
           value = params[:source].presence || "manual"
           return value if PHONE_SOURCES.include?(value)
 
-          raise ::ApplicationService::Error.new("source must be manual or reminder", details: { source: [ "is not on the list" ] })
+          raise ::ApplicationService::Error.new("The app sent an unknown shift source. Update the app and try again", field_code: "not_in_list", field: :source, details: { source: [ "is not on the list" ] })
         end
 
         def date_param(key)
           params[key].presence && Date.iso8601(params[key].to_s)
         rescue Date::Error
-          raise ::ApplicationService::Error.new("#{key} must be a date", details: { key => [ "is not a date" ] })
+          raise ::ApplicationService::Error.new("#{params[key]} is not a date. Pick a day like #{Date.current.iso8601}", code: "invalid", field: key, details: { key => [ "is not a date" ] })
         end
       end
     end

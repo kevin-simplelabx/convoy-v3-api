@@ -15,12 +15,12 @@ module ConvoyApp
         ApplicationRecord.transaction do
           bill = Fees.load(SchoolBill.where(id: @bill.id).lock).first # lock: two taps cannot pay it twice
           row = Fees.rows([ bill ]).first
-          raise ApplicationService::Error.new("This invoice cannot be paid yet", code: "not_payable") unless row.payable
+          raise ApplicationService::Error.new("This invoice cannot be paid yet. It opens for payment once it is issued", code: "not_payable") unless row.payable
 
           owed = row.calc.owed
-          raise ApplicationService::Error.new("This invoice is already paid", code: "already_paid") unless owed > 0.005
+          raise ApplicationService::Error.new("This invoice is already paid. There is nothing more to pay", code: "already_paid") unless owed > 0.005
 
-          option = Payments.options(bill.school).find { it.key == @key } or raise ApplicationService::Error, "Pick how to pay"
+          option = Payments.options(bill.school).find { it.key == @key } or raise ApplicationService::Error.new("Pick how to pay: PayNow or card", field: :method, code: "required")
           charge = Payments::Simulator.call(option:, amount: owed)
           record(bill, charge)
         end

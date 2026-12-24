@@ -99,7 +99,7 @@ RSpec.describe "Vehicles" do
 
     within_tenant(company) { DisabledVehicleType.create!(vehicle_type: van) }
     patch api_v1_vehicle_path(fleet[:van]), params: { vehicle: { vehicle_type_id: van.id } }, as: :json
-    expect(json.dig(:error, :details, :vehicle_type)).to eq([ "Vehicle type is turned off for your company. Turn it on in Vehicle Types first" ])
+    expect(json.dig(:error, :details, :vehicle_type)).to eq([ "Minibus is turned off for your company. Turn it on in Vehicle Types first" ])
     patch api_v1_vehicle_path(fleet[:van]), params: { vehicle: { vehicle_type_id: nil } }, as: :json
     expect(json[:data]).to include(vehicle_type_id: nil, vehicle_type: nil, vehicle_type_suggested: false)
   end

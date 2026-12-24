@@ -43,6 +43,6 @@ class CcaStandingDay < ApplicationRecord
   private
 
   def weekdays_only
-    errors.add(:days, "must be Monday to Friday") unless days.all? { (1..5).cover?(it) }
+    errors.add(:days, "Pick days from Monday to Friday") unless days.all? { (1..5).cover?(it) }
   end
 end

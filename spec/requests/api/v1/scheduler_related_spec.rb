@@ -61,7 +61,7 @@ RSpec.describe "Maintenance, notices, tracking links and stop photos" do
       id = json.dig(:data, :id)
 
       patch api_v1_maintenance_visit_path(id), params: { maintenance_visit: { status: "completed" } }, as: :json
-      expect(json.dig(:error, :message)).to include("Odometer must be entered", "Add the line items from the invoice")
+      expect(json.dig(:error, :details).values.flatten).to include("Enter the odometer reading to record the work", "Add the line items from the invoice")
 
       fake_claude.reply = {
         is_invoice: true, workshop: "Ah Huat Motor", address: "Kaki Bukit Ave 1", date: "2026-10-30", plate: "PD3318X", odometer: "84,210", gst: true,
@@ -179,6 +179,6 @@ RSpec.describe "Maintenance, notices, tracking links and stop photos" do
     3.times { post api_v1_trip_stop_photos_path(@trip[:id], stop), params: { photo: fixture_file_upload("photo.png", "image/png") } }
     expect(json.dig(:data, :thumb_url)).to start_with("/api/v1/downloads/")
     post api_v1_trip_stop_photos_path(@trip[:id], stop), params: { photo: fixture_file_upload("photo.png", "image/png") }
-    expect(json.dig(:error, :message)).to eq("Up to 3 photos per stop")
+    expect(json.dig(:error, :message)).to eq("A stop takes up to 3 photos. Remove one, then add this one")
   end
 end

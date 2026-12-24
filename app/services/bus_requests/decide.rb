@@ -13,11 +13,11 @@ module BusRequests
     end
 
     def call
-      raise Error, "Pick Waitlisted or Declined" unless TO.key?(@to)
-      raise Error, "Pick a reason from the list" if @reason.present? && TO[@to].exclude?(@reason)
+      raise Error.new("Pick Waitlisted or Declined", field: :to) unless TO.key?(@to)
+      raise Error.new("#{@reason} is not a reason for #{@to}. Pick a reason from the list", field: :reason) if @reason.present? && TO[@to].exclude?(@reason)
 
       bad = @reqs.reject { allowed?(it) }
-      raise Error.new("#{bad.map(&:child_name).to_sentence} cannot be #{@to.downcase} now", details: { ids: bad.map(&:id) }) if bad.any?
+      raise Error.new("#{bad.map(&:child_name).to_sentence} cannot be #{@to.downcase} now. Untick them and try again", details: { ids: bad.map(&:id) }) if bad.any?
 
       text = [ @to, @reason.presence, ("Note: #{@note}" if @note.present?) ].compact.join(". ")
       ApplicationRecord.transaction do

@@ -30,7 +30,7 @@ RSpec.describe "Trip History" do
       runs = TripOccurrence.joins(:trip).where(trips: { title: "Office Shuttle" })
       Occurrences::Edit.new(runs.find_by(date: "2026-10-29"), user).cancel!(by_client: true)
       Occurrences::Edit.new(runs.find_by(date: "2026-10-30"), user).cancel!
-      runs.scheduled.where(starts_at: ..Time.current).find_each { it.update_columns(started_at: it.starts_at) } # driven in the app
+      runs.scheduled.where(starts_at: ..Time.current).find_each { it.update_columns(started_at: it.starts_at, ended_at: it.ends_at) } # driven in the app
       Occurrences::Complete.call
     end
   end
@@ -45,7 +45,7 @@ RSpec.describe "Trip History" do
     data = history
     expect(data[:data].map { |r| [ r[:date], r[:title], r[:outcome] ] }).to eq([
       [ "2026-11-02", "Office Shuttle", "completed" ],
-      [ "2026-10-30", "Airport Drop", "completed" ],
+      [ "2026-10-30", "Airport Drop", "not_run" ], # no bus: not run (V8-A2)
       [ "2026-10-30", "Office Shuttle", "cancelled_by_us" ],
       [ "2026-10-29", "Office Shuttle", "cancelled_by_client" ],
       [ "2026-10-28", "Office Shuttle", "skipped" ],
@@ -58,7 +58,8 @@ RSpec.describe "Trip History" do
     expect(data[:meta]).to include(from: "2026-10-26", to: "2026-11-02", on_time_minutes: 5)
     expect(data[:meta][:facets][:outcome]).to eq([
       { value: "cancelled_by_client", label: "Cancelled by Client", count: 1 }, { value: "cancelled_by_us", label: "Cancelled by Us", count: 1 },
-      { value: "completed", label: "Completed", count: 4 }, { value: "skipped", label: "Skipped by Calendar", count: 1 }
+      { value: "completed", label: "Completed", count: 3 }, { value: "not_run", label: "Not Run (No Vehicle)", count: 1 },
+      { value: "skipped", label: "Skipped by Calendar", count: 1 }
     ])
     expect(data[:meta][:facets][:client_id]).to eq([ { value: f[:other].id.to_s, label: "DBS", count: 1 }, { value: f[:client].id.to_s, label: "Google", count: 6 } ])
 
@@ -66,7 +67,7 @@ RSpec.describe "Trip History" do
     data = history(outcome: %w[completed], client_id: [ f[:client].id ])
     expect(data[:meta][:count]).to eq(3)
     expect(data[:meta][:facets][:outcome].find { |x| x[:value] == "skipped" }[:count]).to eq(1)
-    expect(data[:meta][:facets][:client_id].find { |x| x[:label] == "DBS" }[:count]).to eq(1)
+    expect(data[:meta][:facets][:client_id].find { |x| x[:label] == "DBS" }).to be_nil # its one run is not_run
 
     expect(history(operator: %w[none])[:data].pluck(:title)).to eq([ "Airport Drop" ])
     expect(history(q: "eric", sort: "old")[:data].pluck(:date).first).to eq("2026-10-26")
@@ -82,7 +83,7 @@ RSpec.describe "Trip History" do
     within_tenant(company) do
       occ = TripOccurrence.find(id)
       report = OccurrenceDriverReport.create!(occurrence: occ, driver_name: "Eric Tan", note: "Smooth run", submitted_at: occ.ends_at + 5.minutes)
-      report.photos.create!(image: Rack::Test::UploadedFile.new(file_fixture("photo.png"), "image/png"), caption: "Drop-off")
+      report.photos.create!(file: Rack::Test::UploadedFile.new(file_fixture("photo.png"), "image/png"), caption: "Drop-off")
     end
 
     get api_v1_trip_history_run_path(id)
@@ -120,11 +121,11 @@ RSpec.describe "Trip History" do
       json
     end
 
-    expect(correct.({ outcome: "completed", reason: "x" }).dig(:error, :message)).to eq("Nothing has changed")
+    expect(correct.({ outcome: "completed", reason: "x" }).dig(:error, :message)).to eq("Nothing has changed. Change a value before you save")
     expect(correct.({ outcome: "incomplete" }).dig(:error, :message)).to eq("Give the reason for the correction")
     expect(correct.({ stops: [ { position: 0, arrived_at: "08:05", departed_at: "08:01" } ], reason: "x" }).dig(:error, :message))
-      .to eq("Stop 1: departure is before arrival")
-    expect(correct.({ stops: [ { position: 5, boarded: 1 } ], reason: "x" }).dig(:error, :message)).to eq("Stop 5 isn't on this run")
+      .to eq("Stop 1: the departure is before the arrival. Change one of the times")
+    expect(correct.({ stops: [ { position: 5, boarded: 1 } ], reason: "x" }).dig(:error, :message)).to eq("Stop 5 isn't on this run. Reload the run")
 
     rec = correct.({ outcome: "incomplete", vehicle_plate: "pd 2b", driver_name: "Ali Hassan",
                      stops: [ { position: 0, arrived_at: "08:03", departed_at: "08:06", boarded: 9 }, { position: 1, alighted: "" } ],
@@ -163,7 +164,7 @@ RSpec.describe "Trip History" do
 
     cancelled = history[:data].find { |r| r[:outcome] == "cancelled_by_us" }[:id]
     post api_v1_trip_history_correction_path(cancelled), params: { correction: { outcome: "completed", reason: "x" } }, as: :json
-    expect(json.dig(:error, :message)).to eq("Only a run that ran can be corrected")
+    expect(json.dig(:error, :message)).to eq("Only a run that ran can be corrected. This one is not completed")
   end
 
   it "works out On Time, distance and the driving summary from the GPS pings and stop events" do
@@ -219,6 +220,6 @@ RSpec.describe "Trip History" do
     get api_v1_scheduler_path, params: { from: "2026-10-28" }
     expect(json.dig(:data, :occurrences)).to eq([])
     patch cancel_api_v1_occurrence_path(skipped[:id]), as: :json
-    expect(json.dig(:error, :message)).to eq("This run does not run that day (Public holiday: Deepavali)")
+    expect(json.dig(:error, :message)).to eq("This run does not run on 28/10/2026 (Public holiday: Deepavali). Pick a day it runs")
   end
 end

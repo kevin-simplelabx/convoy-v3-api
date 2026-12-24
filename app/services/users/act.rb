@@ -17,7 +17,7 @@ module Users
     end
 
     def call
-      raise Error, "Unknown action" unless ACTIONS.include?(@action)
+      raise Error.new("#{@action.presence || 'This'} is not an action on a user. Pick one of: #{ACTIONS.join(', ')}", field_code: "not_in_list", field: :action) unless ACTIONS.include?(@action)
 
       guard_self!(@user, VERBS[@action])
       guard_owner!(@user)

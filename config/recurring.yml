@@ -49,12 +49,21 @@ production:
   bus_change_notices:
     class: BusChangeNoticesJob
     schedule: every minute
+  booking_bus_details:
+    class: BookingBusDetailsJob
+    schedule: every 15 minutes
   app_accounts_purge:
     class: AppAccountsPurgeJob
     schedule: every day at 3:30am
+  school_plans_purge:
+    class: SchoolPlansPurgeJob
+    schedule: every day at 3:45am
   connection_requests_expire:
     class: ConnectionRequestsExpireJob
     schedule: every 5 minutes
+  document_reads_sweep:
+    class: DocumentReadsSweepJob
+    schedule: every minute
   driver_accounts_purge:
     class: DriverAccountsPurgeJob
     schedule: every day at 3:45am

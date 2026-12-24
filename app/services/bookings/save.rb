@@ -41,7 +41,7 @@ module Bookings
         persist
         if @changed
           ConvoyApp::Alerts.safely { ConvoyApp::Alerts::Bookings.call(booking: @booking, kind: "changed") }
-          Emails.update(@booking, "changed", trips: @changed)
+          Emails.update(@booking, "changed", trips: @changed, was: @was_times)
         end
         @booking
       end
@@ -62,11 +62,11 @@ module Bookings
 
     def check_booking
       check_client_change
-      raise Error, "Pick the client" if !new_public_request? && (@booking.client.nil? || @booking.client.discarded?)
-      raise Error, "Enter the booking coordinator" if @booking.coordinator_name.blank?
-      raise Error, "Pick a site of this client" if @booking.client_site && @booking.client_site.client_id != @booking.client_id
-      raise Error, "Pick an End Customer of this client" if @booking.client_end_customer && @booking.client_end_customer.main_contractor_id != @booking.client_id
-      raise Error, "Pick a fund of this client" if @booking.bill_fund && (@booking.bill_fund.client_id != @booking.client_id || @booking.bill_fund.discarded?)
+      invalid!("Pick the client", :client_id, "required") if !new_public_request? && (@booking.client.nil? || @booking.client.discarded?)
+      invalid!("Enter the name of the booking coordinator", :coordinator_name, "required") if @booking.coordinator_name.blank?
+      invalid!("That site is not one of this client's. Pick a site of this client", :client_site_id) if @booking.client_site && @booking.client_site.client_id != @booking.client_id
+      invalid!("That End Customer is not one of this client's. Pick one from the list", :client_end_customer_id) if @booking.client_end_customer && @booking.client_end_customer.main_contractor_id != @booking.client_id
+      invalid!("That fund is not one of this client's. Pick a fund of this client", :client_bill_fund_id) if @booking.bill_fund && (@booking.bill_fund.client_id != @booking.client_id || @booking.bill_fund.discarded?)
       check_portal_site if @actor.is_a?(ClientUser)
 
       @booking.service_for = @booking.client_end_customer.name if @booking.client_end_customer && @booking.service_for.blank?
@@ -78,20 +78,20 @@ module Bookings
     def check_client_change
       return unless @booking.persisted? && @booking.client_id_changed? && @booking.trips.where.not(approved_at: nil).exists?
 
-      raise Error.new("The client can't be changed once a trip of this booking is approved", code: "client_locked")
+      raise Error.new("The client can't be changed once a trip of this booking is approved. Make a new booking for another client", code: "client_locked", field: :client_id)
     end
 
     def build_days
       list = Array(@params[:days])
-      raise Error, "Add at least one day" if list.empty?
-      raise Error, "No more than #{Booking::MAX_DAYS} days in a booking" if list.size > Booking::MAX_DAYS
+      invalid!("Add at least one day to the booking", :days, "required") if list.empty?
+      invalid!("A booking takes up to #{Booking::MAX_DAYS} days. Remove some, or make a second booking", :days) if list.size > Booking::MAX_DAYS
 
-      list.map do |d|
+      list.each_with_index.map do |d, n|
         day = d[:id].present? ? @old_days.fetch(d[:id].to_i) { raise ActiveRecord::RecordNotFound } : BookingDay.new
         day.date = parse_date(d[:date])
         trips = Array(d[:trips])
-        raise Error, "#{label(day)}: add at least one trip" if trips.empty?
-        raise Error, "No more than #{Booking::MAX_TRIPS_A_DAY} trips a day" if trips.size > Booking::MAX_TRIPS_A_DAY
+        invalid!("#{label(day)}: add at least one trip", "days[#{n}].trips", "required") if trips.empty?
+        invalid!("#{label(day)}: a day takes up to #{Booking::MAX_TRIPS_A_DAY} trips. Remove one", "days[#{n}].trips") if trips.size > Booking::MAX_TRIPS_A_DAY
 
         [ day, trips.each_with_index.map { |t, i| build_trip(day, t, i) } ]
       end
@@ -123,6 +123,7 @@ module Bookings
 
       trip.mark_changed
       (@changed ||= []) << trip
+      (@was_times ||= {})[trip.id.to_s] = before["Pick-up time"] # E9 "08:15 (was 08:30)"
       trip.assign_attributes(acknowledged_at: nil, acknowledged_by_name: nil, acknowledged_how: nil)
       trip.changes_made.build(items:, changed_by: @actor)
     end
@@ -131,7 +132,7 @@ module Bookings
       kept_days = @days.map(&:first)
       kept_trips = @days.flat_map(&:last)
       (@old_trips.values - kept_trips).each do |t|
-        raise Error, "An approved or declined trip can't be removed" if t.locked?
+        raise Error, "An approved or declined trip can't be removed. Reload the booking to see it" if t.locked?
       end
       @remove_trips = @old_trips.values - kept_trips
       @remove_days = @old_days.values - kept_days
@@ -158,41 +159,51 @@ module Bookings
 
     def check_days
       dates = @days.map { |d, _| d.date }
-      raise Error, "Pick the date of each day" if dates.any?(&:nil?)
-      raise Error, "Two days have the same date" if dates.uniq.size != dates.size
-      raise Error, "Days must be no more than #{Booking::MAX_SPAN_DAYS} days apart" if (dates.max - dates.min).to_i > Booking::MAX_SPAN_DAYS
-      raise Error, "The first day can't be in the past" if @portal && dates.min < Date.current
+      if (n = dates.index(nil))
+        invalid!("Pick the date of day #{n + 1}", "days[#{n}].date", "required")
+      end
+      if (n = dates.each_index.find { dates.index(dates[it]) != it })
+        invalid!("Two days are on #{Company.date_text(dates[n])}. Change one of the dates", "days[#{n}].date")
+      end
+      invalid!("The days are more than #{Booking::MAX_SPAN_DAYS} days apart. Put later days in a new booking", :days) if (dates.max - dates.min).to_i > Booking::MAX_SPAN_DAYS
+      invalid!("#{Company.date_text(dates.min)} has passed. Pick today or a later date", "days[#{dates.index(dates.min)}].date") if @portal && dates.min < Date.current
 
       types = bookable_types.index_by(&:id)
-      @days.each { |day, trips| trips.reject(&:locked?).each { |t| check_trip(day, t, types) } }
+      @days.each_with_index do |(day, trips), n|
+        trips.each_with_index { |t, i| check_trip(day, t, types, "days[#{n}].trips[#{i}]") unless t.locked? }
+      end
     end
 
-    def check_trip(day, trip, types)
+    # path: where the trip sits in the params, "days[0].trips[1]".
+    def check_trip(day, trip, types, path)
       at = label(day)
       out = trip.points.select { |p| p.leg == "out" }
       back = trip.points.select { |p| p.leg == "back" }
-      raise Error, "#{at}: pick the trip type" unless BookingTrip.kinds.key?(trip.kind)
-      raise Error, "#{at}: enter the pick-up time" if trip.start_time.nil?
-      raise Error, "#{at}: enter the pick-up point" if out.first.nil? || out.first.name.blank?
-      raise Error, "#{at}: enter the drop-off point" if !trip.disposal? && (out.size < 2 || out.last.name.blank?)
-      raise Error, "#{at}: name every stop, or remove it" if out[1...-1].to_a.any? { |p| p.name.blank? }
-      raise Error, "#{at}: up to #{BookingTrip::MAX_STOPS} stops" if [ out.size - 2, back.size - 2 ].max > BookingTrip::MAX_STOPS
-      raise Error, "#{at}: each point needs a pick-up, a drop-off or both" if trip.points.any? { |p| !BookingTripPoint::USES.include?(p.use) }
+      check = ->(text, field, code = "invalid") { invalid!("#{at}: #{text}", "#{path}.#{field}", code) }
+      check.("pick the trip type", "kind", "required") unless BookingTrip.kinds.key?(trip.kind)
+      check.("enter the pick-up time", "start_time", "required") if trip.start_time.nil?
+      check.("enter the pick-up point", "points[0].name", "required") if out.first.nil? || out.first.name.blank?
+      check.("enter the drop-off point", "points[#{[ out.size - 1, 1 ].max}].name", "required") if !trip.disposal? && (out.size < 2 || out.last.name.blank?)
+      if (n = (1...out.size - 1).find { out[it].name.blank? })
+        check.("stop #{n + 1} is empty. Enter its name, or remove it", "points[#{n}].name", "required")
+      end
+      check.("a trip takes up to #{BookingTrip::MAX_STOPS} stops. Remove some", "points") if [ out.size - 2, back.size - 2 ].max > BookingTrip::MAX_STOPS
+      check.("set each point to pick-up, drop-off or both", "points") if trip.points.any? { |p| !BookingTripPoint::USES.include?(p.use) }
       if trip.two_way?
-        raise Error, "#{at}: the return time must be after the pick-up time" unless trip.return_time.to_i > trip.start_time
-        raise Error, "#{at}: enter the drop-off on the way back" if back.size == 1 || (back.size >= 2 && back.last.name.blank?)
+        check.("the return time must be after the pick-up time. Pick a later return time", "return_time") unless trip.return_time.to_i > trip.start_time
+        check.("enter the drop-off on the way back", "back_points", "required") if back.size == 1 || (back.size >= 2 && back.last.name.blank?)
       end
       # At the First Pick-up Point needs no place, on either way (R20: the HTML's way-back check missed it).
-      raise Error, "#{at}: enter the standby area, or turn it off" if trip.standbys.any? { |s| s.leg == "out" && !s.same && s.location.blank? }
-      raise Error, "#{at}: enter the standby area for the return, or turn it off" if trip.standbys.any? { |s| s.leg == "back" && !s.same && s.location.blank? }
-      raise Error, "#{at}: enter the disposal hours" if trip.disposal? && !trip.hours.to_d.positive?
-      raise Error, "#{at}: pick vehicle types the company offers" if trip.vehicles.any? { |v| !types.key?(v.vehicle_type_id.to_i) }
-      raise Error, "#{at}: pick each vehicle type once" if trip.vehicles.map(&:vehicle_type_id).uniq.size != trip.vehicles.size
+      check.("enter the standby area, or turn it off", "standby.location", "required") if trip.standbys.any? { |s| s.leg == "out" && !s.same && s.location.blank? }
+      check.("enter the standby area for the return, or turn it off", "return_standby.location", "required") if trip.standbys.any? { |s| s.leg == "back" && !s.same && s.location.blank? }
+      check.("enter the disposal hours", "hours", "required") if trip.disposal? && !trip.hours.to_d.positive?
+      check.("pick vehicle types the company offers", "vehicles") if trip.vehicles.any? { |v| !types.key?(v.vehicle_type_id.to_i) }
+      check.("the same vehicle type is picked twice. Change the count instead", "vehicles") if trip.vehicles.map(&:vehicle_type_id).uniq.size != trip.vehicles.size
 
       count = trip.vehicles.sum(&:count)
-      raise Error, "#{at}: request at least one vehicle" if count.zero?
-      raise Error, "#{at}: no more than #{BookingTrip::MAX_VEHICLES} vehicles a trip" if count > BookingTrip::MAX_VEHICLES
-      check_portal_seats(at, trip, types) if @portal
+      check.("request at least one vehicle", "vehicles", "required") if count.zero?
+      check.("a trip takes up to #{BookingTrip::MAX_VEHICLES} vehicles. Lower the count", "vehicles") if count > BookingTrip::MAX_VEHICLES
+      check_portal_seats(trip, types, check) if @portal
     end
 
     # Vehicle types the company offers; in the portal only those the client may book (none picked = every one offered).
@@ -204,16 +215,16 @@ module Bookings
       picked.empty? ? types : types.where(id: picked)
     end
 
-    def check_portal_seats(at, trip, types)
-      raise Error, "#{at}: enter the number of passengers" unless trip.pax.to_i.positive?
+    def check_portal_seats(trip, types, check)
+      check.("enter the number of passengers", "pax", "required") unless trip.pax.to_i.positive?
 
       seats = trip.vehicles.sum { |v| v.count * types.fetch(v.vehicle_type_id.to_i).seats.to_i }
-      raise Error, "#{at}: #{trip.pax} passengers but #{seats} seats. Add a vehicle or pick a bigger one" if seats < trip.pax
+      check.("#{trip.pax} passengers but #{seats} seats. Add a vehicle or pick a bigger one", "vehicles") if seats < trip.pax
     end
 
     def check_portal_site
-      raise Error, "Pick the site this booking is for" if @booking.client_site.nil? && @actor.client_has_sites?
-      raise Error, "Pick one of your sites" if @booking.client_site && !@actor.covers?(@booking.client_site_id)
+      invalid!("Pick the site this booking is for", :client_site_id, "required") if @booking.client_site.nil? && @actor.client_has_sites?
+      invalid!("That site is not one of yours. Pick one of your sites", :client_site_id) if @booking.client_site && !@actor.covers?(@booking.client_site_id)
     end
 
     def estimate
@@ -263,7 +274,7 @@ module Bookings
 
     # When They Pay and the Payment Terms at submission (V3 F2): a later change to the client only affects new bookings.
     def copy_payment_terms
-      @booking.assign_attributes(payment_timing: @booking.client&.payment_timing_now, payment_terms_days: @booking.client&.terms_days)
+      @booking.assign_attributes(payment_timing: @booking.client&.payment_timing, payment_terms_days: @booking.client&.terms_days)
     end
 
     def parse_date(value)
@@ -271,6 +282,8 @@ module Bookings
     rescue Date::Error
       nil
     end
+
+    def invalid!(message, field, code = "invalid") = raise(Error.new(message, fields: [ { field: field.to_s, code:, message: } ]))
 
     def label(day) = day.date ? Company.date_text(day.date) : "A day"
   end

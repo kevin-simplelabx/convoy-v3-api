@@ -46,7 +46,7 @@ RSpec.describe "Client contacts" do
     expect(json.dig(:error, :details).keys).to contain_exactly(:name, :phone, :email)
     add(f[:google], name: "Anna", client_end_customer_id: f[:mapletree].id)
     expect(response).to have_http_status(:unprocessable_content)
-    expect(json.dig(:error, :details, :client_end_customer)).to eq([ "Client end customer is not a customer of this client" ])
+    expect(json.dig(:error, :details, :client_end_customer)).to eq([ "The End Customer is not one of this client's. Pick one from the list" ])
   end
 
   it "keeps contacts to the company and the Convoy Admin view-only" do
@@ -95,7 +95,7 @@ RSpec.describe "Client contacts" do
 
       patch api_v1_trip_path(json.dig(:data, :id)), params: { trip: { guest_name: "" }, save_contact: { kind: "contact" } }, as: :json
       expect(response).to have_http_status(:unprocessable_content)
-      expect(json.dig(:error, :message)).to eq("Enter the contact's name first")
+      expect(json.dig(:error, :message)).to eq("Enter the contact's name before you save it to the client")
     end
   end
 end

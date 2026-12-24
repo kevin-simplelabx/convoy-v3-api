@@ -33,7 +33,7 @@ module Replacements
     # The run's own bus before any replacement is the original vehicle.
     def attach_run
       @rep.attach_run(@occ)
-      raise Error, "This run has no bus to replace" if @rep.original_vehicle_id.nil?
+      raise Error, "This run has no bus to replace. Assign a bus to it instead" if @rep.original_vehicle_id.nil?
     end
 
     def check_handover_time!
@@ -44,11 +44,12 @@ module Replacements
       return if t > start && t < finish
 
       c = @occ.company
-      raise Error, "The handover time must be during the trip, #{c.format_time(start)} to #{c.format_time(finish)}"
+      raise Error.new("The handover time must be during the trip, #{c.format_time(start)} to #{c.format_time(finish)}. Pick a time in between", field: :handover_time)
     end
 
+    # A cancelled run tells nobody (V8-A3).
     def record_notice
-      return if @notify.blank? || Array(@notify[:audiences]).empty?
+      return if @notify.blank? || Array(@notify[:audiences]).empty? || @occ&.cancelled?
 
       @rep.notifications.create!(audiences: Array(@notify[:audiences]), channels: Array(@notify[:channels]),
                                  message: Wording.new(@rep).message, sent_by: @user)

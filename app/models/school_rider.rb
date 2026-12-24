@@ -68,7 +68,7 @@ class SchoolRider < ApplicationRecord
   enum :source, { csv: "csv", manual: "manual" }, validate: true
 
   validates :rid, :name, presence: true
-  validates :postal, format: { with: /\A\d{6}\z/, message: "must be 6 digits" }
+  validates :postal, format: { with: /\A\d{6}\z/, message: "%{value} is not a 6-digit postal code. Correct it" }
   validates :name_order, inclusion: { in: %w[first last] }
   validate :some_session
   validate :dates_in_order
@@ -112,6 +112,6 @@ class SchoolRider < ApplicationRecord
   end
 
   def dates_in_order
-    errors.add(:ends_on, "is before the start date") if starts_on && ends_on && ends_on < starts_on
+    errors.add(:ends_on, "The end date is before the start date. Pick a later end date") if starts_on && ends_on && ends_on < starts_on
   end
 end

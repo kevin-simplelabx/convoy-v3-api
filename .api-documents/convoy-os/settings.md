@@ -145,6 +145,7 @@ Open: `GET /companies/:id`. Save: `PATCH /companies/:id`. Use the company id fro
 | `country`, `country_locked`, `country_set_at`, `country_set_by { id, name }` | Country card: "Set on <date> by <name>" |
 | `country_request` | The pending Request a Country Change (§ 3.3) or `null` |
 | `pickup_grace_minutes` | Minutes (0–30, default 2) the Convoy Driver app waits after a pick-up point's planned time for the children expected there before the driver may leave. No card in the prototype; put it beside the Operations contacts |
+| `attendant_nric_files_enabled` | Read only here (Convoy Admin sets it, V8-D1). `true` = Bus Attendants can hold NRIC files (Fleet & People users open them with a 5-minute link, every link and open logged); `false` (default) = the NRIC section is hidden ([fleet.md § 6](fleet.md#6-bus-attendants)) |
 | `operating_from`, `operating_to`, `operating_from_hm`, `operating_to_hm` | Operating Hours card (under Timezone): the hours the Scheduler opens on. Minutes after midnight (default `300` / `1320` = `05:00` / `22:00`) plus the `HH:MM` text. Send either form (`"06:00"` or `360`). Every 30 minutes (`:00` / `:30`, 00:00–23:30); To earlier than From = runs past midnight (06:00 → 02:00 shows 20 hours); From = To → `422` on `operating_to`. Not `ops_hours` (that text is the contact hours drivers see) |
 | `depot_lat`, `depot_lng` | The map pin of `depot_address` (Trips > Plan's **Company Depot**, [plan.md § 1](plan.md#1-goals-and-costs); the same field is in Plan > Goals and Costs). Send both with the address when the address was picked from a search result. An address changed without a pin clears the old pin (it would point to the wrong place); both or neither (`422`) |
 | `ops_phone`, `ops_hours`, `ops_whatsapp`, `ops_email`, `website`, `depot_address` | Operations contacts drivers see in the Convoy Driver app (Contact Operations; `ops_email`, `ops_phone` and `website` are also the Company Profile's Email, Contact Number and Website; `website` starts with http:// or https://): phones in E.164, hours as text ("Mon–Sat 05:30–20:00"). No card in the prototype yet; send them like the other fields when one is added |
@@ -199,8 +200,24 @@ After any change the runs re-sync in the background.
 ### 4.1 Tabs: `GET /calendars`
 
 The first tab is always **Public Holidays** (built in, not in this list). Then one tab per calendar:
-`{ id, name, kind: school | general, observed_holidays: off | work, morning_time, afternoon_time, trips_count }`.
+`{ id, name, kind: school | general, observed_holidays: off | work, morning_time, afternoon_time, trips_count, built_in, key, can_edit, years_known, terms }`.
 Sub line: "School calendar | 2 trips use it" / "No trips use it yet".
+
+**MOE School Calendar (built in, V8-C4).** The list always starts with it, for every company: `built_in: true`,
+`key: "moe"`, `can_edit: false`, `kind: "school"`. It is the same row for every company (primary and secondary schools,
+not junior colleges), kept by Convoy Admin ([convoy-admin.md § 11](convoy-admin.md#11-moe-school-calendar)), and its
+`trips_count` counts only your trips. Pick it as the calendar of a recurring trip, of a school on a School Run
+(`schools[].calendar_id`) or of a client's school (`school_calendar_id`) like any other calendar (its `id`).
+- `terms`: `[ { id, label: "Term 1", starts_on, ends_on } ]`, every year it has, oldest first → the **School Terms <year>** card
+  (four boxes "Term 1 / 4 Jan to 12 Mar / 10 weeks"). Own calendars: `[]`.
+- `years_known`: the years with terms, e.g. `[2026, 2027]`. A year not in it → "MOE has not announced <year> yet, or it is
+  not in Convoy". From October the tab opens on next year when it is in `years_known` (prototype).
+- `PATCH` / `DELETE /calendars/:id` and `POST` / `PATCH` / `DELETE /calendars/:id/days` on it → `403`,
+  `code: "calendar_built_in"`, "The MOE School Calendar is built in, so it can't be changed or deleted. Make a copy to change it".
+  Hide Rename, Delete, Observed Holidays, Regular Sessions and Add a Day on it.
+- **Make a Copy to Change It** = Add Calendar with `start_from: "moe"` (school type): a calendar of your own with the MOE
+  days as they are now (not the terms); later MOE changes do not reach the copy. Calendars copied from MOE before stay as they were.
+- Public holidays stay on their own calendar; a trip on the MOE calendar skips both (Skip Public Holidays as before).
 
 | Action | Call |
 | --- | --- |
@@ -238,6 +255,8 @@ Remove: `DELETE /public_holidays/:id`.
 
 The calendar with `days` touching that year (every day without `year`), sorted by date. Each day:
 `{ id, kind, kind_name, starts_on, ends_on, label, usual_time, new_time, shift_minutes, in_place_of, notify_drivers, time_change }`.
+On the MOE School Calendar the terms are not in `days` (they are in `terms`); its days are the school holidays (term
+breaks, Youth Day, Teachers' Day, Children's Day, off-in-lieu days...).
 
 ### 4.4 Trips Using This Calendar: `GET /calendars/:id/trips?year=2026`
 

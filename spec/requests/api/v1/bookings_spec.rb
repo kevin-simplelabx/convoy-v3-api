@@ -110,22 +110,25 @@ RSpec.describe "Bookings" do
     day = ->(trip) { [ { date: "2026-11-04", trips: [ trip ] } ] }
     {
       booking(day.(one_way), client_id: nil) => "Pick the client",
-      booking(day.(one_way), coordinator_name: "") => "Enter the booking coordinator",
-      booking([ { date: "2026-11-04", trips: [ one_way ] }, { date: "2026-11-04", trips: [ one_way ] } ]) => "Two days have the same date",
-      booking([ { date: "2026-11-04", trips: [ one_way ] }, { date: "2026-11-16", trips: [ one_way ] } ]) => "Days must be no more than 10 days apart",
+      booking(day.(one_way), coordinator_name: "") => "Enter the name of the booking coordinator",
+      booking([ { date: "2026-11-04", trips: [ one_way ] }, { date: "2026-11-04", trips: [ one_way ] } ]) => "Two days are on 04/11/2026. Change one of the dates",
+      booking([ { date: "2026-11-04", trips: [ one_way ] }, { date: "2026-11-16", trips: [ one_way ] } ]) => "The days are more than 10 days apart. Put later days in a new booking",
       booking([ { date: "2026-11-04", trips: [] } ]) => "04/11/2026: add at least one trip",
       booking(day.(one_way(points: [ pt("Changi", "pu") ]))) => "04/11/2026: enter the drop-off point",
       booking(day.(one_way(points: [ pt("", "pu"), pt("B", "do") ]))) => "04/11/2026: enter the pick-up point",
-      booking(day.(one_way(kind: "two_way", return_time: "08:00"))) => "04/11/2026: the return time must be after the pick-up time",
+      booking(day.(one_way(kind: "two_way", return_time: "08:00"))) => "04/11/2026: the return time must be after the pick-up time. Pick a later return time",
       booking(day.(one_way(kind: "disposal", points: [ pt("Hotel", "pu") ]))) => "04/11/2026: enter the disposal hours",
       booking(day.(one_way(standby: { location: "" }))) => "04/11/2026: enter the standby area, or turn it off",
       booking(day.(one_way(vehicles: []))) => "04/11/2026: request at least one vehicle",
-      booking(day.(one_way(vehicles: [ { vehicle_type_id: f[:small].id, count: 11 } ]))) => "04/11/2026: no more than 10 vehicles a trip",
-      booking(day.(one_way(points: [ pt("A", "pu"), *Array.new(6) { |i| pt("S#{i}") }, pt("B", "do") ]))) => "04/11/2026: up to 5 stops"
+      booking(day.(one_way(vehicles: [ { vehicle_type_id: f[:small].id, count: 11 } ]))) => "04/11/2026: a trip takes up to 10 vehicles. Lower the count",
+      booking(day.(one_way(points: [ pt("A", "pu"), *Array.new(6) { |i| pt("S#{i}") }, pt("B", "do") ]))) => "04/11/2026: a trip takes up to 5 stops. Remove some"
     }.each do |body, message|
       post api_v1_bookings_path, params: { booking: body }, as: :json
       expect(json.dig(:error, :message)).to eq(message)
     end
+
+    post api_v1_bookings_path, params: { booking: booking([ { date: "2026-11-04", trips: [ one_way, one_way(points: [ pt("A", "pu"), pt("", "do") ]) ] } ]) }, as: :json
+    expect(json).to have_error_field("days[0].trips[1].points[1].name", code: "required")
   end
 
   it "saves changes: moves a day, edits and removes trips, keeps locked trips, refuses a stale save" do
@@ -147,7 +150,7 @@ RSpec.describe "Bookings" do
     patch api_v1_booking_path(data[:id]), params: { lock_version: data[:lock_version], booking: booking([ { date: "2026-11-04", trips: [ one_way ] } ]) }, as: :json
     expect(response).to have_http_status(:conflict)
     patch api_v1_booking_path(data[:id]), params: { lock_version: data[:lock_version] + 1, booking: booking([ { id: d1[:id], date: "2026-11-05", trips: [ one_way ] } ]) }, as: :json
-    expect(json.dig(:error, :message)).to eq("An approved or declined trip can't be removed")
+    expect(json.dig(:error, :message)).to eq("An approved or declined trip can't be removed. Reload the booking to see it")
   end
 
   it "puts bookings in tabs by their trips" do

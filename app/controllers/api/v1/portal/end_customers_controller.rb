@@ -7,10 +7,10 @@ module Api
         # POST /portal/end_customers { name }
         def create
           authorize_portal Booking, :create?
-          raise ApplicationService::Error, "Service For is for main contractors" unless current_client.main_contractor?
+          raise ApplicationService::Error.new("Service For is only for main contractors, and #{current_client.name} is not one. Book the trip for your own company", code: "not_main_contractor") unless current_client.main_contractor?
 
           name = params.require(:name).to_s.squish
-          raise ApplicationService::Error, "Enter the customer's name" if name.blank?
+          raise ApplicationService::Error.new("Enter the customer's name, so the trip shows who it is for", field_code: "required", field: :name) if name.blank?
 
           # V7-R2: a clients row on the main contractor's End Customer list (not a Managed Client).
           customer = current_client.end_customers.find_by("lower(name) = ?", name.downcase) ||

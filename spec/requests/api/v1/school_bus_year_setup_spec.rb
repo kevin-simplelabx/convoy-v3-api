@@ -37,7 +37,7 @@ RSpec.describe "School Bus year setup" do
     expect(d[:sections].map { |s| s[:key] }).to eq(%w[pre pri sec jc grd yr])
 
     put api_v1_school_levels_path(school), params: { levels: [ { name: "P1" }, { name: "p1" } ] }, as: :json
-    expect(json.dig(:error, :message)).to eq("P1 is listed twice")
+    expect(json.dig(:error, :message)).to eq("P1 is listed twice. Remove or rename one")
     put api_v1_school_levels_path(school), params: { levels: [ { name: "P5", section: "pri" }, { name: "P6", section: "pri", final: true }, { name: "Pre-U" } ] }, as: :json
     expect(json[:data]).to include(saved: true, unknown: [ { grade: "P3", riders: 2 } ])
     expect(json.dig(:data, :locked, :by)).to be_present
@@ -54,13 +54,13 @@ RSpec.describe "School Bus year setup" do
     within_tenant(company) { SchoolSetup.lock!(school:, year:, section: :calendar, user: nil) }
 
     put api_v1_academic_year_sessions_path(year), params: { sessions: [ am.merge(days: [ 1, 6 ]) ] }, as: :json
-    expect(json.dig(:error, :message)).to eq("AM Arrival: pick operating days only")
+    expect(json.dig(:error, :message)).to eq("AM Arrival: pick operating days of the school only")
     put api_v1_academic_year_sessions_path(year), params: { sessions: [ pm.merge(depart: "13:00") ] }, as: :json
-    expect(json.dig(:error, :message)).to eq("PM Departure: departure must be at or after dismissal")
+    expect(json.dig(:error, :message)).to eq("PM Departure: departure 13:00 is before dismissal 13:30. Pick a later departure")
     put api_v1_academic_year_sessions_path(year), params: { sessions: [ pm.merge(arrive_from: "13:50", arrive_to: "14:10") ] }, as: :json
-    expect(json.dig(:error, :message)).to eq("PM Departure: buses must arrive before departure")
+    expect(json.dig(:error, :message)).to eq("PM Departure: buses arrive from 13:50, after they leave at 13:45. Make the arrival window earlier")
     put api_v1_academic_year_sessions_path(year), params: { sessions: [ am, am ] }, as: :json
-    expect(json.dig(:error, :message)).to eq("Session names must be different")
+    expect(json.dig(:error, :message)).to eq("Two sessions are called AM Arrival. Give each session its own name")
 
     put api_v1_academic_year_sessions_path(year), params: { sessions: [ am, pm ] }, as: :json
     expect(json[:data].map { |s| s[:name] }).to eq([ "AM Arrival", "PM Departure" ])
@@ -75,7 +75,7 @@ RSpec.describe "School Bus year setup" do
   it "does not save or lock Bus Attendants from an empty body" do
     patch api_v1_school_bus_attendants_path(school), params: {}, as: :json
     expect(response).to have_http_status(:unprocessable_content)
-    expect(json.dig(:error, :message)).to eq("Send needs, sizes or provided_by")
+    expect(json.dig(:error, :message)).to eq("Nothing to save. Change when an attendant is needed, the bus sizes or who provides them")
     get api_v1_school_bus_attendants_path(school)
     expect(json[:data]).to include(saved: false, locked: nil)
   end

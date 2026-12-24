@@ -139,7 +139,7 @@ RSpec.describe "School Bus stop assignment" do
     within_tenant(company) { SchoolStop.create!(school: sss, stop: f[:s1]) }
     delete api_v1_stop_path(f[:s1])
     expect(response).to have_http_status(:unprocessable_content)
-    expect(json.dig(:error, :message)).to eq("Unlink BDSZ03-0001 from every school first")
+    expect(json.dig(:error, :message)).to eq("BDSZ03-0001 is still linked to a school. Unlink it from every school, then delete it")
   end
 
   it "reads the Content-Disposition header across origins" do

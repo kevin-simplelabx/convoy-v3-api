@@ -78,7 +78,7 @@ class SchoolRegistration < ApplicationRecord
 
   validates :status, inclusion: { in: STATUSES }
   validates :run_mode, inclusion: { in: RUN_MODES }
-  validates :academic_year_id, uniqueness: true
+  validates :academic_year_id, uniqueness: { message: "This academic year already has a registration. Edit that one" }
 
   def scheduled? = status == "scheduled"
 

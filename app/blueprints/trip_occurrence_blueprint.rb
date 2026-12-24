@@ -2,7 +2,7 @@
 class TripOccurrenceBlueprint < ApplicationBlueprint
   fields :key, :date, :trip_id, :trip_run_id, :run_key, :slot_no, :part, :trip_label, :kind, :title, :route_text, :client_id,
          :pax, :status, :vehicle_id, :original_vehicle_id, :operator_id, :price, :trip_value, :operator_cost, :shift_minutes,
-         :issue_reason, :issue_raised_at, :cancelled_at, :missed_at, :ended_at, :starts_at, :ends_at, :ends_next_day, :overridden_fields, :lock_version,
+         :issue_reason, :issue_raised_at, :cancelled_at, :missed_at, :started_at, :ended_at, :starts_at, :ends_at, :ends_next_day, :overridden_fields, :lock_version,
          :replacement_id, :trip_assignment_id
   field(:route_stops) { |o| o.route_stops }
   # This Date Only: why the time changed (card icon + tooltip); null at the usual time.
@@ -15,6 +15,8 @@ class TripOccurrenceBlueprint < ApplicationBlueprint
   field(:client_name) { |o| o.client&.name }
   field(:start_time) { |o| o.start_time_hm }
   field(:end_time) { |o| o.end_time_hm }
+  # The usual start (V8-R6): before the calendar's Changed Times / Early / Late and This Date Only.
+  field(:usual_start_time) { |o| o.usual_start_time_hm }
   field(:grid_status) { |o| o.grid_status }
   # The bus came after the start (also once completed); grid_status is "after" until then.
   field(:assigned_after_start) { |o| o.assigned_after_start? }
@@ -69,6 +71,9 @@ class TripOccurrenceBlueprint < ApplicationBlueprint
     # Standby Area row for this run: null = the trip has none; needed false = "Not needed for this run" (shuttle).
     field(:standby) { |o| o.standby_row }
     field(:cancelled_by) { |o| o.cancelled_by&.name }
+    # V8-A3: the run's booking trip is cancelled (the client cancelled it): Restore brings the run back but the booking
+    # stays cancelled and no email goes out, so the FE asks first.
+    field(:booking_trip_cancelled) { |o| o.trip&.booking_trip&.cancelled? || false }
     field(:issue_raised_by) { |o| o.issue_raised_by&.name }
     # Force End Trip: who ended it (null when the driver ended it in the app).
     field(:ended_by) { |o| o.ended_by&.name }

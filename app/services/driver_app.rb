@@ -20,8 +20,10 @@ module DriverApp
   # code); 422 otherwise or when it is not a mobile number.
   def phone!(value)
     phone = DriverAccount.normalize_value_for(:phone, value)
+    raise ApplicationService::Error.new("Enter your mobile number", field_code: "required", field: :phone, details: { phone: [ "is not a valid mobile number" ] }) if value.to_s.strip.empty?
     unless value.to_s.strip.start_with?("+") && Phonelib.parse(phone).valid?
-      raise ApplicationService::Error.new("Enter a valid mobile number", details: { phone: [ "is not a valid mobile number" ] })
+      raise ApplicationService::Error.new("#{value.to_s.strip} is not a valid mobile number. Check it and enter it again with your region's code, like +65 9123 4567",
+                                          field: :phone, details: { phone: [ "is not a valid mobile number" ] })
     end
 
     phone
@@ -40,10 +42,10 @@ module DriverApp
   def country!(value)
     region = Country.lookup(value)
     unless region
-      raise ApplicationService::Error.new("Pick your region", details: { country: [ "is not one of #{Country.codes.join(', ')}" ] })
+      raise ApplicationService::Error.new("Pick your region to continue", field_code: "not_in_list", field: :country, details: { country: [ "is not one of #{Country.codes.join(', ')}" ] })
     end
     unless region.open
-      raise ApplicationService::Error.new("#{region.name} is not open yet", code: "region_closed", details: { country: [ "is coming soon" ] })
+      raise ApplicationService::Error.new("#{region.name} is not open yet. Pick another region", code: "region_closed", field: :country, details: { country: [ "is coming soon" ] })
     end
 
     region.code
@@ -52,12 +54,18 @@ module DriverApp
   # The sign-in device from request params (device_id, device_name, platform, country); 422 without a device id or region.
   def device!(params)
     id = params[:device_id].to_s.strip
-    raise ApplicationService::Error.new("This phone has no device id", details: { device_id: [ "can't be blank" ] }) if id.blank?
-    raise ApplicationService::Error.new("This phone has no device id", details: { device_id: [ "is too long" ] }) if id.size > 200
+    if id.blank?
+      raise ApplicationService::Error.new("This phone has no device id. Close the app, open it again and try again", field_code: "required", field: :device_id,
+                                          details: { device_id: [ "can't be blank" ] })
+    end
+    if id.size > 200
+      raise ApplicationService::Error.new("This phone's device id is too long. Update the app and try again", field_code: "too_long", field: :device_id,
+                                          details: { device_id: [ "is too long" ] })
+    end
 
     platform = params[:platform].presence
     if platform && !DriverPhone.platforms.key?(platform)
-      raise ApplicationService::Error.new("Unknown platform", details: { platform: [ "is not ios or android" ] })
+      raise ApplicationService::Error.new("This phone says it is neither iOS nor Android. Update the app and try again", field_code: "not_in_list", field: :platform, details: { platform: [ "is not ios or android" ] })
     end
 
     Device.new(id:, name: params[:device_name].presence, platform:, country: country!(params[:country]))

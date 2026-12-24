@@ -42,7 +42,7 @@ class ClientPickupPoint < ApplicationRecord
   # Saved by a booking admin in the Convoy App.
   belongs_to :created_by_client_user, class_name: "ClientUser", optional: true
 
-  validates :name, presence: true, uniqueness: { scope: :client_id }
+  validates :name, presence: true, uniqueness: { scope: :client_id, message: "%{value} is already a pick-up point of this client. Enter a different name" }
   validates :lat, numericality: { in: -90..90 }, allow_nil: true
   validates :lng, numericality: { in: -180..180 }, allow_nil: true
 end

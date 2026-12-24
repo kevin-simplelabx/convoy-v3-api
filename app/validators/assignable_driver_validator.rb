@@ -8,6 +8,6 @@ class AssignableDriverValidator < ActiveModel::EachValidator
     return unless driver&.account_suspended?
     return unless record.will_save_change_to_attribute?(record.class.reflect_on_association(attribute).foreign_key)
 
-    record.errors.add(attribute, :suspended, message: MESSAGE)
+    record.errors.add(attribute, :suspended, message: "#{driver.name} #{MESSAGE}. Pick another driver")
   end
 end

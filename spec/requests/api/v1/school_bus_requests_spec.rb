@@ -66,11 +66,11 @@ RSpec.describe "School Bus requests" do
     expect(json[:data]).to include(status: "Under Review", can: hash_including(waitlist: true, acknowledge: false))
 
     post decide_api_v1_school_bus_requests_path(school), params: { ids: ids.last(2), to: "Waitlisted", reason: "Sold out" }, as: :json
-    expect(json.dig(:error, :message)).to eq("Pick a reason from the list")
+    expect(json.dig(:error, :message)).to eq("Sold out is not a reason for Waitlisted. Pick a reason from the list")
     post decide_api_v1_school_bus_requests_path(school), params: { ids: ids.last(2), to: "Waitlisted", reason: "New area", note: "Check in March" }, as: :json
     expect(json[:data]).to eq(updated: 2)
     post decide_api_v1_school_bus_requests_path(school), params: { ids: ids.last(1), to: "Waitlisted" }, as: :json
-    expect(json.dig(:error, :message)).to eq("Ng Jun Jie cannot be waitlisted now")
+    expect(json.dig(:error, :message)).to eq("Ng Jun Jie cannot be waitlisted now. Untick them and try again")
     post message_api_v1_school_bus_requests_path(school), params: { ids: ids.last(1), text: "We will call you" }, as: :json
     get api_v1_bus_request_path(ids.last)
     expect(json[:data]).to include(status: "Waitlisted", reason: "New area")
@@ -107,18 +107,18 @@ RSpec.describe "School Bus requests" do
     expect(d[:data].map { [ it[:child_name], it.dig(:deadline, :stage), it.dig(:deadline, :by), it.dig(:deadline, :tone) ] })
       .to eq([ [ "Lee Ryan", "ack", "2026-10-23", "over" ], [ "Ho Chloe", "ack", "2026-11-02", "soon" ] ])
     expect(d[:meta][:tiles].to_h { [ it[:label], it[:count] ] }).to include("Mid-Year" => 2, "Overdue" => 1)
-    expect(d[:data].last).to include(tags: [ "New", "Mid-Year", "Fixed Start", "From the App" ], start_text: "From 16/11/2026, not earlier (moving house)")
+    expect(d[:data].last).to include(tags: [ "New", "Mid-Year", "Fixed Start", "From the App" ], start_text: "From 16/11/2026 at the earliest (moving house)")
 
     post open_api_v1_bus_request_path(soon)
     expect(json[:data]).to include(status: "Requested", answer_default: "2026-11-23", can: hash_including(acknowledge: true))
     post acknowledge_api_v1_bus_request_path(soon), params: { answer_by: "2026-11-01" }, as: :json
-    expect(json.dig(:error, :message)).to eq("The answer date cannot be in the past")
+    expect(json.dig(:error, :message)).to eq("The answer date 01/11/2026 is in the past. Pick today or later")
     post acknowledge_api_v1_bus_request_path(soon), params: { answer_by: "2026-11-13", note: "Bus 3 has room" }, as: :json
     expect(json[:data]).to include(status: "Under Review", deadline: hash_including(stage: "answer", by: "2026-11-13", left: 9, tone: "ok"))
     expect(json[:data][:ack]).to include(answer_by: "2026-11-13", note: "Bus 3 has room", by: user.name, plan_weeks: 3)
 
     post move_answer_api_v1_bus_request_path(soon), params: { answer_by: "2026-11-20" }, as: :json
-    expect(json.dig(:error, :message)).to eq("Add the reason. The parent sees it")
+    expect(json.dig(:error, :message)).to eq("Add the reason for the new date. The parent sees it")
     post move_answer_api_v1_bus_request_path(soon), params: { answer_by: "2026-11-20", reason: "Waiting for a bigger bus" }, as: :json
     expect(json.dig(:data, :ack, :moves)).to match([ hash_including(from: "2026-11-13", to: "2026-11-20", reason: "Waiting for a bigger bus") ])
     post move_answer_api_v1_bus_request_path(late), params: { answer_by: "2026-11-20", reason: "x" }, as: :json

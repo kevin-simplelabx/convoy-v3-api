@@ -70,7 +70,7 @@ module Api
       def day
         params[:date].present? ? Date.iso8601(params[:date]) : Date.current
       rescue Date::Error
-        raise ApplicationService::Error, "Date must look like 2026-11-02"
+        raise ApplicationService::Error.new("The date cannot be read. Enter it like 2026-11-02", field: :date)
       end
     end
   end

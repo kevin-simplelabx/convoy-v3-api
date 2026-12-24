@@ -91,8 +91,9 @@ RSpec.describe "Public Booking Form page" do
       days = [ { date: "2026-11-10", trips: [ trip, trip(vehicles: [ { vehicle_type_id: f[:bus].id, count: 1 } ]) ] } ]
       post api_v1_public_booking_page_estimate_path("simpledrive"), params: { days: }, as: :json
       expect(response).to have_http_status(:ok), response.body
-      expect(json[:data]).to eq(trips: [ { day: 0, trip: 0, priced: true, amount: "150.00" }, { day: 0, trip: 1, priced: false, amount: nil } ],
-                                total: "150.00", all_priced: false,
+      expect(json[:data]).to eq(trips: [ { day: 0, trip: 0, priced: true, amount: "150.00", amount_with_gst: nil, distance_note: nil },
+                                         { day: 0, trip: 1, priced: false, amount: nil, amount_with_gst: nil, distance_note: nil } ],
+                                total: "150.00", gst_on: false, total_with_gst: nil, all_priced: false,
                                 note: "Not every trip has a price yet. This is an estimate. SimpleDrive confirms the final price before the trip.")
     end
 
@@ -124,10 +125,11 @@ RSpec.describe "Public Booking Form page" do
       files = [ fixture_file_upload("sample.pdf", "application/pdf"), fixture_file_upload("photo.png", "image/png") ]
       send_request(body(days:), files:)
       expect(response).to have_http_status(:created), response.body
-      expect(json[:data]).to eq(reference: "SD26000001", email: "grace@example.com",
-                                sent_text: "SimpleDrive will check your request and reply to grace@example.com.")
-
       booking = within_tenant(company) { Booking.sole }
+      # V8-B1: the Booking ID and both links for "View My Booking".
+      expect(json[:data]).to eq(reference: "SD26000001", code: booking.code, booking_url: "https://convoy.sg/booking/#{booking.code}",
+                                view_url: "https://convoy.sg/view/#{booking.view_code}", email: "grace@example.com",
+                                sent_text: "SimpleDrive will check your request and reply to grace@example.com.")
       within_tenant(company) do
         expect(booking).to have_attributes(source: "public", client_id: nil, coordinator_org: "Koh & Partners", po_number: "PO-77",
                                            cost_centre: "CC-1", notes: "Two child seats", estimate_amount: 600.to_d)
@@ -142,11 +144,15 @@ RSpec.describe "Public Booking Form page" do
         expect(BookingEvent.sole).to have_attributes(kind: "new_booking", message: "New booking request from Grace Koh (Koh & Partners) on the public form")
       end
 
+      # E9 received replaces E16 (V8-B4): the Booking ID, every trip with its estimate, the booking links, the app block.
       mail = ActionMailer::Base.deliveries.find { it.to == [ "grace@example.com" ] }
-      expect(mail.subject).to eq("Request SD26000001 sent to SimpleDrive")
+      expect(mail.subject).to eq("Booking #{booking.code} received")
       expect(mail[:from].display_names).to eq([ "SimpleDrive Pte Ltd via Convoy" ])
-      expect(mail.text_part.body.to_s).to include("Changi Airport T3 to Raffles Hotel", "1 x 13-seater", "Estimate: S$600.00")
-      expect(mail.text_part.body.to_s).not_to include("http")
+      expect(mail.text_part.body.to_s).to include("Hi Grace Koh", "Booking ID: #{booking.code}", "From: Changi Airport T3", "To: Raffles Hotel",
+                                                  "Return Time:", "Estimate: S$150.00", "Estimate: S$300.00",
+                                                  "Edit Link: https://convoy.sg/booking/#{booking.code}", "https://convoy.sg/view/#{booking.view_code}",
+                                                  "https://app.convoy.sg/bookings/add?code=#{booking.code}")
+      expect(within_tenant(company) { BookingEmailDelivery.pluck(:kind, :variant, :recipient_email) }).to eq([ %w[e9 received grace@example.com] ])
 
       sign_in_as(staff)
       get api_v1_booking_path(booking.id)
@@ -155,22 +161,23 @@ RSpec.describe "Public Booking Form page" do
 
     it "checks what the page checks, with the day and trip named" do
       bad = {
-        body(days: [ { date: "2026-11-01", trips: [ trip ] } ]) => "Pick a date from today",
-        body(days: [ { date: "2026-11-10", trips: [ trip ] }, { date: "2026-11-10", trips: [ trip ] } ]) => "Two days have the same date. Put their trips under one day",
-        body(days: [ { date: "2026-11-03", trips: [ trip ] }, { date: "2026-11-13", trips: [ trip ] } ]) => "Keep all days within 10 days. Send a second request for later dates",
-        body(days: [ { date: "2026-11-10", trips: Array.new(11) { trip } } ]) => "Up to 10 trips a day",
-        body(days: [ { date: "2026-11-10", trips: [ trip(pax: 0) ] } ]) => "Enter how many passengers",
-        body(days: [ { date: "2026-11-03", trips: [ trip ] }, { date: "2026-11-04", trips: [ trip, trip(vehicles: []) ] } ]) => "Day 2, Trip 2: pick a vehicle",
-        body(days: [ { date: "2026-11-10", trips: [ trip(vehicles: [ { vehicle_type_id: f[:limo].id, count: 1 } ]) ] } ]) => "pick vehicle types from the list",
-        body(days: [ { date: "2026-11-10", trips: [ trip(vehicles: [ { vehicle_type_id: f[:van].id, count: 11 } ]) ] } ]) => "up to 10 of each vehicle",
-        body(coordinator_phone: "12") => "Enter your mobile number",
-        body(coordinator_email: "grace@") => "Enter your email",
-        body(notes: "x" * 2001) => "Notes: up to 2000 characters"
+        body(days: [ { date: "2026-11-01", trips: [ trip ] } ]) => [ "Day 1: pick a date from today. 01/11/2026 has passed", "days[0].date" ],
+        body(days: [ { date: "2026-11-10", trips: [ trip ] }, { date: "2026-11-10", trips: [ trip ] } ]) => [ "Day 2 has the same date as another day (10/11/2026). Put their trips under one day", "days[1].date" ],
+        body(days: [ { date: "2026-11-03", trips: [ trip ] }, { date: "2026-11-13", trips: [ trip ] } ]) => [ "Send a second request for the later dates", "days" ],
+        body(days: [ { date: "2026-11-10", trips: Array.new(11) { trip } } ]) => [ "Day 1 has 11 trips, and a day takes up to 10", "days[0].trips" ],
+        body(days: [ { date: "2026-11-10", trips: [ trip(pax: 0) ] } ]) => [ "Enter how many passengers, a number above 0", "days[0].trips[0].pax" ],
+        body(days: [ { date: "2026-11-03", trips: [ trip ] }, { date: "2026-11-04", trips: [ trip, trip(vehicles: []) ] } ]) => [ "Day 2, Trip 2: pick a vehicle and how many you need", "days[1].trips[1].vehicles" ],
+        body(days: [ { date: "2026-11-10", trips: [ trip(vehicles: [ { vehicle_type_id: f[:limo].id, count: 1 } ]) ] } ]) => [ "Pick a vehicle from the list", "days[0].trips[0].vehicles" ],
+        body(days: [ { date: "2026-11-10", trips: [ trip(vehicles: [ { vehicle_type_id: f[:van].id, count: 11 } ]) ] } ]) => [ "Ask for up to 10 of each vehicle", "days[0].trips[0].vehicles" ],
+        body(coordinator_phone: "12") => [ "Enter your mobile number with at least 7 digits", "coordinator_phone" ],
+        body(coordinator_email: "grace@") => [ "Enter your email like name@example.com", "coordinator_email" ],
+        body(notes: "x" * 2001) => [ "Notes: up to 2000 characters", nil ]
       }
-      bad.each do |payload, message|
+      bad.each do |payload, (message, field)|
         send_request(payload)
         expect(response).to have_http_status(:unprocessable_content), "#{message}: #{response.body}"
-        expect(json.dig(:error, :message)).to end_with(message)
+        expect(json.dig(:error, :message)).to include(message)
+        expect(error_fields.first[:field]).to eq(field) if field
       end
       within_tenant(company) { expect(Booking.count).to eq(0) }
     end
@@ -178,15 +185,15 @@ RSpec.describe "Public Booking Form page" do
     it "takes up to 5 files of 5 MB that really are documents" do
       pdf = -> { fixture_file_upload("sample.pdf", "application/pdf") }
       send_request(files: Array.new(6) { pdf.call })
-      expect(json.dig(:error, :message)).to eq("Up to 5 files")
+      expect(json.dig(:error, :message)).to eq("You attached 6 files, and a request takes up to 5. Remove some files")
 
       big = Rack::Test::UploadedFile.new(StringIO.new("%PDF-1.4\n#{'x' * 5.megabytes}"), "application/pdf", original_filename: "big.pdf")
       send_request(files: [ big ])
-      expect(json.dig(:error, :message)).to eq("big.pdf is over 5 MB")
+      expect(json.dig(:error, :message)).to eq("big.pdf is over 5 MB. Attach a smaller file")
 
       page = Rack::Test::UploadedFile.new(StringIO.new("<html><script>alert(1)</script></html>"), "application/pdf", original_filename: "itinerary.pdf")
       send_request(files: [ page ])
-      expect(json.dig(:error, :message)).to eq("itinerary.pdf: send a PDF, picture, spreadsheet, Word or text file")
+      expect(json.dig(:error, :message)).to eq("itinerary.pdf cannot be attached. Send a PDF, picture, spreadsheet, Word or text file")
       within_tenant(company) { expect(Booking.count).to eq(0) }
     end
 
@@ -197,10 +204,10 @@ RSpec.describe "Public Booking Form page" do
 
       sign_in_as(staff)
       send_request(body(coordinator_email: "nope"), preview: 1)
-      expect(json.dig(:error, :message)).to eq("Enter your email")
+      expect(json.dig(:error, :message)).to start_with("Enter your email")
       send_request(preview: 1)
       expect(response).to have_http_status(:ok)
-      expect(json[:data]).to eq(preview: true, saved: false, reference: nil)
+      expect(json[:data]).to eq(preview: true, saved: false, reference: nil, code: nil)
       within_tenant(company) { expect([ Booking.count, BookingEvent.count ]).to eq([ 0, 0 ]) }
       expect(ActionMailer::Base.deliveries).to be_empty
     end

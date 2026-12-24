@@ -6,7 +6,7 @@
 module Occurrences
   class Generator
     Row = Struct.new(:trip_id, :school_route_id, :date, :trip_run_id, :run_key, :slot_no, :part, :client_id, :kind, :trip_label,
-                     :start_time, :end_time, :starts_at, :ends_at, :shift_minutes, :pax, :vehicle_id, :driver_id,
+                     :start_time, :end_time, :starts_at, :ends_at, :shift_minutes, :usual_start_time, :pax, :vehicle_id, :driver_id,
                      :operator_driver_id, :driver_name, :driver_phone, :operator_id, :original_vehicle_id, :price,
                      :trip_value, :operator_cost, :trip_assignment_id, :replacement_id, :skip_reason,
                      :original_driver_id, :original_operator_driver_id, keyword_init: true) do
@@ -65,8 +65,11 @@ module Occurrences
     def base_row(trip, date, run, run_index, slot, pricer, run_count, occ)
       base_start = run ? run.start_time : trip.start_time
       base_end = run ? run.end_time : trip.end_time
-      shift = @ctx.time_shift(trip.calendar_id, date, base_start, trip.session) + time_change(trip, run, date) + occ&.shift_minutes.to_i
-      start_time = base_start + shift
+      # The usual start (V8-R6): the trip / timetable time with its Every Run From changes, before the calendar's Changed
+      # Times / Early / Late and This Date Only.
+      usual_start_time = base_start + time_change(trip, run, date)
+      shift = @ctx.time_shift(trip.calendar_id, date, base_start, trip.direction) + occ&.shift_minutes.to_i
+      start_time = usual_start_time + shift
       end_time = base_end + shift
 
       assignment = assignment_on(trip, run, slot, date)
@@ -85,7 +88,7 @@ module Occurrences
         trip_id: trip.id, date:, trip_run_id: run&.id, run_key: run&.key, slot_no: slot, part: 1, client_id: trip.client_id,
         kind: trip.kind, trip_label: label(trip, date, run_index, slot, run),
         start_time:, end_time:, starts_at: at(date, start_time), ends_at: at(date, end_time), shift_minutes: occ&.shift_minutes.to_i,
-        pax: share(trip.pax, trip.vehicles_count, slot), price: pricer.run_price(slot:, date:, run:),
+        usual_start_time:, pax: share(trip.pax, trip.vehicles_count, slot), price: pricer.run_price(slot:, date:, run:),
         trip_value: trip_value(trip, run, run_count), trip_assignment_id: assignment&.id, original_vehicle_id: nil,
         replacement_id: nil, driver_name: nil, driver_phone: nil, **bus
       )

@@ -34,6 +34,61 @@ en:
       company:
         uen: "UEN"
         country: "Region" # the screens call it Region; the field stays country
+      client:
+        uen: "UEN"
+      # V8-B7 pass 4: fleet field names as the screens call them.
+      driver:
+        phone: "Mobile number"
+      operator_driver:
+        phone: "Mobile number"
+        vehicle: "Bus"
+      operator:
+        uen: "UEN"
+        paynow_uen: "PayNow UEN"
+      vehicle:
+        seats: "Number of seats"
+        vehicle_type: "Vehicle type"
+        ownership_type: "Ownership"
+        registered_on: "Registration date"
+        coe_expires_on: "COE expiry date"
+        road_tax_expires_on: "Road tax expiry date"
+      vehicle_type_request:
+        seats: "Number of seats"
+      vehicle_team:
+        color: "Colour"
+      vehicle_insurance_policy:
+        starts_on: "Start date"
+        ends_on: "End date"
+        excess_third_party: "Third party excess"
+        gst: "GST"
+      maintenance_visit:
+        gst_rate: "GST rate"
+      maintenance_line:
+        unit_price: "Unit price"
+      parking_place: &parking_place
+        starts_on: "Start date"
+      driver_parking: *parking_place
+      vehicle_depot: *parking_place
+      fleet_plan_draft:
+        effective_from: "Takes Effect On date"
+      fleet_plan_setting:
+        target_small: "Small bus target"
+        target_mid: "Mid bus target"
+        target_big: "Big bus target"
+        stretch_pct: "Stretch %"
+      fleet_plan_fixed_line:
+        s_amount: "Small bus amount"
+        m_amount: "Mid bus amount"
+        b_amount: "Big bus amount"
+      fleet_plan_rate:
+        s_energy: "Small bus energy rate"
+        s_maintenance: "Small bus maintenance rate"
+        m_energy: "Mid bus energy rate"
+        m_maintenance: "Mid bus maintenance rate"
+        b_energy: "Big bus energy rate"
+        b_maintenance: "Big bus maintenance rate"
+      client_site:
+        billing_uen: "Billing UEN"
       company_country_request:
         to_country: "Region"
       discover_advertiser:
@@ -47,3 +102,44 @@ en:
         starts_on: "Start date"
         ends_on: "End date"
         agreement: "Agreement"
+      # V8-B7 pass 5: School Bus field names.
+      school_holiday: &period
+        starts_on: "Start date"
+        ends_on: "End date"
+      academic_term: *period
+      school_rider: *period
+      school:
+        postal: "Postal code"
+        client_id: "Client"
+    # V8-B7: model names in field messages ("Gate A is already used for another stop").
+    models:
+      trip_stop: "stop"
+  # V8-B7: the message for each field error code when the model wrote none (ErrorFields). %{attribute} is the field's
+  # name from activerecord.attributes (first letter made small), %{model} the record's name, %{value} what was sent.
+  # A message has three parts: what is wrong, where, what to do (Convoy Project V8 note os-clear-error-messages).
+  errors:
+    fields:
+      this_value: "This value"
+      required: "Enter the %{attribute}"
+      required_pick: "Pick the %{attribute}"
+      exists: "%{value} is already used for another %{model}. Enter a different %{attribute}"
+      must_be_empty: "Leave the %{attribute} empty"
+      not_in_list: "%{value} is not one of the choices for %{attribute}. Pick one from the list"
+      reserved: "%{value} cannot be used as the %{attribute}. Enter a different one"
+      does_not_match: "The %{attribute} does not match. Enter it again"
+      must_accept: "Tick %{attribute} to go on"
+      out_of_range: "The %{attribute} is out of range. Enter a value in the range shown"
+      invalid: "The %{attribute} is not valid. Check it and enter it again"
+      too_long: "The %{attribute} is too long. Use %{count} characters or fewer"
+      too_short: "The %{attribute} is too short. Use at least %{count} characters"
+      wrong_length: "The %{attribute} must be exactly %{count} characters"
+      not_a_number: "The %{attribute} must be a number"
+      not_an_integer: "The %{attribute} must be a whole number"
+      greater_than: "The %{attribute} must be more than %{count}"
+      greater_than_or_equal_to: "The %{attribute} must be %{count} or more"
+      less_than: "The %{attribute} must be less than %{count}"
+      less_than_or_equal_to: "The %{attribute} must be %{count} or less"
+      equal_to: "The %{attribute} must be %{count}"
+      other_than: "The %{attribute} cannot be %{count}"
+      odd: "The %{attribute} must be an odd number"
+      even: "The %{attribute} must be an even number"

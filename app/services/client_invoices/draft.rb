@@ -18,9 +18,9 @@ module ClientInvoices
     def call
       entity = Billable.call(month: @month, trip: @trip, booking: @booking, client_id: @client.id).find { |e| e.key == [ @client.id, @site&.id ] }
       if entity.nil? || (entity.bill + entity.fees).empty?
-        raise Error, "Nothing to invoice yet: the trips are not done" if @booking
+        raise Error.new("Nothing to invoice for this booking yet: its trips are not done. Invoice it after the trips run", code: "nothing_to_invoice") if @booking
 
-        raise Error, "Nothing to invoice for #{@site&.name || @client.name}#{@month ? " in #{@month.strftime('%B %Y')}" : ''}"
+        raise Error.new("Nothing to invoice for #{@site&.name || @client.name}#{@month ? " in #{@month.strftime('%B %Y')}" : ''}. Pick another month, or wait until their trips are done", code: "nothing_to_invoice", field: (:month if @month))
       end
 
       settings = FinanceSetting.current
@@ -28,7 +28,7 @@ module ClientInvoices
         dates = (entity.bill + entity.fees).map(&:date)
         invoice = ClientInvoice.create!(company_id: @client.company_id, client: @client, client_site: @site, trip: @trip, booking: @booking, created_by: @user,
                                         **bill_to, terms_days: @booking&.payment_terms_now || @client.terms_days,
-                                        po: @booking&.po_number.presence || @client.default_po,
+                                        po: @booking&.po_number.presence,
                                         period_from: @month || dates.min, period_to: @month&.end_of_month || dates.max,
                                         gst_on: settings.gst_on, gst_rate: settings.gst_rate, gst_mode: settings.gst_mode)
         add_lines(invoice, entity)

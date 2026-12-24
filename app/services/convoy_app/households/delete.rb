@@ -12,7 +12,7 @@ module ConvoyApp
         @household.with_lock do
           blockers = BusService.delete_blockers(@household)
           if blockers.any?
-            raise Error.new("This Family can't be deleted yet. Stop the service with the transport company and settle invoices first.",
+            raise Error.new("This Family can't be deleted yet. Stop the service with the transport company and settle invoices first",
                             code: "family_blocked", details: { reasons: blockers })
           end
 

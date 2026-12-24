@@ -72,16 +72,16 @@ class FleetPlanUnconfirmedTrip < ApplicationRecord
     self.monthly_price ||= 0
   end
 
-  validates :kind, inclusion: { in: KINDS, message: "must be one of #{KINDS.join(', ')}" }
-  validate { errors.add(:base, "Give it a name or a client") if title.blank? && client_name.blank? }
+  validates :kind, inclusion: { in: KINDS, message: "Pick the type of trip: #{KINDS.join(', ')}" }
+  validate { errors.add(:title, :required, message: "Give it a name or a client") if title.blank? && client_name.blank? }
   validate :times_given
-  validate { errors.add(:days, "has a weekday that does not exist") if days.any? { Trip::WEEKDAYS.exclude?(it) } }
+  validate { errors.add(:days, "Pick days of the week from the list") if days.any? { Trip::WEEKDAYS.exclude?(it) } }
   validates :seats, numericality: { only_integer: true, greater_than_or_equal_to: 0 }
   validates :monthly_price, numericality: { greater_than_or_equal_to: 0 }
   validates :title, :client_name, :from_text, :to_text, length: { maximum: MAX_TEXT }
   validates :note, length: { maximum: MAX_NOTE }
-  validate { errors.add(:client, "must be one of your clients") if client && client.company_id != company_id }
-  validate { errors.add(:vehicle, "must be one of your vehicles") if vehicle && vehicle.company_id != company_id }
+  validate { errors.add(:client, "Pick one of your own clients") if client && client.company_id != company_id }
+  validate { errors.add(:vehicle, "Pick one of your own buses") if vehicle && vehicle.company_id != company_id }
 
   # Those that run on the weekday of a date (no days = every day).
   scope :on_date, ->(date) { where("days = '{}' OR ? = ANY(days)", date.wday) }
@@ -100,8 +100,8 @@ class FleetPlanUnconfirmedTrip < ApplicationRecord
   def times_given
     s = self[:start_time]
     e = self[:end_time]
-    if s.nil? || e.nil? then errors.add(:base, "Enter the start and end times")
-    elsif e <= s then errors.add(:base, "The end time must be after the start time")
+    if s.nil? || e.nil? then errors.add(s.nil? ? :start_time : :end_time, :required, message: "Enter the start and end times")
+    elsif e <= s then errors.add(:end_time, "The end time must be after the start time. Pick a later end time")
     end
   end
 end

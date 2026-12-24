@@ -196,7 +196,7 @@ RSpec.describe "Dry Runs page (V4-D3)" do
       expect(now.drop(1).map(&:id)).to eq(old.first(2))
       expect(json[:data][:stops][1][:photo]).to include(can_use: false)
       expect(json[:data][:stops][1][:photo][:used_at]).to be_present
-      expect(within_tenant(company) { Audited::Audit.where(auditable_type: "TripStopPhoto", user_id: f[:admin].id, action: "create").count }).to be >= 1
+      expect(within_tenant(company) { Audited::Audit.where(auditable_type: "Attachment", user_id: f[:admin].id, action: "create").count }).to be >= 1
 
       post use_photo_api_v1_dry_run_path(dry.id, photo.id)
       expect(response).to have_http_status(:unprocessable_content)
@@ -222,9 +222,11 @@ RSpec.describe "Dry Runs page (V4-D3)" do
     it "Copy to Stop Note works on a stop with no note of its own, and refuses a stop with no driver note" do
       post use_note_api_v1_dry_run_path(dry.id, stops[1].id)
       expect(within_tenant(company) { source_stop.reload.driver_note }).to eq("Bay is behind the guardhouse")
+      # V8-C1: a note for the next driver never reaches riders, even on a one-note stop
+      expect(within_tenant(company) { source_stop.slice(:rider_note, :notes_split) }).to eq("rider_note" => nil, "notes_split" => true)
       post use_note_api_v1_dry_run_path(dry.id, stops[0].id)
       expect(response).to have_http_status(:unprocessable_content)
-      expect(json.dig(:error, :message)).to eq("This stop has no note")
+      expect(json.dig(:error, :message)).to eq("This stop has no note to copy. Pick another stop")
     end
 
     it "Use This Drive Time sets the end time to the start plus the minutes driven (59), once or again" do
@@ -275,7 +277,7 @@ RSpec.describe "Dry Runs page (V4-D3)" do
     it "makes every stop time follow the dry run from the first pick-up and moves the trip's start and end" do
       sr = within_tenant(company) do
         Trips::Save.call(trip: Trip.new, user: f[:admin], attributes: {
-          kind: "school_run", session: "am", client_id: f[:client].id, title: "St. Stephen's AM", starts_on: "2026-11-04", start_time: "06:30", end_time: "07:30", days: [ 1, 2, 3, 4, 5 ],
+          kind: "school_run", direction: "to_school", client_id: f[:client].id, title: "St. Stephen's AM", starts_on: "2026-11-04", start_time: "06:30", end_time: "07:30", days: [ 1, 2, 3, 4, 5 ],
           end_mode: "never", pax: 20, price: 300, trip_value: 40,
           stops_attributes: [ { position: 0, name: "Block 1", use: "pu", lat: 1.30, lng: 103.80, scheduled_time: "06:30" },
                               { position: 1, name: "Block 2", use: "pu", lat: 1.31, lng: 103.81, scheduled_time: "06:45" },
@@ -301,7 +303,7 @@ RSpec.describe "Dry Runs page (V4-D3)" do
     let(:sr) do
       within_tenant(company) do
         Trips::Save.call(trip: Trip.new, user: f[:admin], attributes: {
-          kind: "school_run", session: "am", client_id: f[:client].id, title: "St. Stephen's AM", starts_on: "2026-11-04", start_time: "06:30", end_time: "07:30", days: [ 1, 2, 3, 4, 5 ],
+          kind: "school_run", direction: "to_school", client_id: f[:client].id, title: "St. Stephen's AM", starts_on: "2026-11-04", start_time: "06:30", end_time: "07:30", days: [ 1, 2, 3, 4, 5 ],
           end_mode: "never", pax: 20, price: 300, trip_value: 40,
           stops_attributes: [ { position: 0, name: "Block 1", use: "pu", lat: 1.30, lng: 103.80, scheduled_time: "06:30" },
                               { position: 1, name: "Block 2", use: "pu", lat: 1.31, lng: 103.81, scheduled_time: "06:45" },

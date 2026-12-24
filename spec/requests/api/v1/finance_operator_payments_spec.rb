@@ -45,7 +45,7 @@ RSpec.describe "Finance operator payments" do
     refs = json.dig(:data, 0, :items).pluck(:ref)
 
     post api_v1_finance_operator_pay_approve_path, params: { refs:, pay_date: "2026-11-01" }, as: :json
-    expect(json.dig(:error, :message)).to eq("Pick today or a later pay date")
+    expect(json.dig(:error, :message)).to eq("01/11/2026 has passed. Pick today or a later pay date")
     post api_v1_finance_operator_pay_approve_path, params: { refs:, pay_date: "2026-11-10" }, as: :json
     expect(response).to have_http_status(:created)
     batch = json[:data]
@@ -61,9 +61,9 @@ RSpec.describe "Finance operator payments" do
 
     bo = json.dig(:data, :operators, 0, :id)
     post api_v1_finance_operator_pay_batch_payments_path(batch[:id]), params: { batch_operator_id: bo, amount: 200, method: "PayNow" }, as: :json
-    expect(json.dig(:error, :message)).to eq("Amount is more than the S$155.00 left to pay")
+    expect(json.dig(:error, :message)).to eq("S$200.00 is more than the S$155.00 left to pay Hup Seng. Enter S$155.00 or less")
     post api_v1_finance_operator_pay_batch_mark_paid_path(batch[:id])
-    expect(json.dig(:error, :message)).to eq("Pick the date paid")
+    expect(json.dig(:error, :message)).to eq("Pick the date the money was paid")
     post api_v1_finance_operator_pay_batch_mark_paid_path(batch[:id]), params: { paid_on: "2026-11-10", reference: " DBS-7781 " }, as: :json
     expect(json[:data]).to include(status: "paid", total: "155.00", paid: "155.00")
     expect(within_tenant(company) { OperatorPayBatchOperator.find(bo).payments.sole.slice(:paid_on, :reference) })
@@ -100,7 +100,7 @@ RSpec.describe "Finance operator payments" do
 
     post api_v1_finance_operator_pay_batch_payments_path(batch[:id]), params: { batch_operator_id: batch[:operators].sole[:id], amount: 10, method: "PayNow" }, as: :json
     expect(response).to have_http_status(:unprocessable_content)
-    expect(json.dig(:error, :message)).to eq("Hup Seng has nothing to pay (deductions only)")
+    expect(json.dig(:error, :message)).to eq("Hup Seng has nothing to pay in PB-2026-000001: only deductions are left")
     post api_v1_finance_operator_pay_batch_mark_paid_path(batch[:id]), params: { paid_on: "2026-11-11" }, as: :json
     expect(json.dig(:error, :message)).to include("has nothing to pay")
     post api_v1_finance_operator_pay_batch_bank_file_path(batch[:id]), params: { transfer_type: "FAST" }, as: :json
@@ -135,6 +135,6 @@ RSpec.describe "Finance operator payments" do
   it "lets only approvers approve" do
     sign_in_as(create(:user, company:, permissions: %w[finance]))
     post api_v1_finance_operator_pay_approve_path, params: { refs: [ run_ref(data[:runs][0]) ], pay_date: "2026-11-10" }, as: :json
-    expect(json.dig(:error, :message)).to eq("Only approvers in Finance Settings can approve requests, set pay dates and record payments")
+    expect(json.dig(:error, :message)).to eq("Only approvers in Finance Settings can approve requests, set pay dates and record payments. Ask an approver, or add yourself in Finance > Finance Settings")
   end
 end

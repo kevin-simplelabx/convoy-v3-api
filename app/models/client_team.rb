@@ -34,13 +34,13 @@ class ClientTeam < ApplicationRecord
 
   normalizes :name, with: ->(v) { v.to_s.squish }
 
-  validates :name, presence: { message: "is needed" }
-  validates :name, uniqueness: { scope: :client_id, case_sensitive: false, message: "%{value} is already a team" }
+  validates :name, presence: { message: "Enter the team name" }
+  validates :name, uniqueness: { scope: :client_id, case_sensitive: false, message: "%{value} is already a team of this client. Enter a different team name" }
   validate :manager_of_client, if: -> { manager && will_save_change_to_manager_id? }
 
   private
 
   def manager_of_client
-    errors.add(:manager, "is not a user of this client") if manager.client_id != client_id || manager.discarded?
+    errors.add(:manager, "The team manager is not a user of this client. Pick one from the list") if manager.client_id != client_id || manager.discarded?
   end
 end

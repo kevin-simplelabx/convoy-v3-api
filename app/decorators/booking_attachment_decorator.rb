@@ -1,2 +1,0 @@
-class BookingAttachmentDecorator < ApplicationDecorator
-end

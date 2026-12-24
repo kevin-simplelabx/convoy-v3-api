@@ -19,7 +19,7 @@ module ConvoyApp
         locate(household)
         Household.transaction do
           @account.with_lock do
-            raise Error, "You are already in a Family" if @account.household_member
+            raise Error.new("You are already in a Family. Open it from Family", code: "already_in_family") if @account.household_member
 
             household.save!
             household.members.create!(app_account: @account, status: :active, admin: true, invited_via: :creator, joined_at: Time.current,
@@ -29,7 +29,7 @@ module ConvoyApp
         end
         household
       rescue ActiveRecord::RecordNotUnique
-        raise Error, "You are already in a Family"
+        raise Error.new("You are already in a Family. Open it from Family", code: "already_in_family")
       end
 
       private
@@ -41,8 +41,8 @@ module ConvoyApp
         elsif household.block.blank? || household.street.blank? then [ :block, "Enter the block or house number and the street" ]
         elsif !household.billing_same? && household.billing_address.blank? then [ :billing_address, "Enter the billing address" ]
         end
-        raise Error.new(message, details: { field => [ message ] }) if field
-        raise Error.new("Choose how you are related to the children", details: { relationship: [ "is not valid" ] }) if bad_relationship?
+        raise Error.new(message, field_code: "required", field:, details: { field => [ message ] }) if field
+        raise Error.new("Choose how you are related to the children", field_code: "not_in_list", field: :relationship, details: { relationship: [ "is not valid" ] }) if bad_relationship?
       end
 
       def bad_relationship? = @params[:relationship].present? && HouseholdMember::RELATIONSHIPS.exclude?(@params[:relationship])

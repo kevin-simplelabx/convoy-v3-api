@@ -40,15 +40,23 @@ cards, [vehicle.md § 2](vehicle.md#2-the-switch-vehicle-card-on-drive)). A card
 { "id": 812, "date": "2026-11-03", "start_time": "06:30", "end_time": "07:20",
   "starts_at": "2026-11-03T06:30:00+08:00", "ends_at": "2026-11-03T07:20:00+08:00",
   "trip_label": "TID260921", "title": "SSS AM 1", "label": "AM 1",
-  "kind": "school", "kind_label": "School Bus", "repeat": null, "direction": "To School",
+  "kind": "school", "kind_label": "School Bus", "repeat": null, "direction": "Heading to School",
   "client": { "name": "St. Stephen's School", "via": null },
   "status": "scheduled", "status_label": "Scheduled", "seen": false, "assigned_at": "2026-11-01T17:20:00+08:00", "assigned_after_start": false, "started_at": null, "ended_at": null, "gps_off_at": null, "early_min": null, "late_min": null, "driver_end": null, "office_done": null,
   "points_count": 4, "first_point": "Blk 123 Tampines St 11", "last_point": "St. Stephen's School",
-  "standby": null, "expected_pax": 13, "requires": "attendance", "contractor": null, "vehicle": { "id": 7, "plate": "PD997M" }, "replaced_by": null, "dry_run": null,
-  "time_change": { "from": "07:15", "to": "06:30", "note": "Early dismissal for Sports Day", "by": "Rachel Tan", "at": "2026-11-02T10:02:00+08:00" } }
+  "standby": null, "legs_before": [], "legs_after": [], "expected_pax": 13, "requires": "attendance", "contractor": null, "vehicle": { "id": 7, "plate": "PD997M" }, "replaced_by": null, "dry_run": null,
+  "time_change": { "from": "07:15", "to": "06:30", "note": "Early dismissal for Sports Day", "by": "Rachel Tan", "at": "2026-11-02T10:02:00+08:00" },
+  "cancelled": null, "back": null }
 ```
 
-- `time_change` (V5-A2): the office moved **this run only** (This Date Only), else `null`. `from` = usual start, `to` = start
+- `cancelled` (V8-A3): `{ at, by }` while `status` is `cancelled` (the office cancelled it): when, and who (`by` = the office
+  user's name, `"Client"` when the client cancelled it, `null` = "Your company"); else `null`. Never the reason or a fee.
+  Cancelled card: "Cancelled `at` by `by`".
+- `back` (V8-A3): `{ at, by }` once the office restored a cancelled run (the latest restore), else `null`. Card line "Back on
+  `at` by `by`". The run keeps the bus and time the office gave it.
+
+- `time_change` (V5-A2): the office moved **this run only** (This Date Only), else `null`. `from` = usual start (V8-R6: before
+  a school calendar's Early / Late too), `to` = start
   now (= `start_time`), `note` = the office's Why (null: hide the Why line), `by` = the office user (null: "Your company"), `at`
   = the latest change. Only on the changed date (the next run of the trip has its own, usually `null`). Drive card: amber
   chip **Time changed** "was `from`"; Trip Details: amber banner "Time changed for this trip", "Starts at `to`, not `from`.
@@ -67,6 +75,7 @@ cards, [vehicle.md § 2](vehicle.md#2-the-switch-vehicle-card-on-drive)). A card
   times: { arrived_at, left_at, skipped_at } }`. The Drive card's P line: separate → "Standby 06:35 · `location`" until
   `times.left_at`; `at_first_point` → "Report by `report_time` at Point 1" until Point 1 is arrived. `report_time` =
   this run's first planned pick-up (`pickup_time`) − `minutes`. See [driving § 14](driving.md#14-standby-area-post-driverrunsidstandby_arrive--standby_leave--standby_skip).
+- `legs_before` / `legs_after` (V8-R1): the drives before Point 1 (in driving order) and after the last point: standby and the bus attendant's pick-up / drop-off. Trip Details adds each leg's `photos`. See [driving § 14.1](driving.md#141-legs-before-and-after-the-stops-v8-r1-leg_arrive--leg_leave--leg_skip--leg_board).
 - `expected_pax`: School Bus = children on the route less Bus Not Required; others = the planned passengers.
 - `requires`: what the app asks at each point (label **Scan** on School Bus, **Attendance** on a School Run with a name list,
   **Count** otherwise). `attendance` = School Bus, School Run with a name list (tick names; QR scan on School Bus);
@@ -258,7 +267,7 @@ Send when Trip Details opens → the card with `seen: true`.
 | `status` / `status_label` | `scheduled` Scheduled, `on_the_way` On the Way (started, first point not left yet), `started` Started, `ended` Ended, `missed` Missed (not started 120 minutes after `starts_at`, V7-A1), `after` Assigned After Start (the same, but `assigned_after_start`; V7-L1), `skipped` Skipped (the driver skipped the trip), `replaced` Replaced, `cancelled` Cancelled |
 | `office_done` | `{ by, at }` when the office marked the run Completed (V7-A3), else null. Show **Completed** (green, under Finished) and "Marked completed by your office" with who and when; it wins over Missed and Assigned After Start. `status` is `ended`, `ended_at` null, no swipe. `runs_changed` is sent when it is set or removed |
 | `assigned_at` / `assigned_after_start` | When this driver got the run (null on a `replaced` card). `assigned_after_start` true = after `starts_at`, a swap from another driver included (Scheduler trips only). Such a run has `status: "after"` instead of `missed` 2 hours after its start: it does not count against the driver. Before the 2 hours are up it is a normal late run that can be started |
-| `direction` | `To School`, `To Home` (School Bus, School Run), `Outbound`, `Return` (shuttle, ad hoc return), `One Way`, `Arrival`, `Departure`, `As Directed` |
+| `direction` | `Heading to School`, `Heading Home` (School Bus, School Run), `Outbound`, `Return` (shuttle, ad hoc return), `One Way`, `Arrival`, `Departure`, `As Directed` |
 | `requires` | `attendance`, `count`, null (Ad Hoc / Charter, Airport, Disposal) |
 | `passenger.state` | `expected`, `bus_not_required` (from the parent), `not_boarding` (marked before the trip), `boarded`, `not_boarded` (ticked as not there), `alighted` |
 | `contact.role` | `coordinator` Coordinator (disposals), `requestor` Requester, `guest` Guest, `main_contractor` Main Contractor, `attendant` School Attendant, `school_office` School Office |

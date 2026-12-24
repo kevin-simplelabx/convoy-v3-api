@@ -9,13 +9,13 @@ module SchoolLevels
 
     def call
       SchoolSetup.ensure_unlocked!(school: @school, section: :levels)
-      raise Error, "Add at least one level" if @levels.empty?
+      raise Error.new("Add at least one level", field: :levels) if @levels.empty?
 
       names = @levels.map { it[:name].to_s.strip }
-      raise Error, "Every level needs a name" if names.any?(&:empty?)
+      raise Error.new("Level #{names.index(&:empty?) + 1} has no name. Enter it", field: "levels[#{names.index(&:empty?)}].name") if names.any?(&:empty?)
 
       dup = names.group_by(&:downcase).find { |_, v| v.size > 1 }
-      raise Error, "#{dup.last.first} is listed twice" if dup
+      raise Error.new("#{dup.last.first} is listed twice. Remove or rename one", field: "levels[#{names.map(&:downcase).rindex(dup.last.first.downcase)}].name") if dup
 
       SchoolLevel.transaction do
         @school.levels.delete_all

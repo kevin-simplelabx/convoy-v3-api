@@ -31,8 +31,8 @@ module Api
       def destroy
         scheme = authorize find_scheme
         scheme.ensure_unlocked!(admin: policy(scheme).admin?)
-        raise ApplicationService::Error, "Keep at least one pay scheme" if PayScheme.kept.count == 1
-        raise ApplicationService::Error, "Make another scheme the default first" if scheme.is_default?
+        raise ApplicationService::Error.new("#{scheme.name} is the only pay scheme, so it cannot be deleted. Add another scheme first", code: "last_scheme") if PayScheme.kept.count == 1
+        raise ApplicationService::Error.new("#{scheme.name} is the default pay scheme. Make another scheme the default first, then delete this one", code: "is_default") if scheme.is_default?
 
         scheme.discard!
         scheme.audits.create!(action: "destroy", audited_changes: { "name" => scheme.name })

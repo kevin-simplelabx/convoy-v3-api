@@ -43,23 +43,32 @@ module ConvoyApp
 
       # H2: the stop picture row and viewer: the stop's photos (the app shows photos[0]), its Street View link and the stop's
       # rider note. V5-F1: `driver_note` is for the Driver app and Convoy OS only, never sent to riders.
-      def self.stop_media(stop) = { note: stop.rider_note, photos: stop.photos.map { it.decorate.file_info(:photo, versions: [ :thumb ]) }, street_view_url: stop.street_view_url }
+      def self.stop_media(stop) = { note: stop.rider_note, photos: stop.photos.map { it.decorate.photo_info }, street_view_url: stop.street_view_url }
+
+      # V8-A4: time_changes (Days) and your_run = the rider's usual timing when it moves or is cancelled that day (the
+      # "your 18:15 bus leaves at 17:30" line). Shared with Card and Schedule.
+      def self.day_json(day, trip, usual)
+        mine = usual.trip_id == trip.id ? day.time_change_of(usual.run_id) : nil
+        { state: day.state, reason: day.reason, resumes_on: day.resumes_on,
+          shifts: day.shifts.map { { direction: it[:direction], name: DIRECTIONS[it[:direction]], minutes: it[:minutes] } },
+          time_changes: day.time_changes, your_run: mine }
+      end
 
       private
 
       def date_param
         date = @date.present? ? Date.iso8601(@date.to_s) : @today
-        raise Error, "Pick a day from today to #{@today + SCHEDULE_DAYS}" unless date.between?(@today, @today + SCHEDULE_DAYS)
+        raise Error.new("Pick a day from today to #{@today + SCHEDULE_DAYS}", field: :date, code: "out_of_range") unless date.between?(@today, @today + SCHEDULE_DAYS)
 
         date
       rescue Date::Error
-        raise Error, "Pick a day from today to #{@today + SCHEDULE_DAYS}"
+        raise Error.new("Pick a day from today to #{@today + SCHEDULE_DAYS}", field: :date, code: "out_of_range")
       end
 
       def pick_direction(dirs)
         wanted = @direction.presence&.to_i
         return wanted if wanted && dirs.include?(wanted)
-        raise Error, "This route has no #{Shuttles::DIRECTIONS[wanted].to_s.downcase} direction" if wanted
+        raise Error.new("This route has no #{Shuttles::DIRECTIONS[wanted].to_s.downcase} direction", field: :direction, code: "not_in_list") if wanted
 
         @usual.trip_id == @trip.id && dirs.include?(@usual.direction) ? @usual.direction : dirs.first
       end
@@ -84,10 +93,8 @@ module ConvoyApp
           timings.find { it.state == "scheduled" } || timings.first
       end
 
-      def day_json(day)
-        { state: day.state, reason: day.reason, resumes_on: day.resumes_on,
-          shifts: day.shifts.map { { direction: it[:direction], name: DIRECTIONS[it[:direction]], minutes: it[:minutes] } } }
-      end
+      def day_json(day) = self.class.day_json(day, @trip, @usual)
+
 
       # run_day false (a weekend or another day the route never runs): no dot on the date dropdown (V3 H1).
       def strip_json(day)
@@ -109,7 +116,9 @@ module ConvoyApp
 
       def timing_json(t)
         first = t.occurrences.first
-        { run_id: t.run.id, time: first.start_time_hm, shift_minutes: first.start_time - t.run.start_time, state: t.state,
+        usual = @days.usual_start(first)
+        # usual_time (V8-R6): the timetable time before a calendar or one-day shift, also on a cancelled run; shift_minutes = time - usual_time.
+        { run_id: t.run.id, time: first.start_time_hm, usual_time: Clock.hm(usual), shift_minutes: first.start_time - usual, state: t.state,
           state_label: Portal::RunState::LABELS[t.state] || "Cancelled", live: Portal::RunState.on_road?(t.state), past: Portal::RunState.over?(t.state),
           usual: @usual.run?(t.run), change: t.change, buses: t.occurrences.size, occurrence_ids: t.occurrences.map(&:id) }
       end
@@ -131,7 +140,7 @@ module ConvoyApp
         position = live ? lead.vehicle&.live_position : nil
         late = Late.minutes(lead, position, nxt, @now)
         {
-          run_id: timing.run.id, occurrence_id: lead.id, time: lead.start_time_hm, state: timing.state, state_label: Portal::RunState::LABELS[timing.state] || "Cancelled",
+          run_id: timing.run.id, occurrence_id: lead.id, time: lead.start_time_hm, usual_time: Clock.hm(@days.usual_start(lead)), state: timing.state, state_label: Portal::RunState::LABELS[timing.state] || "Cancelled",
           late_minutes: late, status: status(timing, lead, planned, events, nxt, position, timings),
           buses: buses(timing), stops: stops_json(timing, lead, planned, stops_list, events, nxt),
           line: planned.filter_map { [ it[:lat].to_f, it[:lng].to_f ] if it[:lat] && it[:lng] },
@@ -179,6 +188,7 @@ module ConvoyApp
         case change[:kind]
         when "cancelled" then { kind: "cancelled", at: change[:at], by: @employer.company.name }
         when "driver" then { kind: "driver", set_at: change[:set_at] }
+        when "time" then { kind: "time", minutes: change[:minutes], usual_time: change[:usual_time] }
         else
           regular = regulars[change[:regular_vehicle_id]]
           { kind: "bus", set_at: change[:set_at], **alerts[occ.id].to_h,

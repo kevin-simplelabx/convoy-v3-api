@@ -38,9 +38,9 @@ RSpec.describe "Client Portal bookings" do
     post api_v1_portal_bookings_path, params: { booking: booking(site: nil) }, headers: as(token), as: :json
     expect(json.dig(:error, :message)).to eq("Pick the site this booking is for")
     post api_v1_portal_bookings_path, params: { booking: booking(site: f[:tower_b]) }, headers: as(token), as: :json
-    expect(json.dig(:error, :message)).to eq("Pick one of your sites")
+    expect(json.dig(:error, :message)).to eq("That site is not one of yours. Pick one of your sites")
     post api_v1_portal_bookings_path, params: { booking: booking(date: "2026-11-01") }, headers: as(token), as: :json
-    expect(json.dig(:error, :message)).to eq("The first day can't be in the past")
+    expect(json.dig(:error, :message)).to eq("01/11/2026 has passed. Pick today or a later date")
     post api_v1_portal_bookings_path, params: { booking: booking(trips: [ trip(pax: 20) ]) }, headers: as(token), as: :json
     expect(json.dig(:error, :message)).to eq("05/11/2026: 20 passengers but 13 seats. Add a vehicle or pick a bigger one")
     post api_v1_portal_bookings_path, params: { booking: booking(trips: [ trip(type: f[:big]) ]) }, headers: as(token), as: :json
@@ -171,12 +171,12 @@ RSpec.describe "Client Portal bookings" do
          params: { booking: booking.to_json, files: [ fixture_file_upload("sample.pdf", "application/pdf") ] }
     expect(response).to have_http_status(:created), json.inspect
     expect(json.dig(:data, :attachments)).to contain_exactly(hash_including(name: "sample.pdf", content_type: "application/pdf"))
-    within_tenant(company) { expect(BookingAttachment.last.uploaded_by_client_user).to eq(f[:mo]) }
+    within_tenant(company) { expect(Attachment.where(attachable_type: "Booking").last.uploaded_by_client_user).to eq(f[:mo]) }
   end
 
   it "adds a customer for Service For (main contractors only)" do
     post api_v1_portal_end_customers_path, params: { name: "DBS" }, headers: as(portal_token(f[:admin])), as: :json
-    expect(json.dig(:error, :message)).to eq("Service For is for main contractors")
+    expect(json.dig(:error, :message)).to eq("Service For is only for main contractors, and Google is not one. Book the trip for your own company")
     within_tenant(company) { f[:google].update!(kind: "transport_company") }
     post api_v1_portal_end_customers_path, params: { name: "DBS" }, headers: as(portal_token(f[:admin])), as: :json
     id = json.dig(:data, :id)

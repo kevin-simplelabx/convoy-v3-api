@@ -1,2 +1,0 @@
-class TripStopPhotoDecorator < ApplicationDecorator
-end

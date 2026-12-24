@@ -9,7 +9,7 @@ module Api
         authorize Stop, :update?
         point = point_for(school, params.require(:stop_point_id))
         rids = Array(params[:rids]).map(&:to_s)
-        raise ApplicationService::Error, "Pick riders" if rids.empty?
+        raise ApplicationService::Error.new("Tick the riders to assign", field: :rids) if rids.empty?
 
         rids.each { |rid| upsert(school, rid, point) }
         render json: { data: { assigned: rids.size } }
@@ -20,10 +20,10 @@ module Api
         school = find_school
         authorize Stop, :update?
         rids = Array(params[:rids]).map(&:to_s)
-        raise ApplicationService::Error, "Pick riders" if rids.empty?
+        raise ApplicationService::Error.new("Tick the riders to take off their PUDO", field: :rids) if rids.empty?
 
         n = school.rider_assignments.where(rid: rids).destroy_all.size
-        raise ApplicationService::Error, "None of these riders have a PUDO" if n.zero?
+        raise ApplicationService::Error.new("None of these riders have a PUDO, so there is nothing to remove", field: :rids) if n.zero?
 
         render json: { data: { removed: n } }
       end
@@ -53,7 +53,7 @@ module Api
       def point_for(school, id) = StopPoint.where(stop: Stop.kept.visible_to(school)).includes(stop: :points).find(id)
 
       def upsert(school, rid, point)
-        raise ApplicationService::Error, "#{rid} is not a rider of this school" unless school.riders.exists?(rid:)
+        raise ApplicationService::Error.new("#{rid} is not a rider of #{school.name}. Pick the rider again", field: :rids) unless school.riders.exists?(rid:)
 
         row = school.rider_assignments.find_or_initialize_by(rid:)
         row.update!(stop_point: point, manual: true, notified_at: nil)

@@ -1,5 +1,5 @@
 # Request limits per IP (and per email on sign-in). A refused request gets 429 with Retry-After and the usual error body:
-# { error: { code: "too_many_requests", message: "Too many tries. Try again in 42 seconds", details: { retry_after: 42 } } }.
+# { error: { code: "too_many_requests", message: "Too many tries. Try again in 42 seconds", details: { retry_after: 42 }, fields: [] } }.
 # The one-time code steps (Driver app, Client Portal, Convoy App) are not limited when OtpLimits is off (staging).
 class Rack::Attack
   PORTAL_SESSION = "/api/v1/portal/session".freeze
@@ -167,6 +167,12 @@ class Rack::Attack
     (staff_user_id(req) || req.ip).to_s if req.post? && req.path == DOCUMENT_READS
   end
 
+  # Road time for the trip form (V8-C3; OSRM today, a paid traffic provider later): 30 per minute per user (else per IP). The FE
+  # asks once typing stops, and answers are kept in road_legs.
+  throttle("roads_estimate/user", limit: 30, period: 60) do |req|
+    (staff_user_id(req) || req.ip).to_s if req.post? && req.path == "/api/v1/roads/estimate"
+  end
+
   # Share Form answers from hired drivers (public): 10 per hour per IP
   throttle("share_forms/ip", limit: 10, period: 1.hour) do |req|
     req.ip if req.post? && req.path.start_with?("/api/v1/public/share_forms/")
@@ -235,6 +241,17 @@ class Rack::Attack
     slug if step == "requests"
   end
 
+  # Public booking link (V8-B2; production only, like the public form): pages 60 / min per IP, Cancel / Accept Changes
+  # 10 / min per IP. The last 4 digits also lock per booking (BookingLinks::Guard) and unknown IDs are limited per IP in
+  # the controller (BookingLinks::Misses).
+  BOOKING_LINK = %r{\A/api/v1/public/(?:bookings|view)/[^/]+(/(?:cancel|accept))?\z}
+  throttle("booking_link_page/ip", limit: 60, period: 60) do |req|
+    req.ip if public_booking_limits? && req.get? && (m = req.path.match(BOOKING_LINK)) && m[1].nil?
+  end
+  throttle("booking_link_actions/ip", limit: 10, period: 60) do |req|
+    req.ip if public_booking_limits? && req.post? && req.path.match(BOOKING_LINK)&.[](1)
+  end
+
   # Throttle general API: 300 per minute per IP
   throttle("api/ip", limit: 300, period: 60) do |req|
     req.ip if req.path.start_with?("/api/")
@@ -244,7 +261,7 @@ class Rack::Attack
     data = req.env["rack.attack.match_data"] || {}
     period = data[:period].to_i
     wait = period.positive? ? period - (data[:epoch_time].to_i % period) : 60
-    body = { error: { code: "too_many_requests", message: "Too many tries. Try again in #{wait} seconds", details: { retry_after: wait } } }
+    body = ApiError.body(code: "too_many_requests", message: "Too many tries. Try again in #{wait} seconds", details: { retry_after: wait })
     [ 429, { "content-type" => "application/json", "retry-after" => wait.to_s }, [ body.to_json ] ]
   end
 end

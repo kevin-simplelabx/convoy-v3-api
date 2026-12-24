@@ -31,6 +31,6 @@ class CcaOffDay < ApplicationRecord
   belongs_to :school
   belongs_to :user, optional: true
 
-  validates :date, uniqueness: { scope: :school_id }
+  validates :date, uniqueness: { scope: :school_id, message: "%{value} is already marked as a day with no CCA bus. Pick another day" }
   validates :reason, presence: true
 end

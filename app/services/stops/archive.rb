@@ -7,7 +7,7 @@ module Stops
     end
 
     def call
-      raise Error, "Unlink #{@stop.code} from every school first" if @stop.school_stops.any?
+      raise Error, "#{@stop.code} is still linked to a school. Unlink it from every school, then delete it" if @stop.school_stops.any?
 
       Stop.transaction do
         unassigned = RiderAssignment.where(stop_point_id: @stop.all_points.select(:id)).destroy_all.size

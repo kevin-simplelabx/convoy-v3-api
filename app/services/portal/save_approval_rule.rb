@@ -42,9 +42,9 @@ module Portal
     end
 
     def save_conditions
-      check_all!(@client.sites, @site_ids, "Some sites are not sites of #{@client.name}")
-      check_all!(@client.users.kept, @booker_ids, "Some people are not users of #{@client.name}")
-      check_all!(@client.teams, @team_ids, "Some teams are not teams of #{@client.name}")
+      check_all!(@client.sites, @site_ids, "Some of these sites are not sites of #{@client.name}. Pick sites from the list", :site_ids)
+      check_all!(@client.users.kept, @booker_ids, "Some of these people are not users of #{@client.name}. Pick people from the list", :booker_ids)
+      check_all!(@client.teams, @team_ids, "Some of these teams are not teams of #{@client.name}. Pick teams from the list", :team_ids)
       @rule.rule_sites.delete_all
       @rule.rule_bookers.delete_all
       @rule.rule_teams.delete_all
@@ -55,29 +55,29 @@ module Portal
 
     def save_steps
       rows = Array(@params[:steps])
-      raise Error, "Up to #{ClientApprovalRule::MAX_STEPS} steps" if rows.size > ClientApprovalRule::MAX_STEPS
+      raise Error.new("This flow has #{rows.size} steps, and a flow takes up to #{ClientApprovalRule::MAX_STEPS}. Remove some steps", field: :steps) if rows.size > ClientApprovalRule::MAX_STEPS
 
       @rule.steps.destroy_all
       rows.each_with_index do |row, i|
         who = Array(row[:who]).compact_blank.uniq
         people = who.include?("people") ? ids(row[:people_ids]) : []
-        raise Error, "Pick at least one person for each step with Named People" if who.include?("people") && people.empty?
+        raise Error.new("Step #{i + 1} uses Named People but has nobody. Pick at least one person, or untick Named People", field_code: "required", field: "steps[#{i}].people_ids") if who.include?("people") && people.empty?
 
-        check_people!(people)
+        check_people!(people, i)
         step = @rule.steps.create!(position: i, who:, need: row[:need].presence || "any")
         people.each { step.step_people.create!(client_user_id: it) }
       end
     end
 
     # Named people: users of the client covering the flow's site (any user for the organisation's flow).
-    def check_people!(people)
+    def check_people!(people, at)
       users = @client.users.kept.where(id: people).includes(:user_sites).to_a
       ok = users.size == people.size && (@flow.organisation? || users.all? { it.covers?(@flow.client_site_id) })
-      raise Error, "Pick people who cover #{@flow.organisation? ? @client.name : @flow.client_site.name}" unless ok
+      raise Error.new("Step #{at + 1}: pick people who cover #{@flow.organisation? ? @client.name : @flow.client_site.name}. One of them does not", field: "steps[#{at}].people_ids") unless ok
     end
 
-    def check_all!(scope, wanted, message)
-      raise Error, message if scope.where(id: wanted).count != wanted.size
+    def check_all!(scope, wanted, message, field)
+      raise Error.new(message, field_code: "not_in_list", field:) if scope.where(id: wanted).count != wanted.size
     end
 
     def ids(list) = Array(list).compact_blank.map(&:to_i).uniq

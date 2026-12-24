@@ -23,7 +23,7 @@ RSpec.describe "HR points and rewards" do
     adjust("deduct", 120)
     expect(json[:data]).to include(balance: 30, used: 120)
     adjust("deduct", 31)
-    expect(json.dig(:error, :message)).to eq("Eric Pang has only 30 points")
+    expect(json.dig(:error, :message)).to eq("Eric Pang has only 30 points, so 31 cannot be deducted. Enter 30 or fewer")
 
     travel_to Time.zone.local(2026, 11, 11, 9, 0) # the old lot (fully used) expired: nothing lost
     sign_in_as(user)
@@ -36,7 +36,7 @@ RSpec.describe "HR points and rewards" do
     expect(json[:data].first).to include(name: "Eric Pang", balance: 30)
 
     adjust("award", 0)
-    expect(json.dig(:error, :message)).to eq("Enter the number of points")
+    expect(json.dig(:error, :message)).to eq("Enter the number of points, a whole number above 0")
   end
 
   it "keeps rewards with a photo" do

@@ -36,5 +36,5 @@ class FleetPlanFixedLine < ApplicationRecord
   validates :line, inclusion: { in: FleetPlan::LINES.keys }
   validates :use_records, inclusion: { in: [ true, false ] }
   validates :s_amount, :m_amount, :b_amount, numericality: { greater_than_or_equal_to: 0 }
-  validate { errors.add(:use_records, "is not available for #{FleetPlan::LINES[line][:label]}: it is not kept in records") if use_records && FleetPlan::LINES.dig(line, :records) == false }
+  validate { errors.add(:use_records, "Use Records is not available for #{FleetPlan::LINES[line][:label]} because it is not kept in records. Turn it off") if use_records && FleetPlan::LINES.dig(line, :records) == false }
 end

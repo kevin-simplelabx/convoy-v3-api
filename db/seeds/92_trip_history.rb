@@ -34,7 +34,7 @@ with_company("SD") do
       report = OccurrenceDriverReport.create!(occurrence: occ, driver_name: TripHistory.driver_name(occ), submitted_at: occ.ends_at + 10.minutes,
                                               note: [ "Smooth run, light traffic", "Heavy traffic on the PIE after an accident. Arrived 8 min late at stop 2",
                                                       "No issues" ][i % 3])
-      report.photos.create!(image: File.open(photo), caption: "Drop-off") if photo && i.zero?
+      report.photos.create!(file: File.open(photo), caption: "Drop-off") if photo && i.zero?
     end
   end
 end

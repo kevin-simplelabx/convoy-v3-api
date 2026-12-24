@@ -27,14 +27,14 @@ module SchoolRiders
 
     def cca_days
       value = @params[:cca_days]
-      SchoolRider.parse_days(value.is_a?(Array) ? value.join(";") : value) or raise Error, "CCA days must be days like Mon;Wed"
+      SchoolRider.parse_days(value.is_a?(Array) ? value.join(";") : value) or raise Error.new("CCA days must be days like Mon;Wed. Change them", field: :cca_days)
     end
 
     def name_attrs
       order = @params.fetch(:name_order, @rider.name_order) == "first" ? "first" : "last"
       first = @params.fetch(:first_name, @rider.first_name).to_s.strip
       last = @params.fetch(:last_name, @rider.last_name).to_s.strip
-      raise Error, "Enter a first name or last name" if first.empty? && last.empty?
+      raise Error.new("Enter the rider's first name or last name", field: :first_name) if first.empty? && last.empty?
 
       { name_order: order, first_name: first.presence, last_name: last.presence,
         name: [ first, last ].compact_blank.then { order == "first" ? it : it.reverse }.join(" ") }

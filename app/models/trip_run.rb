@@ -37,7 +37,8 @@ class TripRun < ApplicationRecord
 
   belongs_to :trip, inverse_of: :runs
   has_many :times, class_name: "TripRunTime", dependent: :delete_all, inverse_of: :run
-  has_many :slots, -> { order(:slot_no) }, class_name: "TripRunSlot", dependent: :destroy, inverse_of: :run
+  has_many :slots, -> { order(:slot_no) }, class_name: "TripRunSlot", dependent: :destroy, inverse_of: :run,
+                   index_errors: :nested_attributes_order
   has_many :price_cells, class_name: "TripPriceCell", dependent: :delete_all
 
   accepts_nested_attributes_for :slots, allow_destroy: true
@@ -81,13 +82,13 @@ class TripRun < ApplicationRecord
   end
 
   def times_in_order
-    return errors.add(:base, "#{label}: times must look like 07:30") if @times_error
+    return errors.add(:base, "#{label}: enter each stop time like 07:30") if @times_error
     return if @times_input.nil?
 
     expected = trip&.stops_in(direction)&.size
-    errors.add(:base, "#{label}: give one time per stop (#{expected})") if expected && @times_input.size != expected
+    errors.add(:base, "#{label}: give one time for each of the #{expected} stops") if expected && @times_input.size != expected
     errors.add(:base, "#{label}: enter the time at the first stop") if @times_input.first.nil?
     known = @times_input.compact
-    errors.add(:base, "#{label}: each stop time must be later than the one before") if known.each_cons(2).any? { |a, b| b <= a }
+    errors.add(:base, "#{label}: a stop time is not after the one before. Change one of the times") if known.each_cons(2).any? { |a, b| b <= a }
   end
 end

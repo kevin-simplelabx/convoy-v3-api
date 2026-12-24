@@ -63,7 +63,7 @@ module ConvoyApp
           end
           page(kid, days.first.strftime("%Y-%m")).merge(message: "Saved. Driver and bus attendant notified")
         rescue ActiveRecord::RecordNotUnique
-          raise Error, "This day was changed just now. Try again"
+          raise Error.new("This day was changed just now. Try again", code: "changed")
         end
       end
 
@@ -146,39 +146,39 @@ module ConvoyApp
 
       def parse(dates)
         list = Array(dates).map { Date.iso8601(it.to_s) }.uniq.sort
-        raise Error, "Pick at least one day" if list.empty?
-        raise Error, "Pick up to #{MAX_DAYS} days at a time" if list.size > MAX_DAYS
+        raise Error.new("Pick at least one day", field: :dates, code: "required") if list.empty?
+        raise Error.new("Pick up to #{MAX_DAYS} days at a time", field: :dates) if list.size > MAX_DAYS
 
         list
       rescue Date::Error
-        raise Error, "Dates must be YYYY-MM-DD"
+        raise Error.new("Send the dates as YYYY-MM-DD, like 2026-12-28", field: :dates)
       end
 
       def check_entry!(kid, trip, reason, note)
-        raise Error, "Choose Both, Pick-up or Drop-off" unless SchoolRiderAbsence::TRIPS.include?(trip)
-        raise Error, "Choose Sick, Away or Other" unless SchoolRiderAbsence::APP_REASONS.key?(reason)
-        raise Error, "Keep the note under #{MAX_NOTE} characters" if note.length > MAX_NOTE
+        raise Error.new("Choose Both, Pick-up or Drop-off", field: :trip, code: "not_in_list") unless SchoolRiderAbsence::TRIPS.include?(trip)
+        raise Error.new("Choose Sick, Away or Other", field: :reason, code: "not_in_list") unless SchoolRiderAbsence::APP_REASONS.key?(reason)
+        raise Error.new("Keep the note under #{MAX_NOTE} characters", field: :note) if note.length > MAX_NOTE
         return if trip == "both" || sessions(kid).include?(trip)
 
-        raise Error, "#{kid.dependant.first_name} has no #{trip == 'am' ? 'pick-up' : 'drop-off'} bus"
+        raise Error.new("#{kid.dependant.first_name} has no #{trip == 'am' ? 'pick-up' : 'drop-off'} bus", field: :trip)
       end
 
       def check_day!(kid, cal, date, trip)
         today = Date.current
         return answer_today!(kid, trip) if date == today
-        raise Error, "#{self.class.label(date)} has passed" if date < today
-        raise Error, "Pick a day within the next #{AHEAD} days" if date > today + AHEAD
-        raise Error, "No bus on #{self.class.label(date)}" unless cal.bus_day?(date) && on_list?(kid, date)
+        raise Error.new("#{self.class.label(date)} has passed. Pick a day from today", field: :dates) if date < today
+        raise Error.new("Pick a day within the next #{AHEAD} days", field: :dates) if date > today + AHEAD
+        raise Error.new("There is no bus on #{self.class.label(date)}. Pick a school day with a bus", field: :dates) unless cal.bus_day?(date) && on_list?(kid, date)
 
         closed!(date)
       end
 
       # Today only for the afternoon the child asked about, until the bus leaves school (Q17 = a).
       def answer_today!(kid, trip)
-        @answer_leg = ConvoyApp::Child::AskParent.answerable(kid.dependant, kid.school) or raise Error, "For today, call the bus attendant"
+        @answer_leg = ConvoyApp::Child::AskParent.answerable(kid.dependant, kid.school) or raise Error.new("For today, call the bus attendant", code: "call_attendant")
         return if trip == "pm"
 
-        raise Error, "For today, only #{kid.dependant.first_name}'s afternoon bus (Drop-off) can be set"
+        raise Error.new("For today, only #{kid.dependant.first_name}'s afternoon bus (Drop-off) can be set", field: :trip)
       end
 
       # Same-day change: the run's driver gets a bell line + push, and the Driver app / watchers refetch the run.
@@ -199,9 +199,9 @@ module ConvoyApp
       def closed!(date)
         return if self.class.open?(date)
 
-        raise Error, "For today, call the bus attendant" if date <= Date.current
+        raise Error.new("For today, call the bus attendant", code: "call_attendant") if date <= Date.current
 
-        raise Error, "Changes for #{self.class.label(date)} closed at 20:00 on #{self.class.label(date - 1)}. Call the bus attendant"
+        raise Error.new("Changes for #{self.class.label(date)} closed at 20:00 on #{self.class.label(date - 1)}. Call the bus attendant", field: :dates, code: "closed")
       end
 
       # The HTML's "Bus not required recorded" line, for the adult who saved it (already read; not pushed).

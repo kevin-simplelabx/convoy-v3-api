@@ -22,7 +22,7 @@ RSpec.describe "Client Portal shell" do
 
     get api_v1_portal_me_path, headers: as(token), as: :json
     expect(response).to have_http_status(:unprocessable_content)
-    expect(json[:error]).to include(code: "pick_account", message: "Pick an organisation first")
+    expect(json[:error]).to include(code: "pick_account", message: "Pick an organisation first. You belong to more than one, so choose which one to use")
 
     staff = within_tenant(company) { create(:user, company:) }
     sign_in_as(staff)

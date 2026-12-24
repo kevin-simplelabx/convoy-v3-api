@@ -6,7 +6,7 @@
 # Left out: removed runs, Dry Runs, the second part of a handover (one row per run, as the prototype).
 module LiveViews
   # Not started yet but starting within this = On the Way
-  ON_THE_WAY = 30.minutes
+  ON_THE_WAY = RunStatus::SOON
   # The Next 2 Hours KPI
   NEXT = 2.hours
   # "Starts in N min" for a run with no vehicle

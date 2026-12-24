@@ -33,15 +33,17 @@ module PayRatePlans
     def type_ids = Array(@params[:vehicle_type_ids]).compact_blank.map(&:to_i).uniq
 
     def check!
-      raise Error, "Enter a plan name" if @params[:name].to_s.strip.empty?
-      raise Error, "Pick at least one vehicle type" if type_ids.empty?
-      raise Error, "Add at least one period" if periods_params.empty?
-      raise Error, "Name every period" if periods_params.any? { |p| p[:name].to_s.strip.empty? }
-      raise Error.new("Only one period can take priority", code: "one_priority") if periods_params.count { |p| flag?(p[:takes_priority]) } > 1
+      raise Error.new("Enter a plan name, for example \"Standard rates\"", field_code: "required", field: :name) if @params[:name].to_s.strip.empty?
+      raise Error.new("Pick at least one vehicle type this plan applies to", field_code: "required", field: :vehicle_type_ids) if type_ids.empty?
+      raise Error.new("Add at least one period, such as Weekday or Night, with its days and times", field_code: "required", field: :periods) if periods_params.empty?
+      if (at = periods_params.index { |p| p[:name].to_s.strip.empty? })
+        raise Error.new("Name period #{at + 1}, for example \"Weekday\". Every period needs a name", field_code: "required", field: "periods.#{at}.name")
+      end
+      raise Error.new("More than one period takes priority. Keep it on one period and turn it off on the others", code: "one_priority", field: :periods) if periods_params.count { |p| flag?(p[:takes_priority]) } > 1
 
-      periods_params.each do |p|
-        raise Error, "Pick the days for #{p[:name].to_s.strip}" if (PayRatePeriod::DAYS & Array(p[:days]).map(&:to_s)).empty?
-        raise Error, "Add a time for #{p[:name].to_s.strip}" if Array(p[:ranges]).empty?
+      periods_params.each_with_index do |p, i|
+        raise Error.new("Pick the days for #{p[:name].to_s.strip}. A period needs at least one day", field_code: "required", field: "periods.#{i}.days") if (PayRatePeriod::DAYS & Array(p[:days]).map(&:to_s)).empty?
+        raise Error.new("Add a time for #{p[:name].to_s.strip}. A period needs at least one time range", field_code: "required", field: "periods.#{i}.ranges") if Array(p[:ranges]).empty?
       end
     end
 
@@ -49,7 +51,7 @@ module PayRatePlans
 
     def save_vehicle_types
       found = VehicleType.where(id: type_ids).pluck(:id)
-      raise Error, "Pick vehicle types from the list" if found.size != type_ids.size
+      raise Error.new("One of the vehicle types is not on your list any more. Pick vehicle types from the list", field_code: "not_in_list", field: :vehicle_type_ids) if found.size != type_ids.size
 
       @plan.plan_vehicle_types.where.not(vehicle_type_id: found).delete_all
       (found - @plan.plan_vehicle_types.pluck(:vehicle_type_id)).each { |id| @plan.plan_vehicle_types.create!(vehicle_type_id: id) }

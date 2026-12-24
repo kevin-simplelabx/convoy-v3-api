@@ -23,7 +23,7 @@ RSpec.describe "Rate limits" do
     sign_in("priya@google.com")
     expect(response).to have_http_status(:too_many_requests)
     expect(response.headers["Retry-After"]).to eq("42")
-    expect(json[:error]).to eq(code: "too_many_requests", message: "Too many tries. Try again in 42 seconds", details: { retry_after: 42 })
+    expect(json[:error]).to eq(code: "too_many_requests", message: "Too many tries. Try again in 42 seconds", details: { retry_after: 42 }, fields: [])
   end
 
   it "limits sign-in per email from any IP, and per IP across emails" do

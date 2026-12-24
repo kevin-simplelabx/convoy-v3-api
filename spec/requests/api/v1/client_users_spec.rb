@@ -34,15 +34,15 @@ RSpec.describe "Client users" do
     add(name: "Ben", email: "ben@brightsteps.sg", role: "sa")
     expect(json.dig(:error, :message)).to eq("Pick at least one site for a Site Admin")
     add(name: "Ben", email: "ben@brightsteps.sg", role: "sa", site_ids: [ data[:other].id ])
-    expect(json.dig(:error, :message)).to eq("Some sites are not sites of Bright Steps")
+    expect(json.dig(:error, :message)).to eq("Some sites are not sites of Bright Steps. Pick the sites again")
     add(name: "Ben", email: "Ben@BrightSteps.sg", role: "sa", site_ids: [ data[:punggol].id ])
     expect(json[:data]).to include(email: "ben@brightsteps.sg", role_label: "Site Admin", sites: [ { id: data[:punggol].id, name: "Punggol" } ])
     ben = json.dig(:data, :id)
 
     add(name: "Ann again")
-    expect(json.dig(:error, :details, :email)).to eq([ "Email is already a user of this client" ])
+    expect(json.dig(:error, :details, :email)).to eq([ "ann@brightsteps.sg is already a user of this client. Edit that user, or enter a different email" ])
     add(name: "Rachel", email: "rachel@simpledrive.sg")
-    expect(json.dig(:error, :message)).to eq("rachel@simpledrive.sg belongs to a Convoy OS user of your company")
+    expect(json.dig(:error, :message)).to eq("rachel@simpledrive.sg belongs to a Convoy OS user of your company. Enter a different email")
 
     patch api_v1_client_user_path(client, ben), params: { client_user: { role: "fin", name: "Ignored" } }, as: :json
     expect(json[:data]).to include(name: "Ben", role: "fin", wide: true, sites: [])
@@ -59,9 +59,9 @@ RSpec.describe "Client users" do
     add
     ann = json.dig(:data, :id)
     patch api_v1_client_user_path(client, ann), params: { client_user: { role: "adm" } }, as: :json
-    expect(json.dig(:error, :message)).to eq("Keep at least one Super Admin for Bright Steps")
+    expect(json.dig(:error, :message)).to eq("Bright Steps needs at least one Super Admin. Make someone else Super Admin first")
     delete api_v1_client_user_path(client, ann)
-    expect(json.dig(:error, :message)).to eq("Keep at least one Super Admin for Bright Steps")
+    expect(json.dig(:error, :message)).to eq("Ann Tan is the only Super Admin of Bright Steps. Make someone else Super Admin first")
 
     add(name: "Cara", email: "cara@brightsteps.sg")
     delete api_v1_client_user_path(client, ann)

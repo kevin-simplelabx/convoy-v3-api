@@ -25,10 +25,10 @@
 #  issue_raised_at             :timestamptz
 #  issue_reason                :text
 #  kind                        :string           not null
+#  last_point_left_at          :timestamptz
 #  late_min                    :integer
 #  lock_version                :integer          default(0), not null
 #  max_delay_minutes           :integer
-#  missed_at                   :timestamptz
 #  operator_cost               :decimal(12, 2)
 #  overridden_fields           :string           default([]), not null, is an Array
 #  part                        :integer          default(1), not null
@@ -39,23 +39,19 @@
 #  skip_reason                 :string
 #  slot_no                     :integer          default(1), not null
 #  source_digest               :string
-#  standby_arrived_at          :timestamptz
-#  standby_left_at             :timestamptz
-#  standby_skipped_at          :timestamptz
 #  start_time                  :integer          not null
 #  started_at                  :timestamptz
 #  starts_at                   :timestamptz      not null
 #  status                      :string           default("scheduled"), not null
 #  trip_label                  :string           not null
 #  trip_value                  :decimal(10, 2)   default(0.0), not null
+#  usual_start_time            :integer
 #  vehicle_assigned_at         :timestamptz
 #  created_at                  :timestamptz      not null
 #  updated_at                  :timestamptz      not null
-#  cancelled_by_id             :bigint
 #  client_id                   :bigint
 #  company_id                  :bigint           not null
 #  driver_id                   :bigint
-#  ended_by_id                 :bigint
 #  issue_raised_by_id          :bigint
 #  operator_driver_id          :bigint
 #  operator_id                 :bigint
@@ -88,11 +84,9 @@
 # Foreign Keys
 #
 #  fk_rails_...                                       (vehicle_assigned_by_id => users.id)
-#  trip_occurrences_cancelled_by_id_fkey              (cancelled_by_id => users.id)
 #  trip_occurrences_client_id_fkey                    (client_id => clients.id)
 #  trip_occurrences_company_id_fkey                   (company_id => companies.id)
 #  trip_occurrences_driver_id_fkey                    (driver_id => drivers.id)
-#  trip_occurrences_ended_by_id_fkey                  (ended_by_id => users.id) ON DELETE => nullify
 #  trip_occurrences_issue_raised_by_id_fkey           (issue_raised_by_id => users.id)
 #  trip_occurrences_operator_driver_id_fkey           (operator_driver_id => operator_drivers.id)
 #  trip_occurrences_operator_id_fkey                  (operator_id => operators.id)
@@ -110,29 +104,23 @@
 # driver, price. Written only by Occurrences services (Sync, actions); the table is partitioned by month on `date`.
 class TripOccurrence < ApplicationRecord
   include TenantScoped
+  include AASM
   include MinuteTime
   # Sync writes in bulk (no audit); changes made by people (cancel, move, time, issue) are audited with the trip.
   audited associated_with: :trip, except: %w[source_digest lock_version]
 
   self.primary_key = :id
+  # Dropped by V8-R2 (who / when is in status_changes); ignored while a process with the old column list may still run.
+  self.ignored_columns += %w[cancelled_by_id ended_by_id missed_at standby_arrived_at standby_left_at standby_skipped_at]
 
-  # Missed (V7-A1): the driver can start a run up to this long after its (current) start.
-  MISSED_AFTER = 120.minutes
-  MISSED_AT_SQL = "trip_occurrences.starts_at + interval '#{MISSED_AFTER.in_minutes.to_i} minutes'"
-  # Scheduler runs with a bus wait for their driver: not started, they become Missed, never done by the clock. Runs with no bus
-  # and School Bus routes end at their planned end. #awaiting_start? is the same in Ruby.
-  AWAITING_START_SQL = "(trip_occurrences.trip_id IS NOT NULL AND trip_occurrences.vehicle_id IS NOT NULL " \
-                       "AND trip_occurrences.started_at IS NULL AND trip_occurrences.ended_at IS NULL)"
-  # Missed, or due to be (before Occurrences::Complete catches up). #missed_run? is the same in Ruby.
-  MISSED_SQL = "(trip_occurrences.status = 'missed' OR (trip_occurrences.status = 'scheduled' AND #{AWAITING_START_SQL} AND #{MISSED_AT_SQL} <= :now))"
-  # The one "run is over" rule (V7-R3): completed, missed, ended in the Driver app / Force End, or its time is over (before
-  # Occurrences::Complete catches up). #ended? is the same in Ruby; spec/models/trip_occurrence_done_rule_spec.rb keeps them equal.
-  ENDED_SQL = "(trip_occurrences.status IN ('completed', 'missed') OR trip_occurrences.ended_at IS NOT NULL " \
-              "OR CASE WHEN #{AWAITING_START_SQL} THEN #{MISSED_AT_SQL} ELSE trip_occurrences.ends_at END <= :now)"
-  # Assigned After Start (V7-A2): a Scheduler run that got its bus after its (current) start, or was entered after it (Sync
-  # stamps new rows). The status says so until the run is started, ended or completed. #after_start? is the same in Ruby.
-  AFTER_START_SQL = "(trip_occurrences.status IN ('scheduled', 'missed') AND #{AWAITING_START_SQL} " \
-                    "AND trip_occurrences.vehicle_assigned_at > trip_occurrences.starts_at)"
+  STATUSES = %w[scheduled cancelled completed missed removed skipped].freeze
+
+  # The driver's record at a leg of this run (V8-R1), from the loaded leg_events when they are preloaded.
+  def leg_event(kind) = leg_events.find { it.kind == kind.to_s }
+  # The standby times every reader used before V8-R1 (drawer, Trip History, Ops Control, Live Map, Driver app).
+  def standby_arrived_at = leg_event(:standby)&.arrived_at
+  def standby_left_at = leg_event(:standby)&.left_at
+  def standby_skipped_at = leg_event(:standby)&.skipped_at
   # Fields a person changed on this one run; Sync leaves them alone.
   OVERRIDABLE = %w[vehicle_id operator_cost shift_minutes status].freeze
   # Writes the WebSocket does not announce (the Driver app opening the run).
@@ -152,9 +140,7 @@ class TripOccurrence < ApplicationRecord
   belongs_to :original_vehicle, class_name: "Vehicle", optional: true
   belongs_to :trip_assignment, optional: true
   belongs_to :replacement, optional: true
-  belongs_to :cancelled_by, class_name: "User", optional: true
   belongs_to :issue_raised_by, class_name: "User", optional: true
-  belongs_to :ended_by, class_name: "User", optional: true
   # Trip History: notes and the driver's report point at the run by (occurrence_id, occurrence_date).
   has_many :history_notes, -> { order(:created_at) }, class_name: "OccurrenceNote", foreign_key: %i[occurrence_id occurrence_date],
                                                       primary_key: %i[id date], inverse_of: :occurrence, dependent: :delete_all
@@ -176,16 +162,50 @@ class TripOccurrence < ApplicationRecord
                        inverse_of: :occurrence, dependent: :delete_all
   has_many :passenger_events, -> { order(:at, :id) }, class_name: "OccurrencePassengerEvent", foreign_key: %i[occurrence_id occurrence_date],
                                                      primary_key: %i[id date], inverse_of: :occurrence, dependent: :delete_all
+  # Every change of the stored status, oldest first (V8-R2): who cancelled, marked done or force ended it, and when.
+  # V8-R1: what the driver recorded at the legs before / after the stops (standby, bus attendant pick-up / drop-off).
+  has_many :leg_events, class_name: "OccurrenceLegEvent", foreign_key: %i[occurrence_id occurrence_date], primary_key: %i[id date],
+                        inverse_of: :occurrence, dependent: :delete_all
+  has_many :status_changes, -> { order(:at, :id) }, class_name: "OccurrenceStatusChange", foreign_key: %i[occurrence_id occurrence_date],
+                                                    primary_key: %i[id date], inverse_of: :occurrence, dependent: :delete_all
   # This Date Only: why the time changed (V5-A2); present only while shift_minutes is not 0.
   has_one :time_change, class_name: "OccurrenceTimeChange", foreign_key: %i[occurrence_id occurrence_date], primary_key: %i[id date],
                         inverse_of: :occurrence, dependent: :destroy
 
+  # The stored status changes only on events (V8-R2); each service that fires one writes the log (Occurrences::StatusLog).
+  # Sync writes removed / skipped (layer 1, not events) and Occurrences::Complete writes miss / complete in bulk from the
+  # scheduled rows (complete = the driver ended it; never the clock, V8-A2). What a run shows is worked out by RunStatus.
   # skipped: the calendar skips the date (public holiday, day off); kept for Trip History, never on the Scheduler.
-  # missed: the driver did not start it within MISSED_AFTER; only the office can say it ran.
-  enum :status, { scheduled: "scheduled", cancelled: "cancelled", completed: "completed", missed: "missed", removed: "removed", skipped: "skipped" },
-       validate: true
+  # missed: the driver did not start it within RunStatus::MISSED_AFTER; only the office can say it ran.
+  # The event's target when it goes back to what the clock says (#clock_status).
+  def self.back_to_clock(event, from:)
+    event.transitions from:, to: :missed, guard: -> { clock_status[:status] == "missed" }
+    event.transitions from:, to: :completed, guard: -> { clock_status[:status] == "completed" }
+    event.transitions from:, to: :scheduled
+  end
 
-  minute_time :start_time, :end_time
+  aasm column: :status, whiny_persistence: true do
+    state :scheduled, initial: true
+    state :cancelled, :completed, :missed, :removed, :skipped
+
+    event(:cancel) { transitions from: %i[scheduled completed missed], to: :cancelled }
+    event(:restore) { TripOccurrence.back_to_clock(self, from: :cancelled) }
+    event(:force_end) { transitions from: :scheduled, to: :completed }
+    event(:office_done) { transitions from: %i[scheduled missed], to: :completed }
+    event(:office_undo) { TripOccurrence.back_to_clock(self, from: :completed) }
+    # Off its bus a Missed run waits no more; a bus-less run the clock completed before V8-A2 now waits for its driver (Move).
+    event(:bus_change) { TripOccurrence.back_to_clock(self, from: %i[missed completed]) }
+    # Started on the phone in time, sent after the job marked it missed (offline).
+    event(:driver_start) { transitions from: :missed, to: :scheduled }
+    event(:driver_skip) { transitions from: %i[scheduled missed], to: :cancelled }
+    # The job may have completed a started run at its planned end before the driver force ends it.
+    event(:driver_force_end) { transitions from: %i[scheduled completed], to: :completed }
+    event(:miss) { transitions from: :scheduled, to: :missed }
+    event(:complete) { transitions from: :scheduled, to: :completed }
+  end
+  validates :status, inclusion: { in: STATUSES }
+
+  minute_time :start_time, :end_time, :usual_start_time
 
   scope :on, ->(date) { where(date:) }
   scope :between, ->(from, to) { where(date: from..to) }
@@ -200,10 +220,12 @@ class TripOccurrence < ApplicationRecord
   # A driver's runs: own drivers by driver_id, operator drivers by operator_driver_id.
   scope :for_driver, ->(driver) { driver.is_a?(OperatorDriver) ? where(operator_driver: driver) : where(driver:) }
   scope :chronological, -> { order(:starts_at, :trip_label) }
-  scope :ended, ->(now = Time.current) { where(ENDED_SQL, now:) }
-  scope :awaiting_start, ->(yes = true) { where(yes ? AWAITING_START_SQL : "NOT #{AWAITING_START_SQL}") }
+  scope :ended, ->(now = Time.current) { where(RunStatus::ENDED_SQL, now:) }
+  scope :done, -> { where(RunStatus::DONE_SQL) }
+  scope :awaiting_start, ->(yes = true) { where(yes ? RunStatus::AWAITING_START_SQL : "NOT #{RunStatus::AWAITING_START_SQL}") }
   # Still scheduled, but nobody started it in time: what Occurrences::Complete marks missed.
-  scope :clock_missed, ->(now = Time.current) { scheduled.awaiting_start.where("#{MISSED_AT_SQL} <= ?", now) }
+  scope :clock_missed, ->(now = Time.current) { scheduled.awaiting_start.where("#{RunStatus::MISSED_AT_SQL} <= ?", now) }
+
 
   def self.ransackable_attributes(_auth = nil) = %w[date status kind client_id vehicle_id driver_id trip_id trip_label]
 
@@ -213,72 +235,60 @@ class TripOccurrence < ApplicationRecord
   # Identity used by Sync: one row per trip (or school route), date, run, slot and part.
   def identity = [ trip_id, school_route_id, date, trip_run_id, slot_no, part ]
 
-  # The run is over (ENDED_SQL); a cancelled run is never over, callers check cancelled? first.
-  def ended?(now = Time.current) = completed? || missed? || ended_at.present? || (awaiting_start? ? start_closes_at : ends_at) <= now
+  # What the run shows and the facts behind it (V8-R2): one definition, Ruby and SQL.
+  def run_status(now = Time.current) = RunStatus.new(self, now)
 
-  # The last moment the driver can start the run; it follows the start when the office moves it.
-  def start_closes_at = starts_at + MISSED_AFTER
-
-  # AWAITING_START_SQL.
-  def awaiting_start? = trip_id.present? && vehicle_id.present? && started_at.nil? && ended_at.nil?
-
-  # Missed (MISSED_SQL): marked by the job, or its time to start is over.
-  def missed_run?(now = Time.current) = missed? || (scheduled? && awaiting_start? && start_closes_at <= now)
+  # Nothing more happens on the run (RunStatus::ENDED_SQL: done or missed); a cancelled run never ends, callers check
+  # cancelled? first.
+  def ended?(now = Time.current) = run_status(now).ended?
+  # Completed by the driver or the office (RunStatus::DONE_SQL).
+  def done? = run_status.done?
+  def start_closes_at = run_status.start_closes_at
+  def awaiting_start? = run_status.awaiting_start?
+  # Missed (RunStatus::MISSED_SQL): marked by the job, or its time to start is over.
+  def missed_run?(now = Time.current) = run_status(now).missed?
+  # When the job marks it (or would): the start + RunStatus::MISSED_AFTER.
+  def missed_at = (start_closes_at if missed?)
 
   # The fact (stays true once the run is started or completed): bus to bus keeps the first stamp, so it never counts.
   def assigned_after_start?
     !cancelled? && trip_id.present? && vehicle_id.present? && vehicle_assigned_at.present? && vehicle_assigned_at > starts_at
   end
 
-  # AFTER_START_SQL.
-  def after_start? = (scheduled? || missed?) && awaiting_start? && assigned_after_start?
+  # RunStatus::AFTER_START_SQL.
+  def after_start? = run_status.after_start?
 
-  # Completed switch (V7-A3): the office said a Missed or Assigned After Start run did happen. ended_at / ended_by are
-  # when and who marked it.
+  # Completed switch (V7-A3): the office said a Missed or Assigned After Start run did happen. ended_at is when it was
+  # marked, ended_by who.
   def office_done? = completed_via == "office"
+
+  # Who cancelled it (nil: the driver skipped it, or nobody signed in) and who marked it done or force ended it from the
+  # drawer (nil: the driver ended it): the latest log row of that event. Preload status_changes: :by_user for lists.
+  def cancelled_by = (last_status_change("cancel", "driver_skip")&.by_user if cancelled?)
+  def ended_by = (last_status_change("office_done", "force_end")&.by_user if completed?)
+  def last_status_change(*events) = status_changes.reverse.find { events.include?(it.event) }
 
   # When the run really finished; an office mark says nothing about that (the planned end stands).
   def finished_at = (ended_at unless office_done?)
 
-  # The drawer shows the switch: to turn it on, or back off.
-  def office_switchable?(now = Time.current) = office_done? || after_start? || missed_run?(now)
+  # The drawer shows the switch: to turn it on (Missed, Not Started, Assigned After Start), or back off.
+  def office_switchable?(now = Time.current) = office_done? || %w[after missed not_started].include?(status_group(now))
 
-  # The status the clock gives a run nobody set by hand (a cancelled run restored): as Occurrences::Complete would.
+  # The status a run nobody set by hand goes back to (a cancelled run restored, the Completed switch off), as
+  # Occurrences::Complete would write it: completed when the driver ended it, missed when its time to start is over, else
+  # scheduled. Never completed by the clock (V8-A2).
   def clock_status(now = Time.current)
-    base = { status: "scheduled", completed_via: nil, missed_at: nil }
-    return base unless (awaiting_start? ? start_closes_at : ends_at) <= now
+    return { status: "completed", completed_via: "driver" } if ended_at.present?
+    return { status: "missed", completed_via: nil } if awaiting_start? && start_closes_at <= now
 
-    awaiting_start? ? base.merge(status: "missed", missed_at: start_closes_at) : base.merge(status: "completed", completed_via: "auto")
+    { status: "scheduled", completed_via: nil }
   end
 
-  # Driver pay (Pay::DriverMonth): an ended run that was not cancelled. A Missed run is not paid until the office says it ran (Q3).
-  def done_for_pay?(now = Time.current) = !cancelled? && !missed_run?(now) && ended?(now)
-
-  # Operator pay is due once the run is over; a cancelled run (paid in full) once its day has passed. Missed runs count (Q3).
-  def billable_done?(now = Time.current) = cancelled? ? date < now.to_date : ended?(now)
-
-  # Status shown on the grid: cancelled, assigned after start, missed, done, live, unassigned, replaced (bus change only; a driver-only replacement stays ok, as in the HTML) or on time.
-  def grid_status(now = Time.current)
-    return vehicle_id ? "cancel" : "cancel_unassigned" if cancelled?
-    return "after" if after_start?
-    return "missed" if missed_run?(now)
-    return "done" if ended?(now)
-    return "unassigned" if vehicle_id.nil?
-    return "live" if starts_at <= now
-
-    (replacement_id || school_route_id) && original_vehicle_id ? "replacement" : "ok"
-  end
-
-  # Status chip on the Trips page (RunSearch::STATUS_SQL is the same in SQL).
-  def status_group(now = Time.current)
-    return "cancelled" if cancelled?
-    return "after" if after_start?
-    return "missed" if missed_run?(now)
-    return "completed" if ended?(now)
-    return "unassigned" if vehicle_id.nil?
-
-    starts_at <= now ? "live" : "assigned"
-  end
+  def done_for_pay?(now = Time.current) = run_status(now).done_for_pay?
+  def billable_done?(now = Time.current) = run_status(now).billable_done?
+  # The Scheduler card and the Trips chip (RunStatus#grid, #office).
+  def grid_status(now = Time.current) = run_status(now).grid
+  def status_group(now = Time.current) = run_status(now).office
 
   private
 

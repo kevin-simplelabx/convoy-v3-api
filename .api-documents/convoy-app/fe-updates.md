@@ -2,6 +2,89 @@
 
 Changes to calls the app already uses. Newest first.
 
+## 26/12/2026 — A trip ends when the bus leaves the last point (V8-D4); shorter school bus start text (V8-G1)
+
+- Run state on Home, Activity, Bookings (runs + Track Buses) and Shuttles turns `ended` once the bus leaves the trip's last
+  point, even while the driver's run stays open (e.g. the bus attendant's drop-off after a School Run). Same values; nothing to change.
+- The school bus request start text now reads "From 16/11/2026 at the earliest (moving house)" (was "…, not earlier (…)").
+  Text only.
+
+## 26/12/2026 — Shuttle times changed for one day only (V8-A4, no breaking change)
+
+| # | What to change | Doc |
+| --- | --- | --- |
+| 1 | Every timing (route page `timings[]` + `timing`, View Schedule `timetable.timings[]`) has `time` + `usual_time` + `shift_minutes`, also on a cancelled run: show the new time **bold** with the usual time crossed out under it when they differ (time buttons and stops; stop times are already the new times). Timings come in the order of the new times | [shuttles § 5.1](shuttles.md#51-times-changed-for-one-day-v8-a4) |
+| 2 | New day data `time_changes [{ direction, name, minutes, runs [{ run_id, usual_time, time, minutes }], cancelled [{ run_id, usual_time, time }] }]` + `your_run` on the route page `day`, `strip[]`, `next_change`, the list card `next_change`, View Schedule `days[]` (`time_changes` only) and `timetable.day`. Build the banner ("Changed times tomorrow only" / "Evening buses leave 2 hours earlier" / "The 18:15 bus leaves at 17:30" / "The 18:15 bus is cancelled", See Evening Times) and the list line ("Tomorrow: evening buses leave 2 hours earlier", "your 18:15 bus leaves at 17:30" from `your_run`) from it, in the 3 languages. No reason text | same |
+| 3 | New change kind `time`: a bus's `change` `{ kind: "time", minutes, usual_time }`, a timing's `change` / `strip[].changes` `"time"`. An unknown kind must not break the screen | same |
+| 4 | New inbox / push kind **`shuttle_restored`** "Shuttle back on" (icon `event_available`, tone `success`, `target: shuttle_route`): a run the rider was told was cancelled is back on | [shuttles § 8](shuttles.md#8-alerts-the-app-receives-inbox) |
+| 5 | `shuttle_service_day` now also comes **at once** for a change made after 12:00 the day before or on the day ("…today"), for pinned routes, and with the prototype's titles ("Tomorrow your 18:15 bus leaves at 17:30", "Shuttle times change tomorrow"; "Changed times tomorrow" is gone) | same |
+| 6 | Alert Settings of a **pinned** route never saved: `enabled: true`, `run_ids: []`, only `notify.service_days` on (`saved: false`). Turning it off saves the setting; un-pinning keeps it | [shuttles § 7](shuttles.md#7-alert-settings-and-pause-alerts) |
+| 7 | Home Up Next shuttle card: `depart.time` is today's time (it was the timetable time), + `depart.usual_time` (crossed out, `null` when not moved), badge "New time today" | [home § 3](home.md) |
+
+Try it: `rachel.tan@google.com` (Work tab, OTP `123456`) → Shuttles: route F (MBC Campus Shuttle) and the pinned Cross-site Shuttle show the next run day's
+changed times (seed `99zzw`: F evening buses 2 hours earlier, Cross-site 12:00 → 12:30).
+
+## 26/12/2026 — Booking prices from the rate card (V8-B5)
+
+`POST /app/bookings/estimate`: each trip + `amount_with_gst`, `distance_note`; the answer + `gst_on`, `total_with_gst`.
+Prices are the company's rate card, as Convoy OS: remove any prices or peak hours the app worked out itself. GST on top
+(`gst_on: true`): show the price "incl. GST" from `amount_with_gst` / `total_with_gst`. `distance_note` = `"plus distance"`:
+show it after the price. Send `distance_km` / `return_distance_km` (road km of the path on the form) on each trip.
+
+## 25/12/2026 — Add a Booking by Booking ID (V8-B3)
+
+- New: `GET /app/bookings/link/preview?code=` and `POST /app/bookings/link { code, last4 }` ([bookings.md §12](bookings.md#12-add-a-booking-by-booking-id)).
+  `code` may be a pasted link, small letters or dashes. Errors `invalid_code`, `view_only`, `not_found`, `already_added`,
+  `over`, `contact_company`, `last4_needed`, `last4_wrong`, `link_locked` (422, field `code` / `last4`); 429 after 20 unknown IDs an hour.
+- Booking card + detail: + **`linked`** (true = added by its Booking ID): show **Share View-Only Link** (`view_url`); `actions.book_again`
+  is false on it.
+- Booking accounts: + **`can_book`**. An added booking shows in the Personal account of its company; a company that takes no
+  personal bookings then has a Personal account with `can_book: false` (hide New Booking; form / estimate / create → `422 cannot_book`).
+
+## 25/12/2026 — Booking emails open Add a Booking (V8-B4)
+
+- E9 / E17 emails to people without the app have **Get the Convoy App** → `APP_WEB_URL/bookings/add?code=<Booking ID>`.
+  Open it as a universal / app link: the Add a Booking screen with the ID filled in (store page first when the app is
+  not installed). The add itself is V8-B3.
+- E9 / E14 no longer link `APP_WEB_URL/bookings/:id`; their View Booking opens the booking link page (`convoy.sg/booking/<id>`).
+
+## 25/12/2026 — Usual time on shuttle timings (V8-R6)
+
+- Route page `timings[]`: + `usual_time` ("HH:MM", the timetable time before a calendar or one-day change). `shift_minutes`
+  is now `time - usual_time` (same values as before). Additive; the banner / alerts using it come with V8-A4.
+
+## 24/12/2026 — Booking ID (V8-B1, V8-B2)
+
+- Booking card + detail: + `code` (the Booking ID, e.g. `K7MP3XQT`) and `view_url` (View-Only link, `convoy.sg/view/<id>`).
+  Additive. Add a Booking by Booking ID comes with V8-B3. The public page is in [public-booking-link.md](../public-booking-link.md).
+- A cancellation asked on the public link has `source: "link"`.
+
+## 24/12/2026 — Trip status follows the driver, not the clock (V8-A2)
+
+- Booking `status` **`not_completed`** ("Trip Not Completed", tone `warning`, Past tab): the booking's days passed but a run of a
+  confirmed trip was not completed by the driver or the company. `completed` now means every run was completed.
+- Trip `status` **`not_completed`** ("Not Completed", warning): its day passed (or its runs are over) with a run not completed.
+  `done` only when its runs were completed.
+- Trip `live` ("On the way") and Track only once the driver pressed Start (was 30 minutes before the start by the clock); a bus
+  still on the road past its planned end stays live until the driver ends it.
+
+## 24/12/2026 — Clear errors: Convoy App (V8-B7, pass 7)
+
+About 175 errors rewritten (log in, profile, household, children, School Bus requests, fees, CCA, shuttles, bookings, child login); do not match on texts, use `code` and `fields`. `field` leaves the wrapper off (`postal`, not `household.postal`; `children[1].dependant_id`, `children[0].start_on`, `picks[0].date`, `contacts[2].relationship`). Wrong sign-in code: `code_expired` / `code_wrong` (field `code`); too many: `too_many_codes`. Password rules answer `fields` for `password` and `password_confirmation`. New codes: `work_email_needed`, `already_linked`, `contact_needed`, `login_needed`, `nothing_to_pay`, `already_in_family`, `already_answered`, `family_gone`, `identity_missing`, `reverify`, `not_accepted`, `in_use`, `on_other_account`, `not_work_email`, `changed`, `call_attendant`, `invoice_unpaid`, `not_withdrawable`, `closed`, `pending`, `full`, `past`, `bus_off`.
+
+
+## 24/12/2026 — Clearer CCA Bus errors (V8-B7, passes 4–5)
+
+CCA Bus payment texts are rewritten (they now end with what to do, such as "Pick another day"); do not match on them.
+
+## 24/12/2026 — Clearer booking errors (V8-B7, passes 2–3)
+
+Booking form and cancel texts are rewritten; do not match on them. The booking form now sends `fields` with the path (`days[0].trips[0].points[1].name`, `…vehicles`, `…pax`, `days[0].date`).
+
+## 24/12/2026 — Errors name the field (V8-B7, pass 1)
+
+Every error body adds **`fields: [{ field, code, message }]`** (always there, `[]` when no field is to blame); `code`, `message` and `details` stay. `field` is the param you sent (`name`, `client_id`, `stops_attributes[1].name`); mark it and move to the first. A model's 422 `message` is now the first problem only, as a whole sentence (before: every problem joined in one Rails sentence); the rest are in `fields`. Codes and shape: [../README.md](../README.md) § Errors. Area wording follows in the next passes.
+
 ## 24/12/2026 — Booking route path (V7-F1)
 
 `POST /app/bookings` (and estimate) take `vias: [{ lat, lng }]` on each of `days[].trips[].points[]` / `back_points[]`: the waypoints of the dragged route path to the next point (white dots; Reset Path = `[]`). `GET /app/bookings/:id` `trips[].points[]` returns `vias`, and `back_points[]` (own way back only) now also `lat`, `lng` and `vias`. Booking Again (copy) keeps them. Rules: [bookings.md](bookings.md).

@@ -9,11 +9,11 @@ module ExtraCharges
       tier_ids = Array(params[:tier_ids]).compact_blank.map(&:to_i).uniq
       bus_types = Array(params[:bus_types]).compact_blank.map(&:to_s).uniq
       if table.per_bus?
-        raise ApplicationService::Error, "The school pays per bus. Pick bus sizes, not tiers" if tier_ids.any?
-        raise ApplicationService::Error, "Pick bus sizes the fares have a rate for" unless (bus_types - table.bus_rates.map(&:bus_type)).empty?
+        raise ApplicationService::Error.new("The school pays per bus. Pick bus sizes, not tiers", field: :tier_ids) if tier_ids.any?
+        raise ApplicationService::Error.new("Pick bus sizes the fares have a rate for", field: :bus_types) unless (bus_types - table.bus_rates.map(&:bus_type)).empty?
       else
-        raise ApplicationService::Error, "Pick bus sizes only when the school pays per bus" if bus_types.any?
-        raise ApplicationService::Error, "Pick #{table.zones? ? 'zones' : 'tiers'} of this year's Bus Fares" unless (tier_ids - table.tiers.map(&:id)).empty?
+        raise ApplicationService::Error.new("Pick bus sizes only when the school pays per bus", field: :bus_types) if bus_types.any?
+        raise ApplicationService::Error.new("Pick #{table.zones? ? 'zones' : 'tiers'} of this year's Bus Fares", field: :tier_ids) unless (tier_ids - table.tiers.map(&:id)).empty?
       end
       tier_ids.map { { fare_tier_id: it } } + bus_types.map { { bus_type: it } }
     end

@@ -14,13 +14,13 @@ class TripOccurrenceDecorator < ApplicationDecorator
   def preferred(person, wanted) = wanted ? { preferred_name: person.preferred_name } : {}
   private :preferred
 
-  # This Date Only (V5-A2): { from (usual time), to, minutes, note, by, at, files_count }, + files [{ id, name, size,
+  # This Date Only (V5-A2): { from (the usual time, V8-R6: before calendar shifts too), to, minutes (this date's shift), note, by, at, files_count }, + files [{ id, name, size,
   # content_type, url }] with files: true (the drawer); nil at the usual time. A shift made before V5-A2 has no row: by / at nil.
   def time_change_info(files: false)
     return if shift_minutes.zero?
 
     change = object.time_change
-    info = { from: Clock.hm(start_time - shift_minutes), to: start_time_hm, minutes: shift_minutes, note: change&.note,
+    info = { from: usual_start_time_hm, to: start_time_hm, minutes: shift_minutes, note: change&.note,
              by: change&.changed_by&.name, at: change&.changed_at, files_count: change&.files_count.to_i }
     return info unless files
 
@@ -78,7 +78,7 @@ class TripOccurrenceDecorator < ApplicationDecorator
   # or the place | Report by …; "Not needed for this run" when needed is false), with what the driver recorded.
   def standby_row
     s = trip&.standby or return nil
-    return nil if school_route_id || trip.school_run?
+    return nil if school_route_id
 
     info = Occurrences::Standby.for(object)
     return { needed: false, same: s.same } unless info

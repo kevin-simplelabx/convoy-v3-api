@@ -143,7 +143,7 @@ module Api
       end
 
       def set_occurrence
-        @occ = policy_scope(TripOccurrence).includes(*OccurrenceWindow::INCLUDES, :cancelled_by, :issue_raised_by, :ended_by).find(params[:id])
+        @occ = policy_scope(TripOccurrence).includes(*OccurrenceWindow::INCLUDES, :issue_raised_by, { status_changes: :by_user }).find(params[:id])
       end
 
       def act(query, status: :ok)

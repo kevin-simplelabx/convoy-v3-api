@@ -35,7 +35,7 @@ module Api
         year = find_year
         authorize year.school, :money_setup?
         from = year.school.academic_years.includes(fare_table: INCLUDES).find(params.require(:from_id)).fare_table
-        raise ApplicationService::Error, "That year has no fares yet" unless from
+        raise ApplicationService::Error.new("That year has no fares yet. Pick a year with saved Bus Fares", field: :from_id) unless from
 
         render json: { data: FareTables::Present.call(from, copy: true).merge(period_snapshot: nil) }
       end
@@ -75,7 +75,7 @@ module Api
       def with_areas(rows, raw)
         rows.each_with_index.map do |row, i|
           r = raw[i]
-          raise ApplicationService::Error, "area is replaced by areas: [{ latlngs, exclude }]" if r.key?(:area)
+          raise ApplicationService::Error.new("area is replaced by areas: [{ latlngs, exclude }]", field: :areas) if r.key?(:area)
 
           row.merge(areas: Array(r[:areas]).map { |a| { exclude: a[:exclude], latlngs: Array(a[:latlngs]).map { Array(it) } } })
         end

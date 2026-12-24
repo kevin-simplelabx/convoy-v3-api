@@ -14,7 +14,7 @@ module Api
       def create
         user = User.find_for_authentication(email: params.require(:email))
         unless user&.valid_password?(params.require(:password)) && user.active_for_authentication?
-          return render_error(:unauthorized, "Email or password is incorrect")
+          return render_error(:unauthorized, "Email or password is incorrect. Check them and try again")
         end
 
         token, @current_jwt = Auth::IssueToken.call(user:, name: params[:device_name])
@@ -25,7 +25,7 @@ module Api
 
       # PATCH /api/v1/session { company_id } — Convoy Admin picks the company to view (for this sign-in).
       def update
-        return render_error(:forbidden, "Only Convoy Admin can switch company") unless current_user.convoy_admin?
+        return render_error(:forbidden, "Only Convoy Admin can switch company. Stay on your own company") unless current_user.convoy_admin?
 
         current_jwt.update!(company: Company.find(params.require(:company_id)))
         reset_company

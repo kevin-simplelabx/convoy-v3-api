@@ -22,10 +22,10 @@ module ConvoyApp
       def save(account:, employer:, trip_id:, run_id:, stop_id: nil)
         Shuttles.within(employer) do
           trip = Shuttles.trip!(employer, trip_id, Time.zone.today)
-          run = trip.runs.find { it.id == run_id.to_i } or raise ApplicationService::Error, "Pick your usual timing"
+          run = trip.runs.find { it.id == run_id.to_i } or raise ApplicationService::Error.new("Pick your usual timing", field: :run_id, code: "required")
           stops = boarding_stops(trip, run.direction)
           stop = stop_id.present? ? stops.find { it.id == stop_id.to_i } : stops.first
-          raise ApplicationService::Error, "Pick where you board" unless stop
+          raise ApplicationService::Error.new("Pick where you board", field: :stop_id, code: "required") unless stop
 
           record = ShuttleUsual.find_or_initialize_by(app_account_id: account.id, client_id: employer.client.id)
           record.update!(company_id: employer.company.id, trip:, trip_run: run, trip_stop: stop)

@@ -40,7 +40,7 @@ module Api
 
       # DELETE /fleet_plan/drafts/:id — an applied draft is kept (with its version and requests).
       def destroy
-        raise ApplicationService::Error.new("An applied draft is kept with its version", code: "applied") if @draft.applied?
+        raise ApplicationService::Error.new("An applied draft is kept with its version, so it can't be deleted", code: "applied") if @draft.applied?
 
         @draft.lock_version = params[:lock_version].to_i if params[:lock_version].present?
         @draft.destroy!

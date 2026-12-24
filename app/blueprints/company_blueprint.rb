@@ -22,6 +22,8 @@ class CompanyBlueprint < ApplicationBlueprint
     fields :depot_lat, :depot_lng
     # Minutes after a pick-up point's planned time the Driver app waits for the children expected there.
     field :pickup_grace_minutes
+    # V8-D1 (Q14): NRIC files of bus attendants can be added and opened (Convoy Admin sets it; read only for the company).
+    field(:attendant_nric_files_enabled) { |company| company.attendant_nric_files_enabled? }
     # Scheduler window (Operating Hours card): minutes after midnight + "HH:MM". To < From = runs past midnight.
     fields :operating_from, :operating_to
     field(:operating_from_hm) { |company| company.operating_from_hm }

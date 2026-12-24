@@ -84,8 +84,11 @@ them by `id`):
   "next": { "stop": { "id": 301, "name": "Sengkang MRT, Exit B" }, "date": "2026-12-09", "day": "today",
             "times": ["18:25", "18:55", "19:25"], "more": 2, "last": "20:25" },
   "late_minutes": null,
-  "next_change": { "date": "2026-12-10", "weekday": 4, "state": "changed", "reason": null, "resumes_on": null, "changes": [],
-                   "shifts": [ { "direction": 1, "name": "Morning", "dest": "To Punggol MRT, Exit C", "minutes": -60 } ] },
+  "next_change": { "date": "2026-12-10", "weekday": 4, "state": "changed", "reason": null, "resumes_on": null, "changes": ["time"],
+                   "shifts": [ { "direction": 1, "name": "Morning", "dest": "To Punggol MRT, Exit C", "minutes": -60 } ],
+                   "time_changes": [ { "direction": 1, "name": "Morning", "minutes": -60, "cancelled": [],
+                                       "runs": [ { "run_id": 1, "usual_time": "07:45", "time": "06:45", "minutes": -60 } ] } ],
+                   "your_run": { "run_id": 1, "usual_time": "07:45", "time": "06:45", "minutes": -60 } },
   "directions": [ { "direction": 1, "name": "Morning", "dest": "To Punggol MRT, Exit C", "timings": 5, "first": "18:00", "last": "20:00", "every_minutes": 30 } ],
   "now": { "state": "next", "time": "18:00" }, "usual": null }
 ```
@@ -111,6 +114,9 @@ them by `id`):
   changed run (`changes`: `cancelled`, `bus`, `driver`, set in the Scheduler for Just This Date). **Weekends and other days the
   route never runs are never a change.** Text: "Fri 16: evening 60 min earlier" (orange, `schedule`), "Mon 9: no shuttle
   (Deepavali)" (grey, `event_busy`); for `changes` only, e.g. "Thu 10: different bus". Tap → the route page on that `date`.
+  **V8-A4 one-day times:** build the line from `time_changes` ([§ 5.1](#51-times-changed-for-one-day-v8-a4)): on the usual route
+  when `your_run` is set, "Tomorrow: your 18:15 bus leaves at 17:30" / "Tomorrow: your 18:15 bus is cancelled"; else
+  "Tomorrow: evening buses leave 2 hours earlier".
 - Old fields kept for the current screen: `label` (the office's own trip label, not the bus sign), `directions[]`, `now`,
   `usual` (only on the usual route: "Your usual: 07:45 from Alexandra Road").
 
@@ -163,7 +169,9 @@ One per employer: the route, the **timing** (required) and **where you board** (
 
 Both are set **to a value**, so repeating a tap never flips it back.
 
-- `PUT /app/shuttles/:employer_id/routes/:id/pin { pinned: true|false }` → `{ data: { pinned } }`.
+- `PUT /app/shuttles/:employer_id/routes/:id/pin { pinned: true|false }` → `{ data: { pinned } }`. A pinned route gets the
+  No or Changed Service alerts until the rider turns its alerts off (V8-A4, [§ 7](#7-alert-settings-and-pause-alerts)); un-pinning
+  keeps a setting the rider saved.
 - `PUT /app/shuttles/:employer_id/routes/:id/stops/:stop_id/bell { direction: 1|2, on: true|false }` → `{ data: { on } }`. A bell is
   per stop and direction (all timings). With no saved choice the **usual boarding stop** of the usual direction is on; the route
   page returns the effective `bell`. (The bell is stored; stop reminders are not sent yet, see §8.)
@@ -189,7 +197,7 @@ button and the timing pills.
              { "date": "2026-11-21", "weekday": 6, "state": "no_service", "reason": "Weekend", "resumes_on": "2026-11-23", "changes": [], "shifts": [], "run_day": false } ],
   "next_change": { "date": "2026-11-17", "state": "service", "reason": null, "resumes_on": null, "shifts": [], "changes": ["driver", "bus"] },
   "usual": { "run_id": 1, "direction": 1, "time": "07:45", "stop": { "id": 15, "name": "Alexandra Road" } },
-  "timings": [ { "run_id": 1, "time": "07:45", "shift_minutes": 0, "state": "scheduled", "state_label": "Scheduled", "live": false, "past": false,
+  "timings": [ { "run_id": 1, "time": "07:45", "usual_time": "07:45", "shift_minutes": 0, "state": "scheduled", "state_label": "Scheduled", "live": false, "past": false,
                  "usual": true, "change": "driver", "buses": 2 } ],
   "selected_run_id": 1,
   "timing": { "…": "see below" },
@@ -200,7 +208,9 @@ button and the timing pills.
 negative = earlier: "Evening 120 min earlier. Timings below are for <date>") or `no_service` (`reason`: a public holiday or
 the client's day off by its name, `"Weekend"`, `"Not a service day"`, `"Not running yet"`, `"Service ended"`; `resumes_on` =
 "Service resumes <date>", the next day with a run within 14 days or `null`). Dot colours: grey `no_service`, orange `changed`.
-`strip[].changes` lists what happened on runs that day: `cancelled`, `bus`, `driver` (use them for a red / orange dot).
+`strip[].changes` lists what happened on runs that day: `cancelled`, `bus`, `driver`, `time` (V8-A4: a run at another time than
+usual; use them for a red / orange dot). `day`, every `strip[]` entry and `next_change` also carry `time_changes` and `your_run`
+(§ 5.1).
 `next_change` = the first day in the next 7 days (from tomorrow) the route normally runs with no service, changed times or a
 changed run (`changes`), the same as the list card's notice line (the "Next change" banner; tap → that date) or `null`.
 **Weekends and other days the route never runs are left out** (V3 H1): `run_day: false` on the strip = no dot on the date
@@ -276,6 +286,38 @@ timing: 1 or more; **every vehicle is shown**), `occurrence_ids` (its runs, for 
 - Header actions: bell → Alert Settings (§7); swap_vert → the same call with the other `direction`; menu: Set as My Usual (§3),
   View Schedule (§6), Legends / Alert Settings (FE).
 
+### 5.1 Times changed for one day (V8-A4)
+
+The office changes a day's times in Convoy OS (Scheduler › Change a Day = the calendar's Changed Times / Early / Late, or a run
+moved for **Only This Date**) or cancels a run for the day. The next day everything is back to usual by itself (nothing to undo).
+
+- **Every timing** (`timings[]`, `timing`, View Schedule `timetable.timings[]`) has `time` (that day's time, **bold**) and
+  `usual_time` (the timetable time; also on a cancelled run, for its crossed-out time) and `shift_minutes` = time − usual
+  (minus = earlier). When `time` ≠ `usual_time`, show the new time in bold with the usual time crossed out under it (time buttons
+  and each stop: stop `planned_time` / `planned_at` are already the new times). Timings are listed **in the order of the new times**.
+- A bus's `change` can now be `{ "kind": "time", "minutes": -45, "usual_time": "07:30" }` (when no cancel / bus / driver change
+  applies); a timing's `change` (and `strip[].changes`) can be `"time"`.
+- **Day data** `time_changes` (on `day`, `strip[]`, `next_change`, View Schedule `days[]` and `timetable.day`), one entry per
+  direction that changes, Morning first; `[]` on a normal day:
+
+```json
+"time_changes": [ { "direction": 2, "name": "Evening", "minutes": -120,
+                    "runs": [ { "run_id": 4, "usual_time": "17:30", "time": "15:30", "minutes": -120 },
+                              { "run_id": 5, "usual_time": "18:15", "time": "16:15", "minutes": -120 } ],
+                    "cancelled": [ { "run_id": 6, "usual_time": "19:00", "time": "19:00" } ] } ],
+"your_run": null
+```
+
+  `minutes` is set only when **every running bus of that direction moves by the same minutes** (else `null`); `runs` = the moved
+  timings (by new time), `cancelled` = timings cancelled that day (by usual time). `your_run` = the rider's usual timing when it
+  moves (`{ run_id, usual_time, time, minutes }`) or is cancelled (`{ run_id, usual_time, time, cancelled: true }`), only on the
+  usual route, else `null`.
+- **Banner** (the prototype's `shDayOf`; no reason text, the system does not know it): title "Changed times tomorrow only" (or
+  "today only" / the date). Line per direction: `minutes` set → "Evening buses leave 2 hours earlier" (`minutes` < 0 earlier,
+  > 0 later); else one line per bus, "The 18:15 bus leaves at 17:30"; each `cancelled` → "The 18:15 bus is cancelled"; more than
+  two single lines → "3 buses have changed times". When only the other direction changes, add See Evening Times / See Morning Times
+  (open the route page with that `direction`). The words are FE text (English, Simplified and Traditional Chinese).
+
 ## 6. View Schedule
 
 `GET /app/shuttles/:employer_id/routes/:id/schedule` — query `direction` (default the first), `month` (`YYYY-MM`, default the month
@@ -284,10 +326,10 @@ of `date`), `date` (the picked day, default today).
 ```json
 { "data": { "employer": { "…": "" }, "route": { "…": "" }, "direction": 1, "direction_name": "Morning",
   "month": "2026-11", "first_month": "2026-11", "last_month": "2027-02", "today": "2026-11-16", "date": "2026-11-16",
-  "days": [ { "date": "2026-11-15", "weekday": 0, "state": "no_service", "reason": "Weekend", "changes": [], "past": true, "beyond": false, "shifts": [] } ],
-  "timetable": { "day": { "state": "service", "reason": null },
+  "days": [ { "date": "2026-11-15", "weekday": 0, "state": "no_service", "reason": "Weekend", "changes": [], "past": true, "beyond": false, "shifts": [], "time_changes": [] } ],
+  "timetable": { "day": { "state": "service", "reason": null, "time_changes": [], "your_run": null },
                  "stops": [ { "stop_id": 14, "name": "Labrador Park MRT" } ],
-                 "timings": [ { "run_id": 1, "time": "07:45", "state": "scheduled", "usual": true, "change": null, "times": ["07:45", "07:52", "08:00"] } ] } } }
+                 "timings": [ { "run_id": 1, "time": "07:45", "usual_time": "07:45", "shift_minutes": 0, "state": "scheduled", "usual": true, "change": null, "times": ["07:45", "07:52", "08:00"] } ] } } }
 ```
 
 - Month grid: Monday first (`weekday` 0 = Sunday); `past` days disabled; `beyond` days (after today + 92) disabled; previous / next
@@ -313,7 +355,8 @@ of `date`), `date` (the picked day, default today).
 ```
 
 - `setting` is what applies. `saved: false` = never saved: the **usual route** is on with the usual timing, Mon–Fri, 5 minutes and all
-  four changes on; every other route is off. `weekdays`: **0 Sunday … 6 Saturday** (the same as a route's days).
+  four changes on; a **pinned route** (V8-A4) is on with **No or Changed Service only** (`run_ids: []`, Mon–Fri, the other three
+  off) until the rider turns it off (that saves the setting, and un-pinning keeps it); every other route is off. `weekdays`: **0 Sunday … 6 Saturday** (the same as a route's days).
 - `PUT …/alerts { enabled, run_ids: [..], weekdays: [..], lead_minutes: 5|10|15, bus_change, service_days, late, notices }` → the same body as GET.
   A field that is missing keeps what the sheet showed: the saved value, or on a route never saved (`saved: false`) the
   default above, so the list switch `{ enabled }` keeps the usual timing; switching on a route that has no default timing that
@@ -347,9 +390,10 @@ OS sends to the route's riders comes as `shuttle_notice` while **Notices** is ti
 | `shuttle_bus_change` "Different bus" | 1 hour before the bus reaches the rider's stop (see `alert` in §5), once; **again at once** when the bus changes again; a change made later than that alerts at once. Today and tomorrow's runs | "Look for PD5126A on the 07:30 <route> shuttle today instead of PC8841T. It reaches <stop> at 07:40." |
 | `bus_change_notice` "Bus change: PD5126A" (V4-E1) | when the office sends a Bus Change Notice for a bus change on the route (Send Now / Notify Now / Send on its notices page), or Convoy sends it by itself (its Send Later hour, or 1 hour before the run for one kept pending). Notices that go out together are one alert per rider: title "2 bus changes", one line each (at most 5, then "and N more"), opening the earliest run. Any date ahead. Only for riders whose Alert Settings for the route are on with **Bus change** ticked for a moved timing (and that weekday for one date); not while Pause Alerts is set; never on a No Fixed Bus route. The run then gets **no** `shuttle_bus_change` for the same bus | "On 19/11/2026, the 07:30 <route> shuttle runs on PD5126A instead of PC8841T." (one date) / "From 19/11/2026, …" (from that date on). Tap opens the route (`target: shuttle_route`). Home banner until the run ends (one date only) |
 | `shuttle_cancelled` "Shuttle cancelled" | at once, for runs in the next 14 days (every vehicle of the timing cancelled) | "<route> 07:30 on tomorrow was cancelled by <company>. Next bus 08:30 from <stop>." |
-| `shuttle_service_day` "No service tomorrow" / "Changed times tomorrow" | the day before from 12:00 (public holiday, the client's day off, a calendar shift), once per change | "No shuttle on <route> tomorrow (<reason>). Service resumes Mon 23 Nov." |
+| `shuttle_restored` "Shuttle back on" (V8-A4) | at once, to a rider who got `shuttle_cancelled` for that run, when the office restores it (not after the run ended). Whatever the route's Alert Settings are now (not while Pause Alerts is set). A run cancelled again after that gets a new `shuttle_cancelled` | "The 07:30 <route> shuttle tomorrow is back on." |
+| `shuttle_service_day` (V8-A4) | **the day before at 12:00** for a day with no service (public holiday, the client's day off) or changed times (calendar Changed Times / Early / Late, a run moved for Only This Date, a run cancelled); a change made **after 12:00 the day before, or on the day, at once**. For the whole route (not only the ticked timings), on the **usual route and pinned routes**; a route whose alerts are off gets none. Once per change set: a further change for the same day alerts again. Today's only while a changed run has not ended | Off: "No service tomorrow" / "No service today", "No shuttle on <route> tomorrow (<reason>). Service resumes Mon 23 Nov." Changed, usual bus moved: "Tomorrow your 18:15 bus leaves at 17:30" / "Your 18:15 bus is cancelled tomorrow", body "<route>. Tomorrow only."; else "Shuttle times change tomorrow", body "<route>. Evening buses leave 2 hours earlier." (the banner's lines, § 5.1). Home banner until the end of that day |
 
-Sent only for the timings and weekdays ticked in the route's Alert Settings, while the route's alerts are on and not paused
+Sent (except `shuttle_service_day`, which covers the whole route on the ticked weekdays, and `shuttle_restored`) only for the timings and weekdays ticked in the route's Alert Settings, while the route's alerts are on and not paused
 (Pause Alerts), for a live link, and never for runs that have ended. **Never** for a relief driver alone, never on a No Fixed Bus
 route. In the inbox a shuttle alert's `target` is `{ kind: "shuttle_route", id: <employer_id>, trip_id: <route id> }`.
 

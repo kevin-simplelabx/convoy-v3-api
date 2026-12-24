@@ -42,15 +42,17 @@ module ConvoyApp
 
       def self_estimate
         client = Bookings.individual_of(@account.app_account)
+        gst = ::Cancellations::Gst.current
         trips = each_trip.map do |date, t|
           trip = ::Bookings::TripBuilder.call(BookingTrip.new, t.except(:standby, :return_standby))
           r = date && pricer ? ::Bookings::Estimate.call(client:, trip:, date:, pricer:) : nil
-          { date:, kind: trip.kind, amount: r&.amount || 0, lines: r&.lines || [], without_rate: r&.without_rate }
+          { date:, kind: trip.kind, amount: r&.amount || 0, amount_with_gst: ::Bookings::Estimate.with_gst(r&.amount || 0, gst),
+            lines: r&.lines || [], without_rate: r&.without_rate, distance_note: r&.distance_note }
         end
         total = trips.sum { it[:amount] }
         option = Bookings.payment_options.find { it.key == @method.to_s } || Bookings.payment_options.first
         fee = option ? option.fee_for(total) : 0.to_d
-        { trips:, total:, rate_card: pricer&.card&.slice(:id, :name), method: option&.json, card_fee: fee, charged: total + fee,
+        { trips:, total:, gst_on: gst.added?, total_with_gst: ::Bookings::Estimate.with_gst(total, gst), rate_card: pricer&.card&.slice(:id, :name), method: option&.json, card_fee: fee, charged: total + fee,
           billed_to: { name: @account.app_account.display_name, own: false }, approval: nil }
       end
 

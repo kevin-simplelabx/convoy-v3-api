@@ -13,15 +13,15 @@ module ConvoyApp
 
     def call
       identity = AppIdentity.find_by(kind: "email", value: @target.value) or ConvoyApp.no_account!(@target.display)
-      raise Error.new("This is a work email. Use the Work tab.", code: "work_email") if identity.work?
+      raise Error.new("This is a work email. Use the Work tab to log in", code: "work_email", field: :email) if identity.work?
 
       account = identity.app_account
       unless account.password_set?
         raise Error.new(account.mobile ? "No password set yet. Log in with your mobile number" : "No password set yet. Tap Forgot Password to set one",
-                        code: "no_password")
+                        code: "no_password", field: :password)
       end
       unless account.valid_password?(@password)
-        raise Error.new("Wrong password. Try again or tap Forgot Password", code: "wrong_password", details: { password: [ "is wrong" ] })
+        raise Error.new("Wrong password. Try again or tap Forgot Password", code: "wrong_password", field: :password, details: { password: [ "is wrong" ] })
       end
 
       Admit.call(account:, method: :password, via: "email", device: @device, ip: @ip)

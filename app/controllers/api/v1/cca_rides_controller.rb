@@ -28,7 +28,7 @@ module Api
       def week_of(school)
         params[:week_of].present? ? CcaRides.monday(Date.parse(params[:week_of].to_s)) : CcaRides.default_week(school)
       rescue Date::Error
-        raise ApplicationService::Error, "Pick a date for the week"
+        raise ApplicationService::Error.new("The week cannot be read. Pick a date in the week", field: :week_of)
       end
 
       def find_school = policy_scope(School).includes(cca_ride_setting: :saved_by).find(params[:school_id])

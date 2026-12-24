@@ -15,8 +15,10 @@ module Calendars
       from = from.beginning_of_month
       to = to.end_of_month
       holidays = PublicHoliday.where(company:, date: from..to).to_h { |h| [ h.date, h ] }
-      days = CalendarDay.where(company:).overlapping(from, to).to_a.group_by(&:calendar_id)
-      calendars = Calendar.where(company:).to_h do |c|
+      # V8-C4: the company's calendars + the built-in ones (MOE); terms move no run.
+      cals = Calendar.usable_by(company).to_a
+      days = CalendarDay.unscoped.where(calendar_id: cals.map(&:id)).where.not(kind: "term").overlapping(from, to).to_a.group_by(&:calendar_id)
+      calendars = cals.to_h do |c|
         [ c.id, Cal.new(c.observed_holidays, c.morning_time, c.afternoon_time, expand(days[c.id] || [], from, to)) ]
       end
       new(holidays:, calendars:, observed_holidays: company.observed_holidays)
@@ -65,10 +67,10 @@ module Calendars
 
     def no_school?(calendar_id, date) = !!(calendar_id && @calendars[calendar_id]&.days&.dig(date)&.ns)
 
-    # Is a trip starting at start_min in the morning session? A School Run's own session wins; otherwise the
-    # regular session it starts nearer to.
-    def morning?(calendar_id, start_min, session = nil)
-      return session == "am" if session.present?
+    # Is a trip starting at start_min heading to school (the morning side)? A School Run's own direction wins, never the
+    # time of day; otherwise the regular session it starts nearer to.
+    def morning?(calendar_id, start_min, direction = nil)
+      return direction == "to_school" if direction.present?
 
       cal = @calendars[calendar_id]
       am, pm = cal ? [ cal.morning_time, cal.afternoon_time ] : [ 450, 810 ]
@@ -76,12 +78,12 @@ module Calendars
     end
 
     # Minutes a trip starting at start_min moves on a date: Changed Times move every trip,
-    # Early Dismissal afternoon trips, Late Arrival morning trips.
-    def time_shift(calendar_id, date, start_min, session = nil)
+    # Early Dismissal afternoon (home) trips, Late Arrival morning (to_school) trips.
+    def time_shift(calendar_id, date, start_min, direction = nil)
       day = calendar_id && @calendars[calendar_id]&.days&.dig(date)
       return 0 if day.nil? || day.off || day.shifts.empty?
 
-      am = morning?(calendar_id, start_min, session)
+      am = morning?(calendar_id, start_min, direction)
       day.shifts.sum do |x|
         if x.shift? then x.shift_minutes.to_i
         elsif x.early? && !am then x.time_change

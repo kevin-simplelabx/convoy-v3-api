@@ -15,7 +15,7 @@ module ConvoyApp
         kid = offer.kids.find { it.dependant.id == @dependant_id.to_i } or raise ActiveRecord::RecordNotFound
         Parents.within(offer.company) do
           allowed = offer.setting.days
-          raise Error, "The CCA bus runs on #{Cca.days_text(allowed)}" unless (@days - allowed).empty?
+          raise Error.new("The CCA bus only runs on #{Cca.days_text(allowed)}. Pick days from these", field: :days, code: "not_in_list") unless (@days - allowed).empty?
 
           row = CcaStandingDay.find_by(family: offer.family, school_rider: kid.rider)
           if @days.empty?

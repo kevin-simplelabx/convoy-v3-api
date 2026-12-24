@@ -20,7 +20,7 @@ RSpec.describe "School Bus plan adoption" do
   it "adopts plans, schedules one, cancels it, and runs them on the Scheduler" do
     first, second = plans
     post adopt_api_v1_plan_path(first), params: { from: "2026-10-31" }
-    expect(json.dig(:error, :message)).to eq("Pick a date from the 1st of this month")
+    expect(json.dig(:error, :message)).to eq("31/10/2026 is before this month. Pick a date from the 1st of this month")
 
     post adopt_api_v1_plan_path(first), params: { from: "2026-11-02" }
     expect(json[:data]).to include(state: "current", effective_from: "2026-11-02", effective_to: nil)
@@ -73,7 +73,7 @@ RSpec.describe "School Bus plan adoption" do
     post remove_api_v1_school_rider_assignments_path(school), params: { rids: %w[R11] }, as: :json # Unassign
     expect(json[:data]).to eq(removed: 1)
     post remove_api_v1_school_rider_assignments_path(school), params: { rids: %w[R11] }, as: :json
-    expect(json.dig(:error, :message)).to eq("None of these riders have a PUDO")
+    expect(json.dig(:error, :message)).to eq("None of these riders have a PUDO, so there is nothing to remove")
 
     get api_v1_school_stop_assignment_path(school)
     expect(json[:data].find { |r| r[:rid] == "R10" }[:assigned]).to include(pudo_code: "BDSZ03-0002B", manual: true, notified_at: be_present)

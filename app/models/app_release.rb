@@ -46,8 +46,8 @@ class AppRelease < ApplicationRecord
 
   validates :app, inclusion: { in: APPS.keys }
   validates :status, inclusion: { in: STATUSES.keys }
-  validates :version, format: { with: VERSION_FORMAT, message: "must be three numbers, e.g. 1.0.2" },
-                      uniqueness: { scope: :app, message: "is already on the list" }
+  validates :version, format: { with: VERSION_FORMAT, message: "%{value} is not a version. Enter three numbers like 1.0.2" },
+                      uniqueness: { scope: :app, message: "Version %{value} is already released for this app. Enter a higher version, or edit that release" }
   validates :build, numericality: { only_integer: true, greater_than: 0 }, allow_nil: true
   validates :release_date, presence: true
 

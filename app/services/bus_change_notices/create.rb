@@ -20,7 +20,9 @@ module BusChangeNotices
       @source = source
       @draft = draft
       @first_run = first_run
-      @members = members
+      # A cancelled run is moved silently (V8-A3): it gets no notice, now or when restored.
+      @all_cancelled = members.any? && members.all?(&:cancelled?)
+      @members = members.reject(&:cancelled?)
       @from = from_vehicle
       @to = to_vehicle
       @scope = scope
@@ -38,7 +40,8 @@ module BusChangeNotices
     def deliver? = @deliver
 
     def call
-      raise Error, CHOICES_TEXT if @choice && !CHOICES.include?(@choice)
+      raise Error.new(CHOICES_TEXT, field: :notice_choice) if @choice && !CHOICES.include?(@choice)
+      return if @all_cancelled
 
       from = close_pending
       return if from == :moved_back
@@ -107,7 +110,7 @@ module BusChangeNotices
 
     def soon_outcome
       choice = @soon || @choice || "send_now"
-      raise Error, "This trip starts in under 1 hour: choose Send Now or Don't Send" if @strict && !SOON_CHOICES.include?(choice)
+      raise Error.new("This trip starts in under 1 hour: choose Send Now or Don't Send", field: :notice_choice) if @strict && !SOON_CHOICES.include?(choice)
 
       choice == "dont_send" ? :dont_send : :send
     end
@@ -127,7 +130,7 @@ module BusChangeNotices
     def hour_for(first_at)
       fallback = BusChangeNotices.send_later(@now, first_at)
       if @strict
-        raise Error, "No full hour is left before this trip: choose Send Now, Keep Pending or Don't Send" unless fallback
+        raise Error.new("No full hour is left before this trip: choose Send Now, Keep Pending or Don't Send", field: :notice_choice) unless fallback
 
         BusChangeNotices.check_send_at!(@send_at, now: @now, first: first_at) if @send_at
         @send_at || fallback

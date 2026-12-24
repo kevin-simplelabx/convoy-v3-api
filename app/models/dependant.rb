@@ -72,11 +72,11 @@ class Dependant < ApplicationRecord
   private
 
   def birth_date_in_past
-    errors.add(:birth_date, "must be in the past") if birth_date && birth_date >= Date.current
+    errors.add(:birth_date, "The date of birth must be in the past") if birth_date && birth_date >= Date.current
   end
 
   def medical_tags_known
     unknown = medical_tags - MEDICAL_TAGS
-    errors.add(:medical_tags, "has unknown #{unknown.to_sentence}") if unknown.any?
+    errors.add(:medical_tags, "#{unknown.to_sentence} is not a medical tag. Pick tags from the list") if unknown.any?
   end
 end

@@ -25,19 +25,19 @@ RSpec.describe "School Bus academic years" do
 
     put calendar_api_v1_academic_year_path(year[:id]), params: { structure: "term", period_count: 4, operating_days: [ 1, 2, 3, 4, 5 ],
                                                                 terms: terms.values_at(1, 0, 2, 3) }
-    expect(json.dig(:error, :message)).to eq("Term 2 must start after Term 1 ends")
+    expect(json.dig(:error, :message)).to eq("Term 2 starts on 04/01/2027, before Term 1 ends on 28/05/2027. Pick a later first day")
     put calendar_api_v1_academic_year_path(year[:id]), params: { structure: "term", period_count: 5, operating_days: [ 1 ], terms: }
-    expect(json.dig(:error, :message)).to eq("Period count must be 3 or 4")
+    expect(json.dig(:error, :message)).to eq("A term year has 3 or 4 periods. Change the number")
     put calendar_api_v1_academic_year_path(year[:id]), params: { structure: "term", period_count: 3, operating_days: [], terms: }
-    expect(json.dig(:error, :message)).to eq("Pick at least one operating day")
+    expect(json.dig(:error, :message)).to eq("Pick at least one operating day of the week")
     put calendar_api_v1_academic_year_path(year[:id]), params: { structure: "term", period_count: 4, operating_days: [ 1, 2, 3, 4, 5 ],
                                                                 terms: terms[0, 3] + [ { starts_on: "2027-09-13", ends_on: "2028-01-05" } ] }
-    expect(json.dig(:error, :message)).to eq("Term 4 must be inside AY 2027 (01/01/2027 to 31/12/2027)")
+    expect(json.dig(:error, :message)).to eq("Term 4 must be inside AY 2027 (01/01/2027 to 31/12/2027). Change its dates")
 
     put calendar_api_v1_academic_year_path(year[:id]), params: { structure: "term", period_count: 4, operating_days: [ 1, 2, 3, 4, 5 ],
                                                                 cca_same_as_terms: false,
                                                                 terms: terms.map { |t| t.merge(cca_starts_on: t[:starts_on], cca_ends_on: "2028-01-05") } }
-    expect(json.dig(:error, :message)).to eq("Term 1 CCA / ASA must be inside AY 2027 (01/01/2027 to 31/12/2027)")
+    expect(json.dig(:error, :message)).to eq("Term 1 CCA / ASA must be inside AY 2027 (01/01/2027 to 31/12/2027). Change its dates")
     put calendar_api_v1_academic_year_path(year[:id]), params: { structure: "term", period_count: 4, operating_days: [ 1, 2, 3, 4, 5 ],
                                                                 cca_same_as_terms: true, terms: }
     d = json[:data]
@@ -51,7 +51,7 @@ RSpec.describe "School Bus academic years" do
     expect(json.dig(:data, :calendar_locked)).to be_nil
 
     post api_v1_school_academic_years_path(school), params: { start_year: 2027, start_month: 6 }
-    expect(json.dig(:error, :message)).to eq("This overlaps AY 2027")
+    expect(json.dig(:error, :message)).to eq("This academic year overlaps AY 2027. Pick another start year or month")
     post api_v1_school_academic_years_path(school), params: { start_year: 2028, start_month: 1, copy_from_id: year[:id] }
     expect(json[:data]).to include(key: "2028", structure: "term", period_count: 4)
     expect(json.dig(:data, :terms).map { |t| t[:starts_on] }).to eq([ nil, nil, nil, nil ])
@@ -89,7 +89,7 @@ RSpec.describe "School Bus academic years" do
     expect(d[:special_days]).to eq([ { id: d[:special_days].first[:id], date: "2027-03-05", kind: "early_dismissal", time: "11:30", description: "Sports Day" } ])
 
     put holidays_api_v1_academic_year_path(year), params: { holidays: [ { name: "Bad", starts_on: "2027-03-05", ends_on: "2027-03-01" } ] }, as: :json
-    expect(json.dig(:error, :message)).to eq("Holiday 1: Ends on must be on or after the start")
+    expect(json.dig(:error, :message)).to eq("Holiday 1: The last day is before the first day. Pick a later last day")
   end
 
   it "deletes a year only before it starts, for Admins" do
@@ -100,7 +100,7 @@ RSpec.describe "School Bus academic years" do
 
     sign_in_as(create(:user, :admin, company:))
     delete api_v1_academic_year_path(year)
-    expect(json.dig(:error, :message)).to eq("AY 2026 has started and cannot be deleted")
+    expect(json.dig(:error, :message)).to eq("AY 2026 has already started, so it cannot be deleted")
     delete api_v1_academic_year_path(later)
     expect(response).to have_http_status(:no_content)
   end

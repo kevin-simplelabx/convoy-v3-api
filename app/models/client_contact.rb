@@ -43,7 +43,7 @@ class ClientContact < ApplicationRecord
   normalizes :email, with: ->(v) { v.to_s.strip.downcase.presence }
 
   validates :name, presence: true
-  validates :email, format: { with: URI::MailTo::EMAIL_REGEXP, message: "%{value} looks wrong" }, allow_nil: true
+  validates :email, format: { with: URI::MailTo::EMAIL_REGEXP, message: "%{value} is not an email address. Correct it" }, allow_nil: true
   validate :phone_readable
   validate :customer_of_client
 
@@ -60,10 +60,10 @@ class ClientContact < ApplicationRecord
   private
 
   def phone_readable
-    errors.add(:phone, "#{phone} is not a valid mobile number") if phone.present? && !Phonelib.parse(phone).valid?
+    errors.add(:phone, "#{phone} is not a valid mobile number. Check the digits and the country code") if phone.present? && !Phonelib.parse(phone).valid?
   end
 
   def customer_of_client
-    errors.add(:client_end_customer, "is not a customer of this client") if client_end_customer && client_end_customer.main_contractor_id != client_id
+    errors.add(:client_end_customer, "The End Customer is not one of this client's. Pick one from the list") if client_end_customer && client_end_customer.main_contractor_id != client_id
   end
 end

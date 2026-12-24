@@ -10,9 +10,9 @@ module OperatorPays
     def call
       SchoolSetup.ensure_unlocked!(school: @school, section: :operator_pay)
       paid = Array(@p[:paid_months]).map(&:to_i).select { it.between?(1, 12) }.uniq.sort
-      raise Error, "Pick at least one paid month" if @p[:scheme] != "all" && paid.empty?
+      raise Error.new("Pick at least one paid month for #{@school.name}. Only the months you tick are paid to the operator", field_code: "required", field: :paid_months) if @p[:scheme] != "all" && paid.empty?
       if @p[:scheme] == "part" && !(@p[:part_pct].to_s.match?(/\A\d+(\.\d+)?\z/) && @p[:part_pct].to_d <= 100)
-        raise Error, "Enter a percentage from 0 to 100"
+        raise Error.new("Enter the part-pay percentage as a number from 0 to 100. #{@p[:part_pct].presence || 'It is empty'} is not one", field: :part_pct)
       end
 
       SchoolOperatorPay.transaction do
@@ -29,13 +29,13 @@ module OperatorPays
 
     def rates
       @school.bus_size_rates.delete_all
-      Array(@p[:rates]).each do |r|
+      Array(@p[:rates]).each_with_index do |r, i|
         label = SchoolBus::BUS_TYPES.dig(r[:bus_type], :label) || r[:bus_type]
         rider = [ r[:base_price], r[:riders_included], r[:per_rider] ]
         if r[:rider_on] && rider.any?(&:present?) && rider.any?(&:blank?)
-          raise Error, "#{label}: enter the base price, riders included and extra per rider"
+          raise Error.new("#{label}: enter the base price, riders included and extra per rider. One of the three is empty", field_code: "required", field: "rates.#{i}.base_price")
         end
-        raise Error, "#{label}: keep at least one pricing option" unless r[:fixed_on] || r[:rider_on]
+        raise Error.new("#{label}: keep at least one pricing option on, Fixed monthly or Per rider", field: "rates.#{i}.fixed_on") unless r[:fixed_on] || r[:rider_on]
 
         @school.bus_size_rates.create!(r.slice(:bus_type, :fixed_on, :monthly, :rider_on, :base_price, :riders_included, :per_rider, :ba_operator, :ba_us)
                                          .merge(default_mode: r[:fixed_on] && r[:rider_on] ? (r[:default_mode] || "fixed") : (r[:rider_on] ? "rider" : "fixed")))

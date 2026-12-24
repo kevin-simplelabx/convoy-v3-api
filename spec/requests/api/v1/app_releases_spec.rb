@@ -42,10 +42,10 @@ RSpec.describe "App Releases" do
 
     it "checks the version, the highlights and the icon" do
       post api_v1_app_releases_path, params: release_body("1.0"), as: :json
-      expect(json.dig(:error, :details, :version)).to eq([ "Version must be three numbers, e.g. 1.0.2" ])
+      expect(json.dig(:error, :details, :version)).to eq([ "1.0 is not a version. Enter three numbers like 1.0.2" ])
       post api_v1_app_releases_path, params: release_body("1.0.1"), as: :json
       post api_v1_app_releases_path, params: release_body("1.0.1"), as: :json
-      expect(json.dig(:error, :details, :version)).to eq([ "Version is already on the list" ])
+      expect(json.dig(:error, :details, :version)).to eq([ "Version 1.0.1 is already released for this app. Enter a higher version, or edit that release" ])
       post api_v1_app_releases_path, params: release_body("1.0.3", items: []), as: :json
       expect(json.dig(:error, :message)).to eq("Add at least one highlight")
       post api_v1_app_releases_path, params: release_body("1.0.3", items: Array.new(6) { items.first }), as: :json

@@ -11,18 +11,19 @@ module DriverApp
       @event = event.to_s
       @at = at.presence ? [ Time.zone.iso8601(at.to_s), Time.current ].min : Time.current
     rescue ArgumentError
-      raise Error.new("at must be an ISO 8601 time", details: { at: [ "is not a time" ] })
+      raise Error.new("The time the app sent is not valid. Update the app and try again", code: "invalid", field: :at, details: { at: [ "is not a time" ] })
     end
 
     def call
-      raise Error, "event must be enter or exit" unless EVENTS.include?(@event)
+      raise Error.new("The app sent an unknown geofence event. Update the app and try again", field_code: "not_in_list", field: :event) unless EVENTS.include?(@event)
       raise Error.new("This trip was given to another driver", code: "replaced") unless Runs.mine?(@occ, @member)
       raise Error.new("Swipe to start the trip first", code: "not_started") unless @occ.started_at && @occ.ended_at.nil?
 
       points = Occurrences::Stops.detailed(@occ)
-      point = points.find { it[:position] == @position.to_i } or raise Error, "Unknown point #{@position}"
-      # Point 1 (the first point that is not a waypoint) while at / heading to the standby area: nothing recorded.
-      return Runs.event_for(@occ, point) if point.equal?(points.find { !it[:waypoint] }) && Occurrences::Standby.open?(@occ)
+      point = points.find { it[:position] == @position.to_i } or raise Error.new("Point #{@position} is not on this trip. Pick one of its stops", field_code: "not_in_list", field: :position)
+      # Point 1 (the first point that is not a waypoint) while at / heading to a leg before it (standby, the bus attendant's
+      # pick-up): nothing recorded.
+      return Runs.event_for(@occ, point) if point.equal?(points.find { !it[:waypoint] }) && Occurrences::Legs.open_before(@occ, Occurrences::Legs.for(@occ, points:))
 
       event = Runs.event_for(@occ, point)
       if @event == "enter"

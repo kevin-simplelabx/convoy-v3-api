@@ -23,11 +23,11 @@ module PaySchemes
 
     def call
       @scheme.ensure_unlocked!(admin: @admin) if @scheme.persisted?
-      raise Error.new("Add a rate plan first", code: "no_rate_plan") if @scheme.new_record? && !PayRatePlan.kept.exists?
+      raise Error.new("Add a rate plan first. A pay scheme needs one to take its rates from", code: "no_rate_plan", field: :pay_rate_plan_id) if @scheme.new_record? && !PayRatePlan.kept.exists?
       created = @scheme.new_record?
       PayScheme.transaction do
         @scheme.assign_attributes(@params.slice(*FIELDS, :shift_working_days))
-        raise Error, "Pick a rate plan from the list" if @scheme.pay_rate_plan_id && !PayRatePlan.kept.exists?(@scheme.pay_rate_plan_id)
+        raise Error.new("That rate plan is not on your list any more. Pick a rate plan from the list", field_code: "not_in_list", field: :pay_rate_plan_id) if @scheme.pay_rate_plan_id && !PayRatePlan.kept.exists?(@scheme.pay_rate_plan_id)
 
         PayScheme.kept.where.not(id: @scheme.id).update_all(is_default: false) if @scheme.is_default? # rubocop:disable Rails/SkipsModelValidations
         @scheme.save!
@@ -47,7 +47,9 @@ module PaySchemes
     def save_lists
       if @params.key?(:route_bands)
         bands = rows(:route_bands)
-        raise Error, "Enter the monthly pay for every route band" if bands.any? { |b| b[:monthly_amount].blank? }
+        if (at = bands.index { |b| b[:monthly_amount].blank? })
+          raise Error.new("Enter the monthly pay for route band #{at + 1}. Every route band needs one", field_code: "required", field: "route_bands.#{at}.monthly_amount")
+        end
 
         @scheme.route_bands.delete_all
         bands.sort_by { |b| b[:up_to_minutes].presence&.to_i || Float::INFINITY }.each_with_index do |b, i|

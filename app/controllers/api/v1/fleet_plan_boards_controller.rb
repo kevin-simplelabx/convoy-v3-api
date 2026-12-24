@@ -22,11 +22,11 @@ module Api
 
       def date
         day = params[:date].present? ? Date.iso8601(params[:date]) : Date.current
-        raise ApplicationService::Error, "Pick a date from a year back to two years ahead" unless day.between?(Date.current - 1.year, Date.current + 2.years)
+        raise ApplicationService::Error.new("Pick a date from a year back to two years ahead", field: :date) unless day.between?(Date.current - 1.year, Date.current + 2.years)
 
         day
       rescue Date::Error
-        raise ApplicationService::Error, "Pick a valid date (YYYY-MM-DD)"
+        raise ApplicationService::Error.new("Pick a valid date (YYYY-MM-DD)", field: :date)
       end
 
       def flag(name) = ActiveModel::Type::Boolean.new.cast(params[name]) || false

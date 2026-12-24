@@ -50,6 +50,8 @@ empty state (FE copy, not an API message: "No shuttle routes yet. Add a Corporat
   before of the same length (points for percentages, riders for riders); `null` when either has no data. `*_change_ly` = against
   the same period last year (`period.last_year`); `null` for a year period or with no data a year before (hide the second line).
 - Chips: Days `trip.days_text`, Bus `trip.plate` (the bus of the latest run; `null` when none) + `kpis.seats` seats.
+  `kpis.seats` (the bus seats of the period's runs) is `null` when the period has no runs (`runs: 0`; `utilisation` is `null` too):
+  show "No runs in the period" instead of the seats.
   Service Days sub-line: "`days_text` | `runs_a_day` runs a day"; On-Time sub-line: "`late` late | `left_early` left early" (stops).
 - On time = a stop reached from `early_minutes` (5) before the timetable to `on_time_allowance` minutes after it.
   Early (more than 5 minutes before) still counts on time; **Left Early** (left a pick-up before the timetable) and Late count

@@ -30,7 +30,7 @@ module Api
         operator = authorize Operator.kept.find(params[:id])
         if operator.vehicles.kept.exists?
           n = operator.vehicles.kept.count
-          return render_error(:unprocessable_content, "Remove the #{n} #{'vehicle'.pluralize(n)} of #{operator.name} first")
+          return render_error(:unprocessable_content, "Remove the #{n} #{'vehicle'.pluralize(n)} of #{operator.name} first, then delete the operator")
         end
 
         operator.discard!

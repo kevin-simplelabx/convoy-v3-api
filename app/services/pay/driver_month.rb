@@ -28,17 +28,10 @@ module Pay
               confirmed: DriverPayMonth.includes(:lines, :runs, :confirmed_by).find_by(driver: @driver, month: @month))
     end
 
-    # completed | issue | after (assigned after start) | missed (never started) | running | upcoming | cancelled.
+    # completed | issue | after (assigned after start) | missed (never started) | not_started (start passed, V8-A2) |
+    # running (the driver pressed Start) | upcoming | cancelled.
     # after and missed are not paid until the office marks them Completed (V7-A3).
-    def self.status(occ, now)
-      return "cancelled" if occ.cancelled?
-      return "after" if occ.after_start?
-      return "missed" if occ.missed_run?(now)
-      return occ.issue_raised_at ? "issue" : "completed" if occ.done_for_pay?(now)
-      return "running" if occ.starts_at <= now
-
-      "upcoming"
-    end
+    def self.status(occ, now) = occ.run_status(now).pay
 
     private
 

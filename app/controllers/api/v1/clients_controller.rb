@@ -29,7 +29,7 @@ module Api
         client = authorize find_client, :update?
         ids = Array(params[:vehicle_type_ids]).compact_blank.map(&:to_i).uniq
         offered = VehicleType.enabled_for(current_company).where(id: ids).pluck(:id)
-        raise ApplicationService::Error, "Pick vehicle types you offer" if offered.size != ids.size
+        raise ApplicationService::Error.new("Pick vehicle types your company offers", field: :vehicle_type_ids) if offered.size != ids.size
 
         Client.transaction do
           client.bookable_vehicle_types.where.not(vehicle_type_id: ids).delete_all
@@ -42,7 +42,7 @@ module Api
         client = authorize find_client
         blockers = client.delete_blockers
         if blockers.any?
-          return render_error(:unprocessable_content, "#{client.name} has #{blockers.to_sentence}. End or delete them first")
+          return render_error(:unprocessable_content, "#{client.name} has #{blockers.to_sentence}, so it cannot be deleted. End or delete them first")
         end
 
         client.discard!

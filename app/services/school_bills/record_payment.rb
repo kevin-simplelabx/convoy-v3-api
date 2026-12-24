@@ -19,17 +19,17 @@ module SchoolBills
     end
 
     def call
-      raise Error, "Pick the date received" unless @paid_on
-      raise Error, "Pick how it was paid" unless METHODS.include?(@method)
-      raise Error, "Tick the bills that were paid" if @allocations.empty?
+      raise Error.new("Pick the date the money was received", field: :paid_on) unless @paid_on
+      raise Error.new("Pick how it was paid", field: :method) unless METHODS.include?(@method)
+      raise Error.new("Tick the bills that were paid", field: :bill_ids) if @allocations.empty?
 
       policy = SchoolBills::Calc.policies([ @school.id ], today: @today)[@school.id]
       @allocations.each do |bill, amount|
-        raise Error, "Enter the amount received" unless amount.to_d.positive?
+        raise Error.new("Enter the amount received, more than 0", field: :amount) unless amount.to_d.positive?
         raise Error, "#{bill.number} is not issued yet" unless bill.issued?
 
         owed = SchoolBills::Calc.call(bill, policy:, today: @today).owed
-        raise Error, "Amount is more than the S$#{format('%.2f', owed)} owed on #{bill.number}" if amount.to_d > owed + 0.005
+        raise Error.new("S$#{format('%.2f', amount.to_d)} is more than the S$#{format('%.2f', owed)} owed on #{bill.number}. Enter S$#{format('%.2f', owed)} or less", field: :amount) if amount.to_d > owed + 0.005
       end
 
       ApplicationRecord.transaction do

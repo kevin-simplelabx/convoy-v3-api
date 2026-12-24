@@ -8,7 +8,7 @@ module DriverApp
     end
 
     def call
-      raise Error, "You can only switch to a company you work for" if @member && !(@member.active? && @member.driver_account_id == @jwt.driver_account_id)
+      raise Error.new("You can only switch to a company you work for", field_code: "not_in_list", field: :membership_key) if @member && !(@member.active? && @member.driver_account_id == @jwt.driver_account_id)
 
       self.class.close_session(@jwt)
       session = @member && ActsAsTenant.with_tenant(@member.company) do

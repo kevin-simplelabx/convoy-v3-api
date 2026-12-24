@@ -98,6 +98,6 @@ RSpec.describe "School Bus Dashboard" do
 
     get api_v1_school_dashboard_finance_path(school), params: { month: "abc" }
     expect(response).to have_http_status(:unprocessable_content)
-    expect(json[:error]).to include(code: "invalid", message: "Month must look like 2026-11")
+    expect(json[:error]).to include(code: "invalid", message: "The month cannot be read. Enter it like 2026-11")
   end
 end

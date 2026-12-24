@@ -87,20 +87,23 @@ RSpec.describe "Scheduler and runs" do
 
     it "force ends a run on the road, once" do
       patch end_api_v1_occurrence_path(run_id), as: :json
-      expect(json.dig(:error, :message)).to eq("This run has not started")
+      expect(json.dig(:error, :message)).to eq("This run has not started yet. Force End is for a run on the road")
 
       travel_to Time.zone.local(2026, 11, 4, 8, 30)
+      patch end_api_v1_occurrence_path(run_id), as: :json # V8-A2: Not Started, the driver never pressed Start
+      expect(json.dig(:error, :message)).to eq("The driver has not pressed Start on this run. Mark it Completed if it did run")
+      within_tenant(company) { TripOccurrence.find(run_id).update!(started_at: Time.zone.local(2026, 11, 4, 8, 5)) }
       patch end_api_v1_occurrence_path(run_id), as: :json
       expect(json[:data]).to include(status: "completed", grid_status: "done", ended_by: user.name, end_time: "09:00")
       expect(Time.zone.parse(json.dig(:data, :ended_at))).to eq(Time.current)
 
       patch end_api_v1_occurrence_path(run_id), as: :json
-      expect(json.dig(:error, :message)).to eq("This run has already ended")
+      expect(json.dig(:error, :message)).to eq("This run has already ended, so there is nothing to force end")
 
       travel_to Time.zone.local(2026, 11, 3, 8, 30) # the one-off trip of that day has no bus
       get api_v1_occurrences_path, params: { date: "2026-11-03", unassigned: 1 }
       patch end_api_v1_occurrence_path(json.dig(:data, 0, :id)), as: :json
-      expect(json.dig(:error, :message)).to eq("This run has no bus")
+      expect(json.dig(:error, :message)).to eq("This run has no bus. Assign a bus first")
     end
 
     it "raises an issue only on a run that is done" do
@@ -110,8 +113,11 @@ RSpec.describe "Scheduler and runs" do
       get api_v1_occurrences_path, params: { date: "2026-10-30", vehicle_id: d[:bus].id }
       done = json.dig(:data, 0, :id)
       post issue_api_v1_occurrence_path(done), params: { reason: "Late" }, as: :json # Missed: nobody started it
-      expect(json.dig(:error, :message)).to eq("An issue can be raised on a completed run only")
+      expect(json.dig(:error, :message)).to eq("An issue can be raised on a completed run only. Wait until this run is completed")
       within_tenant(company) { TripOccurrence.find(done).update!(started_at: Time.zone.local(2026, 10, 30, 8, 0)) }
+      post issue_api_v1_occurrence_path(done), params: { reason: "Late" }, as: :json # V8-A2: on the road until the driver ends it
+      expect(json.dig(:error, :message)).to eq("An issue can be raised on a completed run only. Wait until this run is completed")
+      within_tenant(company) { TripOccurrence.find(done).update!(ended_at: Time.zone.local(2026, 10, 30, 9, 0)) }
       post issue_api_v1_occurrence_path(done), params: { reason: "Bus came 20 minutes late" }, as: :json
       expect(json.dig(:data, :issue_reason)).to eq("Bus came 20 minutes late")
       delete issue_api_v1_occurrence_path(done), as: :json

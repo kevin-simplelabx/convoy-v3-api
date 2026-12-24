@@ -19,10 +19,10 @@ module ConvoyApp
         trip = @params[:trip].to_s
         category = @params[:category].to_s
         details = @params[:details].to_s.strip
-        raise Error, "Choose Pick-up, Drop-off or Other" unless AppIssueReport::TRIPS.key?(trip)
-        raise Error, "Choose what happened" unless AppIssueReport::CATEGORIES.key?(category)
-        raise Error, "Add a few details" if details.empty?
-        raise Error, "Keep the details under #{MAX_DETAILS} characters" if details.length > MAX_DETAILS
+        raise Error.new("Choose Pick-up, Drop-off or Other", field: :trip, code: "not_in_list") unless AppIssueReport::TRIPS.key?(trip)
+        raise Error.new("Choose what happened", field: :category, code: "not_in_list") unless AppIssueReport::CATEGORIES.key?(category)
+        raise Error.new("Add a few details so the transport company knows what happened", field: :details, code: "required") if details.empty?
+        raise Error.new("Keep the details under #{MAX_DETAILS} characters", field: :details) if details.length > MAX_DETAILS
 
         Parents.within(kid.company) do
           name = kid.company.short_name.presence || kid.company.name
@@ -41,8 +41,8 @@ module ConvoyApp
       private
 
       def child!
-        id = @params[:dependant_id].presence or raise Error, "Choose the child"
-        RiderRequest.kids(@household).find { it.dependant.id == id.to_i } || raise(Error, "Choose a child who rides the school bus")
+        id = @params[:dependant_id].presence or raise Error.new("Choose the child", field: :dependant_id, code: "required")
+        RiderRequest.kids(@household).find { it.dependant.id == id.to_i } || raise(Error.new("Choose a child who rides the school bus", field: :dependant_id))
       end
 
       def photo = @params[:photo].respond_to?(:original_filename) ? @params[:photo] : nil

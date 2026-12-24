@@ -13,7 +13,8 @@ module DriverApp
       points = Occurrences::Stops.detailed(@occ)
       passengers = Occurrences::Passengers.call(@occ, points:)
       RunList.new(member: @member, runs: [ @occ ]).card(@occ).merge(
-        trip_value: Runs.trip_value(@occ, @member), notes: @trip&.notes, airport:, disposal:, series:, standby: standby(points), attachments:,
+        trip_value: Runs.trip_value(@occ, @member), notes: @trip&.notes, airport:, disposal:, series:, standby: standby(points),
+        **Runs.legs(@occ, points:, detail: true).then { { legs_before: it[:before], legs_after: it[:after] } }, attachments:,
         contacts:, replacement:, driver_feedback:, dry_run_stops: DryRun.results(@occ), points: with_record(points, passengers), passengers:,
         before_you_go: { not_riding: not_riding(passengers, points), skipped_points: skipped_points(points) },
         expected_pax: passengers.any? ? passengers.count { !it[:state].in?(%w[bus_not_required not_boarding]) } : @occ.pax
@@ -60,7 +61,7 @@ module DriverApp
     # is that point's (points[].position).
     def not_riding(passengers, points)
       names = points.to_h { [ it[:position], it[:name] ] }
-      school = (points.find { it[:school] } || (@trip&.session == "pm" ? points.first : points.last))&.dig(:position)
+      school = (points.find { it[:school] } || (@trip&.heading_home? ? points.first : points.last))&.dig(:position)
       passengers.select { it[:state].in?(%w[bus_not_required not_boarding]) }.map do |p|
         at = p[:pickup_position] == school ? p[:dropoff_position] : p[:pickup_position]
         { id: p[:id], name: p[:name], position: at, point: names[at], state: p[:state], reason: p[:reason] }
@@ -106,7 +107,7 @@ module DriverApp
       base = Runs.standby(@occ, points:) or return nil
       s = @trip.standby
       base.merge(address: s.address, lat: s.lat&.to_f, lng: s.lng&.to_f, note: s.note, street_view_url: s.street_view_url,
-                 photos: s.photos.map { it.decorate.file_info(:photo, versions: [ :thumb ]) })
+                 photos: s.photos.map { it.decorate.photo_info })
     end
 
     def attachments = (@trip&.attachments || []).map { it.decorate.file_info(:file) }
@@ -118,6 +119,20 @@ module DriverApp
       return school_contacts(@occ.school_route) if @occ.school_route
       return [] unless @trip
 
+      attendant_contacts + trip_contacts
+    end
+
+    # V8-D4: the bus attendant first (the pick-up's, else the drop-off's; both when two people).
+    def attendant_contacts
+      legs = [ @trip.attendant_pickup, @trip.attendant_dropoff ].compact
+      legs = [] if @trip.dry_run?
+      legs.uniq { [ it.attendant_name, it.attendant_phone ] }.map do |leg|
+        { role: "attendant", name: leg.attendant_name, phone: PhoneNormalizer.display(leg.attendant_phone),
+          note: leg.is_a?(TripAttendantPickup) ? "Travels on the bus. Call first for anything about the children" : "Gets off with this bus" }
+      end
+    end
+
+    def trip_contacts
       coordinator = coordinator_contact
       requestor = [ "requestor", @trip.requestor_name, @trip.requestor_phone ] if @trip.requestor_name.present?
       requestor = nil if coordinator && requestor && same_person?(coordinator, requestor)

@@ -40,16 +40,25 @@ class ClientBillingContact < ApplicationRecord
   normalizes :name, with: ->(v) { v.to_s.squish.presence }
   normalizes :email, with: ->(v) { v.to_s.strip.downcase.presence }
 
-  validates :email, format: { with: URI::MailTo::EMAIL_REGEXP, message: "%{value} looks wrong" }, allow_nil: true
-  validates :email, presence: { message: "is needed, or tick Attention" }, unless: :attention?
-  validates :name, presence: { message: "is needed for the person under Attention" }, if: :attention?
+  validates :email, format: { with: URI::MailTo::EMAIL_REGEXP, message: "%{value} is not an email address. Correct it" }, allow_nil: true
+  validates :email, presence: { message: "Enter the email of this billing contact, or tick Attention" }, unless: :attention?
+  validates :name, presence: { message: "Enter the name of the person under Attention" }, if: :attention?
+
+  # Send Invoices To starts with the client's contact person and email (To, Attention) while nobody is saved; a later change
+  # of the contact never replaces saved people (V8-B6, prototype ciBill).
+  def self.start_with_contact!(billable, client)
+    return if client.email.blank? || billable.billing_contacts.exists?
+
+    billable.billing_contacts.create!(company_id: billable.company_id, name: client.contact_name, email: client.email, send_as: "to",
+                                      attention: client.contact_name.present?, position: 0)
+  end
 
   # Send Invoices To saved whole: empty rows dropped, up to MAX people, someone To when anyone has an email.
   def self.replace!(billable, rows)
     rows = Array(rows).map { |r| r.to_h.symbolize_keys }.reject { |r| r[:name].blank? && r[:email].blank? }
-    raise ApplicationService::Error, "Up to #{MAX} people" if rows.size > MAX
+    raise ApplicationService::Error.new("Send Invoices To takes up to #{MAX} people. Remove some and save again", field: :billing_contacts) if rows.size > MAX
     if rows.any? { |r| r[:email].present? } && rows.none? { |r| r[:email].present? && r[:send_as].to_s != "cc" }
-      raise ApplicationService::Error, "Send the invoice To at least one person, not only CC"
+      raise ApplicationService::Error.new("Set at least one person to To, not only CC, so the invoice has someone to go to", field: :billing_contacts)
     end
 
     billable.billing_contacts.delete_all

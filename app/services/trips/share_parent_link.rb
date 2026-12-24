@@ -11,7 +11,7 @@ module Trips
     def call
       trip = @occ.trip
       unless trip&.school_run? && trip.recurring? && @occ.school_route_id.nil?
-        raise Error.new("A Parent Tracking Link is only for a School Run that repeats", code: "not_series")
+        raise Error.new("A Parent Tracking Link is only for a School Run that repeats. Share the link of this one run instead", code: "not_series")
       end
 
       link = TrackingLink.series_for(@occ) || create

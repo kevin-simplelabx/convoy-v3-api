@@ -18,7 +18,7 @@ module ConvoyApp
         company = Company.active.find(record.company_id)
         ActsAsTenant.with_tenant(company) do
           record.with_lock do
-            raise Error, "This was already answered" unless invited?(record)
+            raise Error.new("This was already answered. Reload Organisations to see the latest", code: "already_answered") unless invited?(record)
 
             check_verified!(record) if @accept
             answer(record)
@@ -45,8 +45,8 @@ module ConvoyApp
 
       def check_verified!(record)
         identity = @account.identities.find_by(kind: "email", value: email(record))
-        raise Error, "#{email(record)} is not on your account any more" unless identity
-        raise Error, "Verify #{identity.value} again to accept" if identity.links_paused?
+        raise Error.new("#{email(record)} is not on your account any more. Add it again, then answer the invite", code: "identity_missing") unless identity
+        raise Error.new("Verify #{identity.value} again to accept", code: "reverify") if identity.links_paused?
       end
 
       def answer(record)

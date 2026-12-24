@@ -15,13 +15,14 @@ RSpec.describe "Client Portal pages" do
       shuttle.update_columns(kind: "corporate_shuttle") # rubocop:disable Rails/SkipsModelValidations
       other = create(:trip, client: google, title: "Unmarked Shuttle", days: [ 1 ], end_mode: "never", starts_on: Date.new(2026, 10, 1))
       other.update_columns(kind: "corporate_shuttle") # rubocop:disable Rails/SkipsModelValidations
-      run = ->(hour) do
+      run = ->(hour, **attrs) do
         TripOccurrence.create!(trip: shuttle, client: google, date: Date.new(2026, 11, 2), start_time: hour * 60, end_time: hour * 60 + 30,
                                starts_at: Time.zone.local(2026, 11, 2, hour), ends_at: Time.zone.local(2026, 11, 2, hour, 30), kind: "corporate_shuttle",
-                               trip_label: "S#{hour}", run_key: "r#{hour}", slot_no: hour)
+                               trip_label: "S#{hour}", run_key: "r#{hour}", slot_no: hour, **attrs)
       end
-      run.(8)
-      run.(9)
+      # Driven in the Driver app (V8-A2: the client sees what the driver did, not the clock).
+      run.(8, started_at: Time.zone.local(2026, 11, 2, 8), ended_at: Time.zone.local(2026, 11, 2, 8, 30))
+      run.(9, started_at: Time.zone.local(2026, 11, 2, 9))
       run.(18)
       Notice.create!(company_id: company.id, audience: "trip", trip: shuttle, audiences: %w[riders], channels: %w[banner], message: "No shuttle on Friday", starts_at: Time.zone.local(2026, 11, 1),
                      ends_at: Time.zone.local(2026, 11, 8))
@@ -55,7 +56,7 @@ RSpec.describe "Client Portal pages" do
     expect(d[:tiles]).to include(upcoming_trips: { count: 1, next: { date: "2026-11-04", time: "07:30" } }, changes_to_review: 0, waiting_for_you: 0,
                                  shuttle_runs_today: { count: 3, on_road: 1, active_routes: 1 }, school_buses_today: nil, sites: { count: 1, own_entity: 0 })
     expect(d[:upcoming].first).to include(from: "Changi", to: "Tower A", status: "sent", site: "Tower A")
-    expect(d[:shuttles_today].pluck(:label, :state)).to eq([ %w[S8 ended], %w[S9 started], %w[S18 scheduled] ])
+    expect(d[:shuttles_today].pluck(:label, :state)).to eq([ %w[S8 ended], %w[S9 on_the_way], %w[S18 scheduled] ])
     expect(d[:notices].pluck(:message)).to eq([ "No shuttle on Friday" ])
 
     get api_v1_portal_home_path, headers: as(portal_token(f[:sfin_b])), as: :json

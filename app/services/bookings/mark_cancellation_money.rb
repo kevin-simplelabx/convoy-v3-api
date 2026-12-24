@@ -19,8 +19,8 @@ module Bookings
     def call
       amount, at, by, ref = KINDS.fetch(@kind)
       @cancellation.with_lock do
-        raise Error, "Only a confirmed cancellation of a prepaid booking has money to settle" unless @cancellation.done? && !@cancellation.paid_amount.nil?
-        raise Error, @kind == "refunded" ? "There is no refund on this cancellation" : "Nothing is due on this cancellation" unless @cancellation[amount].positive?
+        raise Error, "Only a confirmed cancellation of a prepaid booking has money to settle. Confirm the cancellation first" unless @cancellation.done? && !@cancellation.paid_amount.nil?
+        raise Error, @kind == "refunded" ? "There is no refund on this cancellation, so nothing to mark" : "Nothing is due on this cancellation, so nothing to mark" unless @cancellation[amount].positive?
         raise Error.new(@kind == "refunded" ? "Already marked refunded" : "Already marked received", code: "already_marked") if @cancellation[at]
         if @kind == "received" && (fee = @cancellation.documents.find { it.invoice? && it.issued? })
           raise Error.new("The fee is on invoice #{fee.number}: record the payment there", code: "on_invoice")

@@ -39,7 +39,7 @@ RSpec.describe "Driver app account lifecycle" do
     it "needs a verified email first" do
       token = signed_in!(email: false)
       post code_api_v1_driver_app_mobile_path, headers: as(token)
-      expect(json[:error]).to include(code: "email_needed", message: "Add an email first")
+      expect(json[:error]).to include(code: "email_needed", message: "Add your email first. A mobile number can only be changed with a verified email")
 
       account.update!(email: "ahmad@mail.com")
       post code_api_v1_driver_app_mobile_path, headers: as(token)
@@ -94,7 +94,7 @@ RSpec.describe "Driver app account lifecycle" do
       email_code = json.dig(:data, :dev_code)
 
       post number_api_v1_driver_app_mobile_path, params: { code: email_code, phone: "+65 9888 7777" }, headers: as(token), as: :json
-      expect(json[:error][:message]).to eq("That number is already used for another Driver account")
+      expect(json[:error][:message]).to eq("+65 9888 7777 is already used for another Driver account. Enter a different number")
 
       within_tenant(company) { create(:driver, name: "Bala", phone: "+6597776666") }
       post number_api_v1_driver_app_mobile_path, params: { code: email_code, phone: "+65 9777 6666" }, headers: as(token), as: :json

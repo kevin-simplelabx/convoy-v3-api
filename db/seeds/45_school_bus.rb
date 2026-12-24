@@ -5,7 +5,7 @@ with_company("SD") do
   bus = ->(plate) { Vehicle.kept.find_by!(plate:) }
   school = School.find_or_create_by!(name: "St. Stephen's School") do |s|
     s.assign_attributes(short_name: "SSS", address: "20 Siglap View, Singapore 455789", lat: 1.3138, lng: 103.9283,
-                        calendar: Calendar.kept.find_by!(name: "MOE School Calendar"))
+                        calendar: Calendar.kept.own.find_by!(name: "MOE School Calendar"))
   end
   # Routes seeded before they had a bus type: the size of the regular bus.
   size = ->(vehicle) { SchoolBus::BUS_TYPES.min_by { |_, t| (t[:seats] - vehicle.seats.to_i).abs }.first }

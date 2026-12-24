@@ -13,11 +13,13 @@ module FleetPlan
 
       def call
         vehicle = Vehicle.kept.find(@vehicle_id)
-        raise Error, "Only your own buses have a default driver" unless vehicle.own?
+        raise Error.new("#{vehicle.plate} is an operator's bus. Only your own buses have a default driver", field: :vehicle_id) unless vehicle.own?
 
         driver = @driver_id && Driver.find(@driver_id)
-        raise Error, "Pick an active driver" if driver && !driver.active?
-        raise Error, "#{driver.name} #{AssignableDriverValidator::MESSAGE}" if driver&.account_suspended?
+        raise Error.new("#{driver.name} is not an active driver. Pick an active driver", field: :driver_id) if driver && !driver.active?
+        if driver&.account_suspended?
+          raise Error.new("#{driver.name} #{AssignableDriverValidator::MESSAGE}. Pick another driver", field: :driver_id)
+        end
 
         FleetPlanDraft.transaction do
           Drafts.lock!(@draft, @lock_version)

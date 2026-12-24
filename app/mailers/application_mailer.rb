@@ -15,13 +15,14 @@ class ApplicationMailer < ActionMailer::Base
 
   # mail with the subject of the design (<action>_subject.text.erb, built from subject.txt). Business emails (E9–E15)
   # pass the transport company: sent as "SimpleDrive via Convoy" from the Convoy address, replies to its ops email.
-  def designed_mail(to:, company: nil)
-    subject = render_to_string(template: "#{mailer_name}/#{action_name}_subject", formats: [ :text ], layout: false)
+  # template: another action's design (the same email sent from two places).
+  def designed_mail(to:, company: nil, template: action_name)
+    subject = render_to_string(template: "#{mailer_name}/#{template}_subject", formats: [ :text ], layout: false)
     headers = { to:, subject: subject.squish }
     if company
       headers[:from] = email_address_with_name(Mail::Address.new(self.class.default[:from]).address, "#{company.name} via Convoy")
       headers[:reply_to] = company.ops_email if company.ops_email.present?
     end
-    mail(**headers)
+    mail(**headers, template_name: template)
   end
 end

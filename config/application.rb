@@ -35,6 +35,8 @@ module ConvoyV3
     config.active_record.default_timezone = :utc
     # structure.sql: trip_occurrences is a partitioned table, which schema.rb cannot describe
     config.active_record.schema_format = :sql
+    # V8-B7: nested errors carry their index (stops[1].name); with this, full messages drop it ("Stops name ...").
+    config.active_model.i18n_customize_full_message = true
 
     # Only loads a smaller set of middleware suitable for API only apps.
     # Middleware like session, flash, cookies can be added back manually.

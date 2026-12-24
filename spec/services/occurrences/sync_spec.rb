@@ -163,7 +163,7 @@ RSpec.describe Occurrences::Sync, :tenant do
     trip = weekday_trip
     described_class.call(trips: [ trip ])
     travel_to Time.zone.local(2026, 11, 3, 10, 0)
-    runs(trip).find_by(date: Date.new(2026, 11, 3)).then { it.update_columns(started_at: it.starts_at) }
+    runs(trip).find_by(date: Date.new(2026, 11, 3)).then { it.update_columns(started_at: it.starts_at, ended_at: it.ends_at) }
     Occurrences::Daily.call
     expect(runs(trip).find_by(date: Date.new(2026, 11, 3)).status).to eq("completed")
     last_weekday = described_class.horizon.downto(described_class.horizon - 6).find(&:on_weekday?)

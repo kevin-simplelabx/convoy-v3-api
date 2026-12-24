@@ -9,7 +9,7 @@ module ClientRiders
 
     def call
       @rider.with_lock do
-        raise Error, "This rider is already removed" if @rider.removed?
+        raise Error, "This rider is already removed. Reload the list" if @rider.removed?
 
         @rider.update!(status: "removed", removed_by: @actor, responded_at: Time.current)
       end

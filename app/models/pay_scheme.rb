@@ -95,8 +95,8 @@ class PayScheme < ApplicationRecord
   normalizes :shift_working_days, with: ->(v) { PayRatePeriod::DAYS.first(7) & Array(v).map(&:to_s) }
 
   validates :name, presence: true
-  validates :name, uniqueness: { scope: :company_id, case_sensitive: false, conditions: -> { kept }, message: "is already used by another pay scheme" }
-  validates :rate_plan, presence: { message: "must be picked" }
+  validates :name, uniqueness: { scope: :company_id, case_sensitive: false, conditions: -> { kept }, message: "A pay scheme called %{value} already exists. Enter a different name" }
+  validates :rate_plan, presence: { message: "Pick the rate plan this pay scheme takes its rates from" }
   validates :basic_covered_schedule, :monthly_schedule, inclusion: { in: SCHEDULES }
   validates :basic_salary, :guaranteed_amount, :post_guarantee_boost_value, :rejection_fallback_basic, :monthly_pay_amount,
             :shift_salary, :shift_overtime_hourly_rate, numericality: { greater_than_or_equal_to: 0 }

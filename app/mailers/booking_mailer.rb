@@ -1,17 +1,51 @@
 # Booking emails (Bookings::Emails), sent as "<company> via Convoy": E9 update, E10 approval, E14 cancellation update to
-# the customer, E15 cancellation notice to the company's booking staff. Amounts include GST when the company charges it.
+# the customer, E15 cancellation notice to the company's booking staff, E17 Bus Details. Amounts include GST when the
+# company charges it. Each is logged (BookingEmailDelivery, V8-R4) when queued with `.with(delivery_id:)`.
 class BookingMailer < ApplicationMailer
-  # E9: status received | confirmed | changed | cancelled, about one trip.
-  def update(booking, trip, status, email, name, reason: nil)
+  include BookingEmailTracked
+
+  PRICE_LABELS = { "received" => "Estimate", "confirmed" => "Price" }.freeze
+  BUTTONS = { "received" => "View Booking", "confirmed" => "View Booking", "changed" => "Check and Accept", "declined" => "View Booking" }.freeze
+
+  # E9 (V8-B4): status received | confirmed | changed | declined | cancelled, about the trips the action touched, with the
+  # Booking ID. Received / Confirmed / Changed carry the booking links and the Convoy App block; Declined only View
+  # Booking; Cancelled neither. was: { "<trip id>" => "08:30" } shows "08:15 (was 08:30)" on a change.
+  def update(booking, trips, status, email, name, reason: nil, was: {})
     @name = name
     @company = booking.company.decorate.display_name
-    @booking_ref = booking.number
+    @booking_id = booking.code
     @status = status
-    @reason = reason
-    trip_fields(trip)
-    @vehicle_type = trip.vehicles.map { "#{"#{it.count} x " if it.count > 1}#{it.vehicle_type.name}" }.join(", ")
-    @price = MailFormat.money(Cancellations.incl(trip.estimate_amount, Cancellations::Gst.current)) if trip.estimate_amount.to_d.positive?
-    @booking_url = Bookings::Emails.booking_url(booking)
+    @reason = reason.presence
+    @whole = "yes" if (booking.trips.map(&:id) - trips.map(&:id)).empty?
+    @partial = "yes" unless @whole
+    label = PRICE_LABELS[status] if show_price?(booking, status)
+    gst = Cancellations::Gst.current
+    @trips = trips.sort_by { [ it.date, it.start_time.to_i, it.position.to_i ] }.map { booking_trip_row(it, was: was.to_h[it.id.to_s], label:, gst:) }
+    @button = BUTTONS[status]
+    @booking_url = booking.booking_url if @button
+    booking_links(booking, email) unless %w[declined cancelled].include?(status)
+    designed_mail to: email, company: booking.company
+  end
+
+  # E17 Bus Details (V8-B4, draft words): the bus and driver of one run, 24 hours before its pick-up or at once when the
+  # bus is assigned later. The email shows the driver's phone (the booking page does not). Follow the Bus opens the
+  # booking page, which shows the tracking link when one was shared.
+  def bus_details(run, email, name)
+    trip = run.trip.booking_trip
+    booking = trip.booking
+    points = run.trip.is_return ? trip.back_points : trip.out_points
+    info = run.decorate.customer_driver_info
+    @name = name
+    @company = booking.company.decorate.display_name
+    @plate = run.vehicle&.plate
+    @driver = [ info&.dig(:name), PhoneNormalizer.display(info&.dig(:phone)) ].compact_blank.join(", ").presence
+    @trip_date = MailFormat.date(run.date)
+    @pickup_time = Clock.hm(run.start_time)
+    @pickup = points.first&.name
+    @dropoff = (points.last&.name unless trip.disposal? || points.size < 2)
+    @booking_id = booking.code
+    @booking_url = booking.booking_url
+    booking_links(booking, email)
     designed_mail to: email, company: booking.company
   end
 
@@ -60,7 +94,8 @@ class BookingMailer < ApplicationMailer
   end
 
   # E16 (V7-E2, interim design): a copy of a Public Booking Form request to the person who sent it. Prices are the
-  # estimate as the page showed it (rate card amounts), only when the form shows the estimate.
+  # estimate as the page showed it (rate card amounts), only when the form shows the estimate. Not sent since V8-B4
+  # (E9 received replaces it); removed after one release (backlog.md).
   def public_request(booking)
     company = booking.company.decorate.display_name
     show = PublicBookingForm.find_by(company_id: booking.company_id)&.show_estimate
@@ -78,6 +113,45 @@ class BookingMailer < ApplicationMailer
   end
 
   private
+
+  # The estimate shows on Received unless the Public Booking Form hides it; the price on Confirmed.
+  def show_price?(booking, status)
+    return false unless PRICE_LABELS.key?(status)
+
+    status != "received" || !booking.from_public? || PublicBookingForm.find_by(company_id: booking.company_id)&.show_estimate != false
+  end
+
+  def booking_trip_row(trip, was:, label:, gst:)
+    points = trip.out_points
+    time = Clock.hm(trip.start_time)
+    time = "#{time} (was #{was})" if was.present? && was != time
+    to = trip.disposal? ? "#{trip.hours.to_d.to_s('F').delete_suffix('.0')} hours" : (points.last&.name if points.size > 1)
+    { trip_date: MailFormat.date(trip.date), pickup_time: time, return_time: (Clock.hm(trip.return_time) if trip.two_way?),
+      pickup: points.first&.name, dropoff: to, vehicle: trip.vehicles.map { "#{"#{it.count} x " if it.count > 1}#{it.vehicle_type.name}" }.join(", "),
+      price_label: (label if label && trip.estimate_amount.to_d.positive?),
+      price: (MailFormat.money(Cancellations.incl(trip.estimate_amount, gst)) if label && trip.estimate_amount.to_d.positive?) }
+  end
+
+  # The Edit / View-Only links, and the Convoy App block unless an App account already has this email or the booking's
+  # mobile (its Add a Booking page opens with the ID filled in).
+  def booking_links(booking, email)
+    @links = "yes"
+    @booking_url = booking.booking_url
+    @view_url = booking.view_url
+    return if app_user?(booking, email)
+
+    @app_block = "yes"
+    @app_url = WebLinks.url(:app, "/bookings/add", code: booking.code)
+  end
+
+  def app_user?(booking, email)
+    return true if booking.from_app?
+
+    mobile = booking.coordinator_phone.presence && ConvoyApp.normalize(:mobile, booking.coordinator_phone)
+    found = AppIdentity.email.where(value: email.to_s.strip.downcase)
+    found = found.or(AppIdentity.mobile.where(value: mobile)) if mobile.present?
+    found.exists?
+  end
 
   def public_trip(trip, priced)
     points = trip.out_points
@@ -105,6 +179,6 @@ class BookingMailer < ApplicationMailer
     end
     @fee_total = MailFormat.money(row.kind == "request" ? row.policy_fee : row.fee.to_d)
     @gst = row.gst_on? ? "yes" : nil
-    @booking_url ||= Bookings::Emails.booking_url(row.booking)
+    @booking_url ||= row.booking.booking_url # the public booking link (V8-B4); E15 sets Convoy OS's
   end
 end

@@ -36,7 +36,7 @@ module Api
       def create_item
         authorize :finance, :create?
         amount = params[:amount].to_d.abs
-        raise ApplicationService::Error, "Enter the amount" unless amount.positive?
+        raise ApplicationService::Error.new("Enter the amount, more than S$0. Use Deduct for money taken off the operator", field_code: "required", field: :amount) unless amount.positive?
 
         OperatorPayItem.create!(operator: Operator.kept.find(params.require(:operator_id)), description: params[:description], item_on: params[:item_on],
                                 amount: params[:sign] == "deduct" ? -amount : amount, created_by: current_user)
@@ -46,7 +46,7 @@ module Api
       def destroy_item
         authorize :finance, :destroy?
         item = OperatorPayItem.find(params[:id])
-        raise ApplicationService::Error, "This item is in a batch. Cancel the batch first" if OperatorPayBatchLine.exists?(ref: "item:#{item.id}")
+        raise ApplicationService::Error.new("This item is already in a pay batch, so it cannot be deleted. Cancel the batch first, then delete the item", code: "in_batch") if OperatorPayBatchLine.exists?(ref: "item:#{item.id}")
 
         item.destroy!
         head :no_content
@@ -127,7 +127,7 @@ module Api
       def download_bank_file
         authorize :finance, :show?
         batch = find_batch
-        raise ApplicationService::Error, "Make the bank file first" unless batch.bank_file_at
+        raise ApplicationService::Error.new("There is no bank file for #{batch.number} yet. Make the bank file first, then download it again", code: "no_bank_file") unless batch.bank_file_at
 
         send_data OperatorPay::Batches.csv(batch), filename: "#{batch.number}.csv", type: "text/csv"
       end

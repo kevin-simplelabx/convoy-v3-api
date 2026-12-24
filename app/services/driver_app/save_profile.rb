@@ -15,10 +15,11 @@ module DriverApp
     def call
       values = @params.slice(*DriverAccount::PROFILE_FIELDS)
       locked = values.keys.select { |k| @account.locked_fields.include?(k) && changes?(k, values[k]) }
-      raise Error.new("#{locked.map { LABELS[it] }.to_sentence} #{locked.one? ? 'is' : 'are'} verified with Singpass and cannot be changed here",
-                      details: locked.index_with { [ "is verified with Singpass" ] }) if locked.any?
+      raise Error.new("#{locked.map { LABELS[it] }.to_sentence} #{locked.one? ? 'is' : 'are'} verified with Singpass, so #{locked.one? ? 'it' : 'they'} cannot be changed here",
+                      details: locked.index_with { [ "is verified with Singpass" ] },
+                      fields: locked.map { { field: it, code: "verified", message: "#{LABELS[it]} is verified with Singpass, so it cannot be changed here" } }) if locked.any?
       if values.key?("id_number") && @account.id_number.present? && changes?("id_number", values["id_number"])
-        raise Error.new("Your NRIC / FIN is verified, so it cannot be changed here", details: { id_number: [ "cannot be changed" ] })
+        raise Error.new("Your NRIC / FIN is verified, so it cannot be changed here", code: "verified", field: :id_number, details: { id_number: [ "cannot be changed" ] })
       end
 
       @account.assign_attributes(values)

@@ -35,7 +35,7 @@ module OpsControl
                          ahead: now + AHEAD, behind: now - BEHIND, early: DriverApp::Drive::START_EARLY.in_minutes.to_i, shown: now - EARLY_SHOWN.minutes)
   end
 
-  INCLUDES = [ :client, :driver, :operator_driver, :stop_events, :passenger_marks, :passenger_events,
+  INCLUDES = [ :client, :driver, :operator_driver, :stop_events, :leg_events, :passenger_marks, :passenger_events,
                { vehicle: { live_position: :tracking_device }, trip: %i[stops standby], trip_run: :times,
                  school_route: [ { stops: :riders }, { plan: :school } ] } ].freeze
 end

@@ -54,9 +54,9 @@ RSpec.describe "Finance vehicle financials" do
     patch api_v1_finance_vehicle_path(bus), params: { financial: { purchase_price: 1 }, document_read_id: loan_read(user: other).id }, as: :json
     expect(response).to have_http_status(:not_found)
     patch api_v1_finance_vehicle_path(bus), params: { financial: { purchase_price: 1 }, document_read_id: loan_read(kind: "fuel_receipt").id }, as: :json
-    expect(json.dig(:error, :message)).to eq("That read was for a fuel receipt")
+    expect(json.dig(:error, :message)).to eq("That file was read as a fuel receipt, not a loan schedule. Upload the loan schedule again")
     patch api_v1_finance_vehicle_path(bus), params: { financial: { purchase_price: 1 }, document_read_id: loan_read(status: "pending").id }, as: :json
-    expect(json.dig(:error, :message)).to eq("The schedule is still being read")
+    expect(json.dig(:error, :message)).to eq("The loan schedule is still being read. Wait a moment, then save again")
     patch api_v1_finance_vehicle_path(bus), params: { financial: { purchase_price: 1 }, document_read_id: loan_read(status: "failed").id }, as: :json
     expect(json[:error]).to include(code: "read_failed")
   end
@@ -68,7 +68,7 @@ RSpec.describe "Finance vehicle financials" do
                                  first_due_on: "2026-01-05", paid: [ { n: 1, paid_on: "2026-01-05" } ] }).tap { |r| r.save!(validate: false) }
     end
     patch api_v1_finance_vehicle_path(bus), params: { financial: { purchase_price: 110_000 }, document_read_id: read.id }, as: :json
-    expect(json.dig(:error, :message)).to eq("This schedule is for PD1234A, not PC7475L. Use Anyway or Remove File first")
+    expect(json.dig(:error, :message)).to eq("This schedule is for PD1234A, not PC7475L. Use it anyway, or remove the file and upload the right one")
 
     patch api_v1_finance_vehicle_path(bus), params: { document_read_id: read.id, use_anyway: true }, as: :json # a read alone, from the list
     expect(json.dig(:data, :financial)).to include(lender: "Hong Leong Finance", loan_amount: "90000.0")

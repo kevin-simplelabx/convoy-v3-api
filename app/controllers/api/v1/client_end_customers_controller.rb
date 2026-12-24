@@ -12,16 +12,15 @@ module Api
 
       def create
         authorize @client, :update?
-        record = @client.end_customers.new(record_params.merge(company_id: @client.company_id, managed: false))
-        record.save!
-        render_data record, ClientEndCustomerBlueprint, status: :created
+        record = @client.end_customers.new(company_id: @client.company_id, managed: false)
+        render_data EndCustomers::Save.call(end_customer: record, main_contractor: @client, params: record_params), ClientEndCustomerBlueprint,
+                    status: :created
       end
 
       def update
         authorize @client, :update?
-        record = find_end_customer
-        record.update!(record_params)
-        render_data record, ClientEndCustomerBlueprint
+        render_data EndCustomers::Save.call(end_customer: find_end_customer, main_contractor: @client, params: record_params),
+                    ClientEndCustomerBlueprint
       end
 
       def destroy

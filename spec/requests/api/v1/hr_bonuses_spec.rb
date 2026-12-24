@@ -34,13 +34,13 @@ RSpec.describe "HR bonuses" do
 
   it "checks the bonus and lists period options" do
     save(tiers: [])
-    expect(json.dig(:error, :message)).to eq("Add at least one tier")
+    expect(json.dig(:error, :message)).to eq("Add at least one tier. A bonus needs a target and an amount to pay")
     save(payout_type: "split_trenches", payments: [ { percentage: 50, months_after: 1 }, { percentage: 30, months_after: 2 } ])
-    expect(json.dig(:error, :message)).to eq("The split payments add up to 80%. They must add up to 100%")
+    expect(json.dig(:error, :message)).to eq("The split payments add up to 80%. Change the percentages so they add up to 100%")
     save(requires_sign_up: true)
-    expect(json.dig(:error, :message)).to eq("Set the sign-up dates")
+    expect(json.dig(:error, :message)).to eq("Set the sign-up dates. This bonus needs drivers to sign up, so enter when sign-up opens and closes")
     save(plan_type: "reliability_otp", frequency: "weekly")
-    expect(json.dig(:error, :message)).to eq("On-time and attendance bonuses run monthly or longer")
+    expect(json.dig(:error, :message)).to eq("On-time and attendance bonuses cannot run daily or weekly. Pick monthly or a longer period")
     save(last_period_on: "2026-12-01")
     expect(json[:data]).to include(status: "running", ends_on: "2026-12-31", type_label: "Trip Target", scheme_ids: [])
 

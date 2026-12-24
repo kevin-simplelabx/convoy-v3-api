@@ -76,7 +76,7 @@ RSpec.describe "Fleet vehicles" do
 
     it "refuses empty and duplicate names" do
       put bulk_api_v1_vehicle_teams_path, params: { teams: [ { name: "A" }, { name: " a " } ] }, as: :json
-      expect(json.dig(:error, :message)).to eq("Two teams have the same name")
+      expect(json.dig(:error, :message)).to match(a_string_starting_with("Two teams are named"))
       put bulk_api_v1_vehicle_teams_path, params: { teams: [ { name: "" } ] }, as: :json
       expect(json.dig(:error, :message)).to eq("Give every team a name")
     end
@@ -141,7 +141,7 @@ RSpec.describe "Fleet vehicles" do
     it "refuses a bus of another operator" do
       other = within_tenant(company) { create(:vehicle, plate: "PX9", operator: create(:operator, name: "Other")) }
       get assign_preview_api_v1_operator_drivers_path, params: { driver_id: d[:c].id, vehicle_id: other.id }
-      expect(json.dig(:error, :message)).to eq("PX9 is not a bus of Hup Seng")
+      expect(json.dig(:error, :message)).to eq("PX9 is not a bus of Hup Seng. Pick one of their buses")
     end
   end
 end

@@ -29,7 +29,7 @@ module Api
         authorize Family
         name_mode = params.dig(:family, :name_mode) || "auto"
         # A typed name is required (as the prototype); an automatic name is worked out from the guardians.
-        raise ApplicationService::Error, "Family name is required" if name_mode == "custom" && params.dig(:family, :name).blank?
+        raise ApplicationService::Error.new("Enter the family name, or use the automatic name", field: :name) if name_mode == "custom" && params.dig(:family, :name).blank?
 
         family = Family.transaction do
           f = school.families.new(code: params.dig(:family, :code).presence || Family.next_code(school), name: params.dig(:family, :name).presence || "New Family",
@@ -64,7 +64,7 @@ module Api
         family.reload.save!
         render json: { data: detail(find) }
       rescue ActiveRecord::RecordInvalid => e
-        raise ApplicationService::Error, e.record.errors.full_messages.to_sentence
+        raise ApplicationService::Error.for(e.record)
       end
 
       # POST /families/:id/riders { school_id, rids: [] } — link (a rider leaves any other family at the school)
@@ -113,7 +113,8 @@ module Api
         attrs = params.require(:guardian).permit(:first_name, :last_name, :name_order, :relationship, :phone, :email)
         if attrs[:first_name].blank? && attrs[:last_name].blank?
           message = "Enter a first name or last name"
-          raise ApplicationService::Error.new(message, code: "invalid", details: { first: [ message ], last: [ message ] })
+          raise ApplicationService::Error.new(message, code: "invalid", details: { first: [ message ], last: [ message ] },
+                                                       fields: %w[first_name last_name].map { |field| { field:, code: "required", message: } })
         end
         attrs
       end

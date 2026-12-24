@@ -26,12 +26,13 @@ module Api
         end
 
         # POST /public/booking_forms/:slug/requests (multipart: booking = JSON text, files[] up to 5 x 5 MB; or JSON without files)
-        # → 201 { reference, email, sent_text }; a preview → 200 { preview: true, saved: false } after every check.
+        # → 201 { reference, code, booking_url, view_url, email, sent_text }; a preview → 200 { preview: true, saved: false } after every check.
         def requests
           result = PublicBookingForms::Submit.call(form: @form, params: request_params, files: Array(params[:files]), preview: preview?)
-          return render json: { data: { preview: true, saved: false, reference: nil } } if result.preview
+          return render json: { data: { preview: true, saved: false, reference: nil, code: nil } } if result.preview
 
-          render json: { data: { reference: result.reference, email: result.email,
+          booking = result.booking
+          render json: { data: { reference: result.reference, code: booking.code, booking_url: booking.booking_url, view_url: booking.view_url, email: result.email,
                                  sent_text: "#{@form.company.decorate.display_name} will check your request and reply to #{result.email}." } },
                  status: :created
         end
@@ -50,7 +51,7 @@ module Api
         def refuse_closed!
           return if @form.enabled || preview?
 
-          raise ApplicationService::Error.new("Online booking is closed. Please contact #{@form.company.decorate.display_name} directly", code: "form_closed")
+          raise ApplicationService::Error.new("Online booking is closed for now. Please contact #{@form.company.decorate.display_name} directly to book", code: "form_closed")
         end
 
         # A signed-in user of this company (Convoy Admin: the company picked for the sign-in) opening the preview.

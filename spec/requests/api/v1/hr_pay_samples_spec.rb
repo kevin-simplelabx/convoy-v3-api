@@ -55,12 +55,12 @@ RSpec.describe "HR pay samples" do
     within_tenant(company) { VehicleType.destroy_all }
     post sample_api_v1_pay_rate_plans_path
     expect(response).to have_http_status(:unprocessable_content)
-    expect(json.dig(:error, :message)).to eq("Add a vehicle type first")
+    expect(json.dig(:error, :message)).to eq("Add a vehicle type first. The sample rate plan needs at least one vehicle type to apply to")
   end
 
   it "refuses a scheme when the company has no rate plan" do
     post api_v1_pay_schemes_path, params: { scheme: { name: "Mine", scheme_type: "basic_plus_trips" } }, as: :json
     expect(response).to have_http_status(:unprocessable_content)
-    expect(json[:error]).to include(code: "no_rate_plan", message: "Add a rate plan first")
+    expect(json[:error]).to include(code: "no_rate_plan", message: "Add a rate plan first. A pay scheme needs one to take its rates from")
   end
 end

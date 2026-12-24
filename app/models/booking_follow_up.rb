@@ -42,7 +42,7 @@ class BookingFollowUp < ApplicationRecord
   normalizes :note, with: ->(v) { v.to_s.strip.presence }
 
   validates :how, inclusion: { in: HOWS.keys }
-  validates :note, presence: { message: "Write what happened" }
+  validates :note, presence: { message: "Write what happened in the follow-up" }
   validate :next_on_not_past, on: :create
 
   before_update { throw :abort }

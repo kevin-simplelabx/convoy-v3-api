@@ -31,6 +31,7 @@
 
 - **Upcoming Trips** panel: `upcoming` (the first 6), each row as on the Bookings list; "All Bookings".
 - **Today's Shuttles** (`shuttles_today`, `[]` or `null` when no shuttles): "<start> to <end>", title, site, state badge.
-  `state`: `scheduled`, `on_the_way` (the driver has started, or 30 minutes before the start), `started` (left the first
-  stop, or the planned start), `ended`, `missed` (nobody started it within 2 hours of its start).
+  `state` (V8-A2: only the driver moves it, never the clock): `scheduled` (also past the start time until the driver starts),
+  `on_the_way` (the driver has started), `started` (left the first stop), `ended` (the bus left the last point, or the driver or the office ended it),
+  `missed` (nobody started it within 2 hours of its start).
 - **Notices to Riders**: `notices` in force: message, "Until <ends_at> | Sent by <company>". Full list: [notices.md](notices.md).

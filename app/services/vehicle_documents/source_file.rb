@@ -5,10 +5,11 @@ module VehicleDocuments
 
     def source_file(file, read, kind)
       return [ file, nil ] if file.present?
-      raise ApplicationService::Error, "Add a file" if read.nil?
-      raise ApplicationService::Error, "That read was for a #{read.kind.humanize.downcase}" if read.kind != kind
+      raise ApplicationService::Error.new("Add the file to upload", field: :file) if read.nil?
+      return [ read.file_copy, read.done? ? read.data : nil ] if read.kind == kind
 
-      [ read.file_copy, read.done? ? read.data : nil ]
+      raise ApplicationService::Error.new("That file was read as a #{read.kind.humanize.downcase}, not a #{kind.humanize.downcase}. Upload the right file",
+                                          field: :document_read_id)
     end
   end
 end

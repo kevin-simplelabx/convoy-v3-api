@@ -34,7 +34,7 @@ module Api
       # instalment is paid on its due date, or today when that is still ahead.
       def instalments
         authorize :finance, :update_vehicles?
-        fin = vehicle.financial || raise(ApplicationService::Error, "Enter the loan first")
+        fin = vehicle.financial || raise(ApplicationService::Error.new("This vehicle has no loan yet. Enter the loan first, then mark instalments paid", code: "no_loan"))
         numbers = Array(params.require(:numbers)).map(&:to_i)
         if ActiveModel::Type::Boolean.new.cast(params.fetch(:paid, true))
           due = fin.schedule.rows.to_h { [ it.n, it.due_on ] }

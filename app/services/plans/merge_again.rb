@@ -17,8 +17,7 @@ module Plans
       raise Error, BLOCKED if @plan.in_use
 
       res = @run.result
-      SchoolPlan.transaction do
-        @plan.lock!
+      Steps.record(@plan, "Route Again", user: @run.created_by, routing_run: @run) do # one Undo step (V8-F1)
         routes = @plan.routes.includes(:stops).to_a
         locked = routes.select(&:locked)
         free = free_numbers(locked)

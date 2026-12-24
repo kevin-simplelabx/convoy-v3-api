@@ -29,6 +29,25 @@ RSpec.describe Plans::DropRoute do
     end
   end
 
+  it "deletes a route with bus change notices and a Fleet Plan request (no FK error)" do
+    within_tenant(company) do
+      route = engine_plan(school).routes.first
+      from, to = create(:vehicle), create(:vehicle)
+      notice_attrs = { school_route: route, from_vehicle: from, to_vehicle: to, effective_from: Date.current + 1, first_run_at: 1.day.from_now,
+                       title: "AM 1", message: "New bus from tomorrow" }
+      pending = BusChangeNotice.create!(notice_attrs)
+      sent = BusChangeNotice.create!(notice_attrs.merge(status: "sent", sent_at: Time.current))
+      draft = FleetPlanDraft.create!(name: "Jan", effective_from: Date.current + 1)
+      request = FleetPlanRequest.create!(draft:, school_route: route, kind: "sb", item_key: "route:#{route.id}", title: "AM 1",
+                                         effective_from: Date.current + 1, from_vehicle: from, to_vehicle: to)
+
+      described_class.call(route)
+      expect(SchoolRoute.exists?(route.id)).to be(false)
+      expect(FleetPlanRequest.exists?(request.id)).to be(false)
+      expect(BusChangeNotice.where(id: [ pending.id, sent.id ])).to be_empty
+    end
+  end
+
   it "refuses a route whose runs started or have records" do
     within_tenant(company) do
       plan = engine_plan(school)

@@ -1,6 +1,7 @@
 require "rails_helper"
 
-# V7-A1: a Scheduler run with a bus nobody started within 120 minutes of its (current) start becomes Missed.
+# V7-A1: a Scheduler run with a bus nobody started within 120 minutes of its (current) start becomes Missed; V8-A2: School Bus
+# routes too, and the clock never completes a run.
 RSpec.describe "Missed runs" do
   let(:company) { create(:company) }
   let(:user) { create(:user, company:) }
@@ -25,7 +26,7 @@ RSpec.describe "Missed runs" do
     occ = run
     travel_to nine + 119.minutes
     expect(complete).to eq(0)
-    expect([ occ.reload.status, occ.grid_status ]).to eq(%w[scheduled live])
+    expect([ occ.reload.status, occ.grid_status ]).to eq(%w[scheduled not_started])
 
     travel_to nine + 120.minutes
     expect(complete).to eq(1)
@@ -33,19 +34,21 @@ RSpec.describe "Missed runs" do
     expect(complete).to eq(0)
   end
 
-  it "leaves started runs, runs with no bus and cancelled runs to the old rules" do
+  it "never completes a started run or a run with no bus by the clock, and leaves cancelled runs alone (V8-A2)" do
     started = run(started_at: nine)
     open = run(vehicle: nil)
     cancelled = run(status: "cancelled", cancelled_at: nine)
     travel_to nine + 3.hours
     complete
-    expect([ started, open, cancelled ].map { it.reload.status }).to eq(%w[completed completed cancelled])
+    expect([ started, open, cancelled ].map { it.reload.status }).to eq(%w[scheduled scheduled cancelled])
+    expect([ started, open, cancelled ].map(&:grid_status)).to eq(%w[live unassigned cancel])
   end
 
-  it "completes a School Bus route nobody started at its end, as before" do
+  it "waits for the driver on a School Bus route too: Not Started, then Missed (V8-A2 Q3)" do
     route = run
     route.trip_id = nil # a School Bus run has no trip
-    expect([ route.awaiting_start?, route.ended?(nine + 46.minutes), route.missed_run?(nine + 3.hours) ]).to eq([ false, true, false ])
+    expect([ route.awaiting_start?, route.ended?(nine + 46.minutes), route.missed_run?(nine + 3.hours) ]).to eq([ true, false, true ])
+    expect([ route.status_group(nine + 46.minutes), route.status_group(nine + 3.hours) ]).to eq(%w[not_started missed])
   end
 
   it "counts from the new start when the office moves it" do
@@ -81,7 +84,8 @@ RSpec.describe "Missed runs" do
       expect { Occurrences::Edit.new(occ.reload, user).force_end! }.to raise_error(ApplicationService::Error, /was missed/)
       Occurrences::Move.call(occurrence: occ.reload, vehicle: nil, scope: "one", user:)
     end
-    expect(occ.reload).to have_attributes(status: "completed", missed_at: nil, vehicle_id: nil)
+    expect(occ.reload).to have_attributes(status: "scheduled", missed_at: nil, vehicle_id: nil)
+    expect(occ.grid_status).to eq("unassigned")
   end
 
   it "shows as Missed in the Client Portal / Convoy App state and in Trip History, and no longer on the Live Map" do

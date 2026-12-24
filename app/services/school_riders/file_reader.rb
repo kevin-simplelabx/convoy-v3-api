@@ -53,7 +53,7 @@ module SchoolRiders
       sheet = Roo::Spreadsheet.open(@path, extension: @ext.to_sym).sheet(0)
       (sheet.first_row..sheet.last_row).map { |i| sheet.row(i).map { cell(it) } }.reject { |r| r.all?(&:blank?) }
     rescue StandardError => e
-      raise ApplicationService::Error, "The file could not be read (#{e.message.truncate(80)}). Upload a CSV or XLSX"
+      raise ApplicationService::Error.new("The file could not be read (#{e.message.truncate(80)}). Upload a CSV or XLSX", field: :file)
     end
 
     def cell(v)

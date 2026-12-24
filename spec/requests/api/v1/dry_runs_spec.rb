@@ -101,11 +101,11 @@ RSpec.describe "Dry runs (V4-D1)" do
       expect(json[:error][:message]).to include("our own bus or a managed bus")
 
       create_dry_run(date: "2026-11-01")
-      expect(json[:error][:message]).to eq("Pick today or a later date")
+      expect(json[:error][:message]).to eq("01/11/2026 has passed. Pick today or a later date")
 
       dry = within_tenant(company) { Trip.dry_run.last }
       create_dry_run(dry)
-      expect(json[:error][:message]).to eq("A dry run can't be made from another dry run")
+      expect(json[:error][:message]).to eq("This trip is already a dry run. Make the dry run from the original trip")
 
       create_dry_run(due_at: "2026-11-01T18:00:00+08:00")
       expect(response).to have_http_status(:unprocessable_content)
@@ -166,7 +166,7 @@ RSpec.describe "Dry runs (V4-D1)" do
 
       patch "/api/v1/trips/#{f[:source].id}", params: { trip: { kind: "dry_run", lock_version: f[:source].lock_version } }, as: :json
       expect(response).to have_http_status(:unprocessable_content)
-      expect(json[:error][:message]).to include("create a dry run from the trip")
+      expect(json[:error][:message]).to include("Create a dry run from the trip")
     end
 
     it "still needs a client on every other kind" do
@@ -174,7 +174,7 @@ RSpec.describe "Dry runs (V4-D1)" do
                                                 stops_attributes: [ { position: 0, name: "A", use: "pu" }, { position: 1, name: "B", use: "do" } ],
                                                 vehicle_requirements_attributes: [ { vehicle_type_id: f[:type].id, count: 1 } ] } }, as: :json
       expect(response).to have_http_status(:unprocessable_content)
-      expect(json[:error][:message]).to include("Client must exist")
+      expect(json).to have_error_field("client_id", code: "required", message: "Pick the client this trip is for, at the top of the form")
     end
   end
 

@@ -28,11 +28,11 @@ module ConvoyApp
         ApplicationRecord.transaction do
           school.lock!
           booking.reload
-          raise Error, "A ride that has gone cannot be changed" if booking.date < Date.current
-          raise Error, "The CCA bus is not running on #{CcaRides.label(booking.date)}" if school.cca_off_days.exists?(date: booking.date)
+          raise Error.new("A ride that has gone cannot be changed. Pick a ride that is still to come", field: :not_riding, code: "past") if booking.date < Date.current
+          raise Error.new("The CCA bus is not running on #{CcaRides.label(booking.date)}, so there is nothing to change", code: "bus_off") if school.cca_off_days.exists?(date: booking.date)
 
           if !@flag && booking.not_riding && CcaRides.taken(school, booking.date) >= CcaRides.setting(school).seats
-            raise Error, "The CCA bus on #{CcaRides.label(booking.date)} is full, so the seat cannot be taken back"
+            raise Error.new("The CCA bus on #{CcaRides.label(booking.date)} is full, so the seat cannot be taken back. Call the bus attendant", code: "full")
           end
           booking.update!(not_riding: @flag)
         end

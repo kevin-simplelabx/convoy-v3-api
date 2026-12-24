@@ -61,14 +61,14 @@ RSpec.describe "Regions" do
   it "refuses log-in and sign-up codes for a closed region" do
     sign_up_code("MY")
     expect(response).to have_http_status(:unprocessable_content)
-    expect(json[:error]).to include(code: "region_closed", message: "Malaysia is not open yet")
+    expect(json[:error]).to include(code: "region_closed", message: "Malaysia is not open yet. Pick another region")
 
     post api_v1_driver_app_session_path, params: { phone: "+65 9123 4567", code: "123456", device_id: "p1", country: "TW" }, as: :json
     expect(json.dig(:error, :code)).to eq("region_closed")
     expect(DriverAccount.where(phone: "+6591234567")).to be_empty
 
     sign_up_code("VN")
-    expect(json.dig(:error, :message)).to eq("Pick your region")
+    expect(json.dig(:error, :message)).to eq("Pick your region to continue")
 
     Country.find("MY").update!(open: true)
     sign_up_code("my")

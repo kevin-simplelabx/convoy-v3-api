@@ -37,7 +37,7 @@ module Portal
 
     # The dialog: every choice with its trips, fee and what will happen.
     def dialog
-      raise ApplicationService::Error.new("Only the person who booked, Admins and the Site Admins of its site can cancel this booking", code: "forbidden") unless may?
+      raise ApplicationService::Error.new("Only the person who booked, Admins and the Site Admins of its site can cancel this booking. Ask one of them to cancel it", code: "forbidden") unless may?
 
       policy = Cancellations::Policy.for_booking(@b)
       list = choices.map { choice_json(it, policy) }

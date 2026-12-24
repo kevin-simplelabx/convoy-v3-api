@@ -123,8 +123,8 @@ module Api
           trips = Array.wrap(raw[:days]).flat_map { Array.wrap(it[:trips]) }
           return unless trips.any? { it.respond_to?(:key?) && it.key?(:luggage) }
 
-          raise ApplicationService::Error.new("Send luggage as luggage_cabin, luggage_medium, luggage_large, luggage_extra_large and luggage_oversized, not as a luggage object",
-                                              code: "luggage_flat")
+          raise ApplicationService::Error.new("Send luggage as luggage_cabin, luggage_medium, luggage_large, luggage_extra_large and luggage_oversized on each trip, not as a luggage object",
+                                              code: "luggage_flat", field: :trips)
         end
 
         def render_booking(booking, status: :ok)

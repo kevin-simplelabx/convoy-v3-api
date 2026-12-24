@@ -45,10 +45,10 @@ module ConvoyApp
 
       def picked
         ids = Array(@params[:children]).map { (it.respond_to?(:to_h) ? it.to_h.symbolize_keys : { dependant_id: it })[:dependant_id].to_i }
-        raise Error, "Choose at least one child" if ids.empty?
+        raise Error.new("Choose at least one child", field: :children, code: "required") if ids.empty?
 
         kids = self.class.kids(@household)
-        chosen = ids.uniq.map { |id| kids.find { it.dependant.id == id } or raise Error, "Choose a child who rides the school bus" }
+        chosen = ids.uniq.map { |id| kids.find { it.dependant.id == id } or raise Error.new("Choose a child who rides the school bus", field: :children) }
         not_pending!(chosen)
         chosen
       end
@@ -57,7 +57,7 @@ module ConvoyApp
       def not_pending!(chosen)
         chosen.group_by(&:company).each do |company, list|
           pending = Parents.within(company) { Parents.pending_offer_ids(list.map { it.dependant.id }) }
-          (kid = list.find { pending.include?(it.dependant.id) }) and raise Error, "Pay the first invoice for #{kid.dependant.first_name} first"
+          (kid = list.find { pending.include?(it.dependant.id) }) and raise Error.new("Pay the first invoice for #{kid.dependant.first_name} first, then try again", field: :children, code: "invoice_unpaid")
         end
       end
 

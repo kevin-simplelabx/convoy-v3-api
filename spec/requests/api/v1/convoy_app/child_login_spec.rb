@@ -74,12 +74,12 @@ RSpec.describe "Convoy App Child Login" do
       child_sign_in(qr)
       child_sign_in(qr, child_phone.merge(device_id: "someone-else"))
       expect(response).to have_http_status(:unprocessable_content)
-      expect(json[:error]).to include(code: "code_used", message: "This code was already used")
+      expect(json[:error]).to include(code: "code_used", message: "This code was already used. Ask your parent to show a new one")
 
       qr = new_code(lucas)
       travel 121.seconds do
         child_sign_in(qr, device_id: "lucas-phone")
-        expect(json[:error]).to include(code: "code_expired", message: "This code has expired")
+        expect(json[:error]).to include(code: "code_expired", message: "This code has expired. Ask your parent to show a new one")
       end
 
       qr = new_code(lucas)
@@ -97,7 +97,7 @@ RSpec.describe "Convoy App Child Login" do
 
       [ "https://example.com", "CVK1.made-up", "" ].each do |text|
         child_sign_in(text.presence || "x", device_id: "lucas-phone")
-        expect(json[:error]).to include(code: "code_not_recognised", message: "This is not a Convoy sign-in code")
+        expect(json[:error]).to include(code: "code_not_recognised", message: "This is not a Convoy sign-in code. Ask your parent to show a new one")
       end
     end
 

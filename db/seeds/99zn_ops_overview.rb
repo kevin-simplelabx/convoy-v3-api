@@ -32,7 +32,8 @@ with_company("SD") do
     })
     run = TripOccurrence.find_by(trip:, date: today) or next
     Occurrences::DriverProgress.call(run, :start, at: now - 8.minutes)
-    run.update_columns(standby_arrived_at: now - 3.minutes, updated_at: now) # rubocop:disable Rails/SkipsModelValidations
+    OccurrenceLegEvent.find_or_create_by!(occurrence_id: run.id, occurrence_date: run.date, kind: "standby") { it.trip_leg = trip.standby }
+                      .update!(arrived_at: now - 3.minutes)
     device = bus.tracking_devices.first
     Telematics::Ping.call(device:, at: now - 5.seconds, lat: bay[:lat], lng: bay[:lng], speed_kmh: 0) if device
     puts "  Ops Overview sample: #{bus.plate} waiting at #{bay[:location]}"

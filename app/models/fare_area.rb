@@ -26,7 +26,7 @@ class FareArea < ApplicationRecord
   belongs_to :fare_tier, optional: true, inverse_of: :areas
   belongs_to :fare_surcharge, optional: true, inverse_of: :areas
 
-  validate { errors.add(:ring, "needs at least 3 corners") if Array(ring).size < 3 }
+  validate { errors.add(:ring, "A drawn area needs at least 3 corners. Draw it again") if Array(ring).size < 3 }
 
   def latlngs = Array(ring).map { |ll| ll.map(&:to_f) }
 end

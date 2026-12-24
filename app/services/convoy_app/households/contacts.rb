@@ -12,7 +12,7 @@ module ConvoyApp
       end
 
       def call
-        raise Error.new("Pick up to #{MAX} contacts at a time", code: "too_many_contacts") if @contacts.size > MAX
+        raise Error.new("Pick up to #{MAX} contacts at a time", code: "too_many_contacts", field: :contacts) if @contacts.size > MAX
 
         phones = @contacts.map { phone_of(it) }
         accounts = AppIdentity.where(kind: "mobile", value: phones.compact).index_by(&:value)

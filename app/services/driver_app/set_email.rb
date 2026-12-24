@@ -17,10 +17,10 @@ module DriverApp
     # Returns the plain email code when one was sent (nil when the email did not change).
     def call
       if @account.password_set? && !@account.valid_password?(@current_password.to_s)
-        raise Error.new("Your current password is not right", details: { current_password: [ "is not right" ] })
+        raise Error.new("Your current password is not right. Check it and enter it again", code: "wrong_password", field: :current_password, details: { current_password: [ "is not right" ] })
       end
-      raise Error.new("Enter your email", details: { email: [ "can't be blank" ] }) if @email.blank?
-      raise Error.new("Enter a password", details: { password: [ "can't be blank" ] }) if @password.blank? && !@account.password_set?
+      raise Error.new("Enter your email", field_code: "required", field: :email, details: { email: [ "can't be blank" ] }) if @email.blank?
+      raise Error.new("Enter a password for your account", field_code: "required", field: :password, details: { password: [ "can't be blank" ] }) if @password.blank? && !@account.password_set?
 
       @account.assign_attributes(email: @email)
       @account.email_verified_at = nil if @account.email_changed?
@@ -38,8 +38,8 @@ module DriverApp
 
     # The code to the account's (unverified) email. Returns the plain code.
     def self.send_code(account, ip: nil)
-      raise Error, "Add an email first" if account.email.blank?
-      raise Error, "This email is already verified" if account.email_verified?
+      raise Error.new("Add your email first, then ask for a code", code: "email_needed") if account.email.blank?
+      raise Error.new("#{account.email} is already verified, so you do not need a code", code: "already_verified") if account.email_verified?
 
       _record, code = DriverCode.issue!(purpose: :verify_email, target: account.email, account:, ip:)
       DriverMailer.code(account.email, code, "verify_email").deliver_later
@@ -47,7 +47,7 @@ module DriverApp
     end
 
     def self.verify(account, code:)
-      raise Error, "This email is already verified" if account.email_verified?
+      raise Error.new("#{account.email} is already verified, so you do not need a code", code: "already_verified") if account.email_verified?
 
       DriverCode.verify!(purpose: :verify_email, target: account.email.to_s, code:)
       account.update!(email_verified_at: Time.current)

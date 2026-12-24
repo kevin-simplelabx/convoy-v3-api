@@ -69,7 +69,7 @@ RSpec.describe "Scheduler one-date time change: why and attachments" do
     occ = route_run("2026-11-04")
     patch time_note_api_v1_occurrence_path(occ[:id]), params: { note: "Sports Day" }, as: :json
     expect(response).to have_http_status(:unprocessable_content)
-    expect(json.dig(:error, :message)).to eq("This run is at its usual time")
+    expect(json.dig(:error, :message)).to eq("This run is at its usual time. Change the time first, then say why")
 
     change_time(occ, scope: "today", start_time: "12:15")
     patch time_note_api_v1_occurrence_path(occ[:id]), params: { note: "  Sports Day  " }, as: :json
@@ -108,7 +108,7 @@ RSpec.describe "Scheduler one-date time change: why and attachments" do
     occ = change_time(json[:data], scope: "reset")
     expect(occ[:time_change]).to be_nil
     expect(stored).to be_empty
-    within_tenant(company) { expect(OccurrenceTimeChangeFile.count).to eq(0) }
+    within_tenant(company) { expect(Attachment.where(attachable_type: "OccurrenceTimeChange").count).to eq(0) }
 
     occ = change_time(occ, scope: "today", start_time: "12:15", note: "Sports Day")
     occ = change_time(occ, scope: "today", start_time: "13:00") # the same as an Undo

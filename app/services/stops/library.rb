@@ -5,7 +5,7 @@ module Stops
     module_function
 
     def ask(stop, user)
-      raise ApplicationService::Error, "#{stop.code} is already in the Stop Library" if stop.library_status == "approved"
+      raise ApplicationService::Error, "#{stop.code} is already in the Stop Library, so there is nothing to submit" if stop.library_status == "approved"
 
       if user.can?(:library) then stop.update!(library_status: "approved", requested_by: user, requested_at: Time.current)
       else stop.update!(library_status: "pending", requested_by: user, requested_at: Time.current)
@@ -14,7 +14,7 @@ module Stops
     end
 
     def review(stop, status)
-      raise ApplicationService::Error, "Answer Approve or Keep for School" unless %w[approved school].include?(status)
+      raise ApplicationService::Error.new("Answer Approve or Keep for School", field: :status) unless %w[approved school].include?(status)
       raise ApplicationService::Error, "#{stop.code} is not waiting for approval" unless stop.library_status == "pending"
 
       stop.update!(library_status: status)

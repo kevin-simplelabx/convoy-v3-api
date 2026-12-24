@@ -26,7 +26,7 @@ module ConvoyApp
       target = Target.call(mobile:, email:)
       account = AppIdentity.find_by(kind: target.kind, value: target.value)&.app_account
       if account&.profile_complete?
-        raise ApplicationService::Error.new("There is already an account with #{target.display}.", code: "account_exists")
+        raise ApplicationService::Error.new("There is already an account with #{target.display}. Log in instead", code: "account_exists", field: target.kind)
       end
 
       target

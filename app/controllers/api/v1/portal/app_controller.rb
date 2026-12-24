@@ -31,7 +31,7 @@ module Api
         def require_client_user!
           return if current_client_user
 
-          raise ApplicationService::Error.new("Pick an organisation first", code: "pick_account")
+          raise ApplicationService::Error.new("Pick an organisation first. You belong to more than one, so choose which one to use", code: "pick_account")
         end
 
         def in_client_company(&)

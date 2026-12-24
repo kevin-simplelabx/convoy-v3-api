@@ -48,7 +48,7 @@ module ConvoyApp
         elsif prepaid
           "Cancelled straight away; what you paid for it is refunded in full."
         else
-          "Cancelled straight away. #{tc}#{' and your approver' if booking.approval} are told."
+          "Cancelled straight away. #{tc}#{' and your approver' if booking.approval && !Bookings.added?(account, booking)} are told."
         end
         { fee:, fee_text: "#{::Cancellations.money(fee)}#{' incl. GST' if gst.on?}", confirmed: confirmed.any?, note:,
           policy_text: policy.text(gst: gst.on?), policy_copied: policy.copied,
@@ -67,7 +67,7 @@ module ConvoyApp
 
       # -> { cancelled: [trip ids], requested: request or nil }
       def call
-        raise Error, "Pick a reason" unless BookingCancellation::REASONS.include?(@reason)
+        raise Error.new("Pick a reason for cancelling", field: :reason, code: "not_in_list") unless BookingCancellation::REASONS.include?(@reason)
 
         runs = Runs.load([ @booking ], now: @now)
         scope = self.class.scopes(@booking, runs, now: @now).find { it.key == @key } or

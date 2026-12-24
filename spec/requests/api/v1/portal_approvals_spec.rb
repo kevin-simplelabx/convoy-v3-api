@@ -80,7 +80,7 @@ RSpec.describe "Client Portal approvals" do
     flow!([ { who: [ "site" ] } ])
     b = submit
     decide(f[:tan], b[:id], :decline, " ")
-    expect(json.dig(:error, :message)).to eq("Say why it is declined, the person who booked sees it")
+    expect(json.dig(:error, :message)).to eq("Say why you are declining. The person who booked will see your reason")
     decide(f[:tan], b[:id], :decline, "Use the shuttle")
     expect(json[:data]).to include(status: "declined", estimate_amount: "0.0")
     expect(json.dig(:data, :trips, 0, :rejection)).to include(by: "Tan", by_client: true, reason: "Use the shuttle")

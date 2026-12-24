@@ -9,7 +9,7 @@ module ConvoyApp
       end
 
       def call
-        raise Error, "This request was already answered" unless @member.requested?
+        raise Error.new("This request was already answered", code: "already_answered") unless @member.requested?
 
         @approve ? approve : @member.update!(status: :declined)
         @member
@@ -19,12 +19,12 @@ module ConvoyApp
 
       def approve
         unless HouseholdMember::RELATIONSHIPS.include?(@relationship)
-          raise Error.new("Choose how #{@member.first_name} is related", details: { relationship: [ "can't be blank" ] })
+          raise Error.new("Choose how #{@member.first_name} is related", field_code: "required", field: :relationship, details: { relationship: [ "can't be blank" ] })
         end
 
         @member.update!(status: :active, relationship: @relationship, joined_at: Time.current)
       rescue ActiveRecord::RecordNotUnique
-        raise Error, "#{@member.first_name} joined another Family in the meantime"
+        raise Error.new("#{@member.first_name} joined another Family in the meantime", code: "already_in_family")
       end
     end
   end

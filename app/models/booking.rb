@@ -7,6 +7,7 @@
 # Database name: primary
 #
 #  id                        :bigint           not null, primary key
+#  code                      :string           not null
 #  coordinator_email         :string
 #  coordinator_name          :string           not null
 #  coordinator_org           :string
@@ -15,6 +16,8 @@
 #  created_by_name           :string
 #  estimate_amount           :decimal(12, 2)   default(0.0), not null
 #  follow_up_on              :date
+#  link_failed_attempts      :integer          default(0), not null
+#  link_locked_until         :timestamptz
 #  lock_version              :integer          default(0), not null
 #  notes                     :text
 #  number                    :string           not null
@@ -30,6 +33,7 @@
 #  submit_token              :string
 #  terms_accepted_at         :datetime
 #  title                     :string
+#  view_code                 :string           not null
 #  created_at                :datetime         not null
 #  updated_at                :datetime         not null
 #  booked_via_client_user_id :bigint
@@ -50,6 +54,7 @@
 #  index_bookings_on_client_end_customer_id       (client_end_customer_id)
 #  index_bookings_on_client_id                    (client_id)
 #  index_bookings_on_client_site_id               (client_site_id)
+#  index_bookings_on_code                         (code) UNIQUE
 #  index_bookings_on_company_id                   (company_id)
 #  index_bookings_on_company_id_and_created_at    (company_id,created_at)
 #  index_bookings_on_company_id_and_follow_up_on  (company_id,follow_up_on) WHERE (follow_up_on IS NOT NULL)
@@ -59,6 +64,7 @@
 #  index_bookings_on_created_by_client_user_id    (created_by_client_user_id)
 #  index_bookings_on_created_by_id                (created_by_id)
 #  index_bookings_on_submit_token                 (submit_token) UNIQUE WHERE (submit_token IS NOT NULL)
+#  index_bookings_on_view_code                    (view_code) UNIQUE
 #
 # Foreign Keys
 #
@@ -75,7 +81,8 @@
 #
 class Booking < ApplicationRecord
   include TenantScoped
-  audited
+  # The booking link's wrong-answer count and lock (V8-B2) are not changes to the booking.
+  audited except: %i[link_failed_attempts link_locked_until]
 
   MAX_DAYS = 10
   MAX_SPAN_DAYS = 10
@@ -98,7 +105,8 @@ class Booking < ApplicationRecord
   actor_stamp :created, app_account: true
   has_many :days, -> { order(:date) }, class_name: "BookingDay", dependent: :destroy, inverse_of: :booking
   has_many :trips, -> { order(:id) }, class_name: "BookingTrip", dependent: :destroy, inverse_of: :booking
-  has_many :attachments, class_name: "BookingAttachment", dependent: :destroy, inverse_of: :booking
+  has_attachments :attachments, profile: :document, limit: MAX_ATTACHMENTS,
+                                limit_message: "A booking takes up to #{MAX_ATTACHMENTS} files. Remove one, then add this file"
   # Cancellation log (requests and cancellations done) and the policy copied when it was submitted (V3 F1).
   has_many :cancellations, -> { order(:requested_at, :id) }, class_name: "BookingCancellation", dependent: :destroy, inverse_of: :booking
   has_one :cancellation_policy, dependent: :destroy
@@ -110,6 +118,8 @@ class Booking < ApplicationRecord
   has_many :invoices, -> { order(:created_at, :id) }, class_name: "ClientInvoice", dependent: :restrict_with_error, inverse_of: :booking
   # Payment follow-ups (V3 F4), oldest first; follow_up_on = the latest one's "follow up again on" date.
   has_many :follow_ups, -> { order(:created_at, :id) }, class_name: "BookingFollowUp", dependent: :delete_all, inverse_of: :booking
+  # Convoy App accounts that added the booking by its Booking ID (V8-B3).
+  has_many :app_links, class_name: "AppBookingLink", dependent: :delete_all, inverse_of: :booking
 
   enum :source, { console: "console", portal: "portal", app: "app", public: "public" }, prefix: :from, validate: true
   # client: billed to the client (invoiced after the trip); self: paid in the Convoy App when sent (Personal, Pay Myself).
@@ -118,6 +128,10 @@ class Booking < ApplicationRecord
   normalizes :coordinator_phone, with: PhoneNormalizer::FREE
   normalizes :title, with: ->(v) { v.to_s.squish.presence }
   normalizes :receipt_uen, with: ->(v) { Uen.normalize(v) }
+
+  # Booking ID and view-only ID (V8-B1), given on create from every source; never changed.
+  before_validation :assign_codes, on: :create
+  attr_readonly :code, :view_code
 
   validates :client, presence: { message: :required }, unless: :from_public?
   validate :client_managed, if: -> { client && will_save_change_to_client_id? }
@@ -129,18 +143,18 @@ class Booking < ApplicationRecord
   validates :payment_timing, inclusion: { in: BookingPayments::TIMINGS.keys }, allow_nil: true
 
   # When They Pay of a booking in SQL (needs bookings joined to clients): its copy, else the client's setting now.
-  TIMING_SQL = "COALESCE(bookings.payment_timing, clients.payment_timing, " \
-               "CASE WHEN clients.kind = 'individual' THEN 'before' ELSE 'month' END)"
+  TIMING_SQL = "COALESCE(bookings.payment_timing, clients.payment_timing, 'month')"
 
   # Tab of each booking, from its trips (same rules as #tab):
   # cancelled — every trip cancelled or declined, at least one cancelled (V3 F1); pending — a trip waits (for us or the
   # client) or a cancellation request waits; rejected — no trip approved; completed — every approved trip's date has
-  # passed; approved — otherwise.
+  # passed and every run of them was completed by the driver or the office (V8-A2); approved — otherwise (dates passed
+  # with a run not completed: Trip Not Completed).
   TAB_SQL = <<~SQL.squish.freeze
     CASE WHEN s.live = 0 AND s.cancelled > 0 THEN 'cancelled'
          WHEN s.waiting OR EXISTS (SELECT 1 FROM booking_cancellations c WHERE c.booking_id = bookings.id AND c.status = 'open') THEN 'pending'
          WHEN s.approved = 0 THEN 'rejected'
-         WHEN s.last_approved < :today THEN 'completed' ELSE 'approved' END
+         WHEN s.last_approved < :today AND NOT #{RunStatus::BOOKING_RUN_OPEN_SQL} THEN 'completed' ELSE 'approved' END
   SQL
   STATS_SQL = <<~SQL.squish.freeze
     JOIN (SELECT bt.booking_id, BOOL_OR(bt.status IN ('pending', 'awaiting_ack', 'awaiting_client')) AS waiting,
@@ -159,10 +173,13 @@ class Booking < ApplicationRecord
     term = q.to_s.strip
     # A number typed with spaces or "+" matches the stored E.164 by its digits.
     digits = term.match?(/\A\+?[\d\s-]+\z/) ? term.delete("^0-9") : ""
+    # A Booking ID or view-only ID (or its pasted link) the caller reads out (V8-B1): exact match.
+    code = BookingCodes.valid?(term) ? BookingCodes.normalize(term) : nil
     left_joins(:client).where(
       "bookings.number ILIKE :q OR bookings.coordinator_name ILIKE :q OR bookings.coordinator_email ILIKE :q " \
-      "OR bookings.coordinator_phone ILIKE :q OR bookings.coordinator_org ILIKE :q OR clients.name ILIKE :q#{' OR bookings.coordinator_phone LIKE :digits' if digits.length >= 3}",
-      q: "%#{sanitize_sql_like(term)}%", digits: "%#{digits}%"
+      "OR bookings.coordinator_phone ILIKE :q OR bookings.coordinator_org ILIKE :q OR clients.name ILIKE :q#{' OR bookings.coordinator_phone LIKE :digits' if digits.length >= 3}" \
+      "#{' OR bookings.code = :code OR bookings.view_code = :code' if code}",
+      q: "%#{sanitize_sql_like(term)}%", digits: "%#{digits}%", code:
     )
   }
 
@@ -208,7 +225,15 @@ class Booking < ApplicationRecord
     approved = trips.select(&:approved?)
     return "rejected" if approved.empty?
 
-    approved.map { |t| t.day.date }.max < today ? "completed" : "approved"
+    approved.map { |t| t.day.date }.max < today && !run_not_completed? ? "completed" : "approved"
+  end
+
+  # A run of an approved trip was not completed by the driver or the office (V8-A2: not by the clock).
+  def run_not_completed? = Booking.where(id:).where(RunStatus::BOOKING_RUN_OPEN_SQL).exists?
+
+  # Every approved trip's date has passed but a run was not completed: "Trip Not Completed" (tab approved).
+  def trip_not_completed?(today = Date.current)
+    tab(today) == "approved" && trips.select(&:approved?).map { |t| t.day.date }.max < today
   end
 
   # Who the booking is for, in lists and alerts: the client, else who filled in the public form.
@@ -218,7 +243,7 @@ class Booking < ApplicationRecord
   def cancellation_requested? = cancellations.any?(&:open?)
 
   # Status shown on the booking: Cancelled, a cancellation request waiting, a waiting trip, else Unassigned / Assigned
-  # (approved trips, from Bookings::Assignment), Completed or Rejected.
+  # (approved trips, from Bookings::Assignment), Completed, Trip Not Completed (V8-A2) or Rejected.
   def status_label(today = Date.current)
     statuses = trips.map(&:status)
     return "Cancelled" if tab(today) == "cancelled"
@@ -230,14 +255,17 @@ class Booking < ApplicationRecord
     case tab(today)
     when "rejected" then "Declined"
     when "completed" then "Completed"
-    else trips.select(&:approved?).any?(&:unassigned) ? "Unassigned" : "Assigned"
+    else
+      return "Trip Not Completed" if trip_not_completed?(today)
+
+      trips.select(&:approved?).any?(&:unassigned) ? "Unassigned" : "Assigned"
     end
   end
 
   # When They Pay and the Payment Terms copied when it was made (V3 F2); older bookings use the client's setting now.
   def payment_copied? = payment_timing.present?
   # Both nil while there is no client (a public request): nothing is billed until one is picked.
-  def payment_timing_now = payment_timing.presence || client&.payment_timing_now
+  def payment_timing_now = payment_timing.presence || client&.payment_timing
   def payment_terms_now = payment_copied? ? payment_terms_days.to_i : client&.terms_days
   # Pay before the trip on an invoice (not paid in the Convoy App).
   def pay_before? = paid_by_client? && payment_timing_now == "before"
@@ -251,10 +279,19 @@ class Booking < ApplicationRecord
     "#{company.code.upcase}#{yy}#{CompanySequence.next!("booking_#{yy}").to_s.rjust(6, '0')}"
   end
 
+  # The booking link (V8-B1): the booker's (change / cancel) and the passengers' (view only).
+  def booking_url = BookingCodes.booking_url(code)
+  def view_url = BookingCodes.view_url(view_code)
+
   private
+
+  def assign_codes
+    self.code ||= BookingCodes.generate
+    self.view_code ||= BookingCodes.generate(except: code)
+  end
 
   # V7-R2: an End Customer that is not a Managed Client can't be the booking's client.
   def client_managed
-    errors.add(:client, "#{client.name} is not in Managed Clients. Add it as a client first") unless client.managed?
+    errors.add(:client, "#{client.name} is not in Managed Clients. Add it as a client first, then pick it here") unless client.managed?
   end
 end

@@ -20,14 +20,15 @@ module Bookings
     def call
       # A public request: the trip and its invoice need a client (V7-R8c).
       raise Error.new("Pick or add the client of this booking first (Edit Booking)", code: "client_required") if @booking.client_id.nil?
-      raise Error, "Enter the trip value" if !@value.positive? || (@trip.two_way? && !@return_value.positive?)
+      raise Error.new("Enter the trip value, more than 0", field_code: "required", field: :trip_value) unless @value.positive?
+      raise Error.new("Enter the value of the return trip, more than 0", field_code: "required", field: :return_trip_value) if @trip.two_way? && !@return_value.positive?
 
       BookingTrip.transaction do
         # Under the booking's row lock (as the app's Cancel): a trip the client cancelled meanwhile is not approved.
         @booking = Booking.lock.find(@trip.booking_id)
         @trip.reload
-        raise Error, "This trip is #{@trip.status_label.downcase} already" unless @trip.pending? || @trip.awaiting_ack?
-        raise Error, "Say how the client agreed to the changes" if @trip.awaiting_ack? && !BookingTrip::APPROVAL_HOW.include?(@how)
+        raise Error, "This trip is #{@trip.status_label.downcase} already. Reload the booking" unless @trip.pending? || @trip.awaiting_ack?
+        raise Error.new("Pick how the client agreed to the changes: Phone, Email, WhatsApp or In person", field_code: "required", field: :how) if @trip.awaiting_ack? && !BookingTrip::APPROVAL_HOW.include?(@how)
 
         result = Trips::Save.call(trip: Trip.new, attributes: trip_attributes, return_attributes:, user: @user)
         @trip.approve
@@ -47,13 +48,15 @@ module Bookings
     def price = @trip.two_way? ? (@trip.estimate_amount / 2).round(2) : @trip.estimate_amount - mg_fee
     def org = @booking.coordinator_org.presence || @booking.client.name
     def finish(minute) = (minute + 60) % 1440
+    # V8-C2: the end is an hour after the start until the office sets it (Ad Hoc / Charter only).
+    def end_source = KINDS.fetch(@trip.kind) == "ad_hoc" ? "guess" : nil
 
     def trip_attributes
       out = @trip.out_points
       {
         kind: KINDS.fetch(@trip.kind), title:, label: @trip.label, client_id: @booking.client_id, client_site_id: @booking.client_site_id,
         client_end_customer_id: @booking.client_end_customer_id, service_for: @booking.service_for, starts_on: @trip.date, days: [],
-        start_time: @trip.start_time, end_time: finish(@trip.start_time), hours: @trip.hours, pax: @trip.pax,
+        start_time: @trip.start_time, end_time: finish(@trip.start_time), end_source: end_source, hours: @trip.hours, pax: @trip.pax,
         luggage_on: @trip.luggage_on, luggage_cabin: @trip.luggage_cabin, luggage_medium: @trip.luggage_medium,
         luggage_large: @trip.luggage_large, luggage_extra_large: @trip.luggage_extra_large, luggage_oversized: @trip.luggage_oversized,
         requestor_name: @booking.coordinator_name, requestor_email: @booking.coordinator_email, requestor_phone: @booking.coordinator_phone,
@@ -77,7 +80,7 @@ module Bookings
     def return_attributes
       return nil unless @trip.two_way?
 
-      { start_time: @trip.return_time, end_time: finish(@trip.return_time), stops_attributes: stops(@trip.back_points),
+      { start_time: @trip.return_time, end_time: finish(@trip.return_time), end_source:, stops_attributes: stops(@trip.back_points),
         standby_attributes: standby(@trip.standby("back")), trip_value: @return_value, price:, booking_trip_id: @trip.id }.compact
     end
 
@@ -99,12 +102,15 @@ module Bookings
 
     def stops(points)
       points.each_with_index.map do |p, i|
-        { direction: 1, position: i, name: p.name, address: p.address, lat: p.lat, lng: p.lng, use: p.use, driver_note: p.note, vias: p.vias }
+        # V8-C1: the exact spot and the place picked as they are (never looked up again); the booking's note is the
+        # driver's, so the stop is split (riders do not see it).
+        { direction: 1, position: i, name: p.name, use: p.use, driver_note: p.note, notes_split: p.note.present?, vias: p.vias,
+          **p.place_where.symbolize_keys }
       end
     end
 
     def standby(s)
-      s && { same: s.same, location: s.location, minutes: s.minutes, lat: s.lat, lng: s.lng, note: s.note }
+      s && { same: s.same, location: s.location, minutes: s.minutes, note: s.note, **s.place_where.symbolize_keys }
     end
   end
 end

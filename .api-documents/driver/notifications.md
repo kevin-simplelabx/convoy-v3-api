@@ -73,7 +73,8 @@ Tap a line — every tap marks it read (§ 2) first:
 - Optional: show `open: false` lines dimmed.
 - Lines come for trips **today and tomorrow** that have not started: a trip given to the driver, moved (new time or bus),
   cancelled or back on by the office, given to another driver (a replacement), or no longer planned. Changes further
-  ahead show as New on the trip card.
+  ahead show as New on the trip card. A cancelled trip the office moves or re-times gives no line until it is restored
+  (V8-A3); the driver it has then gets `trip.restored`.
 - **New recurring trip** (V7-L1): a driver who gets a recurring trip (2 or more dates at once, none held before) gets **one**
   `run_assigned` line and push for the whole series instead of one per date, also when it starts after tomorrow:
   title `New recurring trip`, body `Hotel Staff Transport. First trip Mon 28/12/2026, 06:15. Every weekday | no end date.`
@@ -148,7 +149,7 @@ Call it after sign-in and whenever Firebase gives a new token (`onTokenRefresh`)
 
 | Lines | Android | iOS (`aps.sound`) |
 | --- | --- | --- |
-| `run_assigned`, `run_changed`, `time_changed`, `run_cancelled`, `run_removed`, and `notice` lines of an Acknowledge notice (`notice.kind = ack`) | `channel_id` **`trip_alerts`**, `sound` `alert_new_trip` | `alert_new_trip.caf` |
+| `run_assigned`, `run_changed`, `time_changed`, `trip.cancelled`, `trip.restored`, `run_removed`, and `notice` lines of an Acknowledge notice (`notice.kind = ack`) | `channel_id` **`trip_alerts`**, `sound` `alert_new_trip` | `alert_new_trip.caf` |
 | every other kind (`run_unassigned`, `vehicle_switch`, `vehicle_assigned`, Open notices, `connection_request`, `welcome`) | `sound` `default` (no channel: the default one) | `default` |
 
 The app creates the Android channel `trip_alerts` with `res/raw/alert_new_trip` ("New trip or notice", two-note bell) and
@@ -167,7 +168,8 @@ ships `alert_new_trip.caf` in the iOS bundle; a missing channel or file falls ba
 | `id` | the bell line (`GET /driver/notifications` → `data[].id`) |
 | `kind` | as § 6 |
 | `company_id`, `membership` | the company of the line; `membership` is the key for Switch Company ([auth § 4.1](auth.md#91-switch-company-patch-driversession)) |
-| `run_id`, `run_date` | run lines (`run_*` kinds) |
+| `run_id`, `run_date` | run lines (`run_*`, `time_changed`, `trip.*` kinds) |
+| `trip_id`, `at`, `by` | `trip.cancelled` / `trip.restored` (V8-A3): `trip_id` = the run id (same as `run_id`), `at` = when the office cancelled / restored it (ISO 8601), `by` = the office user's name, `Client` when the client cancelled, left out when unknown. Never the reason or a fee |
 | `notice_id` | `notice` lines |
 | `vehicle_id` | `vehicle_switch` and `vehicle_assigned` lines |
 
@@ -184,7 +186,7 @@ not, as the app prefers.
 
 | Field | Values |
 | --- | --- |
-| `kind` | `run_assigned`, `run_changed` ("Trip changed"; "Trip back on"; "Bus change" = the office sent a Bus Change Notice about a run further ahead (V4-E1), `vehicle` = the new bus; several changes sent together are one line, title "2 bus changes", `body` one change per line (at most 5, then "and N more"), `run` = the earliest; "Passenger change" = a parent set today's afternoon Bus Not Required after their child asked, School Bus), `time_changed` (V5-A2: the office moved one run for its date only, any date in the horizon; title "Time changed: Thu 24 Dec", body "<trip> now starts at 12:15 instead of 13:00." + " Why: <note>" when the office had saved one; `run` opens Trip Details), `run_unassigned`, `run_cancelled`, `run_removed`, `vehicle_switch` (older lines), `vehicle_assigned`, `notice`, `connection_request`, `welcome` |
+| `kind` | `run_assigned`, `run_changed` ("Trip changed"; "Bus change" = the office sent a Bus Change Notice about a run further ahead (V4-E1), `vehicle` = the new bus; several changes sent together are one line, title "2 bus changes", `body` one change per line (at most 5, then "and N more"), `run` = the earliest; "Passenger change" = a parent set today's afternoon Bus Not Required after their child asked, School Bus), `time_changed` (V5-A2: the office moved one run for its date only, any date in the horizon; title "Time changed: Thu 24 Dec", body "<trip> now starts at 12:15 instead of 13:00." + " Why: <note>" when the office had saved one; `run` opens Trip Details), `run_unassigned`, `trip.cancelled` (V8-A3, was `run_cancelled`: "Trip cancelled", "<trip> today, 08:30 was cancelled."), `trip.restored` (V8-A3, was `run_changed` "Trip back on": "<trip> today, 08:30 is back on."), `run_removed`, `vehicle_switch` (older lines), `vehicle_assigned`, `notice`, `connection_request`, `welcome` |
 | `request.state` | `pending`, `accepted`, `declined`, `expired` |
 | `notice.kind` | `ack` (Acknowledge), `view` (Open) |
 

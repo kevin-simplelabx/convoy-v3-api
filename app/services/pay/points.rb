@@ -43,7 +43,7 @@ module Pay
       DriverPointLot.transaction do
         live = DriverPointLot.where(driver: @driver).live(@today).where("remaining > 0").order(:expires_on, :id).lock.to_a
         have = live.sum(&:remaining)
-        raise ApplicationService::Error, "#{@driver.name} has only #{have} points" if points > have
+        raise ApplicationService::Error.new("#{@driver.name} has only #{have} points, so #{points} cannot be deducted. Enter #{have} or fewer", field: :points) if points > have
 
         deduction = DriverPointDeduction.create!(company_id: @driver.company_id, driver: @driver, points:, reason:, deducted_on: @today,
                                                  deducted_by: user, audit_comment: "Deducted #{points} points: #{reason}")

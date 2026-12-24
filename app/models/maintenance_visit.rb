@@ -60,7 +60,8 @@ class MaintenanceVisit < ApplicationRecord
   belongs_to :workshop, optional: true
   belongs_to :completed_by, class_name: "User", optional: true
   belongs_to :created_by, class_name: "User", optional: true
-  has_many :lines, -> { order(:position, :id) }, class_name: "MaintenanceLine", dependent: :destroy, inverse_of: :visit
+  has_many :lines, -> { order(:position, :id) }, class_name: "MaintenanceLine", dependent: :destroy, inverse_of: :visit,
+                   index_errors: :nested_attributes_order
   has_many :invoices, class_name: "MaintenanceInvoice", dependent: :destroy, inverse_of: :visit
 
   enum :kind, KINDS.keys.index_by(&:itself), validate: true
@@ -72,10 +73,10 @@ class MaintenanceVisit < ApplicationRecord
   before_save :mark_driver_told
 
   validates :date, :start_time, :end_time, presence: true
-  validates :end_time, comparison: { greater_than: :start_time, message: "must be after the start" }, if: -> { start_time && end_time }
-  validates :workshop, presence: { message: "must be picked" }
+  validates :end_time, comparison: { greater_than: :start_time, message: "The end time must be after the start time. Pick a later end time" }, if: -> { start_time && end_time }
+  validates :workshop, presence: { message: "Pick the workshop, or type a new one" }
   validates :gst_rate, numericality: { in: 0..100 }
-  validate { errors.add(:vehicle, "must be one of your own buses") if vehicle && !vehicle.own? }
+  validate { errors.add(:vehicle, "#{vehicle.plate} is an operator's bus. Workshop visits are for your own buses only") if vehicle && !vehicle.own? }
   validate :record_complete, if: :completed?
 
   scope :between, ->(from, to) { where(date: from..to) }
@@ -99,11 +100,11 @@ class MaintenanceVisit < ApplicationRecord
 
   def record_complete
     kept = lines.reject(&:marked_for_destruction?)
-    errors.add(:odometer, "must be entered") unless odometer.to_i.positive?
-    errors.add(:base, "Add the line items from the invoice") if kept.empty?
-    errors.add(:base, "Every line item needs a description") if kept.any? { |l| l.description.blank? && !l.tyre? }
+    errors.add(:odometer, :required, message: "Enter the odometer reading to record the work") unless odometer.to_i.positive?
+    errors.add(:lines, :required, message: "Add the line items from the invoice") if kept.empty?
+    errors.add(:lines, "Give every line item a description") if kept.any? { |l| l.description.blank? && !l.tyre? }
     positions = vehicle&.tyre_positions || []
-    errors.add(:base, "Pick the position of each tyre") if kept.any? { |l| l.tyre? && positions.exclude?(l.tyre_position) }
+    errors.add(:lines, "Pick the position of each tyre") if kept.any? { |l| l.tyre? && positions.exclude?(l.tyre_position) }
   end
 
   # The driver is told (recorded) when the visit is new or its driver, date, time or workshop changes.

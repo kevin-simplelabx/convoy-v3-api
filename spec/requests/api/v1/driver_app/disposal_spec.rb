@@ -54,7 +54,7 @@ RSpec.describe "Driver app disposal" do
     travel_to Time.zone.local(2026, 11, 3, 12, 0)
     act(token, occ, :disposal_run_start, from_road: "Bayfront Avenue")
     act(token, occ, :disposal_run_start)
-    expect(json.dig(:error, :message)).to eq("A run is on: end it first")
+    expect(json.dig(:error, :message)).to eq("A run is still on. End it before you start another")
     travel_to Time.zone.local(2026, 11, 3, 12, 25)
     act(token, occ, :disposal_run_end, to_road: "Nicoll Highway", pax: 18)
     expect(record[:runs].map { it.except(:id).merge(started_at: time(it[:started_at]), ended_at: time(it[:ended_at])) }).to eq([
@@ -63,7 +63,7 @@ RSpec.describe "Driver app disposal" do
     ])
 
     travel_to Time.zone.local(2026, 11, 3, 15, 20)
-    expect(act(token, occ, :disposal_extend, minutes: 45, signed_by: "Alex Hwang", operations_told: true).dig(:error, :message)).to eq("Extend in steps of 30 minutes")
+    expect(act(token, occ, :disposal_extend, minutes: 45, signed_by: "Alex Hwang", operations_told: true).dig(:error, :message)).to eq("Extend in steps of 30 minutes (0, 30, 60 and so on)")
     expect(act(token, occ, :disposal_extend, minutes: 30, signed_by: "Alex Hwang").dig(:error, :code)).to eq("tell_operations")
     expect(act(token, occ, :disposal_extend, minutes: 30, operations_told: true).dig(:error, :details, :signed_by)).to eq([ "can't be blank" ])
     act(token, occ, :disposal_extend, multipart: true, minutes: 30, signed_by: "Alex Hwang", operations_told: true, signature: fixture_file_upload("photo.png", "image/png"))

@@ -18,7 +18,7 @@ module FleetPlan
       end
 
       def call
-        raise Error, "Choose Keep My Plan, Take Live, Add to Draft or Noted" unless DECISIONS.include?(@decision)
+        raise Error.new("Choose Keep My Plan, Take Live, Add to Draft or Noted", field: :decision) unless DECISIONS.include?(@decision)
 
         FleetPlanDraft.transaction do
           Drafts.lock!(@draft, @lock_version)
@@ -34,7 +34,7 @@ module FleetPlan
 
       private
 
-      def not_listed! = raise(Error.new("This change is not in the list any more", code: "not_listed"))
+      def not_listed! = raise(Error.new("This change is not in the list any more. Reload the review", code: "not_listed"))
 
       def decide_moved(change)
         not_listed! unless change

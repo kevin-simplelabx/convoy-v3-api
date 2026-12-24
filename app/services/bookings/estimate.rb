@@ -3,12 +3,16 @@
 # Disposal = hourly rate x hours (+ km after the free km on an Hourly + Distance card).
 # Distance and extra stops: each one-way leg; a Two Way whose way back strays more than 200 m from the way there is
 # priced as two one-way trips (each way its own km and stops). Meet and Greet once per airport arrival.
-# km come from the front end's road route (distance_km, return_distance_km); without them no distance is charged.
+# km come from the front end's road route (distance_km, return_distance_km); without them no distance is charged and
+# distance_unknown is true (V8-B5: the screens show "plus distance" after the price).
 module Bookings
   class Estimate < ApplicationService
     TWO_WAY_METRES = 200
+    DISTANCE_NOTE = "plus distance".freeze
     # without_rate: how many vehicles have no rate (priced 0); unpriced: their vehicle type names.
-    Result = Data.define(:amount, :lines, :without_rate, :card, :unpriced)
+    Result = Data.define(:amount, :lines, :without_rate, :card, :unpriced, :distance_unknown) do
+      def distance_note = (DISTANCE_NOTE if distance_unknown)
+    end
 
     def initialize(client:, trip:, date:, pricer: nil)
       @client = client
@@ -19,7 +23,7 @@ module Bookings
 
     def call
       pricer = @pricer || pricer_for(@client)
-      return Result.new(0.to_d, [], @trip.vehicles_count, nil, @trip.vehicles.map { it.vehicle_type.name }.uniq) if pricer.nil?
+      return Result.new(0.to_d, [], @trip.vehicles_count, nil, @trip.vehicles.map { it.vehicle_type.name }.uniq, false) if pricer.nil?
 
       @p = pricer
       lines = []
@@ -40,7 +44,13 @@ module Bookings
       if @trip.arrival_with_meet_and_greet? && (fee = @p.meet_and_greet_fee).positive?
         lines << { kind: "meet_and_greet", text: "Meet and Greet", amount: fee.round(2).to_s, lines: [ { text: "Once per trip", amount: fee.round(2).to_s } ] }
       end
-      Result.new(lines.sum { |l| l[:amount].to_d }.round(2), lines, without, @p.card, unpriced)
+      Result.new(lines.sum { |l| l[:amount].to_d }.round(2), lines, without, @p.card, unpriced, distance_unknown?)
+    end
+
+    # A price as the customer pays it, for the screens that quote before GST: "87.20" when the company charges GST on
+    # top (Finance Settings), else nil (nothing to add).
+    def self.with_gst(amount, gst = Cancellations::Gst.current)
+      format("%.2f", Cancellations.incl(amount, gst)) if gst.added?
     end
 
     def self.pricer_for(client)
@@ -51,6 +61,15 @@ module Bookings
     private
 
     def pricer_for(client) = self.class.pricer_for(client)
+
+    # The card charges by distance but a way has no km yet (a Two Way that is priced as two one-way trips needs both).
+    def distance_unknown?
+      card = @p.card
+      return card.disposal_hourly_distance? && @trip.distance_km.blank? if @trip.disposal?
+      return false unless card.distance_pricing?
+
+      @trip.distance_km.blank? || (separate_return? && @trip.return_distance_km.blank?)
+    end
 
     def vehicle_legs(type)
       legs = base_legs(type)

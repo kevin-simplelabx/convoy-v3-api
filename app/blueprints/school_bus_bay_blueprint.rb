@@ -4,7 +4,7 @@ class SchoolBusBayBlueprint < Blueprinter::Base
   fields :school_id, :name, :street_view_url, :where_to_wait, :updated_at
 
   field(:placeholder) { |b| SchoolBusBay.placeholder(b.school) }
-  field(:photos) { |b| b.photos.map { |p| { id: p.id, position: p.position }.merge(p.decorate.file_info(:photo, versions: [ :thumb ])) } }
+  field(:photos) { |b| b.photos.map { |p| { id: p.id, position: p.position }.merge(p.decorate.photo_info) } }
   field(:max_photos) { SchoolBusBay::MAX_PHOTOS }
   field(:can_add_photo) { |b| b.photos.size < SchoolBusBay::MAX_PHOTOS }
   field(:set, &:set?)

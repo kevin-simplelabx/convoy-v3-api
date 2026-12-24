@@ -103,7 +103,7 @@ RSpec.describe "Replacements" do
     occ = run_id(id, "2026-11-04")
     replace(occurrence_id: occ, kind: "hand", vehicle_id: f[:b].id, handover_stop: "Clementi", handover_time: "09:30",
             pay_split: "split", original_share: 60)
-    expect(json.dig(:error, :message)).to eq("The handover time must be during the trip, 08:00 to 09:00")
+    expect(json.dig(:error, :message)).to eq("The handover time must be during the trip, 08:00 to 09:00. Pick a time in between")
 
     replace(occurrence_id: occ, kind: "hand", vehicle_id: f[:b].id, handover_stop: "Clementi", handover_time: "08:20",
             pay_split: "split", original_share: 60)

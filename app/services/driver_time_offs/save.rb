@@ -28,12 +28,12 @@ module DriverTimeOffs
 
     def check_files!
       big = @files.find { it.size > MAX_BYTES }
-      raise Error.new("#{big.original_filename} is over 5 MB", code: "file_too_big") if big
+      raise Error.new("#{big.original_filename} is over 5 MB. Choose a smaller file", code: "file_too_big", field: :files) if big
 
       kept = @time_off.new_record? ? 0 : @time_off.files.where.not(id: @remove_ids).count
       return if kept + @files.size <= DriverTimeOff::MAX_FILES
 
-      raise Error.new("Up to #{DriverTimeOff::MAX_FILES} files per time off", code: "too_many_files")
+      raise Error.new("A time off keeps up to #{DriverTimeOff::MAX_FILES} files. Remove one before adding another", code: "too_many_files", field: :files)
     end
   end
 end

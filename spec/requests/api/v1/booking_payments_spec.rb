@@ -43,25 +43,29 @@ RSpec.describe "Booking payments" do
   it "keeps When They Pay in Billing Details and the Managed Clients card; each new booking takes a copy" do
     sign_in_as(staff)
     get api_v1_finance_billing_path(f[:google].id)
-    expect(json.dig(:data, :payment)).to eq(timing: "month", timing_label: "After the trip, monthly", set: false, terms_days: 30, text: "After the trip, monthly, 30 days")
+    expect(json.dig(:data, :payment)).to eq(timing: "month", timing_label: "After the trip, monthly", terms_days: 30, text: "After the trip, monthly, 30 days",
+                                          pay_day: nil, pay_day_text: nil)
     expect(json.dig(:data, :payment_timings).pluck(:value)).to eq(%w[month booking before])
 
     patch api_v1_finance_billing_path(f[:google].id), params: { billing: { payment_timing: "weekly" } }, as: :json
     expect(response).to have_http_status(:unprocessable_content)
     patch api_v1_finance_billing_path(f[:google].id), params: { billing: { payment_timing: "before", payment_terms_days: 14 } }, as: :json
-    expect(json.dig(:data, :payment)).to include(timing: "before", set: true,
+    expect(json.dig(:data, :payment)).to include(timing: "before",
                                                  text: "Before the trip: due 7 days after the invoice, no later than 3 days before the first trip")
     get api_v1_client_path(f[:google])
     expect(json.dig(:data, :payment)).to include(timing: "before", terms_days: 14)
 
     person = within_tenant(company) { create(:client, kind: "individual", name: "Tan Wei Ming", phone: "+65 9123 4567") }
     get api_v1_client_path(person)
-    expect(json.dig(:data, :payment)).to include(timing: "before", set: false, terms_days: 0)
+    expect(json.dig(:data, :payment)).to include(timing: "before", terms_days: 0)
 
     booking = book(f[:google], "2026-11-20")
     expect(booking).to have_attributes(payment_timing: "before", payment_terms_days: 14)
-    patch api_v1_finance_billing_path(f[:google].id), params: { billing: { payment_timing: "" } }, as: :json
-    expect(json.dig(:data, :payment)).to include(timing: "month", set: false)
+    patch api_v1_finance_billing_path(f[:google].id), params: { billing: { payment_timing: "" } }, as: :json # no "Default" choice any more
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(json.dig(:error, :fields, 0, :field)).to eq("payment_timing")
+    patch api_v1_finance_billing_path(f[:google].id), params: { billing: { payment_timing: "month" } }, as: :json
+    expect(json.dig(:data, :payment)).to include(timing: "month")
     expect(show(booking)).to include(timing: "before", copied: true, key: "not_invoiced", label: "Not Invoiced Yet", sub: "Invoiced when the booking is confirmed")
 
     # An older booking (no copy): the client's setting now, and it says so
@@ -116,7 +120,7 @@ RSpec.describe "Booking payments" do
     expect(one).to have_attributes(due_on: Date.new(2026, 11, 2), terms_days: 0) # booked less than 3 days ahead
     expect(json.dig(:data, :payment)).to include(key: "due_now", label: "Due Now", can_issue_invoice: false)
     post issue_invoice_api_v1_booking_path(booking)
-    expect(json.dig(:error, :message)).to eq("Every confirmed trip is already invoiced")
+    expect(json.dig(:error, :message)).to eq("Every confirmed trip of this booking is already invoiced")
 
     approve(second)
     two = within_tenant(company) { booking.reload.invoices.where.not(id: one.id).sole }
@@ -143,7 +147,7 @@ RSpec.describe "Booking payments" do
     sign_in_as(staff)
     expect(show(booking)).to include(key: "after", label: "Billed After Trip", sub: "Invoiced once the trips are done", can_invoice_booking: false)
     post invoice_booking_api_v1_booking_path(booking)
-    expect(json.dig(:error, :message)).to eq("Nothing to invoice yet: the trips are not done")
+    expect(json.dig(:error, :message)).to eq("Nothing to invoice yet: the trips are not done. Invoice the booking after the last trip")
 
     travel_to Time.zone.local(2026, 11, 6, 9, 0)
     expect(show(booking)).to include(can_invoice_booking: true)
@@ -196,7 +200,7 @@ RSpec.describe "Booking payments" do
     post mark_refunded_api_v1_booking_cancellation_path(paid, row), as: :json
     expect(json.dig(:error, :code)).to eq("already_marked")
     post mark_received_api_v1_booking_cancellation_path(paid, row), as: :json
-    expect(json.dig(:error, :message)).to eq("Nothing is due on this cancellation")
+    expect(json.dig(:error, :message)).to eq("Nothing is due on this cancellation, so nothing to mark")
 
     unpaid = book(f[:google], "2026-11-03")
     approve(unpaid.trips.first)

@@ -25,11 +25,12 @@ module LiveViews
 
     private
 
-    # { started_minutes_ago } while running, { starts_in_minutes } before the start, else {}.
+    # { started_minutes_ago } while running, { due_minutes_ago } when not started, { starts_in_minutes } before the start, else {}.
     def timing(run)
       occ = run.occ
       case run.status
       when "running" then { started_minutes_ago: [ ((@now - (occ.started_at || occ.starts_at)) / 60).floor, 0 ].max }
+      when "not_started" then { due_minutes_ago: [ ((@now - occ.starts_at) / 60).floor, 0 ].max }
       when "scheduled", "on_the_way" then { starts_in_minutes: run.starts_in }
       else {}
       end

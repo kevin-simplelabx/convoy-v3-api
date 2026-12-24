@@ -43,9 +43,9 @@ class BookingTripBlueprint < ApplicationBlueprint
     "#{t.pax} passengers but only #{seats} seats requested. Add a vehicle or a bigger bus" if seats.positive? && t.pax > seats
   end
 
-  def self.point(p) = p.slice(:name, :address, :lat, :lng, :use, :note, :vias)
+  def self.point(p) = p.slice(:name, :address, :lat, :lng, :use, :note, :vias).merge(PlaceBlueprint.json(p))
 
   def self.standby(s)
-    s && { same: s.same, location: s.location, minutes: s.minutes, lat: s.lat, lng: s.lng, note: s.note }
+    s && { same: s.same, location: s.location, minutes: s.minutes, lat: s.lat, lng: s.lng, address: s.address, note: s.note }.merge(PlaceBlueprint.json(s))
   end
 end

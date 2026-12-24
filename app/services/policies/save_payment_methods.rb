@@ -10,24 +10,24 @@ module Policies
 
     def call
       on = SchoolPaymentMethod::METHODS.keys.select { @p.dig(it.to_sym, :on) }
-      raise Error, "Turn on at least one way to pay" if on.empty?
+      raise Error.new("Turn on at least one way to pay", field: :bank) if on.empty?
 
       on.each do |k|
         m = @p[k.to_sym]
         label = SchoolPaymentMethod::METHODS[k]
         next if m[:fee_kind].blank? || m[:fee_kind] == "none"
-        raise Error, "Enter the admin fee for #{label}" unless m[:fee].to_d.positive?
-        raise Error, "The admin fee for #{label} looks too high: use a percentage up to 10" if m[:fee_kind] == "pct" && m[:fee].to_d > 10
+        raise Error.new("Enter the admin fee for #{label}, more than 0, or set it to no fee", field: "#{k}.fee") unless m[:fee].to_d.positive?
+        raise Error.new("The admin fee of #{m[:fee]}% for #{label} is too high. Use a percentage up to 10", field: "#{k}.fee") if m[:fee_kind] == "pct" && m[:fee].to_d > 10
       end
       own = @p[:own_account]
       account = own ? @p[:account_number].to_s.gsub(/\D/, "") : FinanceSetting.current.account_number.to_s
       bank = own ? @p[:bank_id].presence : FinanceSetting.current.bank_id
       paynow = (own ? @p[:paynow_id] : FinanceSetting.current.paynow).to_s.strip.upcase
       if on.include?("bank") && (bank.blank? || account.blank?)
-        raise Error, own ? "Pick the bank and enter the account for Bank Transfer" : "Bank Transfer needs the company's bank account: add it in Finance Settings, Payment Details, or use this school's own account"
+        raise Error.new(own ? "Pick the bank and enter the account number for Bank Transfer" : "Bank Transfer needs the company's bank account: add it in Finance Settings, Payment Details, or use this school's own account", field: own ? (bank.blank? ? :bank_id : :account_number) : :own_account)
       end
       if on.include?("paynow") && paynow.empty?
-        raise Error, own ? "Enter the PayNow UEN or mobile for this school" : "PayNow needs the company's PayNow UEN: add it in Finance Settings, Payment Details, or use this school's own account"
+        raise Error.new(own ? "Enter the PayNow UEN or mobile for this school" : "PayNow needs the company's PayNow UEN: add it in Finance Settings, Payment Details, or use this school's own account", field: own ? :paynow_id : :own_account)
       end
 
       row = @school.payment_method || @school.build_payment_method

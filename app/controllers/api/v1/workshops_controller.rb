@@ -21,7 +21,7 @@ module Api
 
       def destroy
         w = authorize Workshop.find(params[:id])
-        return render_error(:unprocessable_content, "#{w.name} has visits, so it can't be deleted") if w.visits.exists?
+        return render_error(:unprocessable_content, "#{w.name} has visits, so it can't be deleted. Keep it in the list") if w.visits.exists?
 
         w.destroy!
         head :no_content

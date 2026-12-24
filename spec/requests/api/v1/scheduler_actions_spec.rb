@@ -252,7 +252,7 @@ RSpec.describe "Scheduler drops and assignments" do
     it "refuses a date it cannot read" do
       get assign_summary_api_v1_scheduler_path, params: { date: "2026-13-01" }
       expect(response).to have_http_status(:unprocessable_content)
-      expect(json.dig(:error, :message)).to eq("Date must look like 2026-11-02")
+      expect(json.dig(:error, :message)).to eq("Enter the date like 2026-11-02")
     end
 
     it "gives every Assign page slot its run label and end time, for a way-back run too" do

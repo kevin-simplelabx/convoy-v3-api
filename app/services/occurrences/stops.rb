@@ -1,7 +1,8 @@
 # The points of a run in travel order, with their planned times: one place for Trip History, Live Map, Ops Control,
 # reports, tracking links and the Driver app. A trip run takes its trip's stops in the run's direction (a shuttle's
-# timetable, else each stop's time, else the start at the first stop) plus the run's This Date Only shift; a School Bus
-# run takes its route's stops, moved by the same shift. `position` is the stop's index on that list (what
+# timetable, else each stop's time, else the start at the first stop) moved as the run moved on its date (Every Run From,
+# calendar Changed Times / Early / Late, This Date Only: TripOccurrenceDecorator#stop_times does the same); a School Bus
+# run takes its route's stops, moved by its This Date Only shift. `position` is the stop's index on that list (what
 # occurrence_stop_events record).
 module Occurrences
   module Stops
@@ -59,11 +60,13 @@ module Occurrences
       return [] unless trip
 
       times = occ.trip_run ? occ.trip_run.stop_minutes : []
+      base = occ.trip_run&.start_time || trip.start_time
+      moved = shift(occ, trip)
       direction = occ.trip_run&.direction || 1
       day = 0
       prev = nil
       trip.stops_in(direction).each_with_index.map do |s, i|
-        minute = times[i] || s.scheduled_time || (occ.start_time - occ.shift_minutes if i.zero?)
+        minute = times[i] || s.scheduled_time || (base if i.zero?)
         # Stop times have no day: one 12 h or more before the stop before is the next day (23:40 then 00:20 = 1460),
         # as Trip#timed_stops.
         if minute
@@ -71,10 +74,18 @@ module Occurrences
           minute += day
           prev = minute
         end
-        minute += occ.shift_minutes if minute
+        minute += moved if minute
         [ { position: i, name: s.name_in(direction), use: s.use_in(direction), planned_time: Clock.hm(minute), planned_minute: minute, lat: s.lat, lng: s.lng,
             note: s.driver_note, rider_note: s.rider_note }, s ]
       end
+    end
+
+    # Minutes the run moved from its trip / timetable time on its date. A handover's second part starts at the handover,
+    # so it is read from the end, which both parts keep moved by the whole shift.
+    def shift(occ, trip)
+      return occ.start_time - (occ.trip_run&.start_time || trip.start_time) if occ.part == 1
+
+      occ.end_time - (occ.trip_run&.end_time || trip.end_time)
     end
 
     def stop_details(stop, occ)
@@ -83,7 +94,7 @@ module Occurrences
       direction = occ.trip_run&.direction || 1
       use = stop.use_in(direction)
       { address: stop.address, school: false, pickup: use.in?(%w[pu both]), dropoff: use.in?(%w[do both]), waypoint: use == "via",
-        photos: stop.photos.map { it.decorate.file_info(:photo, versions: [ :thumb ]) }, street_view_url: stop.street_view_url,
+        photos: stop.photos.map { it.decorate.photo_info }, street_view_url: stop.street_view_url,
         vias: stop.vias_in(direction) }
     end
 

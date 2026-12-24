@@ -1,13 +1,18 @@
 {
   "name": "Rachel Tan",
   "company": "SimpleDrive",
-  "booking_ref": "BK-2027-0142",
-  "status": "confirmed",
-  "trip_date": "15 Jan 2027",
-  "pickup_time": "08:30",
-  "pickup": "1 Fusionopolis Way",
-  "dropoff": "Changi Airport T3",
-  "vehicle_type": "13-seat minibus",
-  "price": "S$180.00",
-  "booking_url": "https://convoy.sg/b/abc"
+  "booking_id": "K7MP3XQT",
+  "status": "changed",
+  "whole": "yes",
+  "partial": "",
+  "reason": "",
+  "trips": [
+    { "trip_date": "15 Jan 2027", "pickup_time": "08:15 (was 08:30)", "return_time": "", "pickup": "1 Fusionopolis Way", "dropoff": "Changi Airport T3", "vehicle": "13-seat minibus", "price_label": "", "price": "" }
+  ],
+  "button": "Check and Accept",
+  "booking_url": "https://convoy.sg/booking/K7MP3XQT",
+  "links": "yes",
+  "view_url": "https://convoy.sg/view/V9HD4RWN",
+  "app_block": "yes",
+  "app_url": "https://app.convoy.sg/bookings/add?code=K7MP3XQT"
 }

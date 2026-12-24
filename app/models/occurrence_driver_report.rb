@@ -28,7 +28,7 @@ class OccurrenceDriverReport < ApplicationRecord
 
   belongs_to :occurrence, class_name: "TripOccurrence", foreign_key: %i[occurrence_id occurrence_date], primary_key: %i[id date],
                           inverse_of: :driver_report
-  has_many :photos, class_name: "OccurrenceReportPhoto", dependent: :destroy, inverse_of: :report
+  has_attachments :photos, role: "photo", profile: :image
 
   validates :submitted_at, presence: true
 end

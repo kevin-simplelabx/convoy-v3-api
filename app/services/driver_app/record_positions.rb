@@ -32,7 +32,7 @@ module DriverApp
     private
 
     def clean(points)
-      raise ApplicationService::Error, "Send #{Gps::PROFILE[:max_points]} points at most" if points.size > Gps::PROFILE[:max_points]
+      raise ApplicationService::Error.new("The app sent #{points.size} points at once, more than the #{Gps::PROFILE[:max_points]} allowed. Update the app and try again", field_code: "too_long", field: :points) if points.size > Gps::PROFILE[:max_points]
 
       now = Time.current
       points.filter_map do |raw|
@@ -46,7 +46,7 @@ module DriverApp
           approximate: flag(p[:approximate]), mock: flag(p[:mock]) }
       end.sort_by { it[:at] }
     rescue ArgumentError, TypeError
-      raise ApplicationService::Error.new("Each point needs at (ISO 8601), lat and lng", details: { points: [ "are not valid" ] })
+      raise ApplicationService::Error.new("A location the app sent is not complete. Update the app and try again", code: "invalid", field: :points, details: { points: [ "are not valid" ] })
     end
 
     # Phones send -1 for an unknown speed / heading.

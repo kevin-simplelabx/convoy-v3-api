@@ -83,7 +83,7 @@ module Portal
     end
 
     def decline!(user, note:)
-      raise ApplicationService::Error, "Say why it is declined, the person who booked sees it" if note.blank?
+      raise ApplicationService::Error.new("Say why you are declining. The person who booked will see your reason", field_code: "required", field: :note) if note.blank?
 
       decide!(user) do
         @approval.acts.create!(step:, client_user: user, act: "decline", note: note.squish)

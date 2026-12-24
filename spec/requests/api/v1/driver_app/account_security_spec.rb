@@ -52,7 +52,7 @@ RSpec.describe "Driver app account security" do
       expect(enqueued_jobs.count { it["arguments"].first == "DriverMailer" }).to eq(1)
 
       post new_device_api_v1_driver_app_session_path, params: { pending_token: step[:pending_token], code: "000000" }, as: :json
-      expect(json.dig(:error, :message)).to eq("That code is not right. Check the email and try again")
+      expect(json.dig(:error, :message)).to eq("That code is not right. Check the code in your email and enter it again")
       post new_device_code_api_v1_driver_app_session_path, params: { pending_token: step[:pending_token] }, as: :json
       new_code = json.dig(:data, :dev_code)
       post new_device_api_v1_driver_app_session_path, params: { pending_token: step[:pending_token], code: step[:dev_code] }, as: :json
@@ -106,7 +106,7 @@ RSpec.describe "Driver app account security" do
       post code_api_v1_driver_app_password_path, params: { email: "nobody@mail.com" }, as: :json
       expect(json[:data]).to eq(email: "nobody@mail.com", expires_in: 1800)
       post verify_api_v1_driver_app_password_path, params: { email: "nobody@mail.com", code: "123456" }, as: :json
-      expect(json.dig(:error, :message)).to eq("That code has expired. Send a new one")
+      expect(json.dig(:error, :message)).to eq("That code has expired. Ask for a new code")
 
       post code_api_v1_driver_app_password_path, params: { email: " Ahmad@Mail.com" }, as: :json
       code = json.dig(:data, :dev_code)
@@ -115,7 +115,7 @@ RSpec.describe "Driver app account security" do
       expect(reset_token).to be_present
 
       post reset_api_v1_driver_app_password_path, params: { reset_token:, password: "weakpassword" }, as: :json
-      expect(json.dig(:error, :details, :password)).to eq([ "Password needs an upper case letter, a number, and a special character" ])
+      expect(json.dig(:error, :details, :password)).to eq([ "Make the password stronger: it needs an upper case letter, a number, and a special character" ])
       post reset_api_v1_driver_app_password_path, params: { reset_token:, password: "New-pass1", password_confirmation: "New-pass1" }, as: :json
       expect(json[:data]).to eq(email: "ahmad@mail.com")
       expect([ alive?(home), alive?(other) ]).to eq([ false, false ])
@@ -158,11 +158,11 @@ RSpec.describe "Driver app account security" do
       expect([ alive?(first), alive?(second), alive?(mine) ]).to eq([ false, false, true ])
 
       patch api_v1_driver_app_password_path, params: { current_password: "x", password: "New-pass1" }, headers: as(mine), as: :json
-      expect(json.dig(:error, :message)).to eq("Add an email and password first")
+      expect(json.dig(:error, :message)).to eq("Add an email and a password to your account first, then you can change the password here")
       account.update!(email: "ahmad@mail.com", password: "Driver123!", password_set_at: Time.current)
       again = code_sign_in("old-phone")[:token]
       patch api_v1_driver_app_password_path, params: { current_password: "wrong", password: "New-pass1" }, headers: as(mine), as: :json
-      expect(json.dig(:error, :message)).to eq("Your current password is not right")
+      expect(json.dig(:error, :message)).to eq("Your current password is not right. Check it and enter it again")
       patch api_v1_driver_app_password_path, params: { current_password: "Driver123!", password: "New-pass1", password_confirmation: "Other-1!" },
                                              headers: as(mine), as: :json
       expect(json.dig(:error, :details, :password_confirmation)).to be_present
@@ -225,12 +225,12 @@ RSpec.describe "Driver app account security" do
       token = code_sign_in("my-phone")[:token]
       travel 11.minutes
       put api_v1_driver_app_biometric_path, params: { public_key: }, headers: as(token), as: :json
-      expect(json[:error]).to include(code: "confirm_needed", message: "Confirm it's you first")
+      expect(json[:error]).to include(code: "confirm_needed", message: "Confirm it's you first. Enter the code we sent to your phone")
 
       post code_api_v1_driver_app_biometric_path, headers: as(token)
       expect(json[:data]).to eq(phone_display: "+65 9123 4567", expires_in: 1800)
       put api_v1_driver_app_biometric_path, params: { public_key:, code: "000000" }, headers: as(token), as: :json
-      expect(json.dig(:error, :message)).to eq("That code is not right. Check the SMS and try again")
+      expect(json.dig(:error, :message)).to eq("That code is not right. Check the code in your SMS and enter it again")
       put api_v1_driver_app_biometric_path, params: { public_key:, code: "123456" }, headers: as(token), as: :json
       expect(json[:data]).to include(biometric: true)
 

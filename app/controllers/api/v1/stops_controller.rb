@@ -96,7 +96,7 @@ module Api
         end
         render_data point, StopPointBlueprint
       rescue JSON::ParserError
-        raise ApplicationService::Error, "photo_annotations must be JSON"
+        raise ApplicationService::Error.new("The photo annotations cannot be read. Send them as JSON", field: :photo_annotations)
       end
 
       private

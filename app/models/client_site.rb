@@ -57,8 +57,8 @@ class ClientSite < ApplicationRecord
   normalizes :name, :billing_name, with: ->(v) { v.to_s.squish.presence }
   normalizes :billing_uen, with: ->(v) { Uen.normalize(v) }
 
-  validates :name, presence: true, uniqueness: { scope: :client_id, case_sensitive: false, message: "is already a site of this client" }
-  validates :billing_name, presence: { message: "is needed: the legal name the site is billed as" }, if: :own_billing?
+  validates :name, presence: true, uniqueness: { scope: :client_id, case_sensitive: false, message: "%{value} is already a site of this client. Enter a different site name" }
+  validates :billing_name, presence: { message: "Enter the billing name: the legal name the site is billed as" }, if: :own_billing?
   validates :billing_uen, format: { with: Uen::FORMAT, message: Uen::MESSAGE }, allow_nil: true
   validate :customer_of_client
   validate :school_free, if: -> { school_id.present? && will_save_change_to_school_id? }
@@ -72,18 +72,18 @@ class ClientSite < ApplicationRecord
   private
 
   def customer_of_client
-    errors.add(:client_end_customer, "is not a customer of this client") if client_end_customer && client_end_customer.main_contractor_id != client_id
+    errors.add(:client_end_customer, "The End Customer is not one of this client's. Pick one from the list") if client_end_customer && client_end_customer.main_contractor_id != client_id
   end
 
   def school_free
-    errors.add(:school, "is already linked to #{school.client.name}") if school.client_id
+    errors.add(:school, "#{school.name} is already linked to #{school.client.name}. Pick another school, or unlink it there first") if school.client_id
   end
 
   def check_in_use
     n = shuttle_trips_count
     return if n.zero?
 
-    errors.add(:base, "#{name} is on #{n} shuttle #{'trip'.pluralize(n)}. Unmark it in Stop Details first")
+    errors.add(:base, "#{name} is on #{n} shuttle #{'trip'.pluralize(n)}, so it cannot be deleted. Unmark it in Stop Details first")
     throw :abort
   end
   validates :lat, numericality: { in: -90..90 }, allow_nil: true

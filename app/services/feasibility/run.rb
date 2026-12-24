@@ -12,9 +12,9 @@ module Feasibility
     # What must be true before a run starts (the controller checks it before answering 202, the run again before planning).
     def self.check!(scenario)
       study = scenario.feasibility_study
-      study.place or raise Error, "Set the school location first"
-      raise Error, "Add student postal codes first" unless study.rows.exists?
-      raise Error, "Pick at least one bus size" if scenario.sizes.empty?
+      study.place or raise Error, "Set the school location first: add its postal code to the study"
+      raise Error, "Add student postal codes to the study first" unless study.rows.exists?
+      raise Error.new("Pick at least one bus size", field: :sizes) if scenario.sizes.empty?
     end
 
     def call

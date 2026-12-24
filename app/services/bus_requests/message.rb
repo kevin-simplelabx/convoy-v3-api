@@ -8,7 +8,7 @@ module BusRequests
     end
 
     def call
-      raise Error, "Enter a message" if @text.blank?
+      raise Error.new("Enter the message to the parent", field: :text) if @text.blank?
 
       ApplicationRecord.transaction { @reqs.each { it.log!("Message sent: \"#{@text}\"", by: @user) } }
       @reqs

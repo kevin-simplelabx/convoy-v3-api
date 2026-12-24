@@ -79,7 +79,7 @@ class Vehicle < ApplicationRecord
   has_one :plan_goal, class_name: "FleetPlanVehicleGoal", dependent: :destroy, inverse_of: :vehicle
   has_many :driver_schedules, -> { order(:starts_on) }, class_name: "VehicleDriverSchedule", dependent: :destroy
   has_one :operator_driver, dependent: :nullify
-  has_many :log_cards, -> { order(created_at: :desc) }, class_name: "VehicleLogCard", dependent: :destroy
+  has_many :log_cards, -> { order(created_at: :desc).with_attached_file }, class_name: "VehicleLogCard", dependent: :destroy
   has_one :current_log_card, -> { current }, class_name: "VehicleLogCard"
   has_many :insurance_policies, class_name: "VehicleInsurancePolicy", dependent: :destroy
   has_one :current_insurance_policy, -> { current }, class_name: "VehicleInsurancePolicy"
@@ -222,37 +222,37 @@ class Vehicle < ApplicationRecord
   def plate_picked
     return unless plate_conflict? && changed?
 
-    errors.add(:plate, "differs from the log card (#{current_log_card.plate_on_card}). Pick which plate is right first")
+    errors.add(:plate, "The plate differs from the log card (#{current_log_card.plate_on_card}). Pick which plate is right first")
   end
 
   # Log card dates typed in the form: text that isn't a date is refused, not silently dropped.
   def dates_readable
     %i[registered_on coe_expires_on road_tax_expires_on].each do |attr|
-      errors.add(attr, "is not a valid date") if self[attr].nil? && read_attribute_before_type_cast(attr).present?
+      errors.add(attr, "Enter the #{self.class.human_attribute_name(attr).downcase_first} as a date like 2026-12-15") if self[attr].nil? && read_attribute_before_type_cast(attr).present?
     end
   end
 
   def rental_only_for_own_bus
-    errors.add(:ownership_type, "can only be Rental for our own buses, not an operator's bus") if rented? && operator_id
-    errors.add(:base, "An operator's bus has no rental") if operator_id && rental && !rental.marked_for_destruction?
+    errors.add(:ownership_type, "An operator's bus cannot be Rental. Pick Owned, or remove the operator") if rented? && operator_id
+    errors.add(:base, "An operator's bus has no rental. Remove the rental details") if operator_id && rental && !rental.marked_for_destruction?
   end
 
   # A turned-off type can't be picked; a bus that already has one keeps it (the check runs only on a change).
   def vehicle_type_offered
     return if vehicle_type.nil?
 
-    errors.add(:vehicle_type, "is turned off for your company. Turn it on in Vehicle Types first") unless vehicle_type.enabled_for?(company)
+    errors.add(:vehicle_type, "#{vehicle_type.name} is turned off for your company. Turn it on in Vehicle Types first") unless vehicle_type.enabled_for?(company)
   end
 
   def unnamed_company_has_one_bus
     return unless operator&.name_unknown? && self.class.kept.where(operator_id:).where.not(id:).exists?
 
-    errors.add(:operator_id, "is the record of another bus. Name that company first")
+    errors.add(:operator_id, "This company record belongs to another bus. Name that company first")
   end
 
   def rename_unnamed_company = operator.update!(name: Operator.unknown_name(plate))
 
   def operator_same_company
-    errors.add(:operator, "is not one of your operators") if operator && operator.company_id != company_id
+    errors.add(:operator_id, "Pick one of your own operators") if operator && operator.company_id != company_id
   end
 end

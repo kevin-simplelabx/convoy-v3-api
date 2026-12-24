@@ -24,7 +24,7 @@ module PublicBookingForms
     end
 
     def call
-      raise Error.new("Online booking is closed. Please contact #{company} directly", code: "form_closed") unless @form.enabled || @preview
+      raise Error.new("Online booking is closed for now. Please contact #{company} directly to book", code: "form_closed") unless @form.enabled || @preview
 
       check_days
       check_contact
@@ -50,48 +50,52 @@ module PublicBookingForms
     # Days: from today, no date twice, all within 10 days of the first (the prototype: last <= first + 9).
     def check_days
       days = Array(@params[:days])
-      raise Error, "Add at least one day" if days.empty?
-      raise Error, "Up to #{Booking::MAX_DAYS} days" if days.size > Booking::MAX_DAYS
+      raise Error.new("Add at least one day. Pick the date of your trip", field_code: "required", field: :days) if days.empty?
+      raise Error.new("You added #{days.size} days, and a request takes up to #{Booking::MAX_DAYS}. Remove some days, or send a second request", field: :days) if days.size > Booking::MAX_DAYS
 
       dates = days.map { parse_date(it[:date]) }
-      raise Error, "Pick a date from today" if dates.any? { it.nil? || it < Date.current }
-      raise Error, "Two days have the same date. Put their trips under one day" if dates.uniq.size < dates.size
-      raise Error, "Keep all days within 10 days. Send a second request for later dates" if (dates.max - dates.min).to_i > Page::LIMITS[:max_days_after_first]
+      if (at = dates.index { it.nil? || it < Date.current })
+        raise Error.new("Day #{at + 1}: pick a date from today. #{dates[at] ? "#{Company.date_text(dates[at])} has passed" : 'The date cannot be read'}", field: "days[#{at}].date")
+      end
+      if (at = dates.each_index.find { |i| dates.index(dates[i]) != i })
+        raise Error.new("Day #{at + 1} has the same date as another day (#{Company.date_text(dates[at])}). Put their trips under one day", field_code: "exists", field: "days[#{at}].date")
+      end
+      raise Error.new("The days are #{(dates.max - dates.min).to_i + 1} days apart, and a request keeps them within #{Page::LIMITS[:max_days_after_first] + 1} days. Send a second request for the later dates", field: :days) if (dates.max - dates.min).to_i > Page::LIMITS[:max_days_after_first]
 
       offered = Settings.new(@form).vehicle_type_ids
       days.each_with_index do |day, di|
         trips = Array(day[:trips])
-        raise Error, "Up to #{Booking::MAX_TRIPS_A_DAY} trips a day" if trips.size > Booking::MAX_TRIPS_A_DAY
+        raise Error.new("Day #{di + 1} has #{trips.size} trips, and a day takes up to #{Booking::MAX_TRIPS_A_DAY}. Remove some trips, or send a second request", field: "days[#{di}].trips") if trips.size > Booking::MAX_TRIPS_A_DAY
 
-        trips.each_with_index { |trip, ti| check_trip(trip, offered, days.size > 1 || trips.size > 1 ? where(days.size, di, ti) : "") }
+        trips.each_with_index { |trip, ti| check_trip(trip, offered, days.size > 1 || trips.size > 1 ? where(days.size, di, ti) : "", "days[#{di}].trips[#{ti}]") }
       end
     end
 
     def where(day_count, day_index, trip_index) = "#{"Day #{day_index + 1}, " if day_count > 1}Trip #{trip_index + 1}: "
 
     # Passengers and vehicles of the types offered; the rest (time, points, return, hours) is checked by Bookings::Save.
-    def check_trip(trip, offered, at)
-      raise Error, "#{at}#{at.empty? ? 'Enter' : 'enter'} how many passengers" unless trip[:pax].to_i.positive?
+    def check_trip(trip, offered, at, path)
+      raise Error.new("#{at}#{at.empty? ? 'Enter' : 'enter'} how many passengers, a number above 0", field_code: "required", field: "#{path}.pax") unless trip[:pax].to_i.positive?
 
       vehicles = Array(trip[:vehicles]).select { it[:count].to_i.positive? }
-      raise Error, "#{at}#{at.empty? ? 'Pick' : 'pick'} a vehicle" if vehicles.empty?
-      raise Error, "#{at}pick vehicle types from the list" unless vehicles.all? { offered.include?(it[:vehicle_type_id].to_i) }
-      raise Error, "#{at}up to #{Page::LIMITS[:max_vehicles_a_type]} of each vehicle" if vehicles.any? { it[:count].to_i > Page::LIMITS[:max_vehicles_a_type] }
+      raise Error.new("#{at}#{at.empty? ? 'Pick' : 'pick'} a vehicle and how many you need", field_code: "required", field: "#{path}.vehicles") if vehicles.empty?
+      raise Error.new("#{at}#{at.empty? ? 'Pick' : 'pick'} a vehicle from the list. One of the vehicles is not offered by #{company}", field_code: "not_in_list", field: "#{path}.vehicles") unless vehicles.all? { offered.include?(it[:vehicle_type_id].to_i) }
+      raise Error.new("#{at}#{at.empty? ? 'Ask' : 'ask'} for up to #{Page::LIMITS[:max_vehicles_a_type]} of each vehicle. For more, send a second request", field: "#{path}.vehicles") if vehicles.any? { it[:count].to_i > Page::LIMITS[:max_vehicles_a_type] }
     end
 
     def check_contact
-      raise Error, "Enter your name" if @params[:coordinator_name].to_s.strip.empty?
-      raise Error, "Enter your mobile number" if @params[:coordinator_phone].to_s.gsub(/\D/, "").length < 7
-      raise Error, "Enter your email" unless @params[:coordinator_email].to_s.strip.match?(EMAIL)
+      raise Error.new("Enter your name, so #{company} knows who to reply to", field_code: "required", field: :coordinator_name) if @params[:coordinator_name].to_s.strip.empty?
+      raise Error.new("Enter your mobile number with at least 7 digits, so #{company} can call you", field_code: "required", field: :coordinator_phone) if @params[:coordinator_phone].to_s.gsub(/\D/, "").length < 7
+      raise Error.new("Enter your email like name@example.com, so #{company} can send the confirmation", field_code: "required", field: :coordinator_email) unless @params[:coordinator_email].to_s.strip.match?(EMAIL)
     end
 
     def check_files
-      raise Error, "Up to #{MAX_FILES} files" if @files.size > MAX_FILES
+      raise Error.new("You attached #{@files.size} files, and a request takes up to #{MAX_FILES}. Remove some files", field: :files) if @files.size > MAX_FILES
 
       @files.each do |file|
-        raise Error, "Send each file as a file" unless file.respond_to?(:original_filename) && file.respond_to?(:size)
-        raise Error, "#{file.original_filename} is over #{Page::LIMITS[:max_file_mb]} MB" if file.size > MAX_FILE
-        raise Error, "#{file.original_filename}: send a PDF, picture, spreadsheet, Word or text file" unless allowed?(file)
+        raise Error.new("One of the attachments is not a file. Attach it again as a file", field: :files) unless file.respond_to?(:original_filename) && file.respond_to?(:size)
+        raise Error.new("#{file.original_filename} is over #{Page::LIMITS[:max_file_mb]} MB. Attach a smaller file", field: :files) if file.size > MAX_FILE
+        raise Error.new("#{file.original_filename} cannot be attached. Send a PDF, picture, spreadsheet, Word or text file", field: :files) unless allowed?(file)
       end
     end
 
@@ -125,7 +129,7 @@ module PublicBookingForms
       who = [ booking.coordinator_name, booking.coordinator_org.presence ].compact
       Bookings::Notify.call(booking:, kind: "new_booking", actor_name: booking.coordinator_name,
                             message: "New booking request from #{who.first}#{" (#{who.last})" if who.size > 1} on the public form")
-      Bookings::Emails.public_request(booking)
+      Bookings::Emails.update(booking, "received", trips: booking.trips) # E9 received (replaces E16, V8-B4)
     end
 
     def parse_date(value)

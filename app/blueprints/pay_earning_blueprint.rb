@@ -19,7 +19,7 @@ class PayEarningBlueprint < Blueprinter::Base
 
   view :detail do
     field(:schemes) { |o| o.result.parts.filter_map { |p| p.scheme && { from: p.from, to: p.to, id: p.scheme.id, name: p.scheme.name, rate_plan: p.scheme.rate_plan&.name } } }
-    field(:counts) { |o| %w[completed issue after missed cancelled upcoming running].index_with { |s| o.runs.count { |r| r.status == s } } }
+    field(:counts) { |o| %w[completed issue after missed not_started cancelled upcoming running].index_with { |s| o.runs.count { |r| r.status == s } } }
     field(:can_confirm) { |o| Pay::ConfirmMonth.blocker(o).nil? }
     field(:why) { |o| Pay::ConfirmMonth.blocker(o) unless o.confirmed }
     field(:breakdown) { |o| breakdown(o) }

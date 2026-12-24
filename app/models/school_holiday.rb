@@ -33,7 +33,7 @@ class SchoolHoliday < ApplicationRecord
   belongs_to :public_holiday, optional: true
 
   validates :name, :starts_on, :ends_on, presence: true
-  validate { errors.add(:ends_on, "must be on or after the start") if starts_on && ends_on && ends_on < starts_on }
+  validate { errors.add(:ends_on, "The last day is before the first day. Pick a later last day") if starts_on && ends_on && ends_on < starts_on }
 
   def covers?(date) = date.between?(starts_on, ends_on)
 end

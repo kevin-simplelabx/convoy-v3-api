@@ -28,7 +28,7 @@ class MessageTerm < ApplicationRecord
 
   normalizes :term, :means, with: ->(v) { v.to_s.squish }
 
-  validates :term, presence: true, uniqueness: { case_sensitive: false, message: "is already on the list" }
+  validates :term, presence: true, uniqueness: { case_sensitive: false, message: "%{value} is already a message term, so it was not added again. Enter a different term, or edit the one that is there" }
   validates :means, presence: true
   validates :kind, inclusion: { in: KINDS.keys }
 end

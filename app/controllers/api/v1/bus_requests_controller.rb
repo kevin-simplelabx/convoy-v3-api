@@ -154,7 +154,7 @@ module Api
         school = find_school
         authorize BusRequest, :update?
         ids = Array(params[:ids]).map(&:to_i).uniq
-        raise ApplicationService::Error, "Pick at least one request" if ids.empty?
+        raise ApplicationService::Error.new("Tick at least one request", field: :ids) if ids.empty?
 
         reqs = school.bus_requests.includes(:events, :places, { first_bill: :payments }, :school_rider, :family, academic_year: :registration).where(id: ids).to_a
         raise ActiveRecord::RecordNotFound if reqs.size != ids.size

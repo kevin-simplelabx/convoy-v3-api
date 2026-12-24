@@ -5,10 +5,12 @@ module Bookings
     FIELDS = %i[kind label start_time return_time hours airport_direction flight_number terminal wait_minutes meet_and_greet
                 signboard_name pax adults luggage_on luggage_cabin luggage_medium luggage_large luggage_extra_large luggage_oversized
                 contact_name contact_phone note distance_km return_distance_km].freeze
-    POINT_FIELDS = %i[name address lat lng use note].freeze
+    POINT_FIELDS = %i[name address lat lng use note address_by_hand place].freeze
     # V7-F1: road pins to the next point of the same way, [{ lat, lng }]; empty = the road the router picks (Reset Path).
-    POINT_PERMIT = [ *POINT_FIELDS, { vias: %i[lat lng] } ].freeze
-    STANDBY_FIELDS = %i[same location minutes lat lng note].freeze
+    # V8-C1: place {name, lat, lng, address} (the place picked, Reset Pin) and address_by_hand (PlaceFields).
+    POINT_PERMIT = [ *POINT_FIELDS - %i[place], { vias: %i[lat lng] }, *PlaceFields::PARAMS - %i[address_by_hand] ].freeze
+    STANDBY_FIELDS = [ :same, :location, :minutes, :lat, :lng, :address, :note, *PlaceFields::PARAMS ].freeze
+    STANDBY_KEYS = %i[same location minutes lat lng address note address_by_hand place].freeze
     PERMIT = [ *FIELDS, { points: POINT_PERMIT }, { back_points: POINT_PERMIT }, { standby: STANDBY_FIELDS },
                { return_standby: STANDBY_FIELDS }, { vehicles: %i[vehicle_type_id count] } ].freeze
 
@@ -41,9 +43,22 @@ module Bookings
     private
 
     def points(leg, list)
+      old = @old_points.select { it.leg == leg }.index_by(&:position)
       Array(list).each_with_index do |p, i|
-        @trip.points.build(p.slice(*POINT_FIELDS, :vias).merge(leg:, position: i, name: p[:name].to_s.strip, use: p[:use].presence || "both"))
+        name = p[:name].to_s.strip
+        point = @trip.points.build(p.slice(*POINT_FIELDS, :vias).merge(leg:, position: i, name:, use: p[:use].presence || "both"))
+        keep_spot(point, old[i], p)
       end
+    end
+
+    # V8-C1: never look a point up again by its name once it has a position. A form that sends only names (Client Portal,
+    # Convoy App, the public form) keeps the spot the office set when the point at that place keeps its name.
+    def keep_spot(point, before, sent)
+      return if before.nil? || before.pin.nil? || sent.key?(:lat) || sent.key?(:lng) || before.name.casecmp(point.name) != 0
+
+      spot = before.place_where
+      spot.delete("address") if sent.key?(:address)
+      point.assign_attributes(spot)
     end
 
     # Points are rebuilt each save: match the old and new ones by way and position (V7-R6 RoutePath rules).
@@ -61,7 +76,7 @@ module Bookings
     def standby(leg, value)
       return if value.blank?
 
-      @trip.standbys.build(value.slice(*STANDBY_FIELDS).merge(leg:, same: ActiveModel::Type::Boolean.new.cast(value[:same]) || false,
+      @trip.standbys.build(value.slice(*STANDBY_KEYS).merge(leg:, same: ActiveModel::Type::Boolean.new.cast(value[:same]) || false,
                                                               location: value[:location].to_s.strip, minutes: value[:minutes].presence || 10))
     end
   end

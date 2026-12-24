@@ -32,7 +32,7 @@ class PickupPoint < ApplicationRecord
   tag_list :postal_codes
 
   validates :name, presence: true
-  validate { errors.add(:postal_codes, "must be 6 digits") if postal_codes.any? { |p| !p.match?(/\A\d{6}\z/) } }
+  validate { errors.add(:postal_codes, "A postal code has 6 digits. Correct the postal codes") if postal_codes.any? { |p| !p.match?(/\A\d{6}\z/) } }
 
   def self.for_postal(code) = code.present? ? where("? = ANY(postal_codes)", code).first : nil
 end

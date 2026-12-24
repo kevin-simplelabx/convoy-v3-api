@@ -49,6 +49,17 @@ module Ai
 
       def input(text) = "Message:\n#{text.to_s[0, MAX_TEXT]}"
 
+      # V8-E2: Got the answer N trips, Route A to B (the first trip), Client (as written).
+      def progress(partial)
+        return {} unless partial.is_a?(Hash)
+
+        trips = Array(partial["trips"]).select { it.is_a?(Hash) }
+        first = trips.first || {}
+        route = [ str(first["pickup"]), str(first["dropoff"]) ]
+        { trips: trips.size.nonzero?, route: route.all? ? { from: route[0], to: route[1] } : nil,
+          client: str(partial["client"]) || str(partial["client_raw"]) }.compact
+      end
+
       def clean(r)
         raise ApplicationService::Error, "This does not look like a trip request" if r[:is_trip] == false
 

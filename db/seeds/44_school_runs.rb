@@ -4,7 +4,7 @@ with_company("SD") do
   admin = User.find_by!(email: "ops@simpledrive.sg")
   next if Trip.kept.exists?(label: "seed-school-run")
 
-  moe = Calendar.kept.find_by!(name: "MOE School Calendar")
+  moe = Calendar.kept.own.find_by!(name: "MOE School Calendar")
   PickupPoint.find_or_create_by!(name: "Bedok Court Main Gate") do |p|
     p.assign_attributes(postal_codes: %w[469592 469593], lat: 1.3266, lng: 103.9370, note: "Wait at the guardhouse, not on the road")
   end
@@ -13,7 +13,7 @@ with_company("SD") do
   end
 
   result = Trips::Save.call(trip: Trip.new(label: "seed-school-run"), user: admin, attributes: {
-    kind: "school_run", session: "am", client_id: Client.kept.find_by!(name: "Eastern Coaches").id, title: "Red Swastika AM 13",
+    kind: "school_run", direction: "to_school", client_id: Client.kept.find_by!(name: "Eastern Coaches").id, title: "Red Swastika AM 13",
     starts_on: Date.current - 28, days: [ 1, 2, 3, 4, 5 ], end_mode: "never", calendar_id: moe.id, skip_public_holidays: true,
     price: 2400, price_basis: "month", paid_months_mode: "part", unpaid_months: [ 6, 12 ], unpaid_month_share: 50,
     charge_no_school_days: false, contractor_contact_name: "Mr Goh", contractor_contact_phone: "+65 6345 6789",

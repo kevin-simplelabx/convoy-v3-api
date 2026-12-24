@@ -1,0 +1,1 @@
+Your bus on {{trip_date}}, {{pickup_time}}

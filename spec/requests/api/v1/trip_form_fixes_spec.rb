@@ -58,11 +58,11 @@ RSpec.describe "Trip form fixes (V4-B4)" do
     it "refuses a shuttle without a Route Label (new or edited)" do
       save(shuttle(route_label: "  "))
       expect(response).to have_http_status(:unprocessable_content)
-      expect(json.dig(:error, :message)).to eq("Enter the Route Label")
+      expect(json.dig(:error, :message)).to eq("Enter the Route Label: it is the sign on the bus")
 
       id = save(shuttle)[:data][:id]
       patch api_v1_trip_path(id), params: { trip: { route_label: "" } }, as: :json
-      expect(json.dig(:error, :message)).to eq("Enter the Route Label")
+      expect(json.dig(:error, :message)).to eq("Enter the Route Label: it is the sign on the bus")
     end
 
     it "finds a shuttle by its Route Label" do
@@ -107,16 +107,17 @@ RSpec.describe "Trip form fixes (V4-B4)" do
 
       save(ad_hoc(end_time: "08:15", stops_attributes: stops("08:15", nil, nil)))
       expect(response).to have_http_status(:unprocessable_content)
-      expect(json.dig(:error, :message)).to include("must be different from the start time")
+      expect(json.dig(:error, :message)).to include("The trip starts and ends at 08:15")
     end
 
-    it "refuses times that go back, or a pick-up with no time, in plain words" do
+    it "refuses times that go back in plain words; a pick-up with no time takes the start (V8-C2)" do
       save(ad_hoc(stops_attributes: stops("08:00", "08:30", "08:10")))
       expect(response).to have_http_status(:unprocessable_content)
-      expect(json.dig(:error, :message)).to include("The time at MBC (08:10) is before the time at Alexandra (08:30). Stop times must not go back")
+      expect(json.dig(:error, :message)).to eq("Stop 3 is at 08:10, not after stop 2 at 08:30. Change one of the times")
 
       save(ad_hoc(stops_attributes: stops(nil, "08:30", "09:00")))
-      expect(json.dig(:error, :message)).to include("Enter the time at the pick-up point, or clear the stop times")
+      expect(response).to have_http_status(:created), json.inspect
+      expect(json[:data]).to include(start_time: "08:00", end_time: "09:00", end_source: "set")
     end
   end
 
@@ -170,7 +171,7 @@ RSpec.describe "Trip form fixes (V4-B4)" do
 
       save(shuttle(operator_cost: 100, operator_cost_basis: "hour"))
       expect(response).to have_http_status(:unprocessable_content)
-      expect(json.dig(:error, :message)).to include("for a shuttle is per run, per day or per month")
+      expect(json.dig(:error, :message)).to include("per run, per day or per month")
     end
   end
 

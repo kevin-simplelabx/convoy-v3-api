@@ -58,21 +58,22 @@ class DriverTimeOff < ApplicationRecord
   belongs_to :driver, optional: true
   belongs_to :operator_driver, optional: true
   belongs_to :created_by, class_name: "User", optional: true
-  has_many :files, -> { order(:id) }, class_name: "DriverTimeOffFile", inverse_of: :time_off, dependent: :destroy
+  has_attachments :files, profile: :time_off, limit: MAX_FILES, counter: :files_count,
+                          limit_message: "A time off keeps up to #{MAX_FILES} files. Remove one before adding another"
   has_many :keeps, class_name: "DriverTimeOffKeep", inverse_of: :time_off, dependent: :delete_all
 
-  enum :kind, KINDS.keys.index_by(&:itself), validate: { message: "must be one of #{KINDS.keys.join(', ')}" }
+  enum :kind, KINDS.keys.index_by(&:itself), validate: { message: "Pick the type of time off: #{KINDS.keys.join(', ')}" }
 
   minute_time :start_time, :end_time
   normalizes :note, with: ->(v) { v.strip.presence }
 
   before_validation :fit_dates_and_times
 
-  validate { errors.add(:base, "Pick the driver") if person.nil? }
-  validate { errors.add(:base, "Pick one driver") if driver_id && operator_driver_id }
-  validate { errors.add(:base, "Pick the date") if starts_on.nil? }
+  validate { errors.add(:driver, :required, message: "Pick the driver") if person.nil? }
+  validate { errors.add(:driver, "Pick one driver, either your own or an operator driver") if driver_id && operator_driver_id }
+  validate { errors.add(:starts_on, :required, message: "Pick the date") if starts_on.nil? }
   validate :times_given, if: :timed?
-  validate { errors.add(:ends_on, "can be at most #{MAX_DAYS} days after the start") if starts_on && ends_on && ends_on - starts_on >= MAX_DAYS }
+  validate { errors.add(:ends_on, "Time off can be at most #{MAX_DAYS} days. Pick an earlier end date") if starts_on && ends_on && ends_on - starts_on >= MAX_DAYS }
   validate :active_driver, if: -> { driver && (new_record? || driver_id_changed?) }
   validates :note, length: { maximum: MAX_NOTE }
 
@@ -100,10 +101,10 @@ class DriverTimeOff < ApplicationRecord
   def times_given
     s = self[:start_time]
     e = self[:end_time]
-    errors.add(:base, "Enter a start and end time, end after start") if s.nil? || e.nil? || e <= s
+    errors.add(s.nil? ? :start_time : :end_time, "Enter a start and end time, with the end after the start") if s.nil? || e.nil? || e <= s
   end
 
   def active_driver
-    errors.add(:base, "Pick an active driver") unless driver.active? && !driver.discarded?
+    errors.add(:driver, "#{driver.name} is not an active driver. Pick an active driver") unless driver.active? && !driver.discarded?
   end
 end

@@ -6,7 +6,6 @@
 # Database name: primary
 #
 #  id              :bigint           not null, primary key
-#  photo           :string           not null
 #  taken_at        :datetime         not null
 #  used_at         :datetime
 #  created_at      :datetime         not null
@@ -31,7 +30,7 @@ class DryRunPhoto < ApplicationRecord
   include TenantScoped
   audited associated_with: :trip_dry_run
 
-  mount_uploader :photo, ImageUploader
+  has_attachment :photo, profile: :image
 
   belongs_to :trip_dry_run
   belongs_to :stop, class_name: "TripStop", foreign_key: :trip_stop_id

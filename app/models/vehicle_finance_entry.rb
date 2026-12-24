@@ -43,9 +43,9 @@ class VehicleFinanceEntry < ApplicationRecord
 
   enum :kind, { revenue: "revenue", cost: "cost" }, validate: true
 
-  validates :entry_on, presence: { message: "Pick the date" }
-  validates :amount, numericality: { greater_than: 0, message: "Enter an amount above zero" }
-  validate { errors.add(:category, "is not a #{kind} category") unless CATEGORIES.fetch(kind.to_s, []).include?(category) }
+  validates :entry_on, presence: { message: "Pick the date of the entry" }
+  validates :amount, numericality: { greater_than: 0, message: "Enter an amount above S$0" }
+  validate { errors.add(:category, "#{category.presence || 'This'} is not a #{kind} category. Pick one from the #{kind} categories") unless CATEGORIES.fetch(kind.to_s, []).include?(category) }
 
   # Does the entry count in the month (date's first day)?
   def in_month?(month)

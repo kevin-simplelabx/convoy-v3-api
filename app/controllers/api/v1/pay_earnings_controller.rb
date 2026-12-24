@@ -22,7 +22,7 @@ module Api
       def visibility
         authorize :pay, :update?
         value = params.require(:pay_visibility).to_s
-        raise ApplicationService::Error, "Pick This Month and Confirmed Months, Confirmed Months Only or Don't Show" unless VISIBILITY.key?(value)
+        raise ApplicationService::Error.new("Pick one of: This Month and Confirmed Months, Confirmed Months Only or Don't Show", field_code: "not_in_list", field: :pay_visibility) unless VISIBILITY.key?(value)
 
         current_company.update!(pay_visibility: value, audit_comment: "Show Pay to Drivers: #{VISIBILITY[value]}")
         render json: { data: { pay_visibility: current_company.pay_visibility } }
@@ -47,7 +47,7 @@ module Api
         record = DriverPayMonth.find_by!(driver:, month:)
         DriverPayMonth.transaction do
           lots = DriverPointLot.where(driver_pay_month: record)
-          raise ApplicationService::Error, "Points from this month's bonuses are already used, so it can't be reopened" if lots.any? { |l| l.remaining < l.points }
+          raise ApplicationService::Error.new("#{month.strftime('%B %Y')} cannot be reopened: some points from its bonuses are already spent. Take back those deductions first", code: "points_used") if lots.any? { |l| l.remaining < l.points }
 
           lots.destroy_all
           record.audit_comment = "Reopened #{month.strftime('%b %Y')}"
@@ -63,7 +63,7 @@ module Api
       def month
         @month ||= Date.strptime(params[:month].presence || Date.current.strftime("%Y-%m"), "%Y-%m")
       rescue Date::Error
-        raise ApplicationService::Error, "Month must look like 2026-11"
+        raise ApplicationService::Error.new("#{params[:month]} is not a month. Enter it like 2026-11", field: :month)
       end
 
       def render_month

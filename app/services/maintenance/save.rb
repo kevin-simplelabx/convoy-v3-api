@@ -36,7 +36,9 @@ module Maintenance
 
     def from_invoice
       return [] unless @read&.done?
-      raise Error, "That read was for a #{@read.kind.humanize.downcase}" unless @read.kind == "maintenance_invoice"
+      unless @read.kind == "maintenance_invoice"
+        raise Error.new("That file was read as a #{@read.kind.humanize.downcase}, not a workshop invoice. Upload the right file", field: :document_read_id)
+      end
 
       v = @read.data
       filled = []

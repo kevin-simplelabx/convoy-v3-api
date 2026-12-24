@@ -1,7 +1,8 @@
 # E11: when the Replace dialog's Notify box picks Email, everyone told gets a driver / vehicle change email for their
 # trip: guests = each affected trip's requestor (the booker for trips made from a booking), parents = the guardians
 # with an email of every rider on the affected School Bus runs. One email per person and trip or route, about its
-# first affected run. Drivers by their customer name (Display Name, else first name).
+# first affected run. Drivers by their customer name (Display Name, else first name). A booking run that had its Bus
+# Details is left out of guests: its booker gets E11 by itself (Bookings::BusEmails, V8-B4).
 module Replacements
   class Emails
     DRIVER_KINDS = %w[drv crew hand].freeze
@@ -27,7 +28,8 @@ module Replacements
     private
 
     def guests(runs)
-      runs.select(&:trip_id).uniq(&:trip_id).filter_map do |run|
+      told = BookingEmailDelivery.bus_details_runs(runs.map { [ it.id, it.date ] })
+      runs.select(&:trip_id).reject { told.include?([ it.id, it.date ]) }.uniq(&:trip_id).filter_map do |run|
         trip = run.trip
         { email: trip.requestor_email, name: trip.requestor_name.presence || trip.guest_name, run: } if trip.requestor_email.present?
       end

@@ -30,39 +30,39 @@ module AcademicYears
     private
 
     def check!(rows)
-      raise Error, "Pick at least one operating day" if @year.operating_days.empty?
-      raise Error, @year.errors.full_messages.to_sentence unless @year.valid?
-      raise Error, "Enter #{@year.period_count} #{@year.period_label.downcase.pluralize}" if rows.size < @year.period_count
+      raise Error.new("Pick at least one operating day of the week", field: :operating_days) if @year.operating_days.empty?
+      raise Error.for(@year) unless @year.valid?
+      raise Error.new("This year needs #{@year.period_count} #{@year.period_label.downcase.pluralize}. Add the first and last day of each", field: :terms) if rows.size < @year.period_count
 
       last_end = nil
       rows.each.with_index(1) do |t, i|
         name = "#{@year.period_label} #{i}"
-        from = date(t[:starts_on], name)
-        to = date(t[:ends_on], name)
-        raise Error, "#{name} needs a start and an end" unless from && to
-        raise Error, "#{name} ends before it starts" if to < from
-        raise Error, "#{name} must start after #{@year.period_label} #{i - 1} ends" if last_end && from <= last_end
-        raise Error, "#{name} must be inside AY #{@year.key} (#{span})" if from < @year.starts_on || to > @year.ends_on
+        from = date(t[:starts_on], name, "terms[#{i - 1}].starts_on")
+        to = date(t[:ends_on], name, "terms[#{i - 1}].ends_on")
+        raise Error.new("#{name} needs a first and a last day. Pick both", field: "terms[#{i - 1}].#{from ? 'ends_on' : 'starts_on'}") unless from && to
+        raise Error.new("#{name} ends on #{Company.date_text(to)}, before it starts on #{Company.date_text(from)}. Change one of the dates", field: "terms[#{i - 1}].ends_on") if to < from
+        raise Error.new("#{name} starts on #{Company.date_text(from)}, before #{@year.period_label} #{i - 1} ends on #{Company.date_text(last_end)}. Pick a later first day", field: "terms[#{i - 1}].starts_on") if last_end && from <= last_end
+        raise Error.new("#{name} must be inside AY #{@year.key} (#{span}). Change its dates", field: "terms[#{i - 1}].#{from < @year.starts_on ? 'starts_on' : 'ends_on'}") if from < @year.starts_on || to > @year.ends_on
 
-        cca(t, name) unless @year.cca_same_as_terms
+        cca(t, name, "terms[#{i - 1}]") unless @year.cca_same_as_terms
         last_end = to
       end
     end
 
-    def cca(t, name)
-      from = date(t[:cca_starts_on], "#{name} CCA")
-      to = date(t[:cca_ends_on], "#{name} CCA")
-      raise Error, "#{name} CCA / ASA needs a start and an end" unless from && to
-      raise Error, "#{name} CCA / ASA ends before it starts" if to < from
-      raise Error, "#{name} CCA / ASA must be inside AY #{@year.key} (#{span})" if from < @year.starts_on || to > @year.ends_on
+    def cca(t, name, at)
+      from = date(t[:cca_starts_on], "#{name} CCA", "#{at}.cca_starts_on")
+      to = date(t[:cca_ends_on], "#{name} CCA", "#{at}.cca_ends_on")
+      raise Error.new("#{name} CCA / ASA needs a first and a last day. Pick both", field: "#{at}.#{from ? 'cca_ends_on' : 'cca_starts_on'}") unless from && to
+      raise Error.new("#{name} CCA / ASA ends on #{Company.date_text(to)}, before it starts on #{Company.date_text(from)}. Change one of the dates", field: "#{at}.cca_ends_on") if to < from
+      raise Error.new("#{name} CCA / ASA must be inside AY #{@year.key} (#{span}). Change its dates", field: "#{at}.#{from < @year.starts_on ? 'cca_starts_on' : 'cca_ends_on'}") if from < @year.starts_on || to > @year.ends_on
     end
 
     def span = "#{Company.date_text(@year.starts_on)} to #{Company.date_text(@year.ends_on)}"
 
-    def date(value, name)
+    def date(value, name, field)
       value.present? ? Date.iso8601(value.to_s) : nil
     rescue Date::Error
-      raise Error, "#{name}: dates must look like 2026-01-02"
+      raise Error.new("#{name} has a date we cannot read. Enter dates like 2026-01-02", field:)
     end
   end
 end

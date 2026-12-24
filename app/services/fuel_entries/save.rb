@@ -37,7 +37,9 @@ module FuelEntries
 
     def from_receipt
       return [] unless @read&.done?
-      raise Error, "That read was for a #{@read.kind.humanize.downcase}" unless @read.kind == "fuel_receipt"
+      unless @read.kind == "fuel_receipt"
+        raise Error.new("That file was read as a #{@read.kind.humanize.downcase}, not a fuel receipt. Upload the right file", field: :document_read_id)
+      end
 
       v = @read.data
       @entry.document_read = @read

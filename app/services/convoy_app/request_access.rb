@@ -27,14 +27,14 @@ module ConvoyApp
 
     def call
       identity = self.class.work_identity(@account)
-      raise Error, "Request Access is for accounts made with a work email" unless @account.joined_via == "work" && identity
-      raise Error, "Your company’s shuttle is already linked" if Shuttles.employers(@account).any?
-      raise Error.new("Enter your company", details: { company_name: [ "can't be blank" ] }) if @company_name.to_s.squish.blank?
-      raise Error.new("Keep the message under 500 characters", details: { message: [ "is too long" ] }) if @message.to_s.strip.size > 500
+      raise Error.new("Request Access is for accounts made with a work email", code: "work_email_needed") unless @account.joined_via == "work" && identity
+      raise Error.new("Your company’s shuttle is already linked", code: "already_linked") if Shuttles.employers(@account).any?
+      raise Error.new("Enter your company", field_code: "required", field: :company_name, details: { company_name: [ "can't be blank" ] }) if @company_name.to_s.squish.blank?
+      raise Error.new("Keep the message under 500 characters", field: :message, details: { message: [ "is too long" ] }) if @message.to_s.strip.size > 500
 
       @account.with_lock do
         if (last = AccessRequest.where(app_account_id: @account.id).order(:created_at).last)
-          raise Error, "Access already requested on #{last.created_at.to_date.strftime('%-d %b %Y')}"
+          raise Error.new("Access already requested on #{last.created_at.to_date.strftime('%-d %b %Y')}", code: "exists")
         end
 
         AccessRequest.transaction { route(identity).map { |attrs| AccessRequest.create!(**base(identity), **attrs) } }.first

@@ -13,15 +13,15 @@ module ConvoyApp
             today = Date.current
             win = Parents.window(kid.school, today, renew: true)
             unless win&.state == "open" && win.year.starts_on > today
-              raise Error, "#{kid.school.name} is not taking renewals now"
+              raise Error.new("#{kid.school.name} is not taking renewals now", field: :children)
             end
             if BusRequest.where(school_rider_id: kid.rider.id, academic_year: win.year, renew: true).where.not(status: %w[Withdrawn Declined]).exists?
-              raise Error, "#{kid.dependant.first_name} already has a renewal for #{win.year.key}"
+              raise Error.new("#{kid.dependant.first_name} already has a renewal for #{win.year.key}", field: :children)
             end
 
             p = per(kid)
             level = p[:level].to_s.squish
-            raise Error, "Choose the level for #{win.year.key}" if level.empty?
+            raise Error.new("Choose the level for #{win.year.key}", field: :children, code: "required") if level.empty?
 
             service = SERVICES.key?(p[:service].to_s) ? p[:service].to_s : kid.service
             cca = ActiveModel::Type::Boolean.new.cast(p[:cca]) || false

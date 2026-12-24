@@ -5,7 +5,7 @@
 # Goes through Trips::Save, so it is audited, its run is synced and Undo is DELETE /trips/:id.
 module Trips
   class CreateDryRun < ApplicationService
-    COPIED = %w[name use address lat lng driver_note rider_note street_view_url path_after].freeze
+    COPIED = (%w[name use driver_note rider_note notes_split street_view_url path_after] + PlaceFields::WHERE).freeze
 
     # params: date (default tomorrow), start_time (default the trip's), vehicle_id (nil = Unassigned Trips), goal,
     # photo_mode, due_at, note.
@@ -16,7 +16,7 @@ module Trips
     end
 
     def call
-      raise Error, "A dry run can't be made from another dry run" if @source.dry_run?
+      raise Error, "This trip is already a dry run. Make the dry run from the original trip" if @source.dry_run?
 
       Save.call(trip: Trip.new, attributes:, user: @user).trip
     end
@@ -39,20 +39,20 @@ module Trips
 
     def date
       value = @params[:date].present? ? Date.parse(@params[:date].to_s) : Date.current + 1
-      raise Error, "Pick today or a later date" if value < Date.current
+      raise Error.new("#{Company.date_text(value)} has passed. Pick today or a later date", field: :date) if value < Date.current
 
       value
     rescue Date::Error
-      raise Error, "Pick a date"
+      raise Error.new("Pick the date of the dry run", field_code: "required", field: :date)
     end
 
     def start_time
       value = @params[:start_time].present? ? Clock.minutes(@params[:start_time]) : @source.start_time
-      raise Error, "Pick a start time on the same day" unless (0...1440).cover?(value)
+      raise Error.new("Pick a start time on the same day, from 00:00 to 23:59", field: :start_time) unless (0...1440).cover?(value)
 
       value
     rescue ArgumentError
-      raise Error, "Pick a start time (HH:MM)"
+      raise Error.new("Pick the start time of the dry run, like 07:30", field: :start_time)
     end
 
     # As long as the trip: a shuttle's start and end are its first run's.

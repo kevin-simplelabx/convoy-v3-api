@@ -49,7 +49,7 @@ module Api
       def day(key = :date, fallback = Date.current)
         params[key].present? ? Date.iso8601(params[key]) : fallback
       rescue Date::Error
-        raise ApplicationService::Error, "#{key.to_s.humanize} must look like 2026-11-02"
+        raise ApplicationService::Error.new("#{key.to_s.humanize} cannot be read. Enter a date like 2026-11-02", field: key)
       end
     end
   end

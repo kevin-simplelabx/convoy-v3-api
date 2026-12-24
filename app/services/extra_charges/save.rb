@@ -39,13 +39,13 @@ module ExtraCharges
 
     def check!(c, bills)
       now = Date.current.beginning_of_month
-      raise Error, "Give the charge a name" if c.name.blank?
-      raise Error, "Enter an amount above 0" unless c.value&.positive?
-      raise Error, "Percentage must be 100 or less" if c.kind == "pct" && c.value > 100
-      raise Error, "Pick the start month" unless c.from_month
-      raise Error, "Bills before this month are already raised. Pick this month or later" if c.from_month < now
-      raise Error, "No bill is raised in that month" if c.kind == "once" && bills.exclude?(c.from_month)
-      raise Error, "End month must be on or after the start month" if c.kind != "once" && c.to_month && c.to_month < c.from_month
+      raise Error.new("Give the charge a name", field: :name) if c.name.blank?
+      raise Error.new("Enter an amount above 0", field: :value) unless c.value&.positive?
+      raise Error.new("The percentage #{c.value.to_s('F').delete_suffix('.0')} is too high. Enter 100 or less", field: :value) if c.kind == "pct" && c.value > 100
+      raise Error.new("Pick the start month", field: :from_month) unless c.from_month
+      raise Error.new("Bills before this month are already raised. Pick this month or later", field: :from_month) if c.from_month < now
+      raise Error.new("No bill is raised in that month. Pick a month with a bill", field: :from_month) if c.kind == "once" && bills.exclude?(c.from_month)
+      raise Error.new("The end month is before the start month. Pick a later end month", field: :to_month) if c.kind != "once" && c.to_month && c.to_month < c.from_month
     end
 
     # HTML noBillTxt for a charge over months: no bill of this year falls in them.
@@ -63,7 +63,7 @@ module ExtraCharges
 
       Date.strptime(v.to_s[0, 7], "%Y-%m")
     rescue Date::Error
-      raise Error, "Months must look like 2026-11"
+      raise Error.new("The month cannot be read. Enter it like 2026-11", field: :from_month)
     end
   end
 end

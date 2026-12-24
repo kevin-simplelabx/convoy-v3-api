@@ -8,8 +8,8 @@ module Companies
     end
 
     def call
-      raise Error, "Enter the admin's name" if @admin[:name].blank?
-      raise Error, "Password needs at least 8 characters" if @admin[:password].to_s.size < 8
+      raise Error.new("Enter the name of the company's first admin", field_code: "required", field: "admin.name") if @admin[:name].blank?
+      raise Error.new("Make the admin's password at least 8 characters long. It has #{@admin[:password].to_s.size}", field: "admin.password") if @admin[:password].to_s.size < 8
 
       Company.transaction do
         company = Company.new(@params)

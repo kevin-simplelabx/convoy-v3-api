@@ -466,7 +466,7 @@ Rail footer icon `settings`.
 | Attachments | `POST /trips/:trip_id/attachments` / `DELETE /trips/:trip_id/attachments/:id` | [scheduler § 7.5](scheduler.md#75-attachments) |
 | Prices: Revenue by Vehicle / Price From Rate Card | `GET /trips/:id/prices?date=` / `POST /rate_cards/quote` | [scheduler § 7.6](scheduler.md#76-prices) |
 | Client picker, Add New Client | `/clients` | [scheduler § 7.7](scheduler.md#77-client-picker-and-add-new-client) |
-| Fill from Message | `POST /document_reads` `kind: trip_message` | [scheduler § 7.8](scheduler.md#78-fill-from-message) |
+| Fill with Convoy AI (New Trip, New Booking, Update From a New Route List) | `POST /document_reads` `kind: trip_fill` (+ `POST /document_reads/:id/cancel` = Stop) | [scheduler § 7.8](scheduler.md#78-fill-with-convoy-ai) |
 | Stop: Add a note for the driver / Add a note for riders | `stops_attributes[].driver_note` / `rider_note` (≤ 500) | [trips § Trip form fixes](trips.md#trip-form-fixes-v4-b4) |
 | Ad Hoc stop times (pick-up time alone is enough) | `stops_attributes[].scheduled_time`, `end_time` | [scheduler § 7.3](scheduler.md#73-trip-fields-trip) |
 | Require Main Contractor App: a listed app / Other app (name, Android, iOS) | `partner_app_id` (`GET /partner_apps?active=true`) or `contractor_app_name` / `_android` / `_ios` | [trips § Contacts and partner app](trips.md#contacts-and-partner-app-on-the-trip-v4-b3) |

@@ -14,7 +14,7 @@ module Api
       #   handover_adult: bool, handover_levels: ["P1", "P2"] }
       def update
         school = authorize find_school, :setup?
-        raise ApplicationService::Error, "Send needs, sizes or provided_by" unless FIELDS.any? { params.key?(it) }
+        raise ApplicationService::Error, "Nothing to save. Change when an attendant is needed, the bus sizes or who provides them" unless FIELDS.any? { params.key?(it) }
 
         SchoolSetup.ensure_unlocked!(school:, section: :attendants)
         SchoolAttendantPolicy.transaction do

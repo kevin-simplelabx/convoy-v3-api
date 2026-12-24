@@ -11,14 +11,14 @@ module DriverAccounts
 
     def call
       name = @params.fetch(:name, @account.name).to_s.squish
-      raise Error.new("Enter the driver's name", details: { name: [ "can't be empty" ] }) if name.blank?
+      raise Error.new("Enter the driver's name", field_code: "required", field: :name, details: { name: [ "can't be empty" ] }) if name.blank?
 
       phone = @params.key?(:phone) ? DriverApp.phone!(@params[:phone]) : @account.phone
       region = @params.fetch(:country, @account.country)
       ActsAsTenant.without_tenant { save(name, phone, region) }
       @account
     rescue ActiveRecord::RecordNotUnique
-      raise Error.new("That number or email is already used for another Driver account", details: { phone: [ "is already used" ] })
+      raise Error.new("That number or email is already used for another Driver account. Enter a different one", field_code: "exists", field: :phone, details: { phone: [ "is already used" ] })
     end
 
     private

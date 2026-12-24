@@ -25,11 +25,11 @@ module Api
       # Only custom types, and not while any company's trips use it (checked across every company).
       def destroy
         type = authorize VehicleType.find(params[:id])
-        return render_error(:unprocessable_content, "Built-in types can't be removed. Companies turn them off instead") unless type.custom?
+        return render_error(:unprocessable_content, "#{type.name} is a built-in type and can't be removed. Companies turn it off instead") unless type.custom?
 
         ActsAsTenant.without_tenant do
-          return render_error(:unprocessable_content, "This type is used by trips") if type.trip_vehicle_requirements.exists?
-          return render_error(:unprocessable_content, "This type is picked on buses") if type.vehicles.exists?
+          return render_error(:unprocessable_content, "#{type.name} is used by trips, so it can't be removed. Turn it off instead") if type.trip_vehicle_requirements.exists?
+          return render_error(:unprocessable_content, "#{type.name} is picked on buses, so it can't be removed. Pick another type on those buses first") if type.vehicles.exists?
 
           type.destroy!
         end

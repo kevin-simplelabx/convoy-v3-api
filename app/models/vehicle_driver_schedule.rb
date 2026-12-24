@@ -75,10 +75,10 @@ class VehicleDriverSchedule < ApplicationRecord
   private
 
   def own_vehicle
-    errors.add(:vehicle, "must be one of your own vehicles") if vehicle && !vehicle.own?
+    errors.add(:vehicle, "#{vehicle.plate} is an operator's bus. Only your own vehicles have a default driver") if vehicle && !vehicle.own?
   end
 
   def active_driver
-    errors.add(:driver, "must be an active driver") unless driver.active?
+    errors.add(:driver, "#{driver.name} is not an active driver. Pick an active driver") unless driver.active?
   end
 end

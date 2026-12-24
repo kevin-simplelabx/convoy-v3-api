@@ -59,8 +59,8 @@ module Trips
       case key
       when "all" then { direction: nil, trip_run: nil }
       when /\Ad([12])\z/ then { direction: ::Regexp.last_match(1).to_i, trip_run: nil }
-      when /\Ad[12]r\d+\z/ then { direction: nil, trip_run: by_key.fetch(key) { raise Error, "Price table: no run #{key}" } }
-      else raise Error, "Price table: unknown row #{key}"
+      when /\Ad[12]r\d+\z/ then { direction: nil, trip_run: by_key.fetch(key) { raise Error.new("The price table has a row for a run that is not in the timetable (#{key}). Enter the prices again", field: :price_table) } }
+      else raise Error.new("The price table has a row that does not exist (#{key}). Enter the prices again", field: :price_table)
       end
     end
 
@@ -68,7 +68,7 @@ module Trips
       return nil if key == "all"
 
       n = key.to_i
-      raise Error, "Price table: no vehicle #{key}" unless n.between?(1, @trip.vehicles_count)
+      raise Error.new("The price table has a column for a vehicle the trip does not have (#{key}). Enter the prices again", field: :price_table) unless n.between?(1, @trip.vehicles_count)
 
       n
     end

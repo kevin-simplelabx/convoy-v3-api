@@ -95,7 +95,7 @@ RSpec.describe "External vehicles and the Share Form" do
 
       second = within_tenant(company) { Vehicle.kept.find_by!(plate: "PB2X").id }
       patch api_v1_vehicle_path(second), params: { vehicle: { operator_id: first.dig(:operator, :id) } }, as: :json
-      expect(json.dig(:error, :details, :operator_id)).to eq([ "Operator is the record of another bus. Name that company first" ])
+      expect(json.dig(:error, :details, :operator_id)).to eq([ "This company record belongs to another bus. Name that company first" ])
     end
 
     it "takes the name on the same record, or moves to the company already on file" do

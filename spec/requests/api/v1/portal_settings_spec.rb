@@ -38,9 +38,9 @@ RSpec.describe "Client Portal settings" do
     it "adds people with roles and sites the manager may give" do
       token = portal_token(s[:sa_a])
       post api_v1_portal_users_path, params: { user: { name: "Ann", email: "ann@google.com", role: "ssa", site_ids: [ s[:tower_a].id ] } }, headers: as(token), as: :json
-      expect(json.dig(:error, :message)).to eq("You cannot give this role")
+      expect(json.dig(:error, :message)).to eq("You cannot give this role. Pick another one")
       post api_v1_portal_users_path, params: { user: { name: "Ann", email: "ann@google.com", role: "member", site_ids: [ s[:tower_b].id ] } }, headers: as(token), as: :json
-      expect(json.dig(:error, :message)).to eq("You can only give your own sites")
+      expect(json.dig(:error, :message)).to eq("You can only give your own sites. Untick the others")
       post api_v1_portal_users_path, params: { user: { name: "Ann", email: "Ann@Google.com", role: "member", site_ids: [ s[:tower_a].id ] } }, headers: as(token), as: :json
       expect(response).to have_http_status(:created), json.inspect
       expect(json[:data]).to include(email: "ann@google.com", role: "member", signed_in: false, sites: [ { id: s[:tower_a].id, name: "Tower A" } ])
@@ -57,7 +57,7 @@ RSpec.describe "Client Portal settings" do
 
       token = portal_token(s[:super])
       patch api_v1_portal_user_path(s[:super]), params: { user: { role: "adm" } }, headers: as(token), as: :json
-      expect(json.dig(:error, :message)).to eq("Keep at least one Super Admin for Google")
+      expect(json.dig(:error, :message)).to eq("Google needs at least one Super Admin. Make someone else Super Admin first")
       delete api_v1_portal_user_path(s[:super]), headers: as(token), as: :json
       expect(response).to have_http_status(:forbidden) # nobody removes themselves
     end
@@ -67,7 +67,7 @@ RSpec.describe "Client Portal settings" do
       post api_v1_portal_teams_path, params: { team: { name: "Facilities", manager_id: s[:sa_a].id } }, headers: as(token), as: :json
       team_id = json.dig(:data, :id)
       patch api_v1_portal_user_path(s[:member_a]), params: { user: { team_id:, manager_id: s[:member_a].id } }, headers: as(token), as: :json
-      expect(json.dig(:error, :details, :manager)).to eq([ "Manager can't be themselves" ])
+      expect(json.dig(:error, :details, :manager)).to eq([ "A person cannot be their own manager. Pick someone else" ])
       patch api_v1_portal_user_path(s[:member_a]), params: { user: { team_id:, manager_id: s[:fin].id } }, headers: as(token), as: :json
       expect(json[:data]).to include(team: { id: team_id, name: "Facilities" }, manager: { id: s[:fin].id, name: "Ken" })
       within_tenant(company) { expect(s[:member_a].reload.manager_for_approval).to eq(s[:fin]) }
@@ -91,7 +91,7 @@ RSpec.describe "Client Portal settings" do
       post api_v1_portal_teams_path, params: { team: { name: "Ops" } }, headers: as(token), as: :json
       id = json.dig(:data, :id)
       post api_v1_portal_teams_path, params: { team: { name: " ops " } }, headers: as(token), as: :json
-      expect(json.dig(:error, :details, :name)).to eq([ "Name ops is already a team" ])
+      expect(json.dig(:error, :details, :name)).to eq([ "ops is already a team of this client. Enter a different team name" ])
       patch api_v1_portal_user_path(s[:member_a]), params: { user: { team_id: id } }, headers: as(token), as: :json
 
       get api_v1_portal_teams_path, headers: as(portal_token(s[:member_a])), as: :json
@@ -145,7 +145,7 @@ RSpec.describe "Client Portal settings" do
 
       patch api_v1_portal_settings_organisation_billing_path, headers: as(token), as: :json,
             params: { billing: { legal_name: "Google Asia Pacific Pte. Ltd.", uen: "12345", billing_email: "ap@google.com", billing_address: "70 PPR" } }
-      expect(json.dig(:error, :message)).to eq("Check the UEN")
+      expect(json.dig(:error, :message)).to eq("12345 is not a UEN. Check it against your ACRA record, for example 201912345K")
       patch api_v1_portal_settings_organisation_billing_path, headers: as(token), as: :json,
             params: { billing: { legal_name: "Google Asia Pacific Pte. Ltd.", uen: "200817984r", billing_email: "billing@google.com",
                                  attention: "Wei", billing_address: "70 Pasir Panjang Road" } }

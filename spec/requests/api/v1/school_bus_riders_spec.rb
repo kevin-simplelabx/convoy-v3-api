@@ -113,7 +113,7 @@ RSpec.describe "School Bus riders" do
     expect(json[:data]).to include(rid: "M-0001", name: "Tan Wiel", postal: "460101", pm: true, cca_days: [ 1, 3 ], lat: 1.3301, located: true)
 
     patch api_v1_school_rider_path(school, "M-0001"), params: { rider: { cca_days: "Funday" } }
-    expect(json.dig(:error, :message)).to eq("CCA days must be days like Mon;Wed")
+    expect(json.dig(:error, :message)).to eq("CCA days must be days like Mon;Wed. Change them")
 
     delete api_v1_school_rider_path(school, "M-0001")
     expect(response).to have_http_status(:no_content)

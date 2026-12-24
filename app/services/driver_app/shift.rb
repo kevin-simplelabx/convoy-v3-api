@@ -44,7 +44,7 @@ module DriverApp
         open = shifts.open.first
         last = open || shifts.where.not(ended_at: nil).order(ended_at: :desc).first
         next state(account) if last && at < last.changed_at
-        raise ApplicationService::Error.new("You cannot go Off Shift while a trip is under way", code: "on_a_trip") if !on && on_a_trip?(account)
+        raise ApplicationService::Error.new("You cannot go Off Shift while a trip is under way. End the trip first", code: "on_a_trip") if !on && on_a_trip?(account)
 
         if on && open.nil?
           shifts.create!(started_at: at, start_source: source, start_event_id: event_id, start_company: company,

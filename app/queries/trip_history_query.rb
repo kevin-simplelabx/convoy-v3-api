@@ -1,4 +1,5 @@
-# Trip History: every run that has run, was missed, was cancelled or was skipped by the calendar, up to today, between two dates
+# Trip History: every run that has run, was missed, was cancelled, was skipped by the calendar or never ran for want of a bus
+# (not_run, V8-A2: a past run with no bus stays unassigned), up to today, between two dates
 # (at most MAX_DAYS). Filters are lists (any value matches): client_id[], vehicle_id[], driver[] (names), operator[]
 # (own | none | operator id), kind[], outcome[], on_time[]; needs_look; q; sort (new | old | id | client).
 # #facets gives each filter's values with counts (every other filter applied), as the filter chips show them.
@@ -19,7 +20,8 @@ class TripHistoryQuery
 
   OUTCOME_SQL = <<~SQL.squish.freeze
     CASE trip_occurrences.status WHEN 'skipped' THEN 'skipped'
-      WHEN 'missed' THEN CASE WHEN #{TripOccurrence::AFTER_START_SQL} THEN 'after' ELSE 'missed' END
+      WHEN 'missed' THEN CASE WHEN #{RunStatus::AFTER_START_SQL} THEN 'after' ELSE 'missed' END
+      WHEN 'scheduled' THEN CASE WHEN #{RunStatus::AFTER_START_SQL} THEN 'after' ELSE 'not_run' END
       WHEN 'cancelled' THEN CASE WHEN trip_occurrences.driver_end = 'skipped' THEN 'skipped_by_driver'
         WHEN trip_occurrences.cancelled_by_client THEN 'cancelled_by_client' ELSE 'cancelled_by_us' END
       ELSE COALESCE(occurrence_corrections.outcome, 'completed') END
@@ -48,10 +50,15 @@ class TripHistoryQuery
 
   attr_reader :from, :to
 
-  def initialize(scope, params, on_time_minutes: 5, today: Date.current)
+  # The runs in the record: ran, missed, cancelled, skipped, or (not_run) no bus once its planned end has passed.
+  RECORDED_SQL = "(trip_occurrences.status IN ('completed', 'missed', 'cancelled', 'skipped') OR (trip_occurrences.status = 'scheduled' " \
+                 "AND trip_occurrences.vehicle_id IS NULL AND trip_occurrences.ends_at <= :now))"
+
+  def initialize(scope, params, on_time_minutes: 5, today: Date.current, now: Time.current)
     @scope = scope
     @params = params
     @today = today
+    @now = now
     @dimensions = DIMENSIONS.merge(on_time: on_time_sql(on_time_minutes.to_i))
     @to = [ date(:to) || today, today ].min
     @from = date(:from) || (@to - DEFAULT_DAYS)
@@ -83,7 +90,8 @@ class TripHistoryQuery
 
   def base
     @scope.left_joins(:client, :vehicle, :driver, :operator_driver, :operator, :trip, :correction, :trip_summary, school_route: { plan: :school })
-          .where(date: @from..@to, status: %w[completed missed cancelled skipped])
+          .where(date: @from..@to)
+          .where(RECORDED_SQL, now: @now)
   end
 
   def filtered(skip: nil)

@@ -9,8 +9,8 @@ module Policies
     end
 
     def call
-      eff = date(@p[:effective_on]) or raise Error, "Pick the date this version applies from"
-      raise Error, "The effective date cannot be in the past" if eff < Date.current
+      eff = date(@p[:effective_on]) or raise Error.new("Pick the date this version applies from", field: :effective_on)
+      raise Error.new("#{Company.date_text(eff)} is in the past. Pick today or a later date", field: :effective_on) if eff < Date.current
 
       check!
       SchoolPolicyVersion.transaction do
@@ -29,27 +29,27 @@ module Policies
 
     def check!
       p = @p
-      raise Error, "Enter how many days before the period fares are due" if p[:due_rule] == "before" && !n?(p[:due_days_before])
-      raise Error, "Pick a due day from 1 to 28" if p[:due_rule] == "day" && !p[:due_day].to_i.between?(1, 28)
-      raise Error, "Enter the grace period and overdue flag days" unless n?(p[:late_grace_days]) && n?(p[:late_flag_days])
-      raise Error, "Enter the late fee" if p[:late_type] == "flat" && !n?(p[:late_flat])
-      raise Error, "Enter the monthly interest" if p[:late_type] == "pct" && !n?(p[:late_pct])
+      raise Error.new("Enter how many days before the period fares are due", field: :due_days_before) if p[:due_rule] == "before" && !n?(p[:due_days_before])
+      raise Error.new("Pick a due day from 1 to 28", field: :due_day) if p[:due_rule] == "day" && !p[:due_day].to_i.between?(1, 28)
+      raise Error.new("Enter the grace period and the overdue flag days", field: n?(p[:late_grace_days]) ? :late_flag_days : :late_grace_days) unless n?(p[:late_grace_days]) && n?(p[:late_flag_days])
+      raise Error.new("Enter the late fee amount", field: :late_flat) if p[:late_type] == "flat" && !n?(p[:late_flat])
+      raise Error.new("Enter the monthly interest percentage", field: :late_pct) if p[:late_type] == "pct" && !n?(p[:late_pct])
 
       list = Array(p[:reminders])
-      raise Error, "Keep at least one reminder" if list.empty?
+      raise Error.new("Keep at least one reminder", field: :reminders) if list.empty?
 
       list.each do |r|
         channels = %i[email whatsapp app].select { r[it] }
         bad = channels.empty? || (r[:email] && (r[:email_subject].blank? || r[:email_body].blank?)) || (r[:whatsapp] && r[:whatsapp_body].blank?) ||
               (r[:app] && (r[:app_title].blank? || r[:app_body].blank?)) || (r[:timing] != "on" && !n?(r[:days]))
-        raise Error, "#{when_text(r)}: pick a channel and fill in each message" if bad
+        raise Error.new("#{when_text(r)}: pick a channel and fill in each of its messages", field: "reminders[#{list.index(r)}]") if bad
       end
-      raise Error, "Enter the notice period and refund timeline" unless n?(p[:withdrawal_notice]) && n?(p[:refund_within_days])
-      raise Error, "Enter the deposit and registration fee" unless n?(p[:deposit_amount]) && n?(p[:registration_fee])
+      raise Error.new("Enter the notice period and the refund timeline", field: n?(p[:withdrawal_notice]) ? :refund_within_days : :withdrawal_notice) unless n?(p[:withdrawal_notice]) && n?(p[:refund_within_days])
+      raise Error.new("Enter the deposit and the registration fee (0 when there is none)", field: n?(p[:deposit_amount]) ? :registration_fee : :deposit_amount) unless n?(p[:deposit_amount]) && n?(p[:registration_fee])
       unless n?(p[:address_notice_days]) && n?(p[:address_max_days]) && p[:address_max_days].to_i >= p[:address_notice_days].to_i
-        raise Error, "Enter the change of address notice and how far ahead it can be booked (at least the notice)"
+        raise Error.new("Enter the change of address notice, and how far ahead it can be booked (at least the notice)", field: n?(p[:address_notice_days]) ? :address_max_days : :address_notice_days)
       end
-      raise Error, "Enter the acknowledgement text" if p[:ack_required] && p[:ack_text].blank?
+      raise Error.new("Enter the acknowledgement text parents tick", field: :ack_text) if p[:ack_required] && p[:ack_text].blank?
     end
 
     def when_text(r)
@@ -61,7 +61,7 @@ module Policies
     def date(v)
       v.present? ? Date.iso8601(v.to_s) : nil
     rescue Date::Error
-      raise Error, "The effective date must look like 2026-11-02"
+      raise Error.new("The effective date cannot be read. Enter it like 2026-11-02", field: :effective_on)
     end
   end
 end

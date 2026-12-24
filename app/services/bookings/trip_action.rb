@@ -1,7 +1,8 @@
 # What is done to one booking trip besides approving it (Bookings::Approve). By the coordinator (actor: a User): reject
 # (the reason is shown to the client), and Client Acknowledged: the client accepted our changes (with how they told us),
 # recorded for them. By the client in the Client Portal or the Convoy App (actor: a ClientUser, or the AppAccount of a
-# Personal booking; via: "Convoy App"): Accept Changes. The client's own approval is decided only in the Client Portal
+# Personal booking; via: "Convoy App"): Accept Changes. On the public booking link (V8-B2): actor nil, how "Booking Link",
+# by_name the booker. The client's own approval is decided only in the Client Portal
 # (Portal::Approval). Rejecting a trip of a prepaid booking refunds its share.
 module Bookings
   class TripAction < ApplicationService
@@ -24,13 +25,13 @@ module Bookings
     end
 
     def call
-      raise Error, "Unknown action" unless (@portal ? PORTAL_ACTIONS : ACTIONS).include?(@action)
+      raise Error, "This step is not allowed on a booking trip. Reload the booking" unless (@portal ? PORTAL_ACTIONS : ACTIONS).include?(@action)
 
       BookingTrip.transaction do
         # Under the booking's row lock (as the app's Cancel and Approve), checked on the trip as it is now.
         @booking = Booking.lock.find(@trip.booking_id)
         @trip.reload
-        raise Error, "This trip is #{@trip.status_label.downcase}, so it can't be changed here" unless @trip.public_send(:"may_#{@action}?")
+        raise Error, "This trip is #{@trip.status_label.downcase}, so it can't be changed here. Reload the booking to see it" unless @trip.public_send(:"may_#{@action}?")
 
         send(@action)
         @trip.save!
@@ -44,14 +45,14 @@ module Bookings
     private
 
     def reject
-      raise Error, "Enter the reason, the client sees it" if @reason.blank?
+      raise Error.new("Enter the reason. The client sees it", field_code: "required", field: :reason) if @reason.blank?
 
       @trip.reject
       @trip.assign_attributes(rejected_at: Time.current, rejection_reason: @reason)
       @trip.stamp_actor(:rejected, @actor)
       Prepaid.refund!(booking: @booking, trips: [ @trip ], note: "Declined by #{@booking.company.name}: #{@reason}")
       ConvoyApp::Alerts.safely { ConvoyApp::Alerts::Bookings.call(booking: @booking, kind: "declined", trip: @trip) }
-      Emails.update(@booking, "cancelled", trips: [ @trip ], reason: @reason)
+      Emails.update(@booking, "declined", trips: [ @trip ], reason: @reason)
     end
 
     def acknowledge

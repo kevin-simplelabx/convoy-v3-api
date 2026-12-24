@@ -69,7 +69,7 @@ module Api
         point = StopPhotos.accept(sub, edited: params[:photo].presence, annotations: notes)
         render_data point, StopPointBlueprint
       rescue JSON::ParserError
-        raise ApplicationService::Error, "annotations must be JSON"
+        raise ApplicationService::Error.new("The photo annotations cannot be read. Send them as JSON", field: :annotations)
       end
 
       # POST /stop_photo_requests/submissions/:id/reject

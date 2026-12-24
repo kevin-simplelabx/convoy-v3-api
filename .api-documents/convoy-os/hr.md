@@ -303,12 +303,12 @@ Driver (`GET /pay/earnings/:driver_id`, and the answer of Confirm / Reopen) adds
 | Field | |
 | --- | --- |
 | `schemes` | `[{ from, to, id, name, rate_plan }]` — "<scheme> \| <rate plan>" (two when the scheme changed mid-month) |
-| `counts` | `{ completed, issue, after, missed, cancelled, upcoming, running }` (KPIs) |
+| `counts` | `{ completed, issue, after, missed, not_started, cancelled, upcoming, running }` (KPIs) |
 | `can_confirm`, `why` | `why`: "The month can be confirmed from 1 Dec 2026", "No pay scheme assigned. Pick one in Drivers", "1 trip has an issue raised. Clear them first" |
 | `breakdown` | Per part of the month: `{ from, to, scheme, rows, amounts, weeks }` (same rows as the simulator; a confirmed month: the frozen rows) |
 | `runs` | `[{ id, date, start_time, end_time, trip_id, trip_label, title, kind, plate, trip_value, hours, status, issue { reason, at }, amount, rate_from }]` (`title`: the trip's title or the school route). `rate_from { kind as \| min, vehicle_type { id, name } }` on a completed run whose rate a Pay Rate Override set (`as` always; `min` only when the override rate was higher), else `null`: add " \| paid as <name>" / " \| at least <name>" to the line. A confirmed month keeps it as frozen (`vehicle_type.id` is `null` there) |
 
-Run `status`: `completed` (Completed), `issue` (Issue Raised: pay held), `missed` (Missed: the driver did not start it within 2 hours of its start; not paid, does not block Confirm Month), `after` (Assigned After Start, V7-A3: not paid, does not block Confirm Month; both become `completed` once the office turns the Completed switch on, [scheduler § 5.2](scheduler.md)), `running`, `upcoming`, `cancelled`. `amount` = what the
+Run `status`: `completed` (Completed), `issue` (Issue Raised: pay held), `missed` (Missed: the driver did not start it within 2 hours of its start; not paid, does not block Confirm Month), `after` (Assigned After Start, V7-A3: not paid, does not block Confirm Month; both become `completed` once the office turns the Completed switch on, [scheduler § 5.2](scheduler.md)), `not_started` (Not Started, V8-A2: start time passed, the driver has not pressed Start; not paid until it is completed), `running` (the driver pressed Start; V8-A2: never by the clock), `upcoming`, `cancelled`. `amount` = what the
 run earned (completed runs only). `hours` is set for runs paid by the hour (disposal, or trips priced by the hour), to the
 quarter hour (rounded as the trip says: up by default); others show `trip_value`.
 

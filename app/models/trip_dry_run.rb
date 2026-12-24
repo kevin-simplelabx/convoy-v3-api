@@ -54,7 +54,7 @@ class TripDryRun < ApplicationRecord
   belongs_to :source_trip, class_name: "Trip", optional: true
   belongs_to :driver, optional: true
   belongs_to :created_by, class_name: "User", optional: true
-  has_many :photos, class_name: "DryRunPhoto", dependent: :destroy, inverse_of: :trip_dry_run
+  has_many :photos, -> { with_attached_photo }, class_name: "DryRunPhoto", dependent: :destroy, inverse_of: :trip_dry_run
   has_many :stop_results, class_name: "DryRunStop", dependent: :destroy, inverse_of: :trip_dry_run
 
   enum :goal, GOALS.keys.index_by(&:itself), prefix: :goal, validate: true
@@ -86,6 +86,6 @@ class TripDryRun < ApplicationRecord
   end
 
   def due_ahead
-    errors.add(:due_at, "must be later than now") if due_at <= Time.current
+    errors.add(:due_at, "The dry run is due in the past. Pick a later date and time") if due_at <= Time.current
   end
 end

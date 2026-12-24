@@ -3,12 +3,13 @@
 module FuelCompanies
   class Save < ApplicationService
     def initialize(rows:)
-      @rows = Array(rows).map { |r| r.to_h.symbolize_keys.merge(name: r[:name].to_s.squish) }.reject { |r| r[:name].blank? && r[:id].blank? }
+      # :at is the row's place in the list sent, for the error field (blank new rows are dropped).
+      @rows = Array(rows).map.with_index { |r, at| r.to_h.symbolize_keys.merge(name: r[:name].to_s.squish, at:) }
+                         .reject { |r| r[:name].blank? && r[:id].blank? }
     end
 
     def call
-      raise Error, "Give every company a name" if @rows.any? { |r| r[:name].blank? }
-      raise Error, "Two companies have the same name" if @rows.map { |r| r[:name].downcase }.uniq.size < @rows.size
+      check_names!
 
       FuelCompany.transaction do
         current = FuelCompany.all.index_by(&:id)
@@ -17,7 +18,7 @@ module FuelCompanies
         used = FuelEntry.where(fuel_company_id: gone.map(&:id)).group(:fuel_company_id).count
         gone.each do |c|
           n = used[c.id].to_i
-          raise Error, "#{c.name} is used by #{n} #{'entry'.pluralize(n)}, so it can't be deleted" if n.positive?
+          raise Error, "#{c.name} is used by #{n} #{'entry'.pluralize(n)}, so it can't be deleted. Keep it in the list" if n.positive?
 
           c.destroy!
         end
@@ -28,6 +29,20 @@ module FuelCompanies
           company
         end
       end
+    end
+
+    private
+
+    def check_names!
+      names = @rows.map { |r| r[:name].downcase }
+      blank = @rows.find { |r| r[:name].blank? }
+      raise Error.new("Give every company a name", field: "companies[#{blank[:at]}].name") if blank
+
+      twice = names.each_index.find { |i| names.index(names[i]) < i }
+      return unless twice
+
+      row = @rows[twice]
+      raise Error.new("Two companies are named #{row[:name]}. Give each company a different name", field: "companies[#{row[:at]}].name")
     end
   end
 end

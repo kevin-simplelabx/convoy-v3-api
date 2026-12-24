@@ -24,6 +24,14 @@ module Ai
       )
       thinking :low
 
+      # V8-E2: Route (label, to school / home), School, Students found.
+      def progress(partial)
+        return {} unless partial.is_a?(Hash)
+
+        { label: str(partial["label"]), session: partial["session"].presence, school: str(partial["school"]),
+          students: Array(partial["rows"]).size.nonzero? }.compact
+      end
+
       def clean(r)
         raise ApplicationService::Error, "This does not look like a route list" if r[:is_route_list] == false
 

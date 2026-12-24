@@ -11,8 +11,8 @@ module BusRequests
     def call
       set = BusRequests.mid_settings(@req.academic_year)
       raise Error, "Only a mid-year request waiting to be acknowledged can be acknowledged" unless @req.status == "Requested" && BusRequests.mid?(@req, set)
-      raise Error, "Pick the answer date" unless @answer_by
-      raise Error, "The answer date cannot be in the past" if @answer_by < Date.current
+      raise Error.new("Pick the date the parent gets an answer by", field: :answer_by) unless @answer_by
+      raise Error.new("The answer date #{Company.date_text(@answer_by)} is in the past. Pick today or later", field: :answer_by) if @answer_by < Date.current
 
       ApplicationRecord.transaction do
         @req.update!(status: "Under Review", acked_at: Time.current, acked_by: @user, answer_by: @answer_by, ack_note: @note.presence,
@@ -21,7 +21,7 @@ module BusRequests
       end
       @req
     rescue Date::Error
-      raise Error, "Pick the answer date"
+      raise Error.new("Pick the date the parent gets an answer by", field: :answer_by)
     end
   end
 end

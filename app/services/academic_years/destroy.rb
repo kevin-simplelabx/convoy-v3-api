@@ -6,7 +6,7 @@ module AcademicYears
     end
 
     def call
-      raise Error, "AY #{@year.key} has started and cannot be deleted" if @year.started?
+      raise Error, "AY #{@year.key} has already started, so it cannot be deleted" if @year.started?
 
       @year.destroy!
       AcademicYears.resync(@year.school)

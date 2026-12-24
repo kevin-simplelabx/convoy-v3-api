@@ -38,7 +38,7 @@ module Api
       def unlock
         year = find_year
         section = params.require(:section)
-        raise ApplicationService::Error, "Unknown step" unless SetupLock::YEAR_SECTIONS.include?(section)
+        raise ApplicationService::Error.new("#{section} is not a step of the year setup. Reload the page", field: :section) unless SetupLock::YEAR_SECTIONS.include?(section)
 
         authorize year.school, section == "fares" ? :money_setup? : :setup?
 

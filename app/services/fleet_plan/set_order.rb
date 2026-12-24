@@ -11,14 +11,14 @@ module FleetPlan
     end
 
     def call
-      raise Error, "Send vehicle_ids: the buses in the order to save" if @ids.empty?
-      raise Error, "vehicle_ids must be bus ids" if @ids.include?(nil)
-      raise Error, "A bus is listed twice" if @ids.uniq.size != @ids.size
-      raise Error, "Too many buses (#{MAX} at most)" if @ids.size > MAX
+      refuse!("Send vehicle_ids: the buses in the order to save") if @ids.empty?
+      refuse!("vehicle_ids must be bus ids") if @ids.include?(nil)
+      refuse!("A bus is listed twice") if @ids.uniq.size != @ids.size
+      refuse!("Too many buses (#{MAX} at most)") if @ids.size > MAX
 
       vehicles = Vehicle.kept.where(id: @ids).index_by(&:id)
       missing = @ids - vehicles.keys
-      raise Error.new("Bus not found: #{missing.join(', ')}", code: "not_found") if missing.any?
+      raise Error.new("Bus not found: #{missing.join(', ')}", code: "not_found", field: :vehicle_ids) if missing.any?
 
       FleetPlanVehicleGoal.transaction do
         goals = FleetPlanVehicleGoal.where.not(position: nil).order(:position, :id).to_a.index_by(&:vehicle_id)
@@ -29,6 +29,8 @@ module FleetPlan
     end
 
     private
+
+    def refuse!(message) = raise(Error.new(message, field: :vehicle_ids))
 
     def save(vehicle_id, goal, position)
       return if goal && goal.position == position

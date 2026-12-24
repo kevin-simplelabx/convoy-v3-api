@@ -4,8 +4,9 @@ Mismatches between the Driver app API on staging (https://convoy-api-staging.con
 (convoy-v3-api/.api-documents/driver/). Each endpoint is called on staging before it is wired; the scrubbed answers are
 kept as test fixtures in test/fixtures/. The backend answers in fe-updates.md.
 
-Last re-checked 2026-12-21 against convoy-v3-api a921dba (08f7291 "Update API for v18-12-2026" on staging). **Open: 0.**
-#45 (live flight status) stays postponed by the backend. #49 (v7 notes) is answered and built (21/12); #50 lists what the v8 note waits for. The next issue is #51 (#42–#44 were dropped 03/12).
+Last re-checked 2026-12-24 against convoy-v3-api 36cf695 (V7, on staging). **Open: 2** (#54 v10 notes: cancelled trips and attendant legs; #53, unstarted Shuttle runs still `ended`). #52 (v9 notes) answered by V7 and built 24/12.
+#45 (live flight status) stays postponed by the backend. #49 (v7 notes) and #50 (v8 status message) are answered and
+built (21/12), see [Closed](#closed). The next issue is #55 (#42–#44 were dropped 03/12; #51 is a Convoy OS issue).
 #22–#34 (design changes 24–29/11) are answered and live on staging; the app work they need is under
 [Breaking now](#breaking-now-the-api-of-0112-already-on-staging). App-side gaps (the API has it, the app doesn't use it
 yet) and features of the old app are under [Gaps](#gaps-app-side-2611). What is still to do, in one list:
@@ -22,61 +23,25 @@ New issues go here, newest on top, in the integration.md § 9 format:
     Doc says: <doc>.md § x — what the doc says, and what the app does meanwhile
     ```
 
-## 50. Waiting on API: v8 driver status (21/12)
-
-The v8 prototype (`ConvoyTransportSystemHtmlv8/changes/2026-12-19-driver-report-shift-and-location.md`) has the app
-report shift and location problems at once. convoy-v3-api origin/v3 is still e4aa2b8: no endpoint yet.
-
+## 54. v10 notes: cancelled trips and bus attendant legs (24/12)
 ```
-Wanted:  POST /drivers/me/status { shift: bool, loc: ok|perm|bg|svc|signal|saver, perm: { loc: off|approx|precise,
-         always, batt, notif }, at }  (on every change, then every 5 min while On Shift; Off Shift once)
-Server:  loc 'app' when an On Shift phone sends nothing for 3 min but its push channel is alive; Offline stays 10 min.
-         Convoy OS Live Map shows Off Shift / Location Off (+ Why, What to Do) from the latest message.
-App:     built (services/driver_status.dart, notifiers/driver_status_notifier.dart, driverStatusProvider); the message
-         is logged ("driver_status:") and kept in prefs driver_status_pending until DriverStatusNotifier.endpointLive
-         is set.
+Endpoint: GET /driver/runs, GET /driver/runs/:id, GET /driver/notifications   (V7, 36cf695; Tony)
+Got:      no cancel time or who on a run; "back on" only as a run_changed line; no attendant data on a run
+Doc says: nothing yet (notes ConvoyTransportSystemHtmlv10/changes/2026-12-23-driver-cancelled-trip.md and
+          2026-12-23-driver-bus-attendant.md)
 ```
+**Cancelled trip** (driver-cancelled-trip, built 24/12 from the run status and the bell lines):
+- Run fields `cancelled {at, by}` and `restored {at, by}`. The app shows "Cancelled by Your company" with the time of
+  the newest `run_cancelled` line until then.
+- A bell kind `run_restored` (today a `run_changed` line after a `run_cancelled` of the same run is read as "Trip is
+  back on").
+- Push `trip.cancelled` / `trip.restored` `{trip_id, at, by}`; the cancel sound when it comes while On the Way or on
+  the trip; what was recorded so far is kept when a trip is cancelled mid-way.
 
-## 49. v7 design notes (18/12): answered 19–20/12, built 21/12
-
-convoy-v3-api 08f7291 (driver/fe-updates.md, 19–20/12) answered all three; also on staging. Built:
-
-```
-Time change   run time_change {from, to, note, by, at}; bell kind time_changed. Amber chip on the Drive card and Trip
-              Details, banner with Why / Changed by (TripTagsWidget, TimeChangeBanner).
-Shift log     Breaking: shift.changed_at is now since (read from both, so a cached session still works). PUT /driver/shift
-              takes source (manual | reminder) and event_id; offline changes wait in order (prefs shift_pending is a list)
-              and replay with the same event_id. GET /driver/shifts: Account › Shift History (row: "Today X h Y min"; page:
-              each day's periods "06:12 – now", "21:30 – midnight", and the total). lat / lng / trip_id are not taken:
-              the server records trip and disposal starts itself.
-Regions       GET /driver/regions (public): openRegionsProvider, read on each Select your region, kept in prefs
-              open_regions; 422 region_closed on sign-in sends the driver back to Select your region.
-Also          403 suspended on sign-in shows the server's message (no change needed); GPS points send approximate and
-              mock (V5-D2); partner_app from an app typed on the trip already works (name may be null, no iOS scheme).
-```
-
-### Old request (18/12)
-
-
-The v7 prototype (`ConvoyTransportSystemHtmlv7/changes/`, notes of 17–18/12) needs data the API does not send yet
-(convoy-v3-api origin/v3 e4aa2b8 adds only the geo proxy). The UI parts that need no new data are built.
-
-```
-Time change for one date (note 2026-12-17-driver-time-change-warning)
-  Wanted:  route.time_change { from, to, note, by, at } on the run for that date; bell kind time_change
-           ("Time changed: <date>", opens the trip)
-  App:     not built (amber Time changed chip "was 13:00", Trip Details banner with Why / Changed by)
-
-Shift log (note 2026-12-18-driver-shift-log, os-driver-shift-log)
-  Wanted:  each change recorded with lat / lng / trip_id (POST /driver/shift { on, at, lat?, lng?, trip_id? }, or the
-           same fields on PUT /driver/shift), and a read of the driver's history (days, periods, totals)
-  App:     "since 06:12" under the switch is built from session.shift.changed_at (14bc4dd); the Account › Shift
-           History row and page wait for the history read
-
-Regions open for sign-up (note 2026-12-17-driver-region-coming-soon)
-  Wanted:  the platform's open regions, readable before sign-in (Convoy Admin › Regions)
-  App:     openRegionsProvider is SG only until then (adf1aa1); closed regions show Coming soon
-```
+**Bus attendant legs** (driver-bus-attendant, not built: no data): the run needs the attendant's pick-up before Point 1
+and drop-off after the last point (`attendant_pickup` / `attendant_dropoff` with attendant name and phone, place with
+pin, address, photos, Street View, note, time, `before_order`), and actions for them (arrived, left, attendant got on
+yes / no, go to the drop-off, arrived there). Convoy OS asks for the trip side in its API-ISSUES #54.
 
 ## Left to do (02/12)
 
@@ -98,7 +63,7 @@ get the meeting point's geofence on the way there (and the Arrive countdown now 
 is (decided 02/12): a managed driver's Transport Company row shows the company whose trips they drive. Not possible:
 `gsm_bars` on iOS (no API); a socket on the company picker (nothing to watch).
 
-**Placeholders in the app** (no API needed): done 04/12: Arrival Sounds chime on arrive / leave, About's version from
+**Placeholders in the app** (no API needed): done 04/12: About's version from
 the installed app, "What's new" hidden until there are release notes, mock leftovers removed. Kept as they are
 (decided 04/12, waiting on content): Help Centre topics without answers, Terms / Privacy one line each (convoy.sg has no
 legal pages yet), Bahasa Melayu and Tamil "coming later".
@@ -109,7 +74,7 @@ Force End on a running disposal block; the tablet layout on an iPad; Trip Alerts
 alerts sent later; `battery_pct` / `gsm_bars` on the points. Writes not driven on staging because they change sample
 data: Account Security changes, Force End / End Disposal / contractor Complete with `feedback`.
 
-**Outside the app:** APNs key upload (iOS push), a production API host (#19), a native-speaker check of the Chinese
+**Outside the app:** APNs key upload (iOS push), a native-speaker check of the Chinese
 strings. The old app's features (Gaps › Old app features) are not planned.
 
 ## Breaking now: the API of 01/12, already on staging
@@ -241,3 +206,7 @@ All checked on staging. Numbers are kept so `API-ISSUES #N` references in old co
 | 46 | Notifications | Push sound live 09/12 (aad7722, notifications.md § 5.3): `run_assigned`, `run_changed`, `run_cancelled`, `run_removed` and Acknowledge notices carry Android `channel_id` `trip_alerts` + `sound` `alert_new_trip` and APNs `alert_new_trip.caf`; other kinds keep `default`. App: channel and files ship (0cb302f); in front the bell rings only for pushes with that sound (push.dart `_alerting`, 09/12) |
 | 47 | Dry runs | Answered 16/12 (V4-D2, driving.md § 15): `kind: "dry_run"` + `dry_run` block, `/driver/runs/:id/dry/briefed`, `dry/photos`, `PUT dry/stops/:stopId`, `dry/done`. App: built (cda29a6), checked on iOS and Android against throwaway staging dry runs |
 | 48 | Vehicle assigned | Answered 16/12 (V4-A3, vehicle.md § 5): bell kind `vehicle_assigned` + push. App: sheet once per line, Take Over Now opens Switch Vehicle (16/12) |
+| 49 | v7 notes | Answered 19–20/12 (08f7291): run `time_change` + bell `time_changed`, `shift.since` (was `changed_at`), `PUT /driver/shift` `source` / `event_id`, `GET /driver/shifts`, `GET /driver/regions`. App: time-change chip and banner, Shift History, open regions, offline shift changes in order (21/12) |
+| 50 | Driver status | Answered 21/12 (5eea223): `POST /driver/status` every `gps.status_seconds` (120) while On Shift; Still here and `network_fix_seconds` removed. App: status message (Android service repeats it), parked = low-power stream, `loc: signal` only on a tracked trip; checked on the iOS simulator against staging (21/12) and the Android 14 emulator (22/12: one heartbeat from the service, Location off / on sent at once with the app closed, perm / bg / back to normal on reopen) |
+| 52 | v9 notes | Answered 24/12 (V7, 36cf695): run `repeat {from, until, days}` (not `series`), `kind_label` Recurring, `assigned_at` + `assigned_after_start`, statuses `missed` / `after`, `office_done {by, at}`, start refused with `trip_missed` 120 min after `starts_at` (by `at`), one `run_assigned` per new recurring series, earnings `missed` / `after` with no amount. Built 24/12 (9e6021f). |
+| 53 | Runs | Not a bug (24/12): the 23/12 Shuttle runs (15984–15992) were auto-completed by the old OccurrenceCompleteJob before the V7 deploy (24/12 10:34 +07), so they stay `ended` (`completed_via: auto`, never started). Runs after the deploy are saved `missed`. Re-check on the next unstarted Shuttle run |

@@ -90,6 +90,34 @@ RSpec.describe "School Bus setup wizard" do
     expect(json[:data].sole[:setup_wizard]).to eq(step: 5, done: 6, total: 6, finished: true, hidden: false)
   end
 
+  # API-ISSUES #53: a school added by mistake is deleted with its whole setup; refused once it has riders, plans, bills...
+  it "deletes a school made by mistake, not one in use" do
+    sign_in_as(admin)
+    post wizard_api_v1_schools_path, params: { answers: { name: "ZZ Wizard Test School", postal: "455789", bus_bay: "Gate 2" } }, as: :json
+    id = json.dig(:data, :school_id)
+    (2..6).each { school_step(id, it) }
+
+    sign_in_as(create(:user, company:, permissions: %w[plans]))
+    delete api_v1_school_path(id)
+    expect(response).to have_http_status(:forbidden)
+
+    sign_in_as(admin)
+    within_tenant(company) { School.find(id).riders.create!(rid: "R1", name: "Tan Wei Ling", postal: "455789") }
+    delete api_v1_school_path(id)
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(json[:error]).to include(code: "in_use", message: "ZZ Wizard Test School has riders, so it cannot be deleted. Use Hide This to hide its setup instead")
+    expect(json.dig(:error, :details, :uses)).to eq([ "riders" ])
+
+    within_tenant(company) { School.find(id).riders.delete_all }
+    delete api_v1_school_path(id)
+    expect(response).to have_http_status(:no_content)
+    within_tenant(company) do
+      expect(School.exists?(id)).to be(false)
+      expect([ AcademicYear, SchoolLevel, SchoolSetupWizard, SchoolPolicyVersion, SchoolBusBay ].map { it.where(school_id: id).count }).to all(eq(0))
+    end
+    expect(DirectorySchool.find_by!(name: "ZZ Wizard Test School")).to be_discarded
+  end
+
   it "keeps the times, fares and sign-up until the calendar is done, and writes them then" do
     sign_in_as(admin)
     post wizard_api_v1_schools_path, params: { answers: { name: "Riverside Primary", postal: "999999" } }, as: :json
@@ -128,13 +156,13 @@ RSpec.describe "School Bus setup wizard" do
     post wizard_api_v1_schools_path, params: { answers: { name: "Opera Estate Primary" } }, as: :json
     id = json.dig(:data, :school_id)
     school_step(id, 2, { label: "Term", terms: [ { starts_on: "2027-01-04", ends_on: "2027-05-28" }, { starts_on: "2027-06-28", ends_on: "2027-11-19" } ] })
-    expect(json.dig(:error, :message)).to eq("A term calendar has 3 or 4 terms")
+    expect(json.dig(:error, :message)).to eq("A term calendar has 3 or 4 terms, not 2")
     school_step(id, 4, { max_ride_minutes: 5 })
     expect(json.dig(:error, :message)).to eq("The longest ride is between 10 and 180 minutes")
     school_step(id, 6, { opens_on: "2026-12-23" })
-    expect(json.dig(:error, :message)).to eq("Sign-up opens tomorrow at the earliest")
+    expect(json.dig(:error, :message)).to eq("Sign-up opens tomorrow at the earliest. Pick a later date")
     school_step(id, 1, skip: true)
-    expect(json.dig(:error, :message)).to eq("The School step cannot be skipped")
+    expect(json.dig(:error, :message)).to eq("The School step cannot be skipped. Fill it in")
 
     # Attendant Rules locked by someone else on Year Setup: Next refuses instead of overwriting it.
     within_tenant(company) do

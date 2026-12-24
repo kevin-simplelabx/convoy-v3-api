@@ -10,11 +10,11 @@ module CcaRides
     end
 
     def call
-      raise Error, "Pick the day" unless @date
-      raise Error, "The CCA bus is already marked as not running on #{CcaRides.label(@date)}" if @school.cca_off_days.exists?(date: @date)
+      raise Error.new("Pick the day the CCA bus is not running", field: :date) unless @date
+      raise Error.new("The CCA bus is already marked as not running on #{CcaRides.label(@date)}. Pick another day", field: :date) if @school.cca_off_days.exists?(date: @date)
 
       rides = @school.cca_bookings.where(date: @date).to_a
-      raise Error, "No rides are booked on #{CcaRides.label(@date)}" if rides.empty?
+      raise Error.new("No rides are booked on #{CcaRides.label(@date)}. Pick a day with bookings", field: :date) if rides.empty?
 
       why = reason
       ApplicationRecord.transaction do
@@ -25,7 +25,7 @@ module CcaRides
       end
       rides.size
     rescue Date::Error
-      raise Error, "Pick the day"
+      raise Error.new("Pick the day the CCA bus is not running", field: :date)
     end
 
     private
@@ -34,7 +34,7 @@ module CcaRides
       return "No school: #{@note.presence || 'No school'}" if @reason == "no_school"
       return @note.presence || "Not running" if @reason == "other"
 
-      base = WHY.fetch(@reason) { raise Error, "Pick why the bus is not running" }
+      base = WHY.fetch(@reason) { raise Error.new("Pick why the bus is not running", field: :reason) }
       @note.present? ? "#{base}: #{@note}" : base
     end
   end

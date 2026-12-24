@@ -15,8 +15,8 @@ module RouteCharges
 
   # A change on a run's charge from a date (value 0 ends it): runs of an AM / PM plan in use, school billed per bus.
   def add(route, attrs, user:)
-    from = attrs[:starts_on] or raise ApplicationService::Error, "Pick the start date"
-    raise ApplicationService::Error, "Pick a date from the 1st of this month" if from < Date.current.beginning_of_month
+    from = attrs[:starts_on] or raise ApplicationService::Error.new("Pick the start date of the Route Charge", field: :starts_on)
+    raise ApplicationService::Error.new("#{Company.date_text(from)} is before this month. Pick a date from the 1st of this month", field: :starts_on) if from < Date.current.beginning_of_month
     raise ApplicationService::Error, "Route Charges are for runs of an AM or PM plan in use" unless chargeable?(route)
     raise ApplicationService::Error, NOT_PER_BUS unless billing(route.school, from)[:per_bus]
 
@@ -30,10 +30,10 @@ module RouteCharges
 
     route = route_id.presence && SchoolRoute.joins(:plan).merge(SchoolPlan.where(school: charge.school)).find_by(id: route_id)
     if route_id.present?
-      raise ApplicationService::Error, "Pick a run of an AM or PM plan in use" unless route && chargeable?(route)
+      raise ApplicationService::Error.new("Pick a run of an AM or PM plan in use", field: :route_id) unless route && chargeable?(route)
 
       session = (charge.school_route || charge.carried_from&.school_route)&.plan&.session
-      raise ApplicationService::Error, "Pick a run of the #{SchoolPlan::SESSIONS[session]} plan" if session && route.plan.session != session
+      raise ApplicationService::Error.new("Pick a run of the #{SchoolPlan::SESSIONS[session]} plan", field: :route_id) if session && route.plan.session != session
     end
     charge.update!(school_route: route || charge.school_route, status: status == "ok" ? "ok" : charge.status)
     charge

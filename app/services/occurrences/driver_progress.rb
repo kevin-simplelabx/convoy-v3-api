@@ -4,22 +4,22 @@ module Occurrences
   class DriverProgress < ApplicationService
     ACTIONS = %w[start end].freeze
 
-    def initialize(occurrence, action, at: Time.current)
+    # by: the driver's account (the status log), nil from the simulator.
+    def initialize(occurrence, action, at: Time.current, by: nil)
       @occ = occurrence
       @action = action.to_s
       @at = at
+      @by = by
     end
 
     def call
-      raise Error, "Unknown action" unless ACTIONS.include?(@action)
-      raise Error, "This run is #{@occ.status}" if LiveMap::NOT_DRIVEN.include?(@occ.status)
-      raise Error, "This run has ended" if @occ.ended_at
-      raise Error, "This run was missed" if @occ.missed? && @action == "end"
+      raise Error.new("This step is not one the app knows. Update the app and try again", field: :action) unless ACTIONS.include?(@action)
+      raise Error, "This run is #{@occ.status}, so it cannot be driven. Refresh your trips" if LiveMap::NOT_DRIVEN.include?(@occ.status)
+      raise Error, "This run has already ended. Refresh your trips" if @occ.ended_at
+      raise Error, "This run was missed, so it cannot be ended. Call the office" if @occ.missed? && @action == "end"
 
       if @action == "start"
-        # Started in time on the phone, sent after the job marked it missed (offline): it is on the road after all.
-        @occ.assign_attributes(status: "scheduled", missed_at: nil) if @occ.missed?
-        @occ.update!(started_at: @at, **punctuality) unless @occ.started_at
+        start!
       else
         @occ.update!(started_at: @occ.started_at || @at, ended_at: @at)
         Companies::Activate.call(@occ.company_id, at: @at)
@@ -28,6 +28,18 @@ module Occurrences
     end
 
     private
+
+    # Started in time on the phone, sent after the job marked it missed (offline): it is on the road after all.
+    def start!
+      return if @occ.started_at
+      return @occ.update!(started_at: @at, **punctuality) unless @occ.missed?
+
+      TripOccurrence.transaction do
+        @occ.driver_start
+        @occ.update!(started_at: @at, **punctuality)
+        StatusLog.add(@occ, event: :driver_start, from: "missed", source: "driver", by: @by, at: @at)
+      end
+    end
 
     # How early or late the start was against Point 1's planned time, in whole minutes (disposals keep theirs on the disposal).
     def punctuality

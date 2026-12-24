@@ -31,13 +31,15 @@ module Vehicles
     end
 
     def apply_reading(rental)
-      raise Error, "That read was for a #{@read.kind.humanize.downcase}" unless @read.kind == "rental_agreement"
-      raise Error.new("The agreement could not be read. Remove the file or try another one", code: "read_failed") if @read.failed?
-      raise Error, "The agreement is still being read" unless @read.done?
+      unless @read.kind == "rental_agreement"
+        raise Error.new("That file was read as a #{@read.kind.humanize.downcase}, not a rental agreement. Upload the right file", field: :document_read_id)
+      end
+      raise Error.new("The agreement could not be read. Remove the file or try another one", code: "read_failed", field: :document_read_id) if @read.failed?
+      raise Error.new("The agreement is still being read. Wait a moment, then save again", field: :document_read_id) unless @read.done?
 
       r = @read.data
       if r[:plate].present? && @vehicle.plate.present? && r[:plate] != @vehicle.plate.delete(" ") && !@use_anyway
-        raise Error, "This agreement is for #{r[:plate]}, not #{@vehicle.plate}. Use Anyway or Remove File first"
+        raise Error.new("This agreement is for #{r[:plate]}, not #{@vehicle.plate}. Use Anyway or Remove File first", field: :document_read_id)
       end
 
       FIELDS.each { |k| rental[k] = r[k] if rental[k].blank? && r[k].present? }

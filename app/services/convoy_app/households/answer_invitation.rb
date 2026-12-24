@@ -9,8 +9,8 @@ module ConvoyApp
       end
 
       def call
-        raise Error, "This invite was already answered" unless @member.invited?
-        raise Error, "This Family no longer exists" if @member.household.discarded?
+        raise Error.new("This invite was already answered", code: "already_answered") unless @member.invited?
+        raise Error.new("This Family no longer exists. Ask the Family for a new invite", code: "family_gone") if @member.household.discarded?
 
         @accept ? accept : @member.update!(status: :declined)
         @member
@@ -19,11 +19,11 @@ module ConvoyApp
       private
 
       def accept
-        raise Error, "You are already in a Family" if @member.app_account.household_member
+        raise Error.new("You are already in a Family. Leave it first to join another", code: "already_in_family") if @member.app_account.household_member
 
         @member.update!(status: :active, joined_at: Time.current)
       rescue ActiveRecord::RecordNotUnique
-        raise Error, "You are already in a Family"
+        raise Error.new("You are already in a Family. Leave it first to join another", code: "already_in_family")
       end
     end
   end

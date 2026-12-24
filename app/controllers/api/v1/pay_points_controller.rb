@@ -19,8 +19,8 @@ module Api
       def create
         authorize :pay, :update?
         points = params.require(:points).to_i
-        raise ApplicationService::Error, "Enter the number of points" unless points.positive?
-        raise ApplicationService::Error, "Enter a reason" if params[:reason].to_s.strip.empty?
+        raise ApplicationService::Error.new("Enter the number of points, a whole number above 0", field_code: "required", field: :points) unless points.positive?
+        raise ApplicationService::Error.new("Enter a reason, so the driver and the audit log can see why", field_code: "required", field: :reason) if params[:reason].to_s.strip.empty?
 
         ledger = Pay::Points.new(driver)
         args = { points:, reason: params[:reason].to_s.squish, user: current_user }

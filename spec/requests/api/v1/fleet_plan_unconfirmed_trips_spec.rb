@@ -48,7 +48,7 @@ RSpec.describe "Plan unconfirmed trips" do
     expect(response).to have_http_status(:unprocessable_content)
     archived = within_tenant(company) { create(:vehicle, plate: "PX9", seats: 13).tap(&:discard!) }
     post api_v1_fleet_plan_unconfirmed_trips_path, params: { title: "X", start_time: "09:00", end_time: "10:00", vehicle_id: archived.id }, as: :json
-    expect(json.dig(:error, :message)).to eq("That bus is no longer in use")
+    expect(json.dig(:error, :message)).to eq("That bus is no longer in use. Pick another bus")
 
     p = add(title: "", client_id: f[:client].id, kind: "", from_text: " Changi  Business Park ", to_text: "Tampines", seats: "", monthly_price: "4500",
             vehicle_id: f[:pd2].id, note: "Waiting for the client\nsecond line")

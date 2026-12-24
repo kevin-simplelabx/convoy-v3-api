@@ -189,11 +189,15 @@ module ConvoyApp
         live = states.any? { Portal::RunState.on_road?(it) }
         badge = { "cancelled" => "Cancelled today", "bus" => "Different bus today", "driver" => "Relief driver today" }[worst] ||
                 (live ? "On the way" : ended_badge(states))
+        badge = "New time today" if worst == "time" && badge == "Scheduled"
         stops = trip.stops_in(run.direction)
         board = stops.find { it.id == usual.stop_id } || stops.first
+        lead = occs.reject(&:cancelled?).first || occs.first
         plate = occs.reject(&:cancelled?).first&.vehicle&.plate
         { kind: "shuttle", icon: "commute", label: "Shuttle | #{co} | #{trip.title}", badge:, tone: worst == "cancelled" ? "danger" : (worst || live ? "warning" : "neutral"),
-          depart: { time: run.start_time_hm, text: "Board | #{board&.name_in(run.direction)}" },
+          # V8-A4: today's time (a calendar or one-day change moves it); usual_time = the timetable time when it differs.
+          depart: { time: lead&.start_time_hm || run.start_time_hm, usual_time: lead && lead.usual_start_time && lead.start_time != lead.usual_start_time ? lead.usual_start_time_hm : nil,
+                    text: "Board | #{board&.name_in(run.direction)}" },
           arrive: { time: nil, text: "Alight | #{stops.last&.name_in(run.direction)}" },
           foot: [ Shuttles::DIRECTIONS[run.direction], plate ].compact.join(" | "),
           open: { kind: "shuttle_route", employer_id: employer.id, route_id: trip.id }, occurrence_ids: occs.map(&:id) }

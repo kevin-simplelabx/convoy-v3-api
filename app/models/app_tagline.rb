@@ -47,7 +47,7 @@ class AppTagline < ApplicationRecord
   private
 
   def ages_for_kids_only
-    errors.add(:min_age, "is for kids lines only") if audience != "kids" && (min_age || max_age)
-    errors.add(:max_age, "must not be before min_age") if min_age && max_age && max_age < min_age
+    errors.add(:min_age, "Age limits are for kids lines only") if audience != "kids" && (min_age || max_age)
+    errors.add(:max_age, "The highest age can't be below the lowest age") if min_age && max_age && max_age < min_age
   end
 end

@@ -20,7 +20,7 @@ RSpec.describe "Discover" do
     adv = json.dig(:data, :id)
 
     placement(status: "live")
-    expect(json.dig(:error, :message)).to include("Pick the advertiser", "Enter the price", "Pick the transport company that runs the bus")
+    expect(json.dig(:error, :details, :base)).to include("Pick the advertiser", "Enter the price", "Pick the transport company that runs the bus")
     placement(discover_advertiser_id: adv, price: 58, run_by_company_id: operator.id, status: "live")
     expect(response).to have_http_status(:created), json.inspect
     expect(json[:data]).to include(state: "live", listing_fee: "800.0", commission_pct: "8.0", advertiser: hash_including(name: "Mandai Wildlife Group"))

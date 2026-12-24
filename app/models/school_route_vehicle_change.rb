@@ -41,5 +41,5 @@ class SchoolRouteVehicleChange < ApplicationRecord
   # Written by a Plan apply / approval (V4-F3).
   belongs_to :fleet_plan_draft, optional: true
 
-  validates :effective_from, presence: true, uniqueness: { scope: :school_route_id }
+  validates :effective_from, presence: true, uniqueness: { scope: :school_route_id, message: "This route already has a bus change from %{value}. Pick another date" }
 end

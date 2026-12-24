@@ -33,7 +33,7 @@ RSpec.describe Calendars::Context, :tenant do
     expect(ctx.time_shift(school.id, Date.new(2026, 11, 20), Clock.minutes("13:45"))).to eq(-120)
     expect(ctx.time_shift(school.id, Date.new(2026, 11, 20), Clock.minutes("07:00"))).to eq(0)
     expect(ctx.time_shift(school.id, Date.new(2026, 11, 19), Clock.minutes("07:00"))).to eq(90)
-    expect(ctx.time_shift(school.id, Date.new(2026, 11, 19), Clock.minutes("07:00"), "pm")).to eq(0)
+    expect(ctx.time_shift(school.id, Date.new(2026, 11, 19), Clock.minutes("07:00"), "home")).to eq(0)
     expect(ctx.time_shift(general.id, Date.new(2026, 12, 31), 600)).to eq(-60)
   end
 

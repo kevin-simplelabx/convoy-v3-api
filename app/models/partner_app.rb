@@ -32,7 +32,7 @@ class PartnerApp < ApplicationRecord
   normalizes :android_package, :ios_url_scheme, with: ->(v) { v.to_s.strip.presence }
   normalizes :ios_app_id, with: ->(v) { v.to_s.strip.delete_prefix("id").presence }
 
-  validates :name, presence: true, uniqueness: { case_sensitive: false, message: "is already on the list" }
+  validates :name, presence: true, uniqueness: { case_sensitive: false, message: "%{value} is already a partner app. Use it, or enter a different name" }
   validates :android_package, format: { with: PACKAGE_FORMAT, message: "looks wrong, e.g. com.grab.driver" }, allow_nil: true
   validates :ios_app_id, format: { with: IOS_ID_FORMAT, message: "is the number in the App Store link, e.g. 1234567890" }, allow_nil: true
   validates :ios_url_scheme, format: { with: /\A[a-zA-Z][a-zA-Z0-9+.\-]*(:\/\/)?\z/, message: "looks wrong, e.g. grabdriver://" }, allow_nil: true

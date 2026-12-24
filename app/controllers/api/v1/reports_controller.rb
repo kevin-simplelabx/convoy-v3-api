@@ -26,7 +26,7 @@ module Api
         month = Date.strptime(params.require(:month), "%Y-%m")
         render json: { data: Reports::Shuttle.new(trip:, period: "m|#{params[:month]}").grid(month) }
       rescue Date::Error
-        raise ApplicationService::Error, "Month must look like 2026-10"
+        raise ApplicationService::Error.new("#{params[:month]} is not a month. Enter it like 2026-10", field: :month)
       end
 
       private

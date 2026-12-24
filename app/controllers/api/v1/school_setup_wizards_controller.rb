@@ -14,7 +14,7 @@ module Api
         school = params[:school_id].present? ? policy_scope(School).find(params[:school_id]) : nil
         render json: { data: SchoolSetup::Defaults.call(first_day: first, school:) }
       rescue Date::Error
-        raise ApplicationService::Error, "first_day must look like 2027-01-04"
+        raise ApplicationService::Error.new("The first day cannot be read. Enter it like 2027-01-04", field: :first_day)
       end
 
       # POST /schools/wizard { answers: { name, address, postal, sections, bus_bay, contact_name, contact_email } } — step 1.

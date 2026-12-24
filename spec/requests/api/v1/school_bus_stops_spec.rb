@@ -25,7 +25,7 @@ RSpec.describe "School Bus stop library" do
     post api_v1_stops_path, params: { stop: { name: "", points: } }, as: :json
     expect(json.dig(:error, :message)).to eq("Enter a stop name")
     post api_v1_stops_path, params: { stop: { name: "Blk 101", points: [ points.first.merge(sizes: []) ] } }, as: :json
-    expect(json.dig(:error, :message)).to eq("Point A needs at least one bus size")
+    expect(json.dig(:error, :message)).to eq("Point A needs at least one bus size. Tick one")
     post api_v1_stops_path, params: { stop: { name: "Far", points: [ points.first.merge(lat: 1.40) ] } }, as: :json
     expect(json.dig(:error, :message)).to eq("No URA subzone found for Point A. Move it inside Singapore")
 
@@ -59,7 +59,7 @@ RSpec.describe "School Bus stop library" do
     expect(json.dig(:data, 0, :metres)).to be < 50
 
     delete api_v1_stop_path(stop[:id])
-    expect(json.dig(:error, :message)).to eq("Unlink BDSZ03-0001 from every school first")
+    expect(json.dig(:error, :message)).to eq("BDSZ03-0001 is still linked to a school. Unlink it from every school, then delete it")
     get api_v1_stops_path, params: { q: "0001c" }
     expect(json[:data].map { |s| s[:code] }).to eq(%w[BDSZ03-0001])
   end

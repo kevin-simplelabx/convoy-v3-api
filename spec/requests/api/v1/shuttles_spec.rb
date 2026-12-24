@@ -117,11 +117,11 @@ RSpec.describe "Corporate Shuttles" do
 
     bad[:runs_attributes] = [ { direction: 1, position: 0, times: %w[07:30 07:20 07:55] } ]
     post api_v1_trips_path, params: { trip: bad }, as: :json
-    expect(json.dig(:error, :message)).to include("each stop time must be later than the one before")
+    expect(json.dig(:error, :message)).to include("a stop time is not after the one before")
 
     bad[:runs_attributes] = []
     post api_v1_trips_path, params: { trip: bad }, as: :json
-    expect(json.dig(:error, :message)).to include("Add at least one shuttle trip time")
+    expect(json.dig(:error, :details).values.flatten).to include("Add at least one shuttle trip time")
   end
 
   it "removes a run and keeps the others" do
@@ -143,7 +143,7 @@ RSpec.describe "Corporate Shuttles" do
 
     patch time_api_v1_occurrence_path(occ[:id]), params: { scope: "from_here", start_time: "08:40" }, as: :json
     expect(response).to have_http_status(:unprocessable_content)
-    expect(json.dig(:error, :message)).to eq("A shuttle's timetable is changed in the trip form")
+    expect(json.dig(:error, :message)).to eq("A shuttle's timetable is changed in the trip form. Open the trip and edit it there")
 
     patch time_api_v1_occurrence_path(occ[:id]), params: { scope: "today", start_time: "08:40" }, as: :json
     expect(json[:data]).to include(start_time: "08:40", end_time: "09:00", shift_minutes: 10)

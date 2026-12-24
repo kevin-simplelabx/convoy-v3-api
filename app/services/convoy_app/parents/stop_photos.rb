@@ -115,20 +115,20 @@ module ConvoyApp
       def save(req, at, company, files, arrows, street_view_url)
         name = name_of(company)
         list = Array(files).select { it.respond_to?(:original_filename) }
-        raise Error, "Add at least one photo" if list.empty?
-        raise Error, "Up to #{MAX} photos" if list.size > MAX
+        raise Error.new("Add at least one photo", field: :photos, code: "required") if list.empty?
+        raise Error.new("You can send up to #{MAX} photos at a time. Remove some and send again", field: :photos) if list.size > MAX
 
         marks = annotations(arrows, list.size)
         url = street_view_url.to_s.strip.presence
-        raise Error, "Street View link must start with http:// or https://" if url && !url.match?(%r{\Ahttps?://}i)
+        raise Error.new("Street View link must start with http:// or https://", field: :street_view_url) if url && !url.match?(%r{\Ahttps?://}i)
 
         req.with_lock do
-          raise Error, "#{name} has closed this request. Thank you" unless req.status == "open"
-          raise Error, "Your photos are waiting for #{name}'s check" if req.submissions.reload.any? { it.status == "pending" && @account_ids.include?(it.app_account_id) }
+          raise Error.new("#{name} has closed this request. Thank you", code: "closed") unless req.status == "open"
+          raise Error.new("Your photos are waiting for #{name}'s check. You can send more once they are checked", code: "pending") if req.submissions.reload.any? { it.status == "pending" && @account_ids.include?(it.app_account_id) }
 
           live = req.live_count
           room = req.max_submissions - live
-          raise Error, "#{name} has all the photos it needs. Thank you" unless room.positive?
+          raise Error.new("#{name} has all the photos it needs. Thank you", code: "full") unless room.positive?
 
           sent = list.first(room)
           sent.each_with_index do |file, i|
@@ -151,12 +151,12 @@ module ConvoyApp
 
           x = Float(a["x"] || a[:x])
           y = Float(a["y"] || a[:y])
-          raise Error, "Arrows need x and y from 0 to 1" unless x.between?(0, 1) && y.between?(0, 1)
+          raise Error.new("Arrows need x and y from 0 to 1", field: :arrows) unless x.between?(0, 1) && y.between?(0, 1)
 
           [ { x1: x, y1: [ y - ARROW[:lift], 0 ].max.round(4), x2: x, y2: y, color: ARROW[:color] } ]
         end
       rescue JSON::ParserError, ArgumentError, TypeError
-        raise Error, "Arrows need x and y from 0 to 1"
+        raise Error.new("Arrows need x and y from 0 to 1", field: :arrows)
       end
     end
   end

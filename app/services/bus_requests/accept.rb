@@ -15,8 +15,8 @@ module BusRequests
 
     def call
       list = @reqs.select { it.kind == "new" && (@reoffer ? it.live_status == "Lapsed" : ELIGIBLE.include?(it.live_status)) }
-      raise Error, (@reoffer ? "Only a lapsed offer can be sent again" : "Nothing to accept in the selection") if list.empty?
-      raise Error, "Accept one request at a time to change its fare or start" if @quote && list.size > 1
+      raise Error, (@reoffer ? "Only a lapsed offer can be sent again" : "None of the ticked requests can be accepted. Tick requests that are waiting for a decision") if list.empty?
+      raise Error.new("The fare and start can be changed for one request at a time. Accept one request", field: @quote.key?(:amount) ? :amount : :start_on) if @quote && list.size > 1
       if (gone = list.find { it.household&.discarded? })
         raise Error, "#{gone.child_name}'s Family was deleted in the Convoy App. This request can't be accepted"
       end
@@ -37,7 +37,7 @@ module BusRequests
       req.start_on = start if start
       unless @reoffer && req.quote_amount
         amount = @quote ? @quote[:amount].to_d : base[:amount].to_d
-        raise Error, "#{req.child_name} has no fare from Bus Fares. Accept it on its own with a fare" unless amount.positive?
+        raise Error, "#{req.child_name} has no fare from Bus Fares. Accept this request on its own and enter the fare" unless amount.positive?
 
         req.assign_attributes(quote_amount: amount, quote_base: base[:amount], quote_unit: base[:unit], quote_note: @quote&.dig(:note).presence,
                               quoted_at: now, quoted_by: @user)
@@ -58,24 +58,24 @@ module BusRequests
       return unless @quote
 
       amount = @quote[:amount].to_s.gsub(/[^\d.]/, "").to_d
-      raise Error, "Enter the monthly fare" unless amount.positive?
+      raise Error.new("Enter the monthly fare, more than 0", field: :amount) unless amount.positive?
 
       start = @quote[:start_on].presence && Date.parse(@quote[:start_on].to_s)
-      raise Error, "Pick the start date" unless start
+      raise Error.new("Pick the start date", field: :start_on) unless start
 
       err = BusRequests.start_error(req, start)
-      raise Error, err if err
+      raise Error.new(err, field: :start_on) if err
 
       diff = amount != base[:amount].to_d
       late = BusRequests.start_late?(req, start)
       if (diff || late) && @quote[:note].to_s.strip.empty?
         why = diff && late ? "the fare differs and the start is later than asked" : diff ? "the fare differs from Bus Fares" : "the start is later than they asked"
-        raise Error, "Add a note for the parent: #{why}"
+        raise Error.new("Add a note for the parent: #{why}", field: :note)
       end
       @quote = @quote.merge(amount:, note: (diff || late) ? @quote[:note].to_s.strip : nil)
       start
     rescue Date::Error
-      raise Error, "Pick the start date"
+      raise Error.new("Pick the start date", field: :start_on)
     end
 
     def write_bill(req, settings, now)

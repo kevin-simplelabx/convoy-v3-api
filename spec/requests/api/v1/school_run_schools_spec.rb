@@ -29,7 +29,7 @@ RSpec.describe "School Run with several schools" do
   before { travel_to Time.zone.local(2026, 11, 2, 6, 0) }
 
   def school_run(**attrs)
-    { kind: "school_run", session: "pm", starts_on: "2026-11-02", days: [ 1, 2, 3, 4, 5 ], end_mode: "date", ends_on: "2027-03-31", price: 200, price_basis: "trip",
+    { kind: "school_run", direction: "home", starts_on: "2026-11-02", days: [ 1, 2, 3, 4, 5 ], end_mode: "date", ends_on: "2027-03-31", price: 200, price_basis: "trip",
       schools: [ { client_id: f[:a].id, calendar_id: f[:cal_a].id }, { client_id: f[:b].id, calendar_id: f[:cal_b].id } ],
       payer_split_by: "amount", payers: [ { client_id: f[:a].id, share_value: 120 }, { client_id: f[:b].id, share_value: 80 } ],
       vehicle_requirements_attributes: [ { vehicle_type_id: f[:type].id, count: 1 } ],
@@ -97,8 +97,8 @@ RSpec.describe "School Run with several schools" do
         expect { save(payers: [ { client_id: f[:a].id, share_value: 200 }, { client_id: f[:b].id } ]) }
           .to raise_error(ActiveRecord::RecordInvalid, /with an amount for each/)
         expect { save(price: 0) }.to raise_error(ActiveRecord::RecordInvalid, /Enter the Client Price before sharing it between 2 bills/)
-        expect { save(schools: [ { client_id: f[:a].id }, { client_id: f[:a].id } ]) }.to raise_error(ActiveRecord::RecordInvalid, /The same school is on the list twice/)
-        expect { save(payers: [ { client_id: f[:c].id } ]) }.to raise_error(ActiveRecord::RecordInvalid, /can only be the main contractor or a school/)
+        expect { save(schools: [ { client_id: f[:a].id }, { client_id: f[:a].id } ]) }.to raise_error(ActiveRecord::RecordInvalid, /The same school is picked twice/)
+        expect { save(payers: [ { client_id: f[:c].id } ]) }.to raise_error(ActiveRecord::RecordInvalid, /Only the main contractor or a school/)
         trip = save(payer_split_by: "percent", payers: [ { client_id: f[:a].id, share_value: 60 }, { client_id: f[:b].id, share_value: 40 } ])
         expect(trip.reload.split_by_percent?).to be(true)
       end

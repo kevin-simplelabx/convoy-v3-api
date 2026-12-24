@@ -1,10 +1,12 @@
 # Pushes Driver app bell lines (driver_notifications) to the phone of the driver account, whichever company the line is
 # from. The data says what a tap opens: the app picks `membership` (PATCH /driver/session) when it is not the current one,
 # refetches the bell and opens the line as the bell does (notifications.md § Push). A new, changed or cancelled trip and an
-# Acknowledge notice play the app's "New trip or notice" sound (API-ISSUES #46).
+# Acknowledge notice play the app's "New trip or notice" sound (API-ISSUES #46). trip.cancelled / trip.restored (V8-A3) also
+# carry trip_id (= the run id), at and by (who: the office user, or "Client"); never the reason or a fee.
 module Push
   class DriverNotifications < ApplicationService
-    ALERT_KINDS = %w[run_assigned run_changed time_changed run_cancelled run_removed].freeze
+    ALERT_KINDS = %w[run_assigned run_changed time_changed trip.cancelled trip.restored run_removed].freeze
+    CANCEL_KINDS = { "trip.cancelled" => :cancelled, "trip.restored" => :back }.freeze
 
     def initialize(ids:)
       @ids = ids
@@ -13,6 +15,7 @@ module Push
     def call
       ActsAsTenant.without_tenant do
         lines = DriverNotification.where(id: @ids, pushed_at: nil).includes(:notice).to_a
+        @runs = cancel_runs(lines)
         accounts = Realtime.driver_accounts(lines.map { { driver_id: it.driver_id, operator_driver_id: it.operator_driver_id } })
         account_of = ->(line) { line.driver_account_id || accounts[member_of(line)] }
         devices = DriverDevice.where(driver_account_id: lines.filter_map(&account_of).uniq).group_by(&:driver_account_id)
@@ -35,6 +38,22 @@ module Push
     def data(line, member)
       { type: "driver_notification", id: line.id, kind: line.kind, company_id: line.company_id, membership: member && "#{member[0]}-#{member[1]}",
         run_id: line.occurrence_id, run_date: line.occurrence_date&.iso8601, notice_id: line.driver_notice_id, vehicle_id: line.vehicle_id }
+        .merge(cancel_data(line))
+    end
+
+    # { trip_id, at, by } of a trip.cancelled / trip.restored line: the run's latest cancel / restore up to the line.
+    def cancel_data(line)
+      what = CANCEL_KINDS[line.kind] or return {}
+      run = @runs[[ line.occurrence_id, line.occurrence_date ]]
+      info = run && DriverApp::Runs.cancel_info(run, what, upto: line.created_at)
+      { trip_id: line.occurrence_id, at: info&.dig(:at)&.iso8601, by: info&.dig(:by) }
+    end
+
+    def cancel_runs(lines)
+      keys = lines.select { CANCEL_KINDS.key?(it.kind) }.map { [ it.occurrence_id, it.occurrence_date ] }
+      return {} if keys.empty?
+
+      TripOccurrence.where([ :id, :date ] => keys).includes(:status_changes).index_by { [ it.id, it.date ] }
     end
   end
 end

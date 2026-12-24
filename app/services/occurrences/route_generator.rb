@@ -58,7 +58,7 @@ module Occurrences
         trip_id: nil, school_route_id: route.id, date:, trip_run_id: nil, run_key: nil, slot_no: 1, part: 1,
         client_id: school.client_id, kind: "school_route", trip_label: route.title, start_time:, end_time:,
         starts_at: at(date, start_time), ends_at: at(date, end_time), shift_minutes: occ&.shift_minutes.to_i,
-        pax: route.riders_count, price: 0, trip_value: 1, trip_assignment_id: nil, replacement_id: nil,
+        usual_start_time: route.start_time, pax: route.riders_count, price: 0, trip_value: 1, trip_assignment_id: nil, replacement_id: nil,
         original_vehicle_id: route_rep ? regular : nil, driver_name: nil, driver_phone: nil, **bus,
         **(route_rep ? original_driver(regular, date, start_time, bus) : {})
       )

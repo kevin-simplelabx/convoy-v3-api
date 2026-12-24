@@ -7,7 +7,7 @@ with_company("SD") do
   admin = User.find_by!(email: "ops@simpledrive.sg")
   school = Client.kept.find_by!(name: "St. Stephen's School")
   Trips::Save.call(trip: Trip.new(label: "seed-school-run-ours"), user: admin, attributes: {
-    kind: "school_run", session: "pm", client_id: school.id, title: "St. Stephen's Sports Day Return",
+    kind: "school_run", direction: "home", client_id: school.id, title: "St. Stephen's Sports Day Return",
     starts_on: Date.current.next_occurring(:friday), start_time: "15:30", end_time: "16:15", price: 380,
     vehicle_requirements_attributes: [ { vehicle_type_id: VehicleType.find_by!(key: "van").id, count: 1 } ],
     stops_attributes: [

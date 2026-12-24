@@ -51,11 +51,11 @@ RSpec.describe "Driver app profile" do
     patch api_v1_driver_app_profile_path, params: { profile: { id_number: "S8299999Z" } }, as: :json
     expect(json.dig(:error, :message)).to eq("Your NRIC / FIN is verified, so it cannot be changed here")
     patch api_v1_driver_app_profile_path, params: { profile: { postal_code: "52031" } }, as: :json
-    expect(json.dig(:error, :details, :postal_code)).to eq([ "Postal code must be 6 digits" ])
+    expect(json.dig(:error, :details, :postal_code)).to eq([ "Enter the postal code as 6 digits, like 238801" ])
 
     account.update!(singpass_verified_at: Time.current, singpass_fields: %w[name date_of_birth])
     patch api_v1_driver_app_profile_path, params: { profile: { name: "Ahmad", date_of_birth: "1982-03-14", nationality: "Malaysian" } }, as: :json
-    expect(json.dig(:error, :message)).to eq("Full Name is verified with Singpass and cannot be changed here")
+    expect(json.dig(:error, :message)).to eq("Full Name is verified with Singpass, so it cannot be changed here")
     patch api_v1_driver_app_profile_path, params: { profile: { name: "Ahmad bin Rahman", nationality: "Malaysian" } }, as: :json
     expect(json[:data]).to include(nationality: "Malaysian", singpass: hash_including(verified: true, fields: %w[name date_of_birth]))
   end
@@ -63,7 +63,7 @@ RSpec.describe "Driver app profile" do
   it "sets the email and password, then needs the current password to change them" do
     patch email_api_v1_driver_app_profile_path, params: { email: "Ahmad@Mail.com", password: "short" }, as: :json
     expect(json.dig(:error, :details, :password))
-      .to eq([ "Password needs at least 8 characters", "Password needs an upper case letter, a number, and a special character" ])
+      .to eq([ "Make the password at least 8 characters long", "Make the password stronger: it needs an upper case letter, a number, and a special character" ])
     allow(ENV).to receive(:[]).and_call_original
     allow(ENV).to receive(:[]).with("DRIVER_SHOW_CODE").and_return("1")
     patch email_api_v1_driver_app_profile_path, params: { email: "Ahmad@Mail.com", password: "Driver123!", password_confirmation: "Driver123!" }, as: :json
@@ -72,16 +72,16 @@ RSpec.describe "Driver app profile" do
     expect(ActionMailer::Base.deliveries).to be_empty # sent in the background
 
     post email_verify_api_v1_driver_app_profile_path, params: { code: "000000" }, as: :json
-    expect(json.dig(:error, :message)).to eq("That code is not right. Check the email and try again")
+    expect(json.dig(:error, :message)).to eq("That code is not right. Check the code in your email and enter it again")
     post email_code_api_v1_driver_app_profile_path
     expect(json[:data]).to include(email_masked: "a***d@mail.com", dev_code: match(/\A\d{6}\z/))
     post email_verify_api_v1_driver_app_profile_path, params: { code: json.dig(:data, :dev_code) }, as: :json
     expect(json[:data]).to include(email_verified: true)
     post email_code_api_v1_driver_app_profile_path
-    expect(json.dig(:error, :message)).to eq("This email is already verified")
+    expect(json.dig(:error, :message)).to eq("ahmad@mail.com is already verified, so you do not need a code")
 
     patch email_api_v1_driver_app_profile_path, params: { email: "new@mail.com", password: "Another123!", current_password: "wrong" }, as: :json
-    expect(json.dig(:error, :message)).to eq("Your current password is not right")
+    expect(json.dig(:error, :message)).to eq("Your current password is not right. Check it and enter it again")
     patch email_api_v1_driver_app_profile_path, params: { email: "new@mail.com", current_password: "Driver123!" }, as: :json
     expect(json[:data]).to include(email: "new@mail.com", email_verified: false)
     expect(account.valid_password?("Driver123!")).to be(true)
@@ -96,7 +96,7 @@ RSpec.describe "Driver app profile" do
     expect(response).to have_http_status(:created), json.inspect
     expect(json[:data]).to include(name: "Driving Licence", expiry_status: "valid", card_front: hash_including(:url), card_back: nil)
     post api_v1_driver_app_licences_path, params: { licence: { kind: "dl", classes: "Class 4" } }, as: :json
-    expect(json.dig(:error, :details, :kind)).to eq([ "Kind is already on your list" ])
+    expect(json.dig(:error, :details, :kind)).to eq([ "You already have this licence on your list. Edit it instead" ])
     post api_v1_driver_app_licences_path, params: { licence: { kind: "vl", classes: "BDVL", number: "BD100000", expires_on: (today + 20).iso8601 } }, as: :json
     vl = json.dig(:data, :id)
     expect(json[:data]).to include(expiry_status: "urgent", days_left: 20)

@@ -15,8 +15,8 @@ module StaffAccess
 
   # The client card is for company clients of a company with the Corporate Shuttle add-on.
   def check_allowed!(client)
-    raise ApplicationService::Error, "Corporate Shuttle is not enabled for this company" unless client.company.corporate_shuttle_enabled?
-    raise ApplicationService::Error, "Staff Access is only for company clients" unless client.company?
+    raise ApplicationService::Error.new("Corporate Shuttle is not switched on for your company, so Staff Access is not available. Ask Convoy to switch it on", code: "not_enabled") unless client.company.corporate_shuttle_enabled?
+    raise ApplicationService::Error.new("#{client.name} is not a company client. Staff Access is only for company clients", code: "not_company_client") unless client.company?
   end
 
   # Live rows of other transport companies for the same domains: { domain => [[row_id, company name]] } ("Also Live for").

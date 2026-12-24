@@ -34,7 +34,7 @@ RSpec.describe "School Bus families" do
     expect(fam).to include(code: "FAM-0001", name: "TAN Family", name_mode: "auto")
 
     post guardians_api_v1_family_path(fam[:id]), params: { guardian: { first_name: "Mei", relationship: "Mother", phone: "12" } }
-    expect(json.dig(:error, :message)).to eq("Phone doesn't look like a phone number")
+    expect(json.dig(:error, :message)).to eq("12 does not look like a phone number. Check it")
     post guardians_api_v1_family_path(fam[:id]), params: { guardian: { first_name: "", last_name: "", relationship: "Mother" } }
     expect(json[:error]).to include(message: "Enter a first name or last name", details: { first: [ "Enter a first name or last name" ], last: [ "Enter a first name or last name" ] })
 
@@ -44,7 +44,7 @@ RSpec.describe "School Bus families" do
     expect(json.dig(:data, :riders).map { |r| r[:rid] }).to eq(%w[S1 S2])
 
     post api_v1_school_families_path(school), params: { family: { name: "", name_mode: "custom" } }
-    expect(json.dig(:error, :message)).to eq("Family name is required")
+    expect(json.dig(:error, :message)).to eq("Enter the family name, or use the automatic name")
     post api_v1_school_families_path(school), params: { family: { name: "Lim household", name_mode: "custom" } }
     other = json[:data]
     post riders_api_v1_family_path(other[:id]), params: { rids: %w[S2 S3] }
@@ -62,7 +62,7 @@ RSpec.describe "School Bus families" do
     expect(json.dig(:data, :riders).map { |r| r[:name] }).to eq([ "Tan Wei Ling", "Tan Wei" ])
 
     patch api_v1_family_path(fam[:id]), params: { family: { code: "fam-0002" } }
-    expect(json.dig(:error, :message)).to eq("Code has already been taken")
+    expect(json).to have_error_field("code", code: "exists", message: "FAM-0002 is already used for another family. Enter a different code").first
   end
 
   it "imports and exports families as CSV" do
@@ -137,7 +137,7 @@ RSpec.describe "School Bus families" do
 
     it "changes a guardian with the checks of adding one" do
       patch guardian_api_v1_family_path(fam[:id], mei), params: { guardian: { first_name: "Mei", phone: "12" } }
-      expect(json.dig(:error, :message)).to eq("Phone doesn't look like a phone number")
+      expect(json.dig(:error, :message)).to eq("12 does not look like a phone number. Check it")
       patch guardian_api_v1_family_path(fam[:id], mei), params: { guardian: { first_name: "", last_name: "" } }
       expect(json.dig(:error, :message)).to eq("Enter a first name or last name")
 

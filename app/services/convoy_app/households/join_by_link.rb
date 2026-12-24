@@ -11,14 +11,14 @@ module ConvoyApp
       # The live link and its Family; 404 when no such link, 422 "link_expired" when it ran out or the Family is gone.
       def find
         link = HouseholdInviteLink.includes(:household).find_by!(token: @token)
-        raise Error.new("This invite link has expired. Ask for a new one", code: "link_expired") unless link.live? && link.household.kept?
+        raise Error.new("This invite link has expired. Ask for a new one", code: "link_expired", field: :token) unless link.live? && link.household.kept?
 
         link
       end
 
       def call
         household = find.household
-        raise Error, "You are already in a Family" if @account.household_member
+        raise Error.new("You are already in a Family. Leave it first to join another", code: "already_in_family") if @account.household_member
 
         household.with_lock do
           member = household.members.find_or_initialize_by(app_account: @account)

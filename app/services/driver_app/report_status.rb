@@ -56,13 +56,15 @@ module DriverApp
       given = @params[:at].presence && Time.zone.iso8601(@params[:at].to_s)
       [ given || Time.current, Time.current ].min
     rescue ArgumentError
-      raise error(:at, "is not an ISO 8601 time")
+      raise error(:at, "is not a time")
     end
 
     # perm.always / batt / notif: true when missing (an older app that does not know the key).
     def flag(value) = value.nil? ? true : ActiveModel::Type::Boolean.new.cast(value) == true
 
-    def error(key, text) = ApplicationService::Error.new("#{key} #{text}", details: { key => [ text ] })
+    def error(key, text)
+      ApplicationService::Error.new("The phone's status the app sent is not valid (#{key} #{text}). Update the app and try again", code: "invalid", field: key, details: { key => [ text ] })
+    end
 
     def touch_session(now)
       return unless @jwt.driver_app_session_id

@@ -12,7 +12,7 @@ module ClientInvoices
     end
 
     def update(params)
-      raise Error, "Only drafts can be changed" unless @inv.draft?
+      raise Error.new("#{@inv.number || 'This invoice'} is #{@inv.status}, so it cannot be changed any more. Only drafts can be edited. Use a credit note to correct an issued invoice", code: "not_draft") unless @inv.draft?
 
       ClientInvoice.transaction do
         @inv.update!(params.slice(*FIELDS))
@@ -27,16 +27,16 @@ module ClientInvoices
     end
 
     def issue!
-      raise Error, "Only drafts can be issued" unless @inv.draft?
-      raise Error, "Add at least one line" if @inv.lines.empty?
-      raise Error, "Enter who the invoice is billed to" if @inv.bill_to_name.blank?
+      raise Error.new("#{@inv.number || 'This invoice'} is already #{@inv.status}. Only a draft can be issued", code: "not_draft") unless @inv.draft?
+      raise Error.new("This draft has no lines. Add a line for the trip or the work billed, then issue it", field_code: "required", field: :lines) if @inv.lines.empty?
+      raise Error.new("Enter who the invoice is billed to. The Bill To name is empty", field_code: "required", field: :bill_to_name) if @inv.bill_to_name.blank?
 
       Issue.call(invoice: @inv, user: @user, date: @inv.issued_on || Date.current)
     end
 
     def void!
-      raise Error, "Only issued invoices can be voided" unless @inv.issued? && @inv.invoice?
-      raise Error, "#{@inv.number} has payments. Use a credit note instead" if @inv.payments.any?
+      raise Error.new("#{@inv.number || 'This invoice'} is #{@inv.status}. Only an issued invoice can be voided", code: "not_issued") unless @inv.issued? && @inv.invoice?
+      raise Error.new("#{@inv.number} has payments recorded, so it cannot be voided. Issue a credit note for it instead", code: "has_payments") if @inv.payments.any?
 
       ClientInvoice.transaction do
         @inv.update!(status: "void", voided_at: Time.current, voided_by: @user, audit_comment: "Voided")
@@ -46,7 +46,7 @@ module ClientInvoices
     end
 
     def destroy!
-      raise Error, "Only drafts can be deleted" unless @inv.draft?
+      raise Error.new("#{@inv.number || 'This invoice'} is #{@inv.status}, so it cannot be deleted. Only a draft can be deleted. Void it, or issue a credit note", code: "not_draft") unless @inv.draft?
 
       @inv.destroy!
     end
@@ -58,7 +58,7 @@ module ClientInvoices
     # The whole list of waived cancellation fees: [{ run_id, reason }]; a fee not listed is billed (Bill It).
     def waive(list)
       reasons = Array(list).to_h { |w| w = w.to_h.symbolize_keys; [ w[:run_id].to_i, w[:reason].to_s.squish ] }
-      raise Error, "Enter why this fee is waived" if reasons.values.any?(&:empty?)
+      raise Error.new("Enter why this cancellation fee is waived. The reason is empty for one of the fees", field_code: "required", field: :waivers) if reasons.values.any?(&:empty?)
 
       runs = @inv.runs.where(client_invoice_lines: { source: "late_cancel" }).to_a
       raise ActiveRecord::RecordNotFound unless (reasons.keys - runs.map(&:id)).empty?

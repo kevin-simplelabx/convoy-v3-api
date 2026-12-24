@@ -19,7 +19,7 @@ module SchoolSetup
   end
 
   def unlock!(school:, section:, year: nil)
-    lock = find(school, year, section) or raise ApplicationService::Error, "#{LABELS[section.to_s]} is not locked"
+    lock = find(school, year, section) or raise ApplicationService::Error, "#{LABELS[section.to_s]} is not locked, so there is nothing to unlock"
     lock.destroy!
   end
 

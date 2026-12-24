@@ -160,16 +160,17 @@ messages joined by " · ". Rows are sorted by start time.
 | status | Label | When |
 | --- | --- | --- |
 | `cancelled` | Cancelled (neutral) | cancelled or skipped |
-| `missed` | Missed (danger) | a Scheduler trip with a bus nobody started within 2 hours of its start (V7-A1) |
-| `ended` | Ended (neutral) | the driver ended it, it was completed, or its end passed and it never started |
-| `running` | Running (success) | the driver started it, or its start time passed |
+| `ended` | Ended (neutral) | the driver ended it, or the office marked it Completed / Force Ended it |
+| `running` | Running (success) | the driver pressed Start (also past its planned end, until it is ended) |
+| `missed` | Missed (danger) | a run with a bus nobody started within 2 hours of its start (V7-A1; School Bus routes too, V8-A2) |
+| `not_started` | Not Started (warning, orange) | V8-A2: its start time passed and the driver has not pressed Start (a run with no bus too, until it gets one) |
 | `on_the_way` | On the Way (warning) | starts within 30 min |
 | `scheduled` | Scheduled (info) | otherwise |
 
-The prototype used the clock only; the API also uses the driver's Start / End (a run started early is Running, a run still
-going past its end is Running until ended).
+The status follows the driver (V8-A2): the clock never makes a run Running or Ended.
 
-`attention` (only on runs not ended / missed / cancelled), in this order: `no_vehicle` "No vehicle assigned", or `no_driver` "No driver
+`attention` (only on runs not ended / missed / cancelled), in this order: `not_started` "Not started. Due at 09:00" (V8-A2; a
+run with a bus, status `not_started`), `no_vehicle` "No vehicle assigned", or `no_driver` "No driver
 on {plate}"; `time_changed` "Time changed today (+15 min)" (`minutes`); `starts_soon` "Starts in 45 min" (`minutes`; scheduled,
 no vehicle, ≤ 60 min). Show `message`.
 
@@ -178,7 +179,7 @@ Next 2 Hours = scheduled / on the way starting within 2 hours; Needs Attention =
 Ended = `ended` (missed runs are not counted).
 
 Tabs (label + `counts`): All · Needs Attention (`attention`) · Running (`running` = running + on the way) · Not Started
-(`not_started` = scheduled) · Ended (`ended` = ended + missed + cancelled). `rows` holds only the asked tab.
+(`not_started` = scheduled + not_started) · Ended (`ended` = ended + missed + cancelled). `rows` holds only the asked tab.
 
 Needs Attention card: `attention` (all of them; the prototype shows the first 6) — "{start_time_hm} {title}", reasons. Click
 opens the drawer.
@@ -226,8 +227,8 @@ Returns the row (§ 2.4) plus:
                 "off_shift_since": null, "heading": 90 } }
 ```
 
-- `when`: `started_minutes_ago` while running ("Started 35 min ago"), `starts_in_minutes` before the start ("Starts in 45 min"),
-  `{}` otherwise.
+- `when`: `started_minutes_ago` while running ("Started 35 min ago"), `due_minutes_ago` when `not_started` ("Due 12 min ago",
+  V8-A2), `starts_in_minutes` before the start ("Starts in 45 min"), `{}` otherwise.
 - Rows: Client, Trip Type (`kind_name`), Route (when ≠ title), Site, Vehicle ("plate · make model"), Driver, Driver Mobile, Passengers.
 - `stops[].time`: the stop's planned time; the first / last fall back to the run's start / end.
 - **Open in Scheduler**: Scheduler on `date` with the run `key` selected. Switching tabs closes the drawer.

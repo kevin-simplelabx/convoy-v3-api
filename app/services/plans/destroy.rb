@@ -1,4 +1,5 @@
-# Delete a draft plan with its routes and all that hangs on them (Plans::DropRoute; a route whose runs are history stays).
+# Delete a draft plan. It is discarded, not removed (V8-F1): Undo brings it back as it was; Plans::Purge removes it
+# with its routes later.
 module Plans
   class Destroy < ApplicationService
     def initialize(plan)
@@ -8,10 +9,7 @@ module Plans
     def call
       raise Error, "Only a draft plan can be deleted" unless @plan.state == "draft"
 
-      SchoolPlan.transaction do
-        DropRoute.call(@plan.routes.to_a)
-        @plan.reload.destroy!
-      end
+      @plan.discard!
     end
   end
 end

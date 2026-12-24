@@ -12,7 +12,7 @@ module SchoolBills
     def call
       raise Error, "Only a receipt can be made void" unless @receipt.receipt?
       raise Error, "#{@receipt.number} is already void" if @receipt.voided?
-      raise Error, "Enter why the receipt is void" if @reason.empty?
+      raise Error.new("Enter why the receipt #{@receipt.number} is void", field: :reason) if @reason.empty?
 
       ApplicationRecord.transaction do
         @receipt.update!(voided_at: @now, void_reason: @reason, voided_by: @user)

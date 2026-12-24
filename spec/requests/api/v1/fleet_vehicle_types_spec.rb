@@ -45,20 +45,20 @@ RSpec.describe "Vehicle types page and attendants" do
     sign_in_as(create(:user, :convoy_admin))
     post api_v1_vehicle_types_path, params: { vehicle_type: { key: "lux_25", name: "Luxury Coach", seats: 25, min_seats: 30 } }, as: :json
     expect(response).to have_http_status(:unprocessable_content)
-    expect(json.dig(:error, :details, :min_seats)).to eq([ "Min seats must be below the seats" ])
+    expect(json.dig(:error, :details, :min_seats)).to match([ a_string_ending_with("must be below the seats. Enter a smaller number") ])
 
     post api_v1_vehicle_types_path, params: { vehicle_type: { key: "lux_25", name: "Luxury Coach", seats: 25, min_seats: 20, vip: true } }, as: :json
     expect(json[:data]).to include(min_seats: 20, vip: true, custom: true, label: "Luxury Coach | 20–25 seats")
     lux = VehicleType.find(json.dig(:data, :id))
     within_tenant(company) { create(:vehicle, seats: 25, vehicle_type: lux) }
     delete api_v1_vehicle_type_path(lux)
-    expect(json.dig(:error, :message)).to eq("This type is picked on buses")
+    expect(json.dig(:error, :message)).to eq("Luxury Coach is picked on buses, so it can't be removed. Pick another type on those buses first")
   end
 
   it "sends a request that Convoy adds for every company, or declines" do
     sign_in_as(admin)
     post api_v1_vehicle_type_requests_path, params: { vehicle_type_request: { name: "minibus", seats: 13 } }, as: :json
-    expect(json.dig(:error, :details, :name)).to eq([ "Name minibus 13 seats is already listed. Turn it on above" ])
+    expect(json.dig(:error, :details, :name)).to eq([ "Minibus 13 seats is already listed. Turn it on above" ])
 
     post api_v1_vehicle_type_requests_path, params: { vehicle_type_request: { name: "Luxury Coach", seats: 27, reason: "VIP client" } }, as: :json
     expect(json[:data]).to include(status: "pending", status_label: "Waiting for Convoy", requested_by: admin.name, company: { id: company.id, name: "SimpleDrive" })
@@ -85,7 +85,7 @@ RSpec.describe "Vehicle types page and attendants" do
     expect(json[:data][:status]).to eq("declined")
 
     delete api_v1_vehicle_type_path(minibus)
-    expect(json.dig(:error, :message)).to eq("Built-in types can't be removed. Companies turn them off instead")
+    expect(json.dig(:error, :message)).to eq("Minibus is a built-in type and can't be removed. Companies turn it off instead")
     delete api_v1_vehicle_type_path(type)
     expect(response).to have_http_status(:no_content)
 

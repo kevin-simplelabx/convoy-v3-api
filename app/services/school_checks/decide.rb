@@ -24,7 +24,7 @@ module SchoolChecks
     private
 
     def decide(status)
-      raise Error.new("Choose a decision", details: { status: [ "is not a decision" ] }) unless SchoolCheck.statuses.key?(status)
+      raise Error.new("Choose a decision for this school", details: { status: [ "is not a decision" ] }, field: :status) unless SchoolCheck.statuses.key?(status)
 
       own = own_row
       own.discard if own&.kept? && status != "added"
@@ -53,7 +53,7 @@ module SchoolChecks
     def same(own)
       id = @params[:directory_school_id].presence || (@check.directory_school_id if @check.same?)
       row = DirectorySchool.kept.find_by(id:) if id
-      raise Error.new("Choose the listed school", details: { directory_school_id: [ "is not a listed school" ] }) if row.nil? || row == own
+      raise Error.new("Choose the school in the MOE list that this one is (not itself)", details: { directory_school_id: [ "is not a listed school" ] }, field: :directory_school_id) if row.nil? || row == own
 
       @check.assign_attributes(status: "same", directory_school: row)
       SchoolChecks.move_children(@check, row)

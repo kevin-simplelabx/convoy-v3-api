@@ -49,6 +49,7 @@ class AppAccount < ApplicationRecord
   has_many :devices, class_name: "AppDevice", dependent: :delete_all
   has_many :household_members, dependent: :delete_all
   has_many :client_riders, dependent: nil # the database cascades; company data is read per company
+  has_many :booking_links, class_name: "AppBookingLink", dependent: nil # V8-B3; the database cascades
   has_many :notifications, class_name: "AppNotification", dependent: :delete_all
   has_many :saved_points, -> { order(:name) }, class_name: "AppSavedPoint", dependent: :delete_all
 

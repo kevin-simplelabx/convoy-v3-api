@@ -46,7 +46,7 @@ RSpec.describe "School Bus route money" do
     post prices_api_v1_route_path(route), params: { effective_from: "2026-11-01", mode: "rider", base_price: 3000, riders_included: 15, per_rider: 60 }
     expect(json.dig(:data, :prices, 0)).to include(mode: "rider", base_price: "3000.0")
     post prices_api_v1_route_path(route), params: { effective_from: "2026-12-01", mode: "fixed" }
-    expect(json.dig(:error, :message)).to eq("Monthly is needed")
+    expect(json.dig(:error, :message)).to eq("Enter the monthly price")
     price = within_tenant(company) { route.prices.sole.id }
     delete api_v1_route_price_path(route, price)
     expect(json.dig(:data, :prices)).to eq([])
@@ -108,9 +108,9 @@ RSpec.describe "School Bus route money" do
       [ r, b, create(:operator, name: "Alpha Bus") ]
     end
     post replacements_api_v1_route_path(route), params: { from: "2026-11-10", to: "2026-11-11", plate: "sbs 1234a" }, as: :json
-    expect(json.dig(:error, :message)).to eq("Enter the company that owns the bus")
+    expect(json.dig(:error, :message)).to eq("Enter the company that owns the bus, or pick a Transport Operator")
     post replacements_api_v1_route_path(route), params: { from: "2026-11-10", plate: "SBS1234A", company: "Lim Transport", arranged_by: "us" }, as: :json
-    expect(json.dig(:error, :message)).to eq("Enter the cost per day")
+    expect(json.dig(:error, :message)).to eq("Enter the cost per day, more than 0")
     post replacements_api_v1_route_path(route), params: { from: "2026-11-10", to: "2026-11-11", plate: "sbs 1234a", company: "Lim Transport",
                                                           arranged_by: "us", daily_rate: 180, reason: "Aircon" }, as: :json
     expect(response).to have_http_status(:created)
@@ -122,7 +122,7 @@ RSpec.describe "School Bus route money" do
     runs = -> { within_tenant(company) { TripOccurrence.where(school_route: route, date: Date.new(2026, 11, 10)).pluck(:vehicle_id) } }
     expect(runs.()).not_to include(bus.id)
     delete api_v1_route_replacement_path(json.dig(:data, 1, :id))
-    expect(response).to have_http_status(:no_content)
+    expect(json).to match(data: nil, meta: { step: include(label: "Change cover bus on #{route.label}") }) # V8-F1: the Undo step
     expect(runs.()).to all(eq(bus.id))
   end
 end

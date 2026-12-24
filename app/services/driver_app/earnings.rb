@@ -54,15 +54,15 @@ module DriverApp
 
     def pick(months, scope)
       return months.first[:month] if @month.blank?
-      raise Error, "Month must look like 2026-11" unless @month.to_s.match?(/\A\d{4}-\d{2}\z/)
+      raise Error.new("Pick a month like #{Date.current.strftime('%Y-%m')}", code: "invalid", field: :month) unless @month.to_s.match?(/\A\d{4}-\d{2}\z/)
 
       month = Date.strptime(@month.to_s, "%Y-%m")
       return month if months.any? { |m| m[:month] == month }
-      raise Error, "Your company shows your pay once a month is confirmed" if scope == "confirmed"
+      raise Error.new("Your company shows your pay once a month is confirmed. Pick an earlier month", code: "not_confirmed", field: :month) if scope == "confirmed"
 
-      raise Error, "Pick a month from #{months.last[:month].strftime('%B %Y')} to #{months.first[:month].strftime('%B %Y')}"
+      raise Error.new("Pick a month from #{months.last[:month].strftime('%B %Y')} to #{months.first[:month].strftime('%B %Y')}", field_code: "out_of_range", field: :month)
     rescue Date::Error
-      raise Error, "Month must look like 2026-11"
+      raise Error.new("Pick a month like #{Date.current.strftime('%Y-%m')}", code: "invalid", field: :month)
     end
   end
 end

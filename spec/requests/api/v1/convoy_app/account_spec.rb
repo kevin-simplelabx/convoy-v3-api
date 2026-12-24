@@ -202,7 +202,7 @@ RSpec.describe "Convoy App account" do
     it "needs a work email of the person's own and a company name" do
       suggest(identity_id: account.identities.find_by(kind: "mobile").id)
       expect(response).to have_http_status(:unprocessable_content)
-      expect(json.dig(:error, :message)).to eq("Suggest Convoy from a work email")
+      expect(json.dig(:error, :message)).to eq("Suggest Convoy from a work email. Log in with your work email first")
 
       suggest(company_name: "  ")
       expect(json.dig(:error, :details)).to eq(company_name: [ "can't be blank" ])

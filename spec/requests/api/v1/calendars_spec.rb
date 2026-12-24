@@ -5,11 +5,12 @@ RSpec.describe "Calendars and public holidays" do
 
   before { sign_in_as(create(:user, company:, permissions: %w[vehicles])) }
 
-  it "creates a school calendar from the MOE preset and copies it" do
+  it "creates a school calendar from the MOE School Calendar and copies it" do
     post api_v1_calendars_path, params: { calendar: { name: "MOE", kind: "school" }, start_from: "moe" }, as: :json
     expect(response).to have_http_status(:created)
     moe = json[:data]
-    expect(moe[:days].size).to eq(Calendar::MOE_PRESET.size)
+    expect(moe[:days].size).to eq(ActsAsTenant.without_tenant { Calendar.moe.days.hol.count })
+    expect(moe).to include(built_in: false, can_edit: true, terms: [])
 
     post api_v1_calendars_path, params: { calendar: { name: "Copy", kind: "school" }, start_from: moe[:id].to_s }, as: :json
     expect(json.dig(:data, :days).size).to eq(moe[:days].size)
@@ -73,7 +74,7 @@ RSpec.describe "Calendars and public holidays" do
     end
 
     get api_v1_calendars_path
-    expect(json[:data].first).to include(name: "Google Office", trips_count: 1)
+    expect(json[:data].find { it[:name] == "Google Office" }).to include(trips_count: 1, built_in: false)
 
     get api_v1_calendar_path(cal), params: { year: 2027 }
     expect(json.dig(:data, :days).pluck(:starts_on)).to eq([ "2027-01-04" ])
@@ -84,9 +85,9 @@ RSpec.describe "Calendars and public holidays" do
                                          runs_skipped: 1, skipped: [ { date: "2026-12-25", reason: "Public holiday: Christmas Day" } ])
 
     post api_v1_calendars_path, params: { calendar: { name: "public holidays", kind: "general" } }, as: :json
-    expect(json.dig(:error, :details, :name)).to eq([ "Name is the built-in calendar's name" ])
+    expect(json.dig(:error, :details, :name)).to eq([ "Public Holidays is the built-in calendar's name. Enter a different name" ])
     patch api_v1_calendar_path(cal), params: { calendar: { name: "google office", kind: "school" } }, as: :json
-    expect(json.dig(:error, :details, :kind)).to eq([ "Kind can't be changed" ])
+    expect(json.dig(:error, :details, :kind)).to eq([ "The calendar type cannot be changed. Make a new calendar instead" ])
   end
 
   it "lets only users with the vehicles or finance permission change calendars" do

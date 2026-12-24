@@ -10,9 +10,9 @@ module Api
         runs = @trip.runs.index_by(&:key)
         slots = Array(params.require(:slots)).map do |key|
           run_key, n = key.split("|")
-          runs.fetch(run_key) { raise ApplicationService::Error, "No run #{run_key}" }.slots.find_or_create_by!(slot_no: n.to_i)
+          runs.fetch(run_key) { raise ApplicationService::Error.new("The trip has no run #{run_key}. Reload the trip and pick the runs again", field: :slots) }.slots.find_or_create_by!(slot_no: n.to_i)
         end
-        raise ApplicationService::Error, "Pick two or more runs" if slots.size < 2
+        raise ApplicationService::Error.new("Pick two or more runs to move together", field: :slots) if slots.size < 2
 
         group = TripRunGroup.transaction do
           old = slots.filter_map(&:trip_run_group_id).uniq

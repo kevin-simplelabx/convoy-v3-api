@@ -64,8 +64,8 @@ module Api
         authorize :finance, :update?
         days = params.require(:draft_days).to_i
         rule = params.require(:start_rule).to_s
-        raise ApplicationService::Error, "Enter the days before the due date" unless days.positive?
-        raise ApplicationService::Error, "Pick how a child who starts mid-period is charged" unless SchoolBills::Draft::RULES.include?(rule)
+        raise ApplicationService::Error.new("Enter how many days before the due date bills are drafted, 1 or more", field: :draft_days) unless days.positive?
+        raise ApplicationService::Error.new("Pick how a child who starts mid-period is charged", field: :start_rule) unless SchoolBills::Draft::RULES.include?(rule)
 
         s = FinanceSetting.current
         s.update!(school_bill_draft_days: days, school_bill_start_rule: rule)
@@ -106,9 +106,9 @@ module Api
         bill = find
         c = calc(bill)
         amount = params.require(:amount).to_d
-        raise ApplicationService::Error, "Enter the amount to waive" unless amount.positive?
-        raise ApplicationService::Error, "Enter a reason for the waiver" if params[:reason].to_s.strip.empty?
-        raise ApplicationService::Error, "You can waive up to S$#{format('%.2f', c.late)}" if amount > c.late + 0.005
+        raise ApplicationService::Error.new("Enter the amount to waive, more than 0", field: :amount) unless amount.positive?
+        raise ApplicationService::Error.new("Enter the reason for the waiver", field: :reason) if params[:reason].to_s.strip.empty?
+        raise ApplicationService::Error.new("The late charge is S$#{format('%.2f', c.late)}. Waive that or less", field: :amount) if amount > c.late + 0.005
 
         bill.waivers.create!(kind: "late", amount: amount.round(2), reason: params[:reason].to_s.strip, created_by: current_user)
         render json: { data: SchoolBills::Present.detail(calc(find)) }

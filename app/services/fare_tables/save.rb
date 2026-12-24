@@ -17,7 +17,7 @@ module FareTables
       SchoolSetup.ensure_unlocked!(school:, year: @year, section: :fares)
       Form.normalize!(@f)
       periods = FareTables.periods(@year, nil, cycle: @f[:cycle], months: Array(@f[:months]).map(&:to_i))
-      problem = Check.problem(@f, periods) and raise Error.new(problem[:message], details: problem.except(:message))
+      problem = Check.problem(@f, periods) and raise Error.new(problem[:message], details: problem.except(:message, :field), field: problem[:field])
 
       FareTable.transaction do
         table = @year.fare_table || @year.build_fare_table

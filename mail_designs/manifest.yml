@@ -17,3 +17,4 @@ e10_booking_approval: booking_mailer/approval
 e14_cancellation_update: booking_mailer/cancellation_update
 e15_cancellation_notice: booking_mailer/cancellation_notice
 e16_public_request: booking_mailer/public_request
+e17_bus_details: booking_mailer/bus_details

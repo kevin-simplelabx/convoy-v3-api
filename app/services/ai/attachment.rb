@@ -8,6 +8,16 @@ module Ai
 
     def self.block(uploader) = new(uploader).block
 
+    # V8-E1: why a file cannot be read, before any Claude call: [code, message] or nil. Words as the prototype's aiFile, with "The file" first (a field message starts upper case).
+    def self.problem(name, type = nil)
+      ext = File.extname(name.to_s).delete(".").downcase
+      return [ :old_excel, "The file #{name} is an old Excel file. Save it as .xlsx or CSV, then try again" ] if ext == "xls"
+      return nil if ext == "pdf" || type.to_s == "application/pdf" || type.to_s.start_with?("image/", "text/")
+      return nil if (SHEET_EXTS + %w[txt jpg jpeg png gif webp heic heif]).include?(ext)
+
+      [ :file_type, "The file #{name} is not a PDF, Excel, photo or CSV file. Add one of those, or paste the text" ]
+    end
+
     def initialize(uploader)
       @uploader = uploader
       # Kept so a downloaded S3 copy (temp file) lives while this attachment is read.

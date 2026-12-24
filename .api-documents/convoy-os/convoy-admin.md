@@ -1,7 +1,7 @@
 # Convoy Admin — API Guide
 
 The Convoy Admin menus (only for Convoy staff, role `convoy_admin`): **Transport Companies**, **Message Terms**,
-**Discover**, **Company Leads**, **App Releases**, **Regions**, **Sign-ups**. Company users get `403`. Conventions are in [README.md](../README.md); paths start with `/api/v1`.
+**Discover**, **Company Leads**, **App Releases**, **Regions**, **Sign-ups**, **MOE School Calendar**. Company users get `403`. Conventions are in [README.md](../README.md); paths start with `/api/v1`.
 These are Convoy's own records, so no company needs to be picked first.
 Vehicle Types (Add Type with Fewest seats and VIP layout, tyre layouts, Requests From Companies) are documented in
 [fleet.md § 5](fleet.md#5-vehicle-types).
@@ -18,6 +18,7 @@ Vehicle Types (Add Type with Fewest seats and VIP layout, tyre layouts, Requests
 8. [Partner Apps](#8-partner-apps)
 9. [Regions](#9-regions)
 10. [Sign-ups](#10-sign-ups)
+11. [MOE School Calendar](#11-moe-school-calendar)
 
 ---
 
@@ -28,12 +29,13 @@ Vehicle Types (Add Type with Fewest seats and VIP layout, tyre layouts, Requests
 | List | `GET /companies` (`q[name_i_cont]`, or a plain `?q=text` over name, code, UEN, ops email and the Super Admin's name / email; `?sort=newest` = newest sign-up first, else by name) |
 | New Company → Create Company | `POST /companies { company: { name, code? }, admin: { name, email, password } }` |
 | External Vehicles limit, School Run / Corporate Shuttle / Route List Import switches, Personal Bookings | `PATCH /companies/:id { company: { external_vehicle_cap, school_run_enabled, corporate_shuttle_enabled, route_list_import_enabled, accepts_personal_bookings } }` |
+| Bus attendant NRIC files (V8-D1, Q14; off for every company) | `PATCH /companies/:id { company: { attendant_nric_files_enabled: true \| false } }` (Convoy Admin only; the change is in the company's audit log) |
 | Verified badge (Driver app) | `PATCH /companies/:id { company: { verified: true \| false } }` (Convoy Admin only; ignored from a company's own user) |
 | Open (work inside a company) | `PATCH /session { company_id }` |
 
 Row (Convoy Admin view): the company fields plus `admin { name, email, mobile }` (the Super Admin = the contact),
 `uen`, `usage`, `activated_at`, `fleet_size`, `drivers_connected` (§ 10.2), `schools_count`, `users_count`, `created_at`,
-`external_vehicle_cap`, `school_run_enabled`, `corporate_shuttle_enabled`, `route_list_import_enabled`, `verified` + `verified_at`
+`external_vehicle_cap`, `school_run_enabled`, `corporate_shuttle_enabled`, `route_list_import_enabled`, `attendant_nric_files_enabled`, `verified` + `verified_at`
 (Convoy checked the business registration: drivers see **Verified**, else **Unverified** on the connection request and the
 Company Profile; SimpleDrive in the seed, the other companies are not), `accepts_personal_bookings` (the company takes
 Convoy App Personal bookings from anyone; SimpleDrive in the seed), `is_current` (the company opened for this
@@ -406,7 +408,7 @@ driver with that number. Ask them to change it first". The companies' pending an
 the driver changes it in the app; past companies keep the old one). A new mobile or email shows as **not verified** until the
 driver uses it. Only send what changed, or all four.
 
-**Suspend**: `reason` required (`422 reason_required` "Give a reason"; ≤ 300). `422 already_suspended` / `not_suspended` on a
+**Suspend**: `reason` required (`422 reason_required` "Give a reason", `fields` names `reason`; ≤ 300). `422 already_suspended` / `not_suspended` on a
 second Suspend / Lift. While suspended the driver is signed out everywhere, cannot sign in (`403 suspended` in the app), and
 cannot be **given** new work by any company (`422`, below); companies see `account_suspended: true` on the driver
 (Drivers and Operator Drivers rows, Driver Details: show **Suspended by Convoy**). Work given before the suspension stays.
@@ -434,3 +436,24 @@ putting an operator driver on a bus, Plan draft **Change driver**.
 | `drivers_connected` | "N drivers connected": Driver accounts with a pending or active record (own or operator driver), each person once |
 
 A row opens Transport Companies (§ 1).
+
+## 11. MOE School Calendar
+
+Convoy Admin only (V8-C4). The built-in MOE School Calendar every company sees first in Settings > Calendars
+([settings.md § 4.1](settings.md#41-tabs-get-calendars)): its School Terms and its holidays. Add a new year when MOE
+announces it (its four terms + its holidays); every company's trips (and Set Up School Bus, and new copies) use the
+change at once. The runs of each company whose trips or schools follow it re-sync in the background.
+
+| Screen | Call | Result |
+| --- | --- | --- |
+| Page opens / year picked | `GET /admin/calendars/moe/days?year=2028` | `{ data: <calendar> }`, the same shape as `GET /calendars/:id`: `terms` (every year), `years_known`, `days` touching the year (no `year` = every day) |
+| Add a term | `POST /admin/calendars/moe/days { calendar_day: { kind: "term", label: "Term 1", starts_on, ends_on } }` | `201 { data: <day> }` |
+| Add a holiday / no school day | `POST /admin/calendars/moe/days { calendar_day: { kind: "hol" \| "ns", label, starts_on, ends_on } }` (`ends_on` empty = one day) | `201 { data: <day> }` |
+| Early Dismissal / Late Arrival | `kind: "early" \| "late"` + `usual_time`, `new_time` ("HH:MM") | `201 { data: <day> }` |
+| Edit | `PATCH /admin/calendars/moe/days/:id { calendar_day: { ... } }` | `{ data: <day> }` |
+| Remove | `DELETE /admin/calendars/moe/days/:id` | `204` |
+
+Day: `{ id, calendar_id, kind, kind_name ("School Term", "School Holiday"...), starts_on, ends_on, label, usual_time, new_time, time_change, ... }`.
+`422`: a term without a name ("Enter the term's name, for example Term 1"); a term over another term ("Term 1 already covers
+these dates. Change the dates"); `ends_on` before `starts_on`. Set Up School Bus offers a year only when it has four terms.
+`403` for anyone but Convoy Admin.

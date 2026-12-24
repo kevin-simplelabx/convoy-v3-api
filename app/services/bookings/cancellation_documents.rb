@@ -71,7 +71,7 @@ module Bookings
       fees = @conf.select { it.final_fee.to_d.positive? }
       inv = ClientInvoice.create!(company_id: @booking.company_id, client: @booking.client, client_site: site, booking: @booking, booking_cancellation: @row,
                                   created_by: (@user if @user.is_a?(User)), **ClientInvoices::Draft.bill_to(@booking.client, site),
-                                  po: @booking.po_number.presence || @booking.client.default_po, period_from: @today, period_to: @today, terms_days: 0,
+                                  po: @booking.po_number.presence, period_from: @today, period_to: @today, terms_days: 0,
                                   gst_on: @settings.gst_on, gst_rate: @settings.gst_rate, gst_mode: @settings.gst_mode,
                                   notes: ("Paid from the credit note for the cancelled trips." if cn))
       line = inv.lines.create!(position: 1, source: "late_cancel", ref: number, quantity: fees.size, amount: 0, period_text: Company.date_text(@today),

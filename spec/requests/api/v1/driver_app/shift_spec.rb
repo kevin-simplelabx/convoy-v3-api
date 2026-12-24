@@ -113,6 +113,7 @@ RSpec.describe "Driver app shift" do
     expect(within_tenant(company) { OpsAlert.where(kind: "gps_off").count }).to eq(1)
 
     travel_to Time.zone.local(2026, 11, 3, 9, 30)
+    occ.update_columns(ended_at: Time.current - 30.minutes) # rubocop:disable Rails/SkipsModelValidations -- the driver ended it (V8-A2: not the clock)
     OccurrenceCompleteJob.perform_now
     get api_v1_trip_history_run_path(occ.id)
     expect(json.dig(:data, :gps_off_at)).to be_present

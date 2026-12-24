@@ -24,7 +24,7 @@ RSpec.describe "Convoy OS Forgot Password" do
 
     post api_v1_reset_password_path, params: { token: token_from(mail), password: "Again12!", password_confirmation: "Again12!" }, as: :json
     expect(response).to have_http_status(:unprocessable_content)
-    expect(json.dig(:error, :message)).to eq("This link has expired or was already used. Ask for a new one")
+    expect(json.dig(:error, :message)).to eq("This link has expired or was already used. Go back to Forgot Password and ask for a new link")
   end
 
   it "answers the same for an unknown or suspended email and sends nothing" do

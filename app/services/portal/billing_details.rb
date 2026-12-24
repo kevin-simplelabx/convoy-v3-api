@@ -59,11 +59,11 @@ module Portal
     private
 
     def check!
-      raise Error, "Enter the legal name" if @params[:legal_name].blank?
-      raise Error, "Enter the billing email" if @params[:billing_email].blank?
-      raise Error, "Check the billing email" unless @params[:billing_email].match?(URI::MailTo::EMAIL_REGEXP)
-      raise Error, "Enter the billing address" if @params[:billing_address].blank?
-      raise Error, "Check the UEN" if @params[:uen] && !Uen.normalize(@params[:uen]).to_s.match?(Uen::FORMAT)
+      raise Error.new("Enter the legal name the invoices are made out to", field_code: "required", field: :legal_name) if @params[:legal_name].blank?
+      raise Error.new("Enter the billing email, where the invoices are sent", field_code: "required", field: :billing_email) if @params[:billing_email].blank?
+      raise Error.new("#{@params[:billing_email]} is not an email address. Enter it like accounts@example.com", field: :billing_email) unless @params[:billing_email].match?(URI::MailTo::EMAIL_REGEXP)
+      raise Error.new("Enter the billing address that goes on the invoices", field_code: "required", field: :billing_address) if @params[:billing_address].blank?
+      raise Error.new("#{@params[:uen]} is not a UEN. Check it against your ACRA record, for example 201912345K", field: :uen) if @params[:uen] && !Uen.normalize(@params[:uen]).to_s.match?(Uen::FORMAT)
     end
 
     def save_people
@@ -79,7 +79,7 @@ module Portal
     end
 
     def add_person(**attrs)
-      raise Error, "Up to #{ClientBillingContact::MAX} people get the invoices" if @billable.billing_contacts.count >= ClientBillingContact::MAX
+      raise Error.new("Invoices go to up to #{ClientBillingContact::MAX} people, and there are #{ClientBillingContact::MAX} already. Remove one first", field: :attention) if @billable.billing_contacts.count >= ClientBillingContact::MAX
 
       @billable.billing_contacts.create!(company_id: @billable.company_id, send_as: "to",
                                          position: @billable.billing_contacts.maximum(:position).to_i + 1, **attrs)

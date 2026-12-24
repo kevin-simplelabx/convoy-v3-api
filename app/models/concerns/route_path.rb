@@ -54,9 +54,9 @@ module RoutePath
   private
 
   def path_after_valid
-    return errors.add(:vias, "can be up to #{MAX_PINS} between two points") if path_after.size > MAX_PINS
+    return errors.add(:vias, "A road between two points takes up to #{MAX_PINS} pins. Remove some and save again") if path_after.size > MAX_PINS
 
     ok = path_after.all? { |lat, lng| lat && lng && (-90..90).cover?(lat) && (-180..180).cover?(lng) }
-    errors.add(:vias, "need a latitude and a longitude on the map") unless ok
+    errors.add(:vias, "A road pin has no place on the map. Move it on the map, or remove it") unless ok
   end
 end

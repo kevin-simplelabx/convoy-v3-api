@@ -15,7 +15,7 @@ module Api
 
           up_to = params[:up_to].presence
           limit = AppRelease.parse_version(up_to) if up_to
-          return render_error(:unprocessable_content, "up_to must be three numbers, e.g. 1.0.1", code: "invalid") if up_to && !limit
+          return render_error(:unprocessable_content, "#{up_to} is not a version. Send up_to as three numbers like 1.0.1", code: "invalid", fields: [ { field: "up_to", code: "invalid", message: "#{up_to} is not a version. Send up_to as three numbers like 1.0.1" } ]) if up_to && !limit
 
           lang = params[:lang].presence_in(LANGUAGES) || "en"
           rows = live_releases(app).select { limit.nil? || (it[:parts] <=> limit) <= 0 }

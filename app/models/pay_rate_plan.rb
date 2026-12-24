@@ -42,7 +42,7 @@ class PayRatePlan < ApplicationRecord
   normalizes :name, :description, with: ->(v) { v.to_s.squish.presence }
 
   validates :name, presence: true
-  validates :name, uniqueness: { scope: :company_id, case_sensitive: false, conditions: -> { kept }, message: "is already used by another rate plan" }
+  validates :name, uniqueness: { scope: :company_id, case_sensitive: false, conditions: -> { kept }, message: "A rate plan called %{value} already exists. Enter a different name" }
 
   def self.ransackable_attributes(_auth = nil) = %w[name]
 

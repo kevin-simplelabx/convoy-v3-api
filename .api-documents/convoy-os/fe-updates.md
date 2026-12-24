@@ -4,6 +4,275 @@ Changes to existing Convoy OS endpoints made while building other apps (Convoy D
 on (renamed, removed or changed fields and endpoints). New optional fields are not listed here; they are in the menu
 documents. Newest first. Each item: what changed, before → after, and what the front-end has to do.
 
+## 26/12/2026 — Delete School, run `started_at`, Shuttle report seats (API-ISSUES #51, #53, #54)
+
+| # | Endpoint / field | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `DELETE /schools/:id` (new, `schools` permission) | `404` → `204`; removes the school with its whole setup. `422` `in_use` with `details.uses` while it has riders, plans, bills, families, bus requests, stops… | Delete School on a school's setup (e.g. a test school from Set Up School Bus), with a confirm; show `message` on `in_use` ([school-bus-setup § 1.3](school-bus-setup.md#13-school-record-and-route-labels)). Staging school 5 "ZZ Wizard Test School" can now be deleted this way |
+| 2 | Every run row (grid, list, drawer) `started_at` (new) | — → when the driver pressed Start (`null` until then) | Trip started / completed / completed by = `started_at`, `ended_at`, `ended_by` (or `office_done.by`); no separate trip fields ([scheduler § 5.1](scheduler.md)) |
+| 3 | `GET /reports/shuttle` `kpis.seats` | always `null` with no runs; now documented | Keep "No runs in the period" when `seats` is `null` ([reports](reports.md)) |
+
+## 26/12/2026 — Shorter server text (V8-G1)
+
+The school bus start text (`start_text` in Bus Requests, and the Convoy App request status) now reads "From 16/11/2026 at the earliest (moving house)" instead of "..., not earlier (...)". The error for a start before a fixed date reads "The family needs the bus from 16/11/2026 at the earliest". Nothing else changes.
+
+## 26/12/2026 — Road time from the server: `POST /roads/estimate` (V8-C3)
+
+| # | Endpoint / field | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `POST /roads/estimate` `{ points: [{ lat, lng } \| null], depart_at }` | — → `{ polyline, minutes, minutes_road, extra_minutes, missing, legs, source, traffic }` | Use it for the route line and the time next to Start in New Trip / New Booking, instead of the local 45-minute guess; send JSON (a `null` stop is kept only in a JSON body) |
+| 2 | `extra_minutes` / `missing` | — → 15 min per stop with no pin, indexes listed | Show "+ 15 min for stop N, not on the map yet" for each index in `missing` |
+| 3 | `traffic` | — → `false` (OSRM, clear roads) | Show the "usual traffic" wording only when `traffic: true` (later); until then "clear roads" / no traffic text. `source: "straight_line"` = rough time, say so |
+
+Details: [trips.md § Road time](trips.md#road-time-and-road-line-from-the-server-v8-c3).
+
+## 26/12/2026 — Bus attendant in the Driver app: bell, Trip History, client end (V8-D4)
+
+| # | Endpoint / field | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `GET /trip_notifications` | — → kind `attendant_not_boarded` "Left without the bus attendant \| <trip>" (`detail`, `driver_name`, `plate`, `attendant_name`, `occurrence_id`, `date`), counted in `unseen_count`; goes when the driver changes the answer to On Board | Show it in the bell's Trips list (open the run) |
+| 2 | `GET /trip_history/:id` | — → `bus_attendant { pickup, dropoff, last_point_left_at }` + log lines | Bus Attendant card ([trips § 5](trips.md#5-trip-history)) |
+| 3 | Client Portal / Convoy App run state | ended when the run ends → also ended when the bus leaves the last point (Q17) | Nothing (the state comes from the server) |
+
+## 26/12/2026 — School Run bus attendant pick-up / drop-off and standby (V8-D3)
+
+| # | Endpoint / field | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `POST /trips`, `PATCH /trips/:id` (School Run) | — → `attendant_pickup_attributes`, `attendant_dropoff_attributes` (`attendant_id`, `at` stop \| else, place fields, notes, photos, `time`, `from_usual`), `before_order` | Before the First Stop / After the Last Stop panels ([scheduler § 7.11](scheduler.md#711-school-run-pick-up--drop-off-bus-attendant-v8-d3)) |
+| 2 | Trip `full` view / drawer `trip` | — → `attendant_pickup`, `attendant_dropoff` (with `time_estimated`), `before_order` | "about 06:57" from `time_estimated` |
+| 3 | School Run `standby_attributes` | ignored for the runs (no standby on School Runs) → used like other trips; drawer `standby` row now shows on School Run runs | Show Standby Area on School Runs |
+
+## 26/12/2026 — Bus Attendants and Managed Bus Attendants (V8-D1)
+
+| # | Endpoint / field | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `POST /attendants`, `PATCH /attendants/:id` | `{ name, phone, notes, photo }` → also `kind` (`own` \| `managed`), `email`, `licence_valid_until`, `employer_operator_id` / `employer_name` + `employer_phone`, `usual_pickup_attributes` / `usual_dropoff_attributes` (place fields + split notes + photos). **`phone` is now required** and unique per company (422 `attendant_mobile_taken`); a managed one needs who they work for | Build the V8 form (Bus Attendants + Managed Bus Attendants); send `notes_split` with each usual point |
+| 2 | `GET /attendants` | name, phone, notes, photo → also `kind`, `email`, `licence_valid_until`, `licence_status`, `licence_days_left`, `employer`, `usual_pickup`, `usual_dropoff`, `files {nric, licence, other}`; `?kind=own \| managed` | Two list pages (`?kind=own`, `?kind=managed`); pickers keep using the list with no `kind` (both) |
+| 3 | `GET /attendants/:id` (new); writes answer with the same record | — → row + `documents {nric, licence, other}`, `nric_files_enabled`, `can_open_nric` | Edit form reads it |
+| 4 | `POST /attendants/:id/files`, `DELETE …/files/:file_id`, `POST …/files/:file_id/link` (new) | — | NRIC / Licence / Other Files boxes; open an NRIC file only through `…/link` (5 minutes). 403 `nric_files_off` when the switch is off |
+| 5 | `GET /companies/:id` | — → `attendant_nric_files_enabled` (Convoy Admin writes it) | Hide the NRIC box when `false` |
+| 6 | `DELETE /attendants/:id` | discarded, files kept → discarded, files and usual points deleted at once | Confirm text: "Their details and files are deleted. Trips already saved keep the name and number." |
+
+Details: [fleet.md § 6](fleet.md#6-bus-attendants).
+
+## 25/12/2026 — Route Plans Undo / Redo on the server (V8-F1)
+
+| # | Endpoint / field | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `POST /plans/:id/undo { step }`, `POST /plans/:id/redo { step }` (new) | — → the plan as it is now (`deleted` when the undo / redo deleted it) + `meta { step, message }`; **409 `stale`** with `details.reason` `newer` / `not_yours` / `changed` / `gone` | Undo / Redo buttons and Ctrl+Z / Ctrl+Y call these with the step the FE holds; on 409 show the message, drop the plan's steps and reload it |
+| 2 | Every Route Plans change (route stops / New Route / PATCH route / delete / reset / optimise / Optimise All / Reset All, `PATCH /plans/:id`, `DELETE /plans/:id`, Draw Routes, route bus / cover bus / prices / pay set-up / run charges) | — → `meta.step { id, plan_id, label, undone }` (`null` when nothing changed); optional `step_label` param | Push `meta.step` onto the Undo list (clear Redo); the tip names `label` |
+| 3 | `GET /routing_runs/:id` | — → `step` (Run Routing / Route Again, once `done`) | Push it when the run is done |
+| 4 | `DELETE /plans/:id` | `204` → `200 { data: { id, deleted: true }, meta: { step } }`; the plan is kept 7 days so Undo can bring it back | Read the body (step) |
+| 5 | `DELETE /route_replacements/:id`, `DELETE /route_charges/:id` | `204` → `200 { data: null, meta: { step } }` | Read the body (step) |
+| 6 | Plan detail / list | — → `deleted` (always `false` outside undo / redo answers) | Drop a plan answered with `deleted: true` |
+| 7 | Optimise / Optimise All / Reset All `meta` | `{ message }` → `{ message, step }` | Nothing beyond 2 |
+
+Adopt, Cancel Schedule and bus-request changes clear the steps; comments are never steps. Details:
+[school-bus-routes.md § Undo and Redo](school-bus-routes.md#undo-and-redo).
+
+## 25/12/2026 — Fill with Convoy AI; Stop and progress for every Convoy AI read (V8-E1, V8-E2)
+
+| # | Endpoint / field | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `POST /document_reads` `kind` | — → **`trip_fill`** with `input_text` and / or `file`, `prefer` (`trip_request` \| `route_list`), `context` (`trip` \| `booking`); `result.kind` = `trip_request` (`result.trip_request` = Fill from Message result) or `route_list` (`result.route_list`) | One Fill with Convoy AI card in New Trip / New Booking / Update From a New Route List; send `prefer: "route_list"` when the type is School Run, `context: "booking"` in New Booking. Drop the separate Import Route List box from new trips ([scheduler § 7.8](scheduler.md#78-fill-with-convoy-ai)) |
+| 2 | `GET /document_reads/:id` | — → `progress { stage, found }`, `prefer`, `context`, `source_name`, `started_at`, `cancelled_at`; `status` may be `cancelled` | Thinking panel lines from `progress.found` (trip count, route from → to, client; for files what was found) in place of timed guesses ([README](../README.md#reading-documents-with-claude-background-reads)) |
+| 3 | `POST /document_reads/:id/cancel` (new) | — | Stop calls it (every Convoy AI panel: trip, route list, log card, insurance, rental agreement), so the server stops the Claude call |
+| 4 | Reads over 150 s | ran until the job ended → `failed` "It took too long. Try again, or fill in the details yourself" | Keep the FE limit at 150 s (was 90 s) |
+| 5 | `POST /document_reads` with .xls / .docx / other file | read failed later, or a CarrierWave message → **422** at once, `fields[0]` `file` code `old_excel` / `file_type` with what to do | Show the message under the card |
+| 6 | `POST /document_reads` `kind: "route_list"` without Route List Import | read the list → **403** `route_list_import_off` "Route List Import is not turned on for your company. Ask Convoy to turn it on" | Hide the route list wording when `company.addons.import_route_list` is false |
+| 7 | `POST /route_lists/review`, `POST /trips/:id/route_list` | `route_list` reads only → also a `trip_fill` read that found a route list (pasted text too); `trip_attributes.route_list_name` (new; also accepted by `POST /trips`); the trip and Earlier Lists keep "Pasted list 23/12/2026" for pasted text | Put `route_list_name` into the trip form with the rest of `trip_attributes` |
+
+## 25/12/2026 — MOE School Calendar built in (V8-C4, V8-R5)
+
+| # | Endpoint / field | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `GET /calendars` | own calendars by name → **MOE School Calendar first** (same row for every company), then own by name; every row also `built_in`, `key`, `can_edit`, `years_known`, `terms` | Show it after Public Holidays with the School Terms card (`terms`) and Make a Copy to Change It; hide Rename / Delete / Observed Holidays / Regular Sessions / Add a Day when `can_edit` is `false`. "MOE has not announced <year> yet" when the year is not in `years_known` |
+| 2 | `PATCH` / `DELETE /calendars/:id`, `POST` / `PATCH` / `DELETE /calendars/:id/days` on the MOE School Calendar | — → `403`, `code: "calendar_built_in"` | Do not offer these on it |
+| 3 | Calendar pickers (recurring trip, School Run schools, client school calendar) | own calendars only → the MOE School Calendar too (its `id`) | Offer it in every calendar list, no setup needed |
+| 4 | `POST /calendars { start_from: "moe" }` | copied the MOE file → copies the MOE School Calendar's days as they are now (not its terms); `start_from: <its id>` does the same | Make a Copy to Change It = Add Calendar with `start_from: "moe"`. Calendars copied before keep their days |
+| 5 | `GET /calendars/:id` on the MOE School Calendar | — | `days` holds the holidays; the terms are in `terms` |
+| 6 | Convoy Admin `GET` / `POST` / `PATCH` / `DELETE /admin/calendars/moe/days` (new) | — | Convoy Admin page to add a new MOE year (four terms + holidays) |
+
+Set Up School Bus (`moe_calendars`, the wizard's terms) reads the same calendar, so a year Convoy Admin adds appears there too.
+Details: [settings.md § 4.1](settings.md#41-tabs-get-calendars), [convoy-admin.md § 11](convoy-admin.md#11-moe-school-calendar).
+
+## 26/12/2026 — Stop place, pin and notes; trip end time (V8-R3, V8-C1, V8-C2)
+
+| # | Endpoint / field | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `POST` / `PATCH /trips` `stops_attributes[]`, `standby_attributes`, trip JSON `stops[]`, `standby` | — → `place { name, lat, lng, address }` (the place picked, for Reset Pin; `null` = none) and `address_by_hand` | Send the place picked with the stop; `lat` / `lng` stay the exact spot. Reset Pin = send `lat` / `lng` = `place.lat` / `place.lng`. Emptying the name: send `place: null`. Send `address_by_hand: true` when the address was typed |
+| 2 | Stops `notes_split` (new) | two notes always → one note for driver and riders unless split | One note: send `notes_split: false` + the text as `driver_note` (the server copies it to `rider_note`). Different notes: `notes_split: true` + both. Old trips with only a driver note come back split. Show the note once when `notes_split` is false |
+| 3 | Booking `points[]`, `back_points[]`, `standby`, `return_standby` (OS form) | — → `place`, `address_by_hand`; standby areas also `address` | Same as 1. Portal / App / public form unchanged (names only); the server keeps the office's spot when the name stays |
+| 4 | Trip `stop_times_set`, `end_source` (new, Ad Hoc / Charter; also `return_trip.*`) | — | Send `stop_times_set` with Set times at each stop, and `end_source: road` \| `guess` with the worked-out `end_time` (the server writes `set` when the drop-off has a time). Show "Ends at 08:49, the drop-off time you set" when `set` |
+| 5 | Stop times, stop 1 | stop 1 with no time → `422` "Enter the time at the pick-up point, or clear the stop times" → **stop 1 = Start** (filled from `start_time`; changing either changes the other) | Drop the separate pick-up time; nothing to send |
+| 6 | Stop time order `422` | `stops` "The time at MBC (08:10) is before the time at Alexandra (08:30)…"; the same time allowed → field **`stops_attributes[n].scheduled_time`**, code `stop_time_order`, "Stop 2 is at 07:50, not after stop 1 at 08:00. Change one of the times"; **the same time is refused** | Show it under that stop's time |
+| 7 | Drop-off time set + `end_time` | the drop-off time was the end (unchanged), but `end_source: set` without a drop-off time → `422` `end_source` / `drop_off_time_needed` | Do not send `set` |
+
+Details: [scheduler.md § 7.3 / 7.4](scheduler.md#73-trip-fields-trip), [trips.md](trips.md) (booking points).
+
+## 26/12/2026 — School Run direction replaces session (V8-D2) — BREAKING
+
+A School Run says which way it goes. `session` (`am` / `pm`) is **gone** (no alias); send and read `direction`. Old trips: am → `to_school`, pm → `home`. School Bus route plans keep AM / PM (`plan.session`). The server never guesses the direction from the time of day.
+
+| # | Endpoint / field | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `POST` / `PATCH /trips`, trip JSON (School Run) `session` | `am` \| `pm` → **`direction`**: `to_school` \| `home` (required for a School Run; `session` is ignored) | Replace the "Morning, To School / Afternoon, From School" choice by the two cards Heading to School / Heading Home; send `direction`. Changing the direction turns the stops around and clears / restores the times in the form only |
+| 2 | Import Route List review `trip_attributes.session` | `am` \| `pm` → `direction` (`to_school` \| `home`); `meta.session` (what the reader saw) stays `am` \| `pm` | Send `trip_attributes.direction` on apply |
+| 3 | Parent tracking link page `session`, `next.session` | `am` \| `pm` → `direction`, `next.direction` | "on its way to school" / "on its way home" |
+| 4 | Driver app run card / detail `direction` line | `To School` / `To Home` → `Heading to School` / `Heading Home` (School Bus and School Run) | Show as sent |
+| 5 | Early Dismissal / Late Arrival | the shift followed `session` → follows `direction`: Early Dismissal moves `home` trips, Late Arrival moves `to_school` trips | Nothing |
+
+"Make the trip home next" is front-end only: after saving, reopen the form with the stops and students turned around and save a second trip (its own Trip ID, time, vehicle and price).
+
+Details: [scheduler.md](scheduler.md) (Trip form, Import Route List, parent link), [../driver/runs.md](../driver/runs.md).
+
+## 26/12/2026 — Client billing as the prototype (V8-B6)
+
+| # | Endpoint / field | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `GET` / `PATCH /finance/billing/:client_id` `default_po` | a PO on the client → **removed** (a PATCH with it ignores it). The PO stays on each booking and invoice; old client POs are not copied to new invoices | Remove **PO Number** from Billing Details |
+| 2 | `payment.set`, `payment_timing: ""` | "Default" choice (empty = the kind's default) → **gone**. `payment.timing` is always `month` \| `booking` \| `before`; a client starts monthly (company) or before the trip (individual); `""` / null → `422` with `fields[].field = "payment_timing"` | Remove "Default (…)" from the When They Pay select; stop reading `set` |
+| 3 | `pay_day` (new, `PATCH /finance/billing/:client_id`), `payment.pay_day`, `payment.pay_day_text` | — → optional Usual Pay Day, 1 to 31 (31 = last day), kept only while `payment_timing = month` (any other choice clears it; `""` clears it) | Select under When They Pay, shown only for monthly: "1st" … "30th", "Last day of the month"; show `pay_day_text` ("Usually pays on the 15th of the following month") on the Payment card |
+| 4 | `GET /finance/invoices/clients` rows `pay_day_text` (new) | — → the sentence or `null` | Show it under the client's name in Client Balances |
+| 5 | New client / site billed as its own company: `GET /finance/billing/:client_id` `billing_contacts`, site `billing_contacts` | empty → starts with the client's contact (`name`, `email`, To, Attention) when the client has an email and nobody is saved. A later contact change never replaces saved people | Nothing: show the rows (the form is no longer empty) |
+| 6 | Convoy App `GET /app/bookings/form` payers `default_po` | `null` / the client PO → **removed** | PO field starts empty |
+
+Details: [finance.md § 2.3](finance.md#23-billing-details), [clients.md](clients.md#payment-card).
+
+## 26/12/2026 — Booking prices from the rate card everywhere (V8-B5)
+
+No breaking change. `POST /bookings/estimate` answers + **`distance_note`** (`"plus distance"` when the rate card charges by
+distance and the trip has no `distance_km`; show it after the price). The Portal, the Convoy App and the public Booking
+Form now give the same price as Convoy OS for the same trip (Standard Rates, 23-seater: S$80 off peak, S$90 peak, S$100
+night, S$95 weekend and public holiday). A trip approved in Convoy OS keeps its price when the rate card changes later.
+Details: [trips.md](trips.md#estimate-while-editing--post-bookingsestimate), [public-booking-form.md](public-booking-form.md#post-estimate).
+
+## 25/12/2026 — Booking emails (V8-B4): what the office should know
+
+No API change for Convoy OS. Public Booking Form requesters now get E9 at each step (received, confirmed, changed,
+declined, cancelled) and Bus Details (E17) 24 hours before each trip, with the booking link; E16 is no longer sent.
+Bookings made in Convoy OS for a caller get **no** booking email: the office copies the booking's link (`booking_url`,
+Copy Link) and sends it. A bus / driver change on a booking run after its Bus Details emails the booker (E11) by itself,
+so the Replace dialog's Notify › Email does not email that booker again. Help text only, if the FE wants it.
+
+## 25/12/2026 — Planned stop times follow the run's shift
+
+Planned stop times outside the Scheduler card (Trip History planned / delay, Live Map, Live Ops, Ops Control, tracking
+link) now move with the run on its date (Every Run From, calendar Changed Times / Early / Late, This Date Only), as the
+Scheduler card's `route_stops` already did. Nothing to change.
+
+## 25/12/2026 — Cancelled runs can be moved / re-timed; Restore; usual start (V8-A3, V8-R6)
+
+| What changed | Before → after | Front-end |
+| --- | --- | --- |
+| Time change on a cancelled run (`PATCH /occurrences/:id/time`, all scopes) | `422` "This run is cancelled. Restore it first, then change the time" → **allowed**; the run stays cancelled | Enable the time controls on a cancelled run; drop the old message |
+| Move / drag a cancelled run | allowed before, but the driver got lines and a Bus Change Notice could be written → **silent** (no driver line, no notice, no E9 / E11) | Nothing; do not show the notice choice for a cancelled run (none is written) |
+| Restore | the run came back; driver line `run_changed` "Trip back on" → keeps its current bus / time, driver line `trip.restored`; E9 Confirmed to the booker when we had cancelled it | Nothing |
+| Drawer + action responses | + `booking_trip_cancelled` (bool) | Before Restore, when true: ask "The client cancelled this booking trip. Restore the run anyway? The booking stays cancelled and the client is not told." |
+| Every run (grid, list, drawer) | + `usual_start_time` ("HH:MM") | Optional: show the usual time crossed out when it differs from `start_time` |
+| `time_change.from` | usual start before the This Date Only shift → the run's usual start (before calendar shifts too); same on runs with no calendar shift | Nothing |
+
+## 24/12/2026 — Booking ID and the public booking link (V8-B1, V8-B2)
+
+Every booking has a **Booking ID** (`code`, 8 characters, e.g. `K7MP3XQT`) and a view-only ID. Details:
+[public-booking-link.md](../public-booking-link.md), [trips § 4](trips.md), [public-booking-form](public-booking-form.md).
+
+| What changed | Before → after | Front-end |
+| --- | --- | --- |
+| Booking (list row + detail) | + `code`, `booking_url` (Edit link), `view_url` (View Only link) | Booking detail: the link with Copy Link and Open (for clients who book by phone), Edit / View Only links. `number` stays the Booking No. |
+| Bookings search `q` | + a Booking ID / view-only ID or a pasted link matches exactly | Nothing |
+| Cancellation `source` | + `link` (`source_label` "booking link"; request text "… on the booking link") | Show it like portal / app |
+| Public Booking Form `POST …/requests` reply | + `code`, `booking_url`, `view_url` (preview: `code: null`) | After sending: Booking ID + **View My Booking** |
+| New public endpoints (Booking Status page) | `GET /public/bookings/:code`, `GET /public/view/:view_code`, `POST /public/bookings/:code/cancel` / `accept` | Build the page at `convoy.sg/booking/<code>` and `convoy.sg/view/<view_code>`; add its origin to `CORS_ORIGINS` |
+
+## 24/12/2026 — Trip status follows the driver, not the clock (V8-A2)
+
+A run is Completed only when the driver ends it in the app or the office marks it (Completed switch, Force End Trip); it is
+On the Road only once the driver pressed Start. The clock no longer completes runs. Details: [scheduler § 5.1](scheduler.md),
+[trips](trips.md), [live-ops § 2.4](live-ops.md), [hr](hr.md).
+
+| What changed | Before → after | Front-end |
+| --- | --- | --- |
+| New run status **Not Started** | Scheduler `grid_status` / Trips `status_group` `not_started` (has a bus, start time passed, the driver has not pressed Start; Missed 2 hours after the start). It was `live` | Orange "Not Started" card / chip; Trips tab **Not Started** (`status_group=not_started`, `meta.counts.not_started`); drawer text "Not started: it was due at HH:MM… Call <driver> on <phone>" with the Completed switch |
+| A run with a bus nobody started, past its planned end | `done` / `completed` at its end (School Bus routes) or `live` until Missed → `not_started`, then `missed` | Draw from `grid_status` |
+| A started run past its planned end | `done` at its end → stays `live` (On the Road) until the driver ends it or the office uses Force End / the Completed switch | Show Force End on `live` runs also past their end |
+| A past run with **no bus** | `done` at its end → stays `unassigned` (No Vehicle); Trip History outcome **`not_run`** ("Not Run (No Vehicle)", `not_run: { kind: "no_vehicle", at }`) | Add the outcome to Trip History (filter + badge) |
+| School Bus route runs with a bus | completed at their end → Not Started, then **Missed** at start + 120 min | Same as Scheduler trips |
+| Missed rows on Trips | already `missed` in the API (the prototype said Assigned) | Show "Missed" |
+| `completed_via` | `auto` no longer written (old runs keep it) | Nothing |
+| Completed switch (`office_done`) | also on Not Started runs (`can_office_done`); 422 text "Only a Missed, Not Started or Assigned After Start run can be marked Completed" | Show the switch when `can_office_done` |
+| Force End Trip on a Not Started run | was allowed after the start → `422` "The driver has not pressed Start on this run. Mark it Completed if it did run" | Hide Force End unless `grid_status` is `live` |
+| Live Ops run `status` | new `not_started` (open, Not Started tab); `running` only once the driver started (was also "start passed"); a School Bus route nobody started is `missed` (was `ended`); Needs Attention reason **`not_started`** "Not started. Due at 09:00"; run detail `when.due_minutes_ago` | Orange Not Started badge; KPIs as before |
+| HR Earnings row status | new `not_started` (not paid until completed; `counts.not_started`); `running` only once started | "Not Started" label |
+| Booking (Bookings list / detail) | dates passed → `completed` → now `completed` only when every confirmed trip's runs were completed; else `tab: "approved"`, `status_label: "Trip Not Completed"` | Show the label (warning); it stays under the Approved tab |
+| Money | unchanged: client invoices, operator payments and commission still count every past run by date (Missed and never-ended runs included); driver pay counts completed runs only | Nothing |
+
+## 24/12/2026 — One table for uploaded files (V8-R7)
+
+Every file / photo that belongs to a record (trip and booking files, time off and time change files, school payout files,
+report, stop, standby and bus bay photos, insurance documents, log cards, handover and dry run photos) is now kept in one
+server table. The JSON is the same (`url`, `thumb_url`, `name`, `size`, `content_type`, plus `id` / `position` /
+`caption` where they were).
+
+| What changed | Before → after | Front-end |
+| --- | --- | --- |
+| `id` of trip / booking files, time off / time change files, school payout files, stop / standby / bus bay / report photos | Renumbered once at the release (insurance document, log card, handover and dry run photo ids are kept) | Reload a screen before you delete a file; do not keep these ids across the release |
+| Download links made before the release | Stop working (they expire after 1 hour anyway) | Nothing: reload the record for new links |
+| Trip save: error key of a wrong stop / standby photo | `stops[0].photos[0].photo` → `stops[0].photos[0].file` (the request still sends `photos_attributes[][photo]`) | Match the field on `…photos[n].file` |
+
+## 24/12/2026 — Run status worked out in one place (V8-R2)
+
+| What changed | Before → after | Front-end |
+| --- | --- | --- |
+| Run status rules (Scheduler `grid_status`, Trips `status_group`, drawer, HR Earnings row status, Live Ops, Trip History) | Moved into one server class; **same values** as before. The status rules themselves change next (V8-A2: Not Started) | Nothing |
+| Drawer `cancelled_by`, `ended_by`, `office_done.by`, `missed_at` | Same keys and values; now read from a status change log on the server | Nothing |
+| Live Ops run `status` of a run never started | `ended` from one second *after* its planned end → *at* its planned end (as the Client Portal) | Nothing |
+
+## 24/12/2026 — Clear errors: finance, HR, Settings (V8-B7, pass 6)
+
+| What changed | Before → after | Front-end |
+| --- | --- | --- |
+| `message` / `details` texts of Finance Settings, Client Invoices, Operator Payments, Invoice Log, Vehicle Financials, HR (rate plans, pay schemes, bonuses, points, earnings), Users, Companies, Staff Access, Convoy Admin (Version / Term "already on the list") | Rewritten: what is wrong (real names / amounts), where, what to do | Do not match on texts; use `code` and `fields` |
+| `fields` on these 422s | e.g. `gst_rate`, `prefix_inv` + `prefix_cn` (both, when a prefix is used twice), `approvers`, `account_number`, `refs`, `pay_date`, `amount`, `paid_on`, `transfer_type`, `bill_to_name`, `reason`, `reference`, `periods.1.name`, `periods.0.days`, `route_bands.2.monthly_amount`, `rates.0.base_price`, `points`, `sign_up_to`, `admin.name` | Mark the field |
+| New named codes | `locked`, `not_draft`, `not_issued`, `has_payments`, `nothing_to_invoice`, `batch_closed`, `pay_date_taken` (`details.batch_id`), `nothing_to_pay`, `no_payment_details`, `not_approver`, `not_ready`, `no_bank_file`, `no_loan`, `in_use`, `last_scheme`, `is_default`, `points_used`, `owner_only`, `own_permission`, `self_action`, `last_owner`, `not_company_client`, `not_main_contractor` | Optional: react to them |
+| Wrong month / date params | `Month must look like 2026-11` → `2026-13 is not a month. Enter it like 2026-11`, field `month` | Send `YYYY-MM` |
+
+
+## 24/12/2026 — Clear errors: fleet and School Bus (V8-B7, passes 4–5)
+
+| What changed | Before → after | Front-end |
+| --- | --- | --- |
+| `message` / `details` texts (vehicles, drivers, time off, parking, operators, external vehicles, maintenance, fuel, Plan, all of School Bus) | Rewritten: what is wrong, where, what to do | Do not match on texts; use `code` and `fields` |
+| `fields` on fleet 422s | `teams[i].name`, `companies[i].name`, `shared[i].amount`, `fixed.<line>.<s\|m\|b>`, `rates.<energy>.<s\|m\|b>.<energy\|maintenance>`, `company.<field>` | Mark the field |
+| Rules that were on `details.base` | Now on a field: time off `driver_id`, `starts_on`, `start_time`, `end_time`; workshop visit `lines_attributes`; unconfirmed trip `title`, `start_time`, `end_time`; parking / depot pin `lat` | Read `fields`, not `details.base` |
+| Vehicle "not one of your operators" | `operator` → `operator_id` | Same |
+| Vehicle type request already listed | field code `listed` (top-level `code` unchanged) | Nothing |
+| `GET /driver_time_offs` and keep / unkeep, badly formed `from` / `to` / `date` | 500 → 422 `invalid`, field `from` / `to` / `date` | Send `YYYY-MM-DD` |
+| `fields` on School Bus 422s | Now filled, e.g. `terms[1].starts_on`, `holidays[0].starts_on`, `sessions[0].variants[0].days`, `levels[0].name`, `points[0].sizes`, `areas[0].latlngs`, `tiers[1].max_km`, `bus_rates[0].rate`, `reminders[0]`, `bank.fee`, `answers.terms[0].ends_on`, `stops[0].riders` | Mark the field |
+| Fare preview `problem` | gains `field` | Mark that row |
+
+## 24/12/2026 — Clear errors: trips, Scheduler, bookings, clients (V8-B7, passes 2–3)
+
+| What changed | Before → after | Front-end |
+| --- | --- | --- |
+| `POST` / `PATCH /clients`, same name | 422 `invalid` "… has already been taken" → **`client_exists`**, field `name`, `details.client { id, code, name }` | Offer **Use This Client** (New Client in the trip / booking form), keep the form (`convoy-os/clients.md` § 1.2) |
+| `POST` / `PATCH /clients/:id/end_customers`, same name | "Name is already on the list" → **`end_customer_exists`**, `details.end_customer { id, name }` + `details.client { id, name }`. `details.name` is gone | Pick the End Customer that is there |
+| `message` texts (trips, Scheduler drawer and drag, replacements, assignments, bookings, cancellations, clients, sites, client users) | Rewritten: what is wrong, where, what to do | Do not match on texts; use `code` and `fields` |
+| Trip form `fields` | Whole-form rules had no field → now name one: `stops_attributes`, `vehicle_requirements_attributes`, `runs_attributes`, `vehicle_slots_attributes`, `return_trip.*`; an empty stop = `stops_attributes[i].name` | Mark the field. Return-trip messages start with "Way Back: " |
+| Trip stop times | Order errors were on no field → `stops_attributes` | Same |
+| Booking form `fields` | None → `client_id`, `coordinator_name`, `days[0].date`, `days[0].trips[1].points[0].name`, `days[0].trips[1].vehicles`… | Mark the field on the right day / trip |
+| Approve a booking trip | "Enter the trip value" for both → `trip_value` or `return_trip_value` | Mark the one named |
+| Cancellation policy | Tier errors name the tier: `tiers[1].hours`, `tiers[0].value`, `tiers[0].fee` | Mark that row |
+| `details` with a full sentence | "Name Enter the …" (field name put in front) → the sentence as it is | Nothing |
+
+## 24/12/2026 — Errors name the field (V8-B7, pass 1)
+
+| What changed | Before → after | Front-end |
+| --- | --- | --- |
+| Every error body | `{ code, message, details }` → adds **`fields: [{ field, code, message }]`** (always there, `[]` when no field is to blame). `details` stays | Mark each `fields[].field` red and move to the first; keep the rest of the form. `field` = the param you sent (`plate`, `client_id`, `stops_attributes[1].scheduled_time`, `return_trip.start_time`). Codes: `.api-documents/README.md` § Errors |
+| 422 `message` from a model | All problems in one sentence ("Name can't be blank and Plate has already been taken") → **the first problem only**, as a whole sentence ("Enter the name", "PD3318K is already used for another vehicle. Enter a different plate"); the others are in `fields` | Show `message` as is (one message at a time). Do not match on old Rails texts |
+| More areas | The areas (trips, clients, fleet, School Bus, finance, HR) get their own field codes and wording in the next passes, e.g. `client_exists`, `end_customer_exists`, `stop_time_order` | Rows follow here as each pass lands |
+
 ## 24/12/2026 — No emails for late trips (E12 off, V8-A1)
 
 | What changed | Before → after | Front-end |

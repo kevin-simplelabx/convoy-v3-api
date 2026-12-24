@@ -114,7 +114,7 @@ RSpec.describe "Convoy App fees" do
     expect(inv[:lines].sole).to include(child: "Lucas Tan", amount: "50.0")
 
     pay(bill, "cheque")
-    expect(json.dig(:error, :message)).to eq("Pick how to pay")
+    expect(json.dig(:error, :message)).to eq("Pick how to pay: PayNow or card")
 
     pay(bill, "card")
     expect(response).to have_http_status(:ok), json.inspect
@@ -135,7 +135,7 @@ RSpec.describe "Convoy App fees" do
     expect(json.dig(:data, :actions, :fees)).to eq(due: 0)
 
     pay(bill, "card")
-    expect(json[:error]).to include(code: "already_paid", message: "This invoice is already paid")
+    expect(json[:error]).to include(code: "already_paid", message: "This invoice is already paid. There is nothing more to pay")
     expect(tenant { bill.reload.payments.count }).to eq(1)
   end
 

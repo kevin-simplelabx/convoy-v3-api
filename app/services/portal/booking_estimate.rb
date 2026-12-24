@@ -11,18 +11,20 @@ module Portal
 
     def call
       pricer = Bookings::Estimate.pricer_for(@client)
+      gst = Cancellations::Gst.current
       trips = days.flat_map do |date, list|
         list.map do |t|
           trip = Bookings::TripBuilder.call(BookingTrip.new, t.except(:standby, :return_standby))
           r = date ? Bookings::Estimate.call(client: @client, trip:, date:, pricer:) : nil
-          { date:, kind: trip.kind, amount: r&.amount || 0, lines: r&.lines || [], without_rate: r&.without_rate }
+          { date:, kind: trip.kind, amount: r&.amount || 0, amount_with_gst: Bookings::Estimate.with_gst(r&.amount || 0, gst),
+            lines: r&.lines || [], without_rate: r&.without_rate, distance_note: r&.distance_note }
         end
       end
       total = trips.sum { it[:amount] }
       dates = days.filter_map(&:first)
       route = ApprovalRoute.call(client: @client, booking: { site_id: site&.id, booker: @user, kinds: trips.pluck(:kind).compact.uniq,
                                                              amount: total, lead: dates.any? ? (dates.min - Date.current).to_i : nil })
-      { trips:, total:, rate_card: pricer&.card&.slice(:id, :name), billed_to:, approval: route.to_h }
+      { trips:, total:, gst_on: gst.added?, total_with_gst: Bookings::Estimate.with_gst(total, gst), rate_card: pricer&.card&.slice(:id, :name), billed_to:, approval: route.to_h }
     end
 
     private

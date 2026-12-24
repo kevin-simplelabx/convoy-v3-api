@@ -128,9 +128,9 @@ with_company("SD") do
     occ = past.order(date: :desc).first
     if occ
       reset = lambda do |run, status|
-        [ OccurrenceStopEvent, OccurrencePassenger, DriverAppAction ].each { it.where(occurrence_id: run.id, occurrence_date: run.date).delete_all }
-        run.update_columns(status:, completed_via: ("auto" if status == "completed"), missed_at: nil, started_at: nil, ended_at: nil, driver_end: nil, driver_end_reason: nil, end_on_board: nil, # rubocop:disable Rails/SkipsModelValidations
-                           contractor_app_choice: nil, contractor_app_chosen_at: nil, standby_arrived_at: nil, standby_left_at: nil, standby_skipped_at: nil)
+        [ OccurrenceStopEvent, OccurrenceLegEvent, OccurrencePassenger, DriverAppAction, OccurrenceStatusChange ].each { it.where(occurrence_id: run.id, occurrence_date: run.date).delete_all }
+        run.update_columns(status:, completed_via: ("auto" if status == "completed"), started_at: nil, ended_at: nil, driver_end: nil, driver_end_reason: nil, end_on_board: nil, # rubocop:disable Rails/SkipsModelValidations
+                           contractor_app_choice: nil, contractor_app_chosen_at: nil)
       end
       while (left = DriverApp::Runs.on_the_road(eric, on: occ.date)) && left.id != occ.id
         reset.(left, "completed")
@@ -237,12 +237,13 @@ with_company("SD") do
     events.(occ).delete_all
     OccurrencePassenger.where(occurrence_id: occ.id, occurrence_date: occ.date).delete_all
     DriverAppAction.where(occurrence_id: occ.id, occurrence_date: occ.date).delete_all
-    occ.update_columns(status: "scheduled", completed_via: nil, missed_at: nil, started_at: nil, ended_at: nil, driver_end: nil, driver_end_reason: nil, end_on_board: nil, # rubocop:disable Rails/SkipsModelValidations
-                       standby_arrived_at: nil, standby_left_at: nil, standby_skipped_at: nil,
-                       cancelled_at: nil, cancelled_by_id: nil, max_delay_minutes: nil, overridden_fields: occ.overridden_fields - [ "status" ])
+    OccurrenceStatusChange.where(occurrence_id: occ.id, occurrence_date: occ.date).delete_all
+    OccurrenceLegEvent.where(occurrence_id: occ.id, occurrence_date: occ.date).delete_all
+    occ.update_columns(status: "scheduled", completed_via: nil, started_at: nil, ended_at: nil, driver_end: nil, driver_end_reason: nil, end_on_board: nil, # rubocop:disable Rails/SkipsModelValidations
+                       cancelled_at: nil, max_delay_minutes: nil, overridden_fields: occ.overridden_fields - [ "status" ])
   end
   # A run of hers still on the road on those days (started in the app and never ended, e.g. a test on staging) blocks
-  # Start: it is put back to not driven (completed without a start, as the 5-minute job leaves a past run).
+  # Start: it is put back to not driven (completed without a start, as the 5-minute job left a past run before V8-A2).
   [ bus.date, day ].uniq.each do |d|
     while (left = DriverApp::Runs.on_the_road(siti, on: d))
       reset.(left)
@@ -284,7 +285,7 @@ with_company("SD") do
     t = forced.starts_at
     first = Occurrences::Stops.detailed(forced).reject { it[:waypoint] }.first
     drive.(forced, "start", :start, t - 15.minutes)
-    if Occurrences::Standby.open?(forced.reload) # the shuttle's standby bay first (Point 1 is refused until it is left)
+    if Occurrences::Legs.open_before(forced.reload)&.kind == "standby" # the shuttle's standby bay first (Point 1 is refused until it is left)
       drive.(forced, "standby-arrive", :standby_arrive, t - 12.minutes)
       drive.(forced, "standby-leave", :standby_leave, t - 3.minutes)
     end

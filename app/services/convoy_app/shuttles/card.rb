@@ -120,8 +120,10 @@ module ConvoyApp
 
       def next_change
         found = @days.next_change(@today + 1) or return
+        # V8-A4: time_changes + your_run for "Tomorrow: evening buses leave 2 hours earlier" / "your 18:15 bus leaves at 17:30".
         { date: found.date, weekday: found.date.wday, state: found.state, reason: found.reason, resumes_on: found.resumes_on, changes: found.changes,
-          shifts: found.shifts.map { { direction: it[:direction], name: DIRECTIONS[it[:direction]], dest: Shuttles.dest(@trip, it[:direction]), minutes: it[:minutes] } } }
+          shifts: found.shifts.map { { direction: it[:direction], name: DIRECTIONS[it[:direction]], dest: Shuttles.dest(@trip, it[:direction]), minutes: it[:minutes] } },
+          time_changes: found.time_changes, your_run: usual? ? found.time_change_of(@usual.run_id) : nil }
       end
 
       # Phase 6 fields, kept for the current FE.

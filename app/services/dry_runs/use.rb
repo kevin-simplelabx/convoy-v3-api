@@ -22,12 +22,12 @@ module DryRuns
     end
 
     def call
-      raise Error, "Unknown action" unless ACTIONS.include?(@action)
+      raise Error.new("Pick what to copy from the dry run", field: :action) unless ACTIONS.include?(@action)
 
       TripDryRun.transaction do
         @dry.lock!
         @record = Record.new(DryRunsQuery.new.find(@dry.id))
-        raise Error.new("The original trip is no longer in the Scheduler", code: "source_gone") unless @record.source
+        raise Error.new("The original trip is no longer in the Scheduler, so nothing can be copied to it", code: "source_gone") unless @record.source
 
         @source = Trip.kept.includes(stops: %i[students photos]).find(@record.source.id)
         send(@action) # one of ACTIONS
@@ -38,12 +38,12 @@ module DryRuns
 
     def photo
       mine = @dry.photos.find(@id)
-      raise Error.new("This photo is already used", code: "already_used") if mine.used_at
+      raise Error.new("This photo is already used on the original trip. Pick another one", code: "already_used") if mine.used_at
       stop = source_stop!(mine.trip_stop_id)
 
       existing = stop.photos.to_a
       kept = existing.first(TripStop::MAX_PHOTOS - 1)
-      photos = [ { position: 0, photo: upload(mine) } ] + kept.each_with_index.map { |p, i| { id: p.id, position: i + 1 } } +
+      photos = [ { position: 0, file: upload(mine) } ] + kept.each_with_index.map { |p, i| { id: p.id, position: i + 1 } } +
                (existing - kept).map { { id: it.id, _destroy: true } }
       save!(stops_attributes: [ { id: stop.id, photos_attributes: photos } ])
       mine.update!(used_at: Time.current)
@@ -51,17 +51,18 @@ module DryRuns
 
     def note
       result = @dry.stop_results.find_by(trip_stop_id: @id)
-      raise Error, "This stop has no note" if result.nil? || result.note.blank?
-      raise Error.new("This note is already copied", code: "already_used") if result.note_used_at
+      raise Error, "This stop has no note to copy. Pick another stop" if result.nil? || result.note.blank?
+      raise Error.new("This note is already copied to the original trip", code: "already_used") if result.note_used_at
 
       stop = source_stop!(result.trip_stop_id)
       text = [ stop.driver_note.to_s.strip.presence, result.note ].compact.join("\n")
-      save!(stops_attributes: [ { id: stop.id, driver_note: text } ])
+      # For the driver only: a one-note stop is split, riders keep the note they had (V8-C1).
+      save!(stops_attributes: [ { id: stop.id, driver_note: text, notes_split: true, rider_note: stop.rider_note } ])
       result.update!(note_used_at: Time.current)
     end
 
     def times
-      raise Error.new("A shuttle timetable is changed in the trip form", code: "shuttle") if @source.corporate_shuttle?
+      raise Error.new("A shuttle's timetable is changed in the trip form. Open the trip and edit it there", code: "shuttle") if @source.corporate_shuttle?
       edited = @stop_times.present? || @end_time.present?
       raise Error, "No drive time yet: the driver has not driven the first and last stop" unless edited || @record.driven_minutes
 
@@ -83,7 +84,7 @@ module DryRuns
       raise Error.new(msg, code: "stop_times") if times.each_cons(2).any? { |a, b| b < a }
 
       rows = @record.stops.zip(times).filter_map { |row, time| (src = source_stop_of(row)) && { id: src.id, scheduled_time: time } }
-      raise Error, "None of the stops is on the original trip any more" if rows.empty?
+      raise Error, "None of the stops is on the original trip any more. Change the original trip by hand" if rows.empty?
 
       { stops_attributes: rows, start_time: rows.first[:scheduled_time], end_time: rows.last[:scheduled_time] }
     end
@@ -117,7 +118,7 @@ module DryRuns
     # Every stop that has a driven time takes it, counted from the first pick-up (the first stop keeps its own time).
     def school_run_times
       driven = @record.stops.select { it.arrived_min && source_stop_of(it) }
-      raise Error, "None of the stops is on the original trip any more" if driven.empty?
+      raise Error, "None of the stops is on the original trip any more. Change the original trip by hand" if driven.empty?
 
       first = driven.first
       base = source_stop_of(first).scheduled_time || @source.start_time

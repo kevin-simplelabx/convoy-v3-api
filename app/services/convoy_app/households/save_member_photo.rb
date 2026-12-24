@@ -8,8 +8,8 @@ module ConvoyApp
       end
 
       def call
-        raise Error.new("Add a photo first", details: { photo: [ "can't be blank" ] }) if @photo.blank?
-        raise Error, "#{@member.first_name} has not accepted the invite yet" unless @member.active?
+        raise Error.new("Add a photo first", field_code: "required", field: :photo, details: { photo: [ "can't be blank" ] }) if @photo.blank?
+        raise Error.new("#{@member.first_name} has not accepted the invite yet. Add a photo once they have", code: "not_accepted") unless @member.active?
 
         @member.update!(photo: @photo)
         @member

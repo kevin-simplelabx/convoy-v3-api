@@ -107,7 +107,7 @@ RSpec.describe "Convoy App organisations" do
       expect(json[:data].find { it[:value] == "rachel.tan@google.com" }[:uses]).to eq([ "Google Asia Pacific shuttle" ])
       delete api_v1_convoy_app_identity_path(account.identities.find_by(value: "rachel.tan@google.com")), headers: app_as(token)
       expect(response).to have_http_status(:unprocessable_content)
-      expect(json.dig(:error, :message)).to include("Used by Google Asia Pacific shuttle")
+      expect(json.dig(:error, :message)).to include("This is used by Google Asia Pacific shuttle")
     end
 
     it "Not Me declines it for good: not listed, not offered again, the email counts as unlinked" do

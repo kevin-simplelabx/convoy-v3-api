@@ -82,7 +82,7 @@ module SchoolSetup
                 service: cca || !d2d ? "p2p" : "d2d", max_journey_minutes: ride, days: }
         row.merge(s["kind"] == "school" ? { arrive_from: s["arrive_from"], arrive_to: s["arrive_to"] } : home(s["leave"]))
       end
-      raise ApplicationService::Error, "School Times: add a time on a day the school is open" if list.empty?
+      raise ApplicationService::Error, "School Times: add a time on a day the school is open, or tick more open days" if list.empty?
 
       reopen!(3, :sessions, year:)
       BusSessions::Save.call(year, list, user: @user)

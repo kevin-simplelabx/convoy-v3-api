@@ -5,8 +5,8 @@ module StopPhotos
   module_function
 
   def ask(point, audience:, user:, rider: nil, max: 6, auto: false)
-    raise ApplicationService::Error, "#{point.pudo_code} already has an open photo request" if point.photo_requests.open.exists?
-    raise ApplicationService::Error, "Pick the parent to ask" if audience == "parent" && rider.nil?
+    raise ApplicationService::Error, "#{point.pudo_code} already has an open photo request. Close it before asking again" if point.photo_requests.open.exists?
+    raise ApplicationService::Error.new("Pick the parent to ask for photos", field: :rid) if audience == "parent" && rider.nil?
 
     point.photo_requests.create!(audience:, school_rider: rider, max_submissions: max.to_i.clamp(1, 12), auto:, created_by: user)
   end
@@ -35,7 +35,7 @@ module StopPhotos
   def close(req) = req.update!(status: "closed")
 
   def reopen(req)
-    raise ApplicationService::Error, "Already at the max photos. Raise the max or decline some first" if req.live_count >= req.max_submissions
+    raise ApplicationService::Error, "This request already has #{req.max_submissions} photos, its maximum. Raise the maximum or decline some first" if req.live_count >= req.max_submissions
 
     req.update!(status: "open")
   end
@@ -43,11 +43,11 @@ module StopPhotos
   # Add Received Photos: up to 3 photos the office received, as pending submissions ("photo n of m"); stops at the
   # request's max, and closes the request when it is reached. Returns { added, closed }.
   def receive(req, photos:, by:, role:, user:, street_view_url: nil)
-    raise ApplicationService::Error, "This request is closed" unless req.status == "open"
-    raise ApplicationService::Error, "Enter who sent it" if by.to_s.strip.empty?
+    raise ApplicationService::Error, "This photo request is closed. Ask for photos again" unless req.status == "open"
+    raise ApplicationService::Error.new("Enter who sent the photos", field: :by) if by.to_s.strip.empty?
 
     list = Array(photos).compact_blank.first(OFFICE_MAX)
-    raise ApplicationService::Error, "Choose the photos" if list.empty?
+    raise ApplicationService::Error.new("Choose the photos to add", field: :photos) if list.empty?
 
     req.with_lock do
       live = req.live_count

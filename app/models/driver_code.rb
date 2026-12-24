@@ -54,7 +54,7 @@ class DriverCode < ApplicationRecord
   # 422 after PER_HOUR codes an hour for the target and purpose (unless OtpLimits is off).
   def self.issue!(purpose:, target:, account: nil, ip: nil)
     if OtpLimits.on? && where(purpose:, target:, created_at: 1.hour.ago..).count >= PER_HOUR
-      raise ApplicationService::Error, "Too many codes asked for. Try again in an hour"
+      raise ApplicationService::Error.new("Too many codes were asked for. Wait an hour, then ask for a new code", code: "too_many_codes")
     end
 
     code = SMS.include?(purpose.to_s) ? DriverApp.otp_code : format("%06d", SecureRandom.random_number(1_000_000))
@@ -68,9 +68,9 @@ class DriverCode < ApplicationRecord
   # "not right" (the try is counted). where: how the person got it, for the message ("SMS", "email").
   def self.verify!(purpose:, target:, code:, where: SMS.include?(purpose.to_s) ? "SMS" : "email")
     record = usable.where(purpose:, target:).order(created_at: :desc).first
-    raise ApplicationService::Error.new("That code has expired. Send a new one", details: { code: [ "has expired" ] }) unless record
+    raise ApplicationService::Error.new("That code has expired. Ask for a new code", code: "code_expired", field: :code, details: { code: [ "has expired" ] }) unless record
     unless record.check!(code)
-      raise ApplicationService::Error.new("That code is not right. Check the #{where} and try again", details: { code: [ "is not right" ] })
+      raise ApplicationService::Error.new("That code is not right. Check the code in your #{where} and enter it again", code: "code_wrong", field: :code, details: { code: [ "is not right" ] })
     end
 
     record

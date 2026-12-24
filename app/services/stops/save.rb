@@ -19,8 +19,8 @@ module Stops
     def call
       name = @p[:name].to_s.strip
       points = Array(@p[:points])
-      raise Error, "Enter a stop name" if name.empty?
-      raise Error, "Add at least one PUDO point" if points.empty?
+      raise Error.new("Enter a stop name", field: :name) if name.empty?
+      raise Error.new("Add at least one PUDO point to the stop", field: :points) if points.empty?
 
       Stop.transaction do
         stop = @stop || Stop.new(created_by: @user)
@@ -48,7 +48,7 @@ module Stops
       rows.each do |r|
         point = current.find { it.id.to_s == r[:id].to_s && it.retired_at.nil? }
         unless point
-          letter = (StopPoint::LETTERS - used).first or raise Error, "A stop can have up to #{StopPoint::LETTERS.size} points"
+          letter = (StopPoint::LETTERS - used).first or raise Error.new("A stop can have up to #{StopPoint::LETTERS.size} points. Remove one before adding another", field: :points)
           used << letter
           point = stop.all_points.build(suffix: letter)
           changed = true
@@ -57,8 +57,8 @@ module Stops
                                                                                              primary: !!r[:primary]))
         point.subzone_code = UraSubzone.at(point.lat, point.lng)&.code if point.lat_changed? || point.lng_changed? || point.new_record?
         changed ||= (point.changed & PHYSICAL).any?
-        raise Error, "Point #{point.suffix} needs at least one bus size" if point.sizes.empty?
-        raise Error, "Point #{point.suffix}: #{point.errors.full_messages.to_sentence}" unless point.valid?
+        raise Error.new("Point #{point.suffix} needs at least one bus size. Tick one", field: "points[#{rows.index(r)}].sizes") if point.sizes.empty?
+        raise Error.new("Point #{point.suffix}: #{ErrorFields.message(point)}", fields: ErrorFields.from(point, prefix: "points[#{rows.index(r)}]")) unless point.valid?
 
         keep << point
       end
@@ -81,12 +81,12 @@ module Stops
       uses = @live.map(&:usage)
       return if uses.intersect?(%w[pickup both]) && uses.intersect?(%w[dropoff both])
 
-      raise Error, "Stops with postal codes or areas need both pick-up and drop-off points"
+      raise Error.new("Stops with postal codes or areas need both pick-up and drop-off points. Set one point to each, or to both", field: :points)
     end
 
     def new_stop!(stop)
       primary = @live.find(&:primary)
-      zone = UraSubzone.at(primary.lat, primary.lng) or raise Error, "No URA subzone found for Point #{primary.suffix}. Move it inside Singapore"
+      zone = UraSubzone.at(primary.lat, primary.lng) or raise Error.new("No URA subzone found for Point #{primary.suffix}. Move it inside Singapore", field: :points)
       stop.subzone_code = zone.code
       stop.code = next_code(zone.code)
       stop.library_status = @in_library || @school.nil? ? "approved" : "school"

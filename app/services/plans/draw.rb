@@ -11,7 +11,7 @@ module Plans
     end
 
     def call
-      raise Error, "Pick AM, PM or ASA / CCA" unless SchoolPlan::SESSIONS.key?(@session)
+      raise Error.new("Pick AM, PM or ASA / CCA", field: :session) unless SchoolPlan::SESSIONS.key?(@session)
 
       input = Routing::Input.new(@school, @session, @date).call
       unassigned = input[:groups].map { |g| entry(g[:uid], g[:riders], "NOT_ROUTED", g[:stopId]) } +
@@ -21,6 +21,7 @@ module Plans
         plan = @school.plans.create!(name: Plans.next_name(@school, @session), session: @session, effective_from: @date, in_use: false, source: "manual",
                                      params: Routing.defaults.merge(input[:params]), unassigned:, created_by: @user)
         plan.update!(summary: Plans.summary(plan, unassigned))
+        Steps.created(plan, "Create manual plan", user: @user) # Undo deletes the new plan (V8-F1)
         plan
       end
     end

@@ -78,8 +78,8 @@ class VehicleFinancial < ApplicationRecord
   def loan_terms
     return if [ loan_amount, tenure_months, first_due_on ].all?(&:blank?)
 
-    errors.add(:loan_amount, "is needed for a loan") if loan_amount.blank?
-    errors.add(:tenure_months, "is needed for a loan") if tenure_months.blank?
-    errors.add(:first_due_on, "is needed for a loan") if first_due_on.blank?
+    errors.add(:loan_amount, "Enter the loan amount. A loan needs the amount, the tenure and the first due date") if loan_amount.blank?
+    errors.add(:tenure_months, "Enter the tenure in months. A loan needs the amount, the tenure and the first due date") if tenure_months.blank?
+    errors.add(:first_due_on, "Pick the first due date. A loan needs the amount, the tenure and the first due date") if first_due_on.blank?
   end
 end

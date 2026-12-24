@@ -21,9 +21,10 @@ with_company("SD") do
   mbs = Client.kept.find_by!(name: "Marina Bay Sands")
   dbs = Client.kept.find_by!(name: "DBS Bank")
   google = Client.kept.find_by!(name: "Google Asia Pacific")
-  mbs.update!(payment_timing: "before") unless mbs.payment_timing
-  dbs.update!(payment_timing: "booking") unless dbs.payment_timing
-  google.update!(payment_timing: "month") unless google.payment_timing
+  # Every client always has a choice now (V8-B6: new clients start monthly / before the trip), so these set the samples.
+  mbs.update!(payment_timing: "before")
+  dbs.update!(payment_timing: "booking")
+  google.update!(payment_timing: "month", pay_day: 15) # Usually pays on the 15th of the following month
 
   types = SeedFiles.vehicle_types(ActsAsTenant.current_tenant).order(:seats).to_a
   v23 = types.find { |t| t.seats == 23 } || types.second || types.first

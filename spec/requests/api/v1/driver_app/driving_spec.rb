@@ -65,7 +65,7 @@ RSpec.describe "Driver app driving" do
 
     travel_to Time.zone.local(2026, 11, 3, 7, 58)
     act(token, occ, :arrive, position: 1)
-    expect(json.dig(:error, :message)).to eq("Clementi Ave 6 is a waypoint: drive through it")
+    expect(json.dig(:error, :message)).to eq("Clementi Ave 6 is a waypoint, not a stop. Drive through it")
     act(token, occ, :arrive, position: 0)
     act(token, occ, :leave, position: 0)
     expect([ error, json.dig(:error, :message) ]).to eq([ "count_needed", "Count the passengers at Jurong East MRT first" ])
@@ -156,8 +156,9 @@ RSpec.describe "Driver app driving" do
     act(token, driven, :start)
     travel_to Time.zone.local(2026, 11, 3, 11, 30)
     OccurrenceCompleteJob.perform_now
-    expect([ idle.reload.status, driven.reload.status ]).to eq(%w[missed completed])
-    expect([ idle.completed_via, driven.completed_via ]).to eq([ nil, "auto" ])
+    # V8-A2: the run on the road past its end stays on the road (not completed by the clock).
+    expect([ idle.reload.status, driven.reload.status ]).to eq(%w[missed scheduled])
+    expect([ idle.completed_via, driven.completed_via, driven.status_group ]).to eq([ nil, nil, "live" ])
 
     get api_v1_driver_app_runs_path, params: { date: day.iso8601 }, headers: as(token)
     expect(json[:data].map { [ it[:id], it[:status], it[:started_at].present? ] }).to eq([ [ idle.id, "missed", false ], [ driven.id, "on_the_way", true ] ])
@@ -177,6 +178,8 @@ RSpec.describe "Driver app driving" do
     expect(json[:data]).to include(status: "ended", ended_at: be_present)
     get on_going_api_v1_driver_app_runs_path, headers: as(token)
     expect(json[:data]).to be_nil
+    OccurrenceCompleteJob.perform_now
+    expect(driven.reload).to have_attributes(status: "completed", completed_via: "driver")
   end
 
   it "keeps one trip on the road, force ends with a reason, and skips a trip as Trip History shows" do
@@ -203,7 +206,9 @@ RSpec.describe "Driver app driving" do
     expect(json.dig(:data, :points, 2, :record)).to include(skipped: true, skip_reason: "Trip force ended", skipped_at: be_present)
     expect(json.dig(:data, :driver_end)).to include(kind: "forced", reason: "Vehicle breakdown", on_board: 0, at: be_present)
     expect(json.dig(:data, :driver_feedback, :note)).to eq("Force ended: Vehicle breakdown")
-    expect(early.reload).to have_attributes(completed_via: "force_end", ended_by_id: nil)
+    expect(early.reload.completed_via).to eq("force_end")
+    expect(within_tenant(company) { [ early.ended_by, early.status_changes.last.slice(:event, :source, :note) ] })
+      .to eq([ nil, { "event" => "driver_force_end", "source" => "driver", "note" => "Vehicle breakdown" } ])
 
     act(token, late, :skip, reason: "Traffic Congestion")
     expect(json[:data]).to include(status: "skipped", status_label: "Skipped", ended_at: nil)
@@ -281,7 +286,7 @@ RSpec.describe "Driver app driving" do
       act(token, occ, :attendance, marks: [ { id: "S-1", state: "boarded", method: "qr", lat: 1.33, lng: 103.93 } ])
       expect(json.dig(:data, :passengers, 0)).to include(state: "boarded", board_method: "qr", board_off_point: false)
       act(token, occ, :attendance, marks: [ { id: "S-9", state: "boarded" } ])
-      expect([ error, json.dig(:error, :message) ]).to eq([ "not_on_trip", "S-9 is not on this trip" ])
+      expect([ error, json.dig(:error, :message) ]).to eq([ "not_on_trip", "S-9 is not on this trip. Reload the passenger list" ])
       act(token, occ, :leave, position: 0)
       expect(json.dig(:data, :points, 0, :record)).to include(boarded: 1)
 
@@ -430,7 +435,7 @@ RSpec.describe "Driver app driving" do
     act(token, occ, :arrive, position: 2)
     act(token, occ, :leave, position: 2)
     act(token, occ, :skip_stop, position: 2, reason: "Passenger not at the point")
-    expect(json.dig(:error, :message)).to eq("Mapletree Business City was already reached")
+    expect(json.dig(:error, :message)).to eq("Mapletree Business City was already reached, so it cannot be skipped now")
   end
 
   it "keeps a run out of reach of another driver's skip, and of a token that is not a driver's" do

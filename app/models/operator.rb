@@ -72,7 +72,7 @@ class Operator < ApplicationRecord
   validates :name, uniqueness: { scope: %i[company_id kind], case_sensitive: false, conditions: -> { kept.where(name_unknown: false) } },
                    unless: :name_unknown?
   validates :email, format: { with: URI::MailTo::EMAIL_REGEXP }, allow_blank: true
-  validates :uen, format: { with: UEN, message: "looks wrong. #{UEN_HINT}" }, allow_nil: true
+  validates :uen, format: { with: UEN, message: "The UEN looks wrong. #{UEN_HINT}" }, allow_nil: true
   validates :cost_per_trip, :cost_per_day, numericality: { greater_than_or_equal_to: 0 }, allow_nil: true
   validate :payment_details, if: :managed?
 
@@ -121,13 +121,13 @@ class Operator < ApplicationRecord
   end
 
   def payment_details
-    errors.add(:paynow_uen, "is needed, or pick Bank Transfer") if payment_method != "bank" && paynow_uen.blank?
-    errors.add(:paynow_uen, "looks wrong. #{UEN_HINT}") if paynow_uen.present? && !paynow_uen.match?(UEN)
+    errors.add(:paynow_uen, :required, message: "Enter the PayNow UEN, or pick Bank Transfer") if payment_method != "bank" && paynow_uen.blank?
+    errors.add(:paynow_uen, "The PayNow UEN looks wrong. #{UEN_HINT}") if paynow_uen.present? && !paynow_uen.match?(UEN)
     return unless payment_method == "bank" || bank_details?
 
-    errors.add(:bank, "must be picked") unless bank
-    errors.add(:account_number, "should be 6 to 14 digits") unless account_number.to_s.length.between?(6, 14)
-    errors.add(:account_name, "is needed, as shown on the bank account") if account_name.blank?
+    errors.add(:bank, :required, message: "Pick the bank") unless bank
+    errors.add(:account_number, "The account number must be 6 to 14 digits. Check it and enter it again") unless account_number.to_s.length.between?(6, 14)
+    errors.add(:account_name, :required, message: "Enter the account name, as shown on the bank account") if account_name.blank?
     errors.add(@branch_error[:field], @branch_error[:error_message]) if @branch_error
   end
 end

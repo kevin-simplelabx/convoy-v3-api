@@ -6,13 +6,15 @@ module FleetPlan
     # A draft takes effect from today up to two years ahead (the board's range).
     def date!(value, today: Date.current)
       date = value.is_a?(Date) ? value : Date.iso8601(value.to_s)
-      raise ApplicationService::Error, "Pick the date it takes effect, from today on" if date < today
-      raise ApplicationService::Error, "Pick a date up to two years ahead" if date > today + 2.years
+      raise date_error("Pick the date it takes effect, from today on") if date < today
+      raise date_error("Pick a date up to two years ahead") if date > today + 2.years
 
       date
     rescue Date::Error
-      raise ApplicationService::Error, "Pick the date it takes effect (YYYY-MM-DD)"
+      raise date_error("Pick the date it takes effect (YYYY-MM-DD)")
     end
+
+    def date_error(message) = ApplicationService::Error.new(message, field: :effective_from)
 
     # Every change to a draft: refused once applied; checks the version sent (409) and counts it up by one. touch: false = the
     # caller saves the draft itself (one save, so still one step).

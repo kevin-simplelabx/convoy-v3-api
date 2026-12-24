@@ -13,6 +13,8 @@ module Api
         file = Download.resolve(params[:token])
         raise ActiveRecord::RecordNotFound if file.blank? || file.path.blank? || !file.file.exists?
 
+        Download.log_open(params[:token])
+
         type = file.content_type.to_s.split(";").first.to_s.strip.downcase
         response.headers["X-Content-Type-Options"] = "nosniff"
         options = { type: file.content_type, disposition: INLINE_TYPES.include?(type) ? :inline : :attachment, filename: file.file.filename }

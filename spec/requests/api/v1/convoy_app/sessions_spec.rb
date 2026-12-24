@@ -42,32 +42,32 @@ RSpec.describe "Convoy App log in and create account" do
 
       ask_code(mobile: "9188 2045")
       post api_v1_convoy_app_session_path, params: { mobile: "9188 2045", code: "123456" }, as: :json
-      expect(json[:error]).to include(message: "This phone has no device id", details: { device_id: [ "can't be blank" ] })
+      expect(json[:error]).to include(message: "This phone has no device id. Update the app and try again", details: { device_id: [ "can't be blank" ] })
       post api_v1_convoy_app_session_path, params: { mobile: "9188 2045", code: "123456", **phone, platform: "nokia" }, as: :json
       expect(json.dig(:error, :details)).to eq(platform: [ "is not ios or android" ])
     end
 
     it "needs a code that was asked for, and that is right, and that is used once" do
       log_in("9188 2045")
-      expect(json.dig(:error, :message)).to eq("That code has expired. Send a new one")
+      expect(json.dig(:error, :message)).to eq("That code has expired. Ask for a new code")
       ask_code(mobile: "9188 2045")
       log_in("9188 2045", code: "000000")
-      expect(json[:error]).to include(message: "That code is not right. Try again", details: { code: [ "is not right" ] })
+      expect(json[:error]).to include(message: "That code is not right. Check the code you were sent and enter it again", details: { code: [ "is not right" ] })
       log_in("9188 2045")
       expect(response).to have_http_status(:ok)
       log_in("9188 2045")
-      expect(json.dig(:error, :message)).to eq("That code has expired. Send a new one")
+      expect(json.dig(:error, :message)).to eq("That code has expired. Ask for a new code")
     end
 
     it "expires the code after 5 wrong tries, even for the right code, and after 10 minutes" do
       ask_code(mobile: "9188 2045")
       5.times { log_in("9188 2045", code: "111111") }
       log_in("9188 2045")
-      expect(json.dig(:error, :message)).to eq("That code has expired. Send a new one")
+      expect(json.dig(:error, :message)).to eq("That code has expired. Ask for a new code")
       ask_code(mobile: "9188 2045")
       travel 11.minutes
       log_in("9188 2045")
-      expect(json.dig(:error, :message)).to eq("That code has expired. Send a new one")
+      expect(json.dig(:error, :message)).to eq("That code has expired. Ask for a new code")
     end
 
     it "cancels Delete Account" do
@@ -100,7 +100,7 @@ RSpec.describe "Convoy App log in and create account" do
       expect(json[:error]).to include(code: "no_account", message: "No account with nobody@gmail.com yet. Check for a typo, or create an account with it")
       create(:app_identity, :work, value: "rachel@google.com")
       email_log_in("rachel@google.com", "Convoy123")
-      expect(json[:error]).to include(code: "work_email", message: "This is a work email. Use the Work tab.")
+      expect(json[:error]).to include(code: "work_email", message: "This is a work email. Use the Work tab to log in")
       email_log_in("rachel@gmail.com", "Convoy123")
       expect(json[:error]).to include(code: "no_password", message: "No password set yet. Log in with your mobile number")
 
@@ -150,12 +150,12 @@ RSpec.describe "Convoy App log in and create account" do
     it "by mobile: contact → code → Your Name (profile_required until then) → Later skips the email and password" do
       create(:app_account, mobile: "+6591773301")
       sign_up_code(mobile: "9177 3301")
-      expect(json[:error]).to include(code: "account_exists", message: "There is already an account with +65 9177 3301.")
+      expect(json[:error]).to include(code: "account_exists", message: "There is already an account with +65 9177 3301. Log in instead")
 
       sign_up_code(mobile: "9188 2045")
       expect(json[:data]).to eq(kind: "mobile", value: "+6591882045", display: "+65 9188 2045", expires_in: 600)
       sign_up(mobile: "9188 2045", code: "000000")
-      expect(json.dig(:error, :message)).to eq("That code is not right. Try again")
+      expect(json.dig(:error, :message)).to eq("That code is not right. Check the code you were sent and enter it again")
       sign_up(mobile: "9188 2045")
       expect(response).to have_http_status(:ok), json.inspect
       expect(json.dig(:data, :account)).to include(profile_complete: false, needs_identity: false, display_name: nil)
@@ -234,8 +234,8 @@ RSpec.describe "Convoy App log in and create account" do
     post code_api_v1_convoy_app_identities_path, params: { kind: "mobile", value: "9177 3301" }, headers: app_as(token), as: :json
     create(:app_account, mobile: "+6591773301")
     log_in("9177 3301")
-    expect(json.dig(:error, :message)).to eq("That code has expired. Send a new one")
+    expect(json.dig(:error, :message)).to eq("That code has expired. Ask for a new code")
     sign_up(mobile: "9166 0001")
-    expect(json.dig(:error, :message)).to eq("That code has expired. Send a new one")
+    expect(json.dig(:error, :message)).to eq("That code has expired. Ask for a new code")
   end
 end

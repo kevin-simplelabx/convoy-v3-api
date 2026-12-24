@@ -22,7 +22,7 @@ RSpec.describe "HR pay rate overrides" do
       run = ->(day) do
         date = Date.new(2026, 10, day)
         TripOccurrence.create!(trip:, date:, start_time: 480, end_time: 540, starts_at: date.in_time_zone.change(hour: 8), ends_at: date.in_time_zone.change(hour: 9),
-                               started_at: date.in_time_zone.change(hour: 8),
+                               started_at: date.in_time_zone.change(hour: 8), ended_at: date.in_time_zone.change(hour: 9),
                                kind: "ad_hoc", trip_label: "T-#{day}", vehicle: bus, driver: eric, trip_value: 1, run_key: "r#{day}", slot_no: 480)
       end
       { van:, coach:, decker:, eric:, runs: [ run.(5), run.(6) ] }
@@ -47,13 +47,13 @@ RSpec.describe "HR pay rate overrides" do
 
     add(vehicle_type_id: data[:coach].id, mode: "as")
     expect(response).to have_http_status(:unprocessable_content)
-    expect(json.dig(:error, :details, :reason)).to eq([ "Reason must be picked so others know why the driver has this rate" ])
+    expect(json.dig(:error, :details, :reason)).to eq([ "Pick why this driver has a different rate, so others can see the reason" ])
 
     add(vehicle_type_id: data[:coach].id, mode: "as", reason: "other", note: "  ")
-    expect(json.dig(:error, :details, :note)).to eq([ "Note is needed for Other" ])
+    expect(json.dig(:error, :details, :note)).to eq([ "Write the note. The reason is Other, so say what it is" ])
 
     add(vehicle_type_id: data[:coach].id, mode: "nope", reason: "shop")
-    expect(json.dig(:error, :details, :mode)).to eq([ "Mode must be as or min" ])
+    expect(json.dig(:error, :details, :mode)).to eq([ "Pick how the rate applies: as it is or as a minimum" ])
 
     add(vehicle_type_id: data[:coach].id, mode: "as", reason: "shop")
     expect(response).to have_http_status(:created)
@@ -129,7 +129,7 @@ RSpec.describe "HR pay rate overrides" do
     expect(overrides.first).to include(vehicle_type: hash_including(name: "Coach"), warning: nil, set_by: "Marcus Lim")
 
     change(row.id, reason: "other")
-    expect(json.dig(:error, :details, :note)).to eq([ "Note is needed for Other" ])
+    expect(json.dig(:error, :details, :note)).to eq([ "Write the note. The reason is Other, so say what it is" ])
     change(row.id, reason: "other", note: "Agreed with the union")
     expect(overrides.first).to include(reason: "other", note: "Agreed with the union", needs_reason: false)
   end

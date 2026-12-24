@@ -14,8 +14,8 @@ module Assignments
     end
 
     def call
-      raise Error, "Tick at least one run" if @slots.empty?
-      raise Error, "The first date is before the trip starts" if @from < @trip.starts_on
+      raise Error.new("Tick at least one run", field_code: "required", field: :slots) if @slots.empty?
+      raise Error.new("The trip starts on #{Company.date_text(@trip.starts_on)}. Pick that date or a later one", field: :effective_from) if @from < @trip.starts_on
 
       TripAssignment.transaction do
         release_same_day

@@ -33,7 +33,7 @@ module ConvoyApp
       data = verifier.verified(token.to_s)
       account = data && AppAccount.find_by(id: data["a"])
       unless account && ActiveSupport::SecurityUtils.secure_compare(data["fp"].to_s, fingerprint(account))
-        raise ApplicationService::Error.new("This reset has expired. Ask for a new code", code: "reset_expired")
+        raise ApplicationService::Error.new("This reset has expired. Ask for a new code", code: "reset_expired", field: :reset_token)
       end
 
       AppAccount.transaction do
@@ -51,11 +51,11 @@ module ConvoyApp
         account.lock!
         if account.password_set?
           unless account.valid_password?(current_password.to_s)
-            raise ApplicationService::Error.new("Current password is wrong", code: "wrong_password",
+            raise ApplicationService::Error.new("Current password is wrong. Check it and try again", code: "wrong_password", field: :current_password,
                                                 details: { current_password: [ "is wrong" ] })
           end
         elsif account.personal_email.nil?
-          raise ApplicationService::Error.new("Add a personal email first, then set a password", code: "email_needed")
+          raise ApplicationService::Error.new("Add a personal email first, then set a password", code: "email_needed", field: :password)
         end
 
         changed = account.password_set?
@@ -67,12 +67,15 @@ module ConvoyApp
     # 422 "Set a password that meets every rule" (what is missing in details) unless the password follows the rules and
     # matches its confirmation (none sent = not checked).
     def check!(password, confirmation = nil)
-      raise ApplicationService::Error.new("Enter a password", details: { password: [ "can't be blank" ] }) if password.blank?
+      raise ApplicationService::Error.new("Enter a password", field_code: "required", field: :password, details: { password: [ "can't be blank" ] }) if password.blank?
 
       probe = AppAccount.new(password:, password_confirmation: confirmation || password)
       probe.validate
       details = probe.errors.to_hash.slice(:password, :password_confirmation)
-      raise ApplicationService::Error.new("Set a password that meets every rule", details:) if details.any?
+      if details.any?
+        fields = details.flat_map { |name, texts| texts.map { |text| { field: name.to_s, code: name == :password_confirmation ? "does_not_match" : "invalid", message: "#{name == :password ? 'Your password' : 'The confirmation'} #{text}" } } }
+        raise ApplicationService::Error.new("Set a password that meets every rule", details:, fields:)
+      end
     end
 
     def save!(account, password, confirmation)
@@ -84,8 +87,8 @@ module ConvoyApp
     def personal_email!(email)
       target = Target.call(kind: "email", value: email)
       identity = AppIdentity.find_by(kind: "email", value: target.value)
-      raise ApplicationService::Error.new("No account with this email. Check for a typo", code: "no_account") unless identity
-      raise ApplicationService::Error.new("This is a work email. Use the Work tab.", code: "work_email") if identity.work?
+      raise ApplicationService::Error.new("There is no account with #{target.display}. Check for a typo", code: "no_account", field: :email) unless identity
+      raise ApplicationService::Error.new("This is a work email. Use the Work tab to log in", code: "work_email", field: :email) if identity.work?
 
       identity
     end

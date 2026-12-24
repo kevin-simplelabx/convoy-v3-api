@@ -46,7 +46,7 @@
 #  index_bus_change_notices_on_trip_id               (trip_id)
 #  index_bus_change_notices_pending_due              (first_run_at) WHERE ((status)::text = 'pending'::text)
 #  index_bus_change_notices_pending_send_at          (send_at) WHERE (((status)::text = 'pending'::text) AND (send_at IS NOT NULL))
-#  index_bus_change_notices_sent_by_trip             (trip_id,effective_from) WHERE ((status)::text = ANY (ARRAY[('sent'::character varying)::text, ('auto'::character varying)::text]))
+#  index_bus_change_notices_sent_by_trip             (trip_id,effective_from) WHERE ((status)::text = ANY ((ARRAY['sent'::character varying, 'auto'::character varying])::text[]))
 #
 # Foreign Keys
 #
@@ -81,7 +81,7 @@ class BusChangeNotice < ApplicationRecord
   validates :status, inclusion: { in: STATUSES }
   validates :scope, inclusion: { in: %w[one later] }
   validates :first_run_at, :effective_from, :title, :message, presence: true
-  validate { errors.add(:audience, "is not valid") unless (audience - AUDIENCES).empty? }
+  validate { errors.add(:audience, "Pick who gets the notice from the list") unless (audience - AUDIENCES).empty? }
 
   scope :pending, -> { where(status: "pending") }
   scope :sent, -> { where(status: SENT) }

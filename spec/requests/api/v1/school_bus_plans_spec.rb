@@ -54,13 +54,13 @@ RSpec.describe "School Bus route plans" do
     expect(json.dig(:data, :summary)).to include(routes: 0, riders: 13, assigned: 0, unassigned: 13, total: 0.0, slots: {})
     expect(json.dig(:data, :params)).to include(session: "AM", hardCap: 75, attendant: "STATUTORY")
     post api_v1_school_plans_path(school), params: { session: "am", date: "9 Nov" }
-    expect(json.dig(:error, :message)).to eq("Date must look like 2026-11-02")
+    expect(json.dig(:error, :message)).to eq("The date cannot be read. Enter it like 2026-11-02")
 
     within_tenant(company) { SchoolPlan.find(second).update!(in_use: true) }
     delete api_v1_plan_path(second)
     expect(json.dig(:error, :message)).to eq("Only a draft plan can be deleted")
     delete api_v1_plan_path(first)
-    expect(response).to have_http_status(:no_content)
+    expect(json).to match(data: { id: first, deleted: true }, meta: { step: include(label: "Delete plan") }) # kept for Undo (V8-F1)
 
     travel 1.minute
     put api_v1_school_stop_path(school, within_tenant(company) { Stop.first.id }), params: { postal_codes: %w[460101 460102] }, as: :json

@@ -51,7 +51,7 @@ class VehicleHandover < ApplicationRecord
   belongs_to :driver, optional: true
   belongs_to :operator_driver, optional: true
   belongs_to :vehicle_driver_schedule, optional: true
-  has_many :photos, -> { order(:id) }, class_name: "VehicleHandoverPhoto", dependent: :destroy, inverse_of: :handover
+  has_many :photos, -> { order(:id).with_attached_photo.with_attached_marked_photo }, class_name: "VehicleHandoverPhoto", dependent: :destroy, inverse_of: :handover
 
   validates :client_id, presence: true, uniqueness: { scope: :driver_account_id }
   validates :at, :declared_at, presence: true

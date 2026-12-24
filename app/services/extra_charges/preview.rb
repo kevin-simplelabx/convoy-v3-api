@@ -42,7 +42,7 @@ module ExtraCharges
     def month(v)
       v.present? ? Date.strptime(v.to_s[0, 7], "%Y-%m") : nil
     rescue Date::Error
-      raise ApplicationService::Error, "Months must look like 2026-11"
+      raise ApplicationService::Error.new("The month cannot be read. Enter it like 2026-11", field: :to_month)
     end
   end
 end

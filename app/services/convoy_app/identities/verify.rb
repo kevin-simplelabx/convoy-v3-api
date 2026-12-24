@@ -29,7 +29,7 @@ module ConvoyApp
 
           outcome = "added"
           if existing
-            raise Error, "This email is on another Convoy account. Sign in with it there" if existing.email?
+            raise Error.new("This email is on another Convoy account. Sign in with it there instead", code: "on_other_account", field: :value) if existing.email?
 
             move!(existing)
             outcome = "moved"
@@ -49,7 +49,7 @@ module ConvoyApp
         result.merge(told: old&.display)
       rescue ActiveRecord::RecordNotUnique
         # Check ran before the lock: the same value / work domain was added by another request just now.
-        raise Error, "This was added just now. Reload Mobile and Emails"
+        raise Error.new("This was added just now. Reload Mobile and Emails", code: "changed")
       end
 
       private

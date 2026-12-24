@@ -164,7 +164,7 @@ step, incomplete is fine). The answer works the table out without saving it:
 ```json
 { "periods": [ { "label": "Semester 1", "school_days": 105, "cca_days": 105, … } ],
   "fares": [ …as in §2… ],
-  "problem": { "message": "Above 3 km: enter the 2-way fare", "step": 2, "step_name": "Fares" } | null }
+  "problem": { "message": "Above 3 km: enter the 2-way fare", "step": 2, "step_name": "Fares", "field": "tiers[1].fare" } | null }
 ```
 
 `periods` counts school days from the calendar now (not the frozen numbers). Missing fares count as 0. `problem` is the

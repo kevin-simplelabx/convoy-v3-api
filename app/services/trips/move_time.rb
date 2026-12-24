@@ -22,7 +22,7 @@ module Trips
     end
 
     def call
-      raise Error, "Pick a different time" if @minutes.zero?
+      raise Error.new("The new time is the same as now. Pick a different time", field: :start_time) if @minutes.zero?
 
       Trip.transaction do
         drop_shifts!
@@ -34,14 +34,14 @@ module Trips
 
     def trip_attributes
       start = @trip.start_time + @minutes
-      raise Error, "Pick a time on the same day" unless (0...1440).cover?(start)
+      raise Error.new("#{@trip.title} would start on another day. Pick a time on the same day", field: :start_time) unless (0...1440).cover?(start)
 
       stops = @trip.stops.select(&:scheduled_time).map { { id: it.id, scheduled_time: it.scheduled_time + @minutes } }
       { start_time: start, end_time: @trip.end_time + @minutes, stops_attributes: stops }
     end
 
     def run_attributes
-      raise Error, "Pick a time on the same day" unless (0...1440).cover?(@run.start_time + @minutes)
+      raise Error.new("#{@run.label} would start on another day. Pick a time on the same day", field: :start_time) unless (0...1440).cover?(@run.start_time + @minutes)
 
       times = @run.stop_minutes
       run = if times.any? then { times: times.map { it && Clock.hm(it + @minutes) } }

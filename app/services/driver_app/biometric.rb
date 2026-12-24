@@ -17,14 +17,14 @@ module DriverApp
     end
 
     def turn_on(jwt:, public_key:, code: nil)
-      phone = jwt.driver_phone or raise ApplicationService::Error, "Log in again on this phone first"
+      phone = jwt.driver_phone or raise ApplicationService::Error.new("Log in again on this phone first, then turn on biometric log-in", code: "log_in_again")
       unless jwt.fresh?
-        raise ApplicationService::Error.new("Confirm it's you first", code: "confirm_needed") if code.blank?
+        raise ApplicationService::Error.new("Confirm it's you first. Enter the code we sent to your phone", code: "confirm_needed", field: :code) if code.blank?
 
         DriverCode.verify!(purpose: :confirm, target: jwt.driver_account.phone, code:)
       end
       unless DriverPhone.public_key(public_key)
-        raise ApplicationService::Error.new("This key cannot be used", details: { public_key: [ "is not an EC P-256 public key" ] })
+        raise ApplicationService::Error.new("This phone's biometric key cannot be used. Update the app and try again", code: "invalid", field: :public_key, details: { public_key: [ "is not an EC P-256 public key" ] })
       end
 
       DriverPhone.transaction do

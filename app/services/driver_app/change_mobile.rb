@@ -11,8 +11,8 @@ module DriverApp
 
     # Step 1: the email code. Answer { email_masked, expires_in }.
     def send_email_code(account:, ip: nil)
-      raise ApplicationService::Error.new("Add an email first", code: "email_needed") if account.email.blank?
-      raise ApplicationService::Error.new("Verify your email first", code: "email_unverified") unless account.email_verified?
+      raise ApplicationService::Error.new("Add your email first. A mobile number can only be changed with a verified email", code: "email_needed") if account.email.blank?
+      raise ApplicationService::Error.new("Verify your email first. A mobile number can only be changed with a verified email", code: "email_unverified") unless account.email_verified?
 
       _record, code = DriverCode.issue!(purpose: :change_mobile_email, target: account.email, account:, ip:)
       DriverMailer.code(account.email, code, "change_mobile_email").deliver_later
@@ -43,7 +43,8 @@ module DriverApp
       end
       account
     rescue ActiveRecord::RecordNotUnique
-      raise ApplicationService::Error.new("That number is already used for another Driver account", details: { phone: [ "is already used" ] })
+      raise ApplicationService::Error.new("#{Phonelib.parse(phone).international} is already used for another Driver account. Enter a different number", code: "exists",
+                                          field: :phone, details: { phone: [ "is already used" ] })
     end
 
     def answer(account, phone, ip, token: nil)
@@ -58,7 +59,7 @@ module DriverApp
     def new_number!(account, value)
       phone = DriverApp.phone!(value)
       if phone == account.phone
-        raise ApplicationService::Error.new("This is already your number. Enter a new one", details: { phone: [ "is the same as now" ] })
+        raise ApplicationService::Error.new("#{Phonelib.parse(phone).international} is already your number. Enter a new one", field: :phone, details: { phone: [ "is the same as now" ] })
       end
 
       check_free!(account, phone)
@@ -67,14 +68,15 @@ module DriverApp
 
     def check_free!(account, phone)
       if DriverAccount.where(phone:).where.not(id: account.id).exists?
-        raise ApplicationService::Error.new("That number is already used for another Driver account", details: { phone: [ "is already used" ] })
+        raise ApplicationService::Error.new("#{Phonelib.parse(phone).international} is already used for another Driver account. Enter a different number", code: "exists",
+                                            field: :phone, details: { phone: [ "is already used" ] })
       end
 
       clash = live_records(account).find { |m| m.class.live.where(company_id: m.company_id, phone:).where.not(id: m.id).exists? }
       return unless clash
 
       raise ApplicationService::Error.new("#{clash.company.name} already has another driver with that number. Ask them to change it first",
-                                          details: { phone: [ "is used by another driver of #{clash.company.name}" ] })
+                                          field_code: "exists", field: :phone, details: { phone: [ "is used by another driver of #{clash.company.name}" ] })
     end
 
     def live_records(account) = ActsAsTenant.without_tenant { account.memberships.select { it.pending? || it.active? } }
@@ -92,7 +94,7 @@ module DriverApp
     def read!(account, token)
       data = verifier.verified(token.to_s)
       unless data && data["a"] == account.id && ActiveSupport::SecurityUtils.secure_compare(data["fp"].to_s, fingerprint(account))
-        raise ApplicationService::Error.new("This change has expired. Start again", code: "change_expired")
+        raise ApplicationService::Error.new("This number change has expired. Start the change again", code: "change_expired")
       end
 
       data["p"]

@@ -2,8 +2,10 @@
 # in a company, users with the Users permission edit their company's settings (everyone else: view only).
 # The country is picked once, then locked: a change is a CompanyCountryRequest.
 class CompanyPolicy < ApplicationPolicy
+  # attendant_nric_files_enabled: a Flipper switch (FeatureSwitches), set like a column.
   # verified: Convoy checked the business registration (Driver app badge). accepts_personal_bookings: the company takes Convoy App Personal bookings (people with no school / company link).
-  PLATFORM_FIELDS = %i[code country status school_run_enabled corporate_shuttle_enabled route_list_import_enabled external_vehicle_cap accepts_personal_bookings verified].freeze
+  PLATFORM_FIELDS = %i[code country status school_run_enabled corporate_shuttle_enabled route_list_import_enabled external_vehicle_cap accepts_personal_bookings verified
+                       attendant_nric_files_enabled].freeze
   SETTINGS_FIELDS = %i[name short_name uen theme_color logo remove_logo timezone date_format time_format
                        observed_holidays business_units_enabled
                        ops_phone ops_hours ops_whatsapp ops_email website depot_address depot_lat depot_lng pickup_grace_minutes operating_from operating_to].freeze

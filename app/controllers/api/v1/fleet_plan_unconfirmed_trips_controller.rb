@@ -52,8 +52,8 @@ module Api
 
       def save(record, status)
         attrs = permitted_attributes(record)
-        raise ApplicationService::Error, "That bus is no longer in use" if attrs[:vehicle_id].present? && !Vehicle.kept.exists?(attrs[:vehicle_id])
-        raise ApplicationService::Error, "That client is not one of yours" if attrs[:client_id].present? && !Client.kept.managed.exists?(attrs[:client_id])
+        raise ApplicationService::Error.new("That bus is no longer in use. Pick another bus", field: :vehicle_id) if attrs[:vehicle_id].present? && !Vehicle.kept.exists?(attrs[:vehicle_id])
+        raise ApplicationService::Error.new("That client is not one of yours. Pick one from the list", field: :client_id) if attrs[:client_id].present? && !Client.kept.managed.exists?(attrs[:client_id])
 
         record.update!(attrs)
         @saved_keys = [ FleetPlan::Unconfirmed.key_for(record.id) ]
@@ -62,11 +62,11 @@ module Api
 
       def plan_date
         day = params[:date].present? ? Date.iso8601(params[:date].to_s) : Date.current
-        raise ApplicationService::Error, "Pick a date from a year back to two years ahead" unless day.between?(Date.current - 1.year, Date.current + 2.years)
+        raise ApplicationService::Error.new("Pick a date from a year back to two years ahead", field: :date) unless day.between?(Date.current - 1.year, Date.current + 2.years)
 
         day
       rescue Date::Error
-        raise ApplicationService::Error, "Pick a valid date (YYYY-MM-DD)"
+        raise ApplicationService::Error.new("Pick a valid date (YYYY-MM-DD)", field: :date)
       end
     end
   end

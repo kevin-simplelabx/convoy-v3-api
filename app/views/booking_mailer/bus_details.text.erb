@@ -1,0 +1,28 @@
+<%# Built from mail_designs/e17_bus_details by bin/rails mail:build. Edit the design, not this file. -%>
+Hi <%= @name %>,
+
+Your bus:
+
+Bus: <%= @plate %>
+<% if @driver.present? %>
+Driver: <%= @driver %>
+<% end %>
+Date: <%= @trip_date %>
+Pickup Time: <%= @pickup_time %>
+From: <%= @pickup %>
+<% if @dropoff.present? %>
+To: <%= @dropoff %>
+<% end %>
+Booking ID: <%= @booking_id %>
+
+Follow the Bus: <%= @booking_url %>
+<% if @links.present? %>
+
+Edit Link: <%= @booking_url %>
+Anyone with this link can change or cancel the booking. Share it only with people you trust.
+View-Only Link (for passengers): <%= @view_url %>
+<% end %>
+<% if @app_block.present? %>
+
+Track the bus in the Convoy App. Create an account, then add this Booking ID: <%= @app_url %>
+<% end %>

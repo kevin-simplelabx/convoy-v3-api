@@ -19,15 +19,15 @@ module SchoolPay
 
     def add_line(p, files: [])
       prepare!
-      sign = SchoolPayoutAdjustment::KINDS[p[:kind]] or raise Error, "Pick the type of line"
-      raise Error, "Enter the amount" unless p[:amount].to_d.positive?
-      raise Error, "Enter a reason" if p[:reason].to_s.strip.empty?
+      sign = SchoolPayoutAdjustment::KINDS[p[:kind]] or raise Error.new("Pick the type of line", field: :kind)
+      raise Error.new("Enter the amount of the line, more than 0", field: :amount) unless p[:amount].to_d.positive?
+      raise Error.new("Enter the reason for this line", field: :reason) if p[:reason].to_s.strip.empty?
 
-      on = date(p[:adj_on]) or raise Error, "Pick the date"
+      on = date(p[:adj_on]) or raise Error.new("Pick the date of the line", field: :adj_on)
       editable!(payout)
       other = p[:kind] == "Covered another route" && p[:paired_operator_id].present? ? Operator.find(p[:paired_operator_id]) : nil
       pair = other && SchoolPayout.find_or_create_by!(school: @school, month: @month, operator: other)
-      raise Error, "#{other.name} is already with Finance or approved. Recall or reopen it first to add the matching deduction" if pair&.locked?
+      raise Error.new("#{other.name} is already with Finance or approved. Recall or reopen it first, then add the matching deduction", field: :paired_operator_id) if pair&.locked?
 
       ApplicationRecord.transaction do
         line = payout.adjustments.create!(kind: p[:kind], sign:, adj_on: on, route_label: p[:route].presence, amount: p[:amount].to_d.round(2),
@@ -69,7 +69,7 @@ module SchoolPay
       raise Error, "Only an open pay run can be sent to Finance" unless payout.draft? && payout.payments.none?
 
       snap = snapshot
-      raise Error, "Nothing to pay (deductions only)" unless SchoolPay.net(snap[:base], snap[:auto_lines].map(&:symbolize_keys), payout.adjustments.to_a).positive?
+      raise Error, "There is nothing to pay: the deductions are as big as the pay. Change the lines first" unless SchoolPay.net(snap[:base], snap[:auto_lines].map(&:symbolize_keys), payout.adjustments.to_a).positive?
 
       payout.update!(status: "ready", **snap, sent_by: @user, sent_at: @now, prepared_by: payout.prepared_by || @user)
     end
@@ -111,12 +111,12 @@ module SchoolPay
       end
 
       amount = p[:amount].to_d
-      on = date(p[:paid_on]) or raise Error, "Pick the date paid"
-      raise Error, "Enter the amount paid" unless amount.positive?
-      raise Error, "Pick how it was paid" unless SchoolPayoutPayment::METHODS.include?(p[:method])
+      on = date(p[:paid_on]) or raise Error.new("Pick the date it was paid", field: :paid_on)
+      raise Error.new("Enter the amount paid, more than 0", field: :amount) unless amount.positive?
+      raise Error.new("Pick how it was paid", field: :method) unless SchoolPayoutPayment::METHODS.include?(p[:method])
 
       left = SchoolPay.net(payout.base, payout.auto_lines.map(&:symbolize_keys), payout.adjustments.to_a) - payout.paid_amount
-      raise Error, "Amount is more than the S$#{format('%.2f', left)} left to pay" if amount > left + 0.005
+      raise Error.new("S$#{format('%.2f', amount)} is more than the S$#{format('%.2f', left)} left to pay. Enter S$#{format('%.2f', left)} or less", field: :amount) if amount > left + 0.005
 
       ApplicationRecord.transaction do
         payout.payments.create!(paid_on: on, amount: amount.round(2), method: p[:method], reference: p[:reference].to_s.strip.presence, recorded_by: @user)

@@ -12,8 +12,8 @@ module ConvoyApp
     class Submit < ApplicationService
       def self.payer!(account, payer)
         payer = payer.presence || (account.personal? ? "self" : "client")
-        raise Error, "Pick who pays" unless %w[client self].include?(payer)
-        raise Error, "Personal bookings are paid by you" if payer == "client" && account.personal?
+        raise Error.new("Pick who pays", field: :payer, code: "not_in_list") unless %w[client self].include?(payer)
+        raise Error.new("Personal bookings are paid by you. Pick Myself as the payer", field: :payer) if payer == "client" && account.personal?
 
         payer
       end
@@ -33,7 +33,7 @@ module ConvoyApp
           @repeated = true
           return found
         end
-        raise Error.new("Agree to the charter terms to continue", code: "terms") unless ActiveModel::Type::Boolean.new.cast(@params[:agree])
+        raise Error.new("Agree to the charter terms to continue", code: "terms", field: :agree) unless ActiveModel::Type::Boolean.new.cast(@params[:agree])
 
         contact = contact!
         days = Array(@booking[:days]).map { |d| d.merge(trips: Array(d[:trips]).map { it.merge(contact_name: contact[:name], contact_phone: contact[:phone]) }) }
@@ -56,7 +56,7 @@ module ConvoyApp
         return { name: booker[:name], phone: booker[:phone] } if c.blank? || ActiveModel::Type::Boolean.new.cast(c[:me])
 
         phone = AppIdentity.normalize_mobile(c[:phone].to_s.sub(/\A\s*65(?=\s*[89])/, "+65"))
-        raise Error, "Enter the contact name and a valid mobile number" if c[:name].to_s.squish.blank? || !AppIdentity.valid_mobile?(phone)
+        raise Error.new("Enter the contact name and a valid mobile number, like 9123 4567", field: "contact.name") if c[:name].to_s.squish.blank? || !AppIdentity.valid_mobile?(phone)
 
         { name: c[:name].to_s.squish, phone: }
       end
@@ -82,7 +82,7 @@ module ConvoyApp
       def for_client(fields)
         client = @account.client
         fund = @booking[:client_bill_fund_id].presence
-        raise Error, "Pick the fund to bill" if fund.nil? && client.bill_funds.any?
+        raise Error.new("Pick the fund to bill", field: :client_bill_fund_id, code: "required") if fund.nil? && client.bill_funds.any?
 
         params = fields.merge(@booking.slice(:client_site_id, :po_number), client_bill_fund_id: fund,
                               coordinator_name: booker[:name], coordinator_email: booker[:email], coordinator_phone: booker[:phone],
@@ -91,7 +91,7 @@ module ConvoyApp
       end
 
       def for_self(fields)
-        option = Bookings.payment_options.find { it.key == @params[:method].to_s } or raise Error, "Pick how to pay"
+        option = Bookings.payment_options.find { it.key == @params[:method].to_s } or raise Error.new("Pick how to pay: PayNow or card", field: :method, code: "required")
         ::Booking.transaction do
           client = Bookings.individual!(@account)
           booking = client.bookings.new(company_id: client.company_id, payer: "self", booked_via_client_user_id: @account.client_user&.id, **common, **receipt)
@@ -115,7 +115,7 @@ module ConvoyApp
 
           name = r.unpriced.first || "this trip"
           raise Error.new("We can't price #{name.start_with?('this') ? name : "a #{name}"} online. Call #{@account.tc} or pick another vehicle",
-                          code: "no_price")
+                          code: "no_price", field: :trips)
         end
       end
 
@@ -123,7 +123,7 @@ module ConvoyApp
       def receipt
         r = @params[:receipt]
         return {} if r.blank? || !@account.personal?
-        raise Error, "Enter the company name and billing address for the receipt" if r[:name].to_s.squish.blank? || r[:address].to_s.strip.blank?
+        raise Error.new("Enter the company name and billing address for the receipt", field: "receipt.name", code: "required") if r[:name].to_s.squish.blank? || r[:address].to_s.strip.blank?
 
         { receipt_name: r[:name].to_s.squish, receipt_uen: r[:uen].presence, receipt_address: r[:address].to_s.strip }
       end

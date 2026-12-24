@@ -12,12 +12,12 @@ module BusRequests
       postal = @params[:postal].to_s.gsub(/\D/, "")
       am = @params[:am] != false
       pm = @params[:pm] != false
-      error = if @params[:child_name].blank? then "Enter the child's name"
-      elsif @params[:parent_name].blank? then "Enter the parent's name"
-      elsif postal.length != 6 then "Enter a 6-digit postal code"
-      elsif !am && !pm then "Pick AM, PM or both"
+      field, error = if @params[:child_name].blank? then [ :child_name, "Enter the child's name" ]
+      elsif @params[:parent_name].blank? then [ :parent_name, "Enter the parent's name" ]
+      elsif postal.length != 6 then [ :postal, "Enter a 6-digit postal code" ]
+      elsif !am && !pm then [ :am, "Pick AM, PM or both" ]
       end
-      raise Error, error if error
+      raise Error.new(error, field:) if error
 
       hit = locate(postal)
       fee = @params[:fee_paid] != false

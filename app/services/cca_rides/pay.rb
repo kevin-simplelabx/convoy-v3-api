@@ -27,7 +27,7 @@ module CcaRides
     def quote
       s = CcaRides.setting(@school)
       raise Error, "The CCA bus is not charged per ride at this school" unless s.enabled
-      raise Error, "Pick at least one day" if @picks.empty?
+      raise Error.new("Pick at least one day", field: :picks) if @picks.empty?
 
       calendar = calendar_for(@picks.map { it[:date] })
       per = Hash.new(0)
@@ -35,15 +35,15 @@ module CcaRides
       @picks.each do |p|
         d = p[:date]
         ph = CcaRides.phase(d, @today)
-        raise Error, "The CCA bus does not run on #{d.strftime('%A')}s" unless s.days.include?(d.cwday)
-        raise Error, "#{CcaRides.label(d)} can no longer be booked" if %w[past today].include?(ph)
-        raise Error, "Only next week can be booked" if d >= next_mon + 7
-        raise Error, "The CCA bus is not running on #{CcaRides.label(d)}" if @school.cca_off_days.exists?(date: d)
-        raise Error, "There is no CCA bus on #{CcaRides.label(d)}: #{calendar.(d)[:label]}" if calendar.(d)
-        raise Error, "#{p[:child_name]} is already booked on #{CcaRides.label(d)}" if CcaBooking.exists?(family: @family, child_name: p[:child_name], date: d)
+        raise Error.new("The CCA bus does not run on #{d.strftime('%A')}s. Pick another day", field: :picks) unless s.days.include?(d.cwday)
+        raise Error.new("#{CcaRides.label(d)} can no longer be booked. Pick a later day", field: :picks) if %w[past today].include?(ph)
+        raise Error.new("Only next week can be booked. Pick a day next week", field: :picks) if d >= next_mon + 7
+        raise Error.new("The CCA bus is not running on #{CcaRides.label(d)}. Pick another day", field: :picks) if @school.cca_off_days.exists?(date: d)
+        raise Error.new("There is no CCA bus on #{CcaRides.label(d)}: #{calendar.(d)[:label]}. Pick another day", field: :picks) if calendar.(d)
+        raise Error.new("#{p[:child_name]} is already booked on #{CcaRides.label(d)}. Untick that day", field: :picks) if CcaBooking.exists?(family: @family, child_name: p[:child_name], date: d)
 
         per[d] += 1
-        raise Error, "The CCA bus on #{CcaRides.label(d)} is full" if ph == "late" && per[d] > s.seats - CcaRides.taken(@school, d)
+        raise Error.new("The CCA bus on #{CcaRides.label(d)} is full. Pick another day", field: :picks) if ph == "late" && per[d] > s.seats - CcaRides.taken(@school, d)
       end
 
       gross = (@picks.size * s.price).round(2)

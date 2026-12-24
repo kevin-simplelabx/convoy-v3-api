@@ -11,11 +11,11 @@ module DriverApp
                     "airport" => "Airport Transfer", "adhoc" => "Ad Hoc", "dry_run" => "Dry Run" }.freeze
     STATUS_LABELS = { "scheduled" => "Scheduled", "on_the_way" => "On the Way", "started" => "Started", "ended" => "Ended", "missed" => "Missed",
                       "after" => "Assigned After Start", "replaced" => "Replaced", "skipped" => "Skipped", "cancelled" => "Cancelled" }.freeze
-    INCLUDES = [ :client, :vehicle, :original_vehicle, :driver, :operator_driver, :stop_events, :replacement, { trip_run: :times }, { time_change: :changed_by }, :ended_by,
-                 { trip: [ :client, :partner_app, :dry_run, { stops: :photos }, :standby ] }, { school_route: [ { stops: [ :riders, :stop_point, { stop: :points } ] }, { plan: :school } ] } ].freeze
+    INCLUDES = [ :client, :vehicle, :original_vehicle, :driver, :operator_driver, :stop_events, :leg_events, :replacement, { trip_run: :times }, { time_change: :changed_by }, { status_changes: :by_user },
+                 { trip: [ :client, :partner_app, :dry_run, { stops: :photos }, :standby, :legs ] }, { school_route: [ { stops: [ :riders, :stop_point, { stop: :points } ] }, { plan: :school } ] } ].freeze
 
     DETAIL_INCLUDES = [ *INCLUDES, :passenger_marks, :driver_report, { disposal: %i[runs extensions] },
-                        { trip: [ :client, :partner_app, :attachments, { dry_run: %i[photos stop_results] }, { stops: :photos }, { standby: :photos }, { booking_trip: { booking: :days } } ] },
+                        { trip: [ :client, :partner_app, :attachments, { dry_run: %i[photos stop_results] }, { stops: :photos }, { standby: :photos }, { legs: :photos }, :attendant_pickup, :attendant_dropoff, { booking_trip: { booking: :days } } ] },
                         { school_route: [ :attendant, { plan: { school: :client } } ] } ].freeze
 
     module_function
@@ -45,6 +45,48 @@ module DriverApp
         times: { arrived_at: occ.standby_arrived_at, left_at: occ.standby_left_at, skipped_at: occ.standby_skipped_at } }
     end
 
+    # The run's legs before Point 1 and after the last point (V8-R1, Occurrences::Legs), in the order the driver walks
+    # them: { before: [...], after: [...] }. drive false = no drive of its own (at the first / last stop, or a standby
+    # at the first pick-up point). Only the driver's note; photos with detail: true.
+    # Swipe to start opens 60 minutes before the first drive of the run (V8-D4): Point 1, or a leg before it with a time
+    # (the bus attendant's pick-up, the standby report time) when that is earlier.
+    def start_opens_at(occ, points: nil)
+      leads = Occurrences::Legs.for(occ, points:)[:before].filter_map do |leg|
+        next unless leg.drive && leg.time_minute && occ.start_time
+
+        lead = (occ.start_time - leg.time_minute) % 1440
+        lead if lead < 240
+      end
+      occ.starts_at - (leads.max || 0).minutes - DriverApp::Drive::START_EARLY
+    end
+
+    # The Drive card line for the bus attendant's pick-up (V8-D4): "Pick up Mdm Siti 06:20 | Blk 139 Tampines St 11"
+    # ("--:--" with no time), or "Mdm Siti gets on at Point 1"; nil when there is none.
+    def attendant_line(occ, points: nil)
+      leg = Occurrences::Legs.for(occ, points:)[:before].find { it.kind == "attendant_pickup" } or return nil
+      r = leg.record
+      return "#{r.attendant_name} gets on at Point 1" unless leg.drive
+
+      "Pick up #{r.attendant_name} #{leg.time || '--:--'} | #{r.name}"
+    end
+
+    def legs(occ, points: nil, detail: false)
+      Occurrences::Legs.for(occ, points:).transform_values { |list| list.map { leg_json(it, detail:) } }
+    end
+
+    def leg_json(leg, detail:)
+      r = leg.record
+      e = leg.event
+      place = r.at == "else" && !(leg.standby&.at_first_point)
+      { kind: leg.kind, side: leg.side, position: r.position, at: r.at, drive: leg.drive, time: leg.time, time_estimated: leg.estimated,
+        minutes: leg.standby&.minutes,
+        attendant: leg.kind == "standby" ? nil : { name: r.attendant_name, phone: PhoneNormalizer.display(r.attendant_phone) },
+        name: place ? r.name : nil, address: place ? r.address : nil, lat: place ? r.lat&.to_f : nil, lng: place ? r.lng&.to_f : nil,
+        note: r.note, street_view_url: place ? r.street_view_url : nil,
+        event: { arrived_at: e&.arrived_at, left_at: e&.left_at, skipped_at: e&.skipped_at, boarded: e&.boarded, boarded_at: e&.boarded_at } }
+        .merge(detail ? { photos: place ? r.photos.map { { id: it.id }.merge(it.decorate.photo_info) } : [] } : {})
+    end
+
     # The run's record at a point (built when there is none yet).
     def event_for(occ, point)
       occ.stop_events.find { it.position == point[:position] } ||
@@ -63,12 +105,21 @@ module DriverApp
       return if occ.shift_minutes.zero?
 
       change = occ.time_change
-      { from: Clock.hm(occ.start_time - occ.shift_minutes), to: occ.start_time_hm, note: change&.note, by: change&.changed_by&.name, at: change&.changed_at }
+      { from: occ.usual_start_time_hm, to: occ.start_time_hm, note: change&.note, by: change&.changed_by&.name, at: change&.changed_at }
+    end
+
+    # V8-A3: { at, by } of the run's latest office cancel (:cancelled) or restore (:back), from the status log; by = the
+    # office user's name, "Client" when the client cancelled, else nil. upto: only changes made by then (a push sent later).
+    # Never the reason or a fee.
+    def cancel_info(occ, what, upto: nil)
+      event = what == :cancelled ? "cancel" : "restore"
+      change = occ.status_changes.reverse.find { it.event == event && (upto.nil? || it.created_at <= upto + 1.second) } or return
+      { at: change.at, by: change.by_client ? "Client" : change.by_name }
     end
 
     def mine?(occ, member) = (member.is_a?(OperatorDriver) ? occ.operator_driver_id : occ.driver_id) == member.id
 
-    # Not started in time: the start is refused (trip_missed), School Bus runs included until the job ends them.
+    # Not started in time: the start is refused (trip_missed), School Bus runs included.
     def missed?(occ, now = Time.current) = occ.missed? || (occ.started_at.nil? && occ.start_closes_at <= now)
 
     # Assigned After Start in the driver's words: this driver got the run after its start (a swap to another driver counts),
@@ -77,8 +128,8 @@ module DriverApp
       occ.trip_id.present? && mine?(occ, member) && occ.driver_assigned_at.present? && occ.driver_assigned_at > occ.starts_at
     end
 
-    # OccurrenceCompleteJob completes the runs past their end (OS pay, invoices, reports): a School Bus run never started in the app
-    # is over (completed_via auto, started_at null); one on the road stays drivable until the driver ends it (ended_at).
+    # Before V8-A2 the job completed runs past their end by the clock (completed_via auto): one never started is over. Since
+    # then a run waits for its driver (Missed after the start + 120 min) and one on the road stays drivable until it ends.
     def not_driven?(occ) = occ.completed_via == "auto" && occ.started_at.nil?
 
     def kind(occ) = KINDS.fetch(occ.kind, "adhoc")
@@ -116,13 +167,13 @@ module DriverApp
       end
     end
 
-    # "To School", "Outbound", "Arrival"… — the line under the route name.
+    # "Heading to School", "Outbound", "Arrival"… — the line under the route name.
     def direction(occ)
-      return occ.school_route.plan.session == "am" ? "To School" : "To Home" if occ.school_route
+      return occ.school_route.plan.session == "am" ? "Heading to School" : "Heading Home" if occ.school_route
 
       trip = occ.trip
       case trip.kind
-      when "school_run" then trip.session == "pm" ? "To Home" : "To School"
+      when "school_run" then trip.heading_home? ? "Heading Home" : "Heading to School"
       when "corporate_shuttle" then occ.trip_run&.direction == 2 ? "Return" : "Outbound"
       when "airport_transfer" then trip.airport_direction&.humanize
       when "disposal" then "As Directed"

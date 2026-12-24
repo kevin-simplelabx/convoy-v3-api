@@ -10,9 +10,9 @@ module ClientInvoices
     def pay!(amount:, method: nil, paid_on: nil, reference: nil)
       issued!
       amount = amount.to_d
-      raise Error, "Enter the amount received" unless amount.positive?
-      raise Error, "More than the balance of #{money(@inv.balance)}" if amount > @inv.balance + 0.005
-      raise Error, "Pick how it was paid" unless ClientInvoicePayment::METHODS.include?(method)
+      raise Error.new("Enter the amount received for #{@inv.number}, more than S$0", field_code: "required", field: :amount) unless amount.positive?
+      raise Error.new("#{money(amount)} is more than the #{money(@inv.balance)} still owed on #{@inv.number}. Enter #{money(@inv.balance)} or less", field: :amount) if amount > @inv.balance + 0.005
+      raise Error.new("Pick how it was paid: #{ClientInvoicePayment::METHODS.join(', ')}", field_code: "required", field: :method) unless ClientInvoicePayment::METHODS.include?(method)
 
       @inv.payments.create!(paid_on: paid_on.presence || Date.current, amount:, method:, reference:, recorded_by: @user)
     end
@@ -20,9 +20,9 @@ module ClientInvoices
     def credit!(amount:, reason:)
       issued!
       amount = amount.to_d
-      raise Error, "Enter the credit amount" unless amount.positive?
-      raise Error, "More than the balance of #{money(@inv.balance)}" if amount > @inv.balance + 0.005
-      raise Error, "Enter the reason" if reason.to_s.strip.empty?
+      raise Error.new("Enter the credit amount for #{@inv.number}, more than S$0", field_code: "required", field: :amount) unless amount.positive?
+      raise Error.new("A credit of #{money(amount)} is more than the #{money(@inv.balance)} still owed on #{@inv.number}. Enter #{money(@inv.balance)} or less", field: :amount) if amount > @inv.balance + 0.005
+      raise Error.new("Enter the reason for this credit note, for example \"Trip cancelled by the client\"", field_code: "required", field: :reason) if reason.to_s.strip.empty?
 
       ClientInvoice.transaction do
         cn = self.class.credit_note!(@inv, amount:, reason: reason.squish, user: @user)
@@ -59,7 +59,7 @@ module ClientInvoices
       people = (@inv.client_site&.own_billing? ? @inv.client_site : @inv.client).billing_contacts.select(&:email)
       to = Array(to).compact_blank.presence || people.select(&:send_to?).map(&:email)
       cc = Array(cc).compact_blank.presence || people.select(&:send_cc?).map(&:email)
-      raise Error, "Add who the invoice goes To in Billing Details" if to.empty?
+      raise Error.new("There is nobody to send #{@inv.number} to. Enter an email in To, or tick To for a person in Billing Details", field_code: "required", field: :to) if to.empty?
 
       @inv.sends.create!(to_emails: to, cc_emails: cc, sent_by: @user)
     end
@@ -67,7 +67,7 @@ module ClientInvoices
     private
 
     def issued!
-      raise Error, "Only an issued invoice can take this" unless @inv.invoice? && @inv.issued?
+      raise Error.new("#{@inv.number || 'This invoice'} is #{@inv.todo? ? 'still to do in the Invoice Log' : @inv.status}. Only an issued invoice can take payments, credit notes or emails", code: "not_issued") unless @inv.invoice? && @inv.issued?
     end
 
     def money(v) = MailFormat.sgd(v)

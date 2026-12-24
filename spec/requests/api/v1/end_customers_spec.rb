@@ -40,13 +40,20 @@ RSpec.describe "End Customers as clients" do
     post ec_path, params: { client_end_customer: { name: "google" } }, as: :json
     expect(response).to have_http_status(:created)
     post ec_path, params: { client_end_customer: { name: " shopee " } }, as: :json
-    expect(json.dig(:error, :details, :name)).to eq([ "Name is already on the list" ])
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(json[:error]).to include(code: "end_customer_exists", message: "Shopee is already one of ABC Transport's End Customers. Nothing was added.")
+    expect(json).to have_error_field("name", code: "end_customer_exists")
+    expect(json.dig(:error, :details)).to eq(end_customer: { id: f[:shopee].id, name: "Shopee" }, client: { id: f[:abc].id, name: "ABC Transport" })
+
+    post ec_path, params: { client_end_customer: { name: "NUS" } }, as: :json
+    patch ec_path(json.dig(:data, :id)), params: { client_end_customer: { name: "SHOPEE" } }, as: :json
+    expect(json.dig(:error, :message)).to eq("Shopee is already one of ABC Transport's End Customers. The name was not changed.")
   end
 
   it "only gives End Customers to transport companies" do
     post api_v1_client_end_customers_path(f[:google]), params: { client_end_customer: { name: "Shopee" } }, as: :json
     expect(response).to have_http_status(:unprocessable_content)
-    expect(json.dig(:error, :details, :main_contractor)).to eq([ "Main contractor must be a transport company client" ])
+    expect(json.dig(:error, :details, :main_contractor)).to eq([ "The main contractor must be a transport company client. Pick another one" ])
   end
 
   describe "Add as Client" do
@@ -56,7 +63,7 @@ RSpec.describe "End Customers as clients" do
       get api_v1_clients_path, params: { q: { name_i_cont: "shop" } }
       expect(json[:data].pluck(:id)).to eq([ f[:shopee].id ])
       post "#{ec_path(f[:shopee].id)}/add_as_client", as: :json
-      expect(json.dig(:error, :message)).to eq("Shopee is already a Managed Client")
+      expect(json.dig(:error, :message)).to eq("Shopee is already a Managed Client. Reload the list")
     end
 
     it "merges into a Managed Client of the same name: tags move, the row goes, the client joins the list" do
@@ -85,7 +92,7 @@ RSpec.describe "End Customers as clients" do
       end
       post "#{ec_path(f[:shopee].id)}/add_as_client", as: :json
       expect(response).to have_http_status(:unprocessable_content)
-      expect(json.dig(:error, :message)).to eq("Shopee is already a Managed Client as an End Customer of XYZ Transport")
+      expect(json.dig(:error, :message)).to eq("Shopee is already a Managed Client as an End Customer of XYZ Transport. Rename one of them first")
     end
   end
 
@@ -122,13 +129,13 @@ RSpec.describe "End Customers as clients" do
     within_tenant(company) do
       trip = build(:trip, client: f[:shopee])
       expect(trip).not_to be_valid
-      expect(trip.errors[:client]).to eq([ "Shopee is not in Managed Clients. Add it as a client first" ])
+      expect(trip.errors[:client]).to eq([ "Shopee is not in Managed Clients. Add it as a client first, then pick it here" ])
       trip = build(:trip, client: f[:xyz], subcontracted: true, client_end_customer: f[:shopee])
       expect(trip).not_to be_valid
-      expect(trip.errors[:client_end_customer]).to eq([ "is not one of this client's customers" ])
+      expect(trip.errors[:client_end_customer]).to eq([ "Shopee is not one of this client's End Customers. Pick one from the list" ])
       booking = Booking.new(client: f[:shopee])
       booking.validate
-      expect(booking.errors[:client]).to eq([ "Shopee is not in Managed Clients. Add it as a client first" ])
+      expect(booking.errors[:client]).to eq([ "Shopee is not in Managed Clients. Add it as a client first, then pick it here" ])
     end
   end
 

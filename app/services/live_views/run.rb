@@ -1,10 +1,10 @@
-# One run on a Live Ops view: its status by the clock and the driver's taps, what needs attention, the route / site it is
-# filtered by, its row, its line and bus on the map. The prototype's status comes from the timetable only; here a run the
-# driver started is Running and one they ended is Ended, whatever the clock says.
+# One run on a Live Ops view: its status by the driver's taps (V8-A2), what needs attention, the route / site it is filtered
+# by, its row, its line and bus on the map. A run is Running only once the driver pressed Start (also past its end) and
+# Ended once the driver or the office ended it; a run with a bus whose start passed is Not Started until it is Missed.
 module LiveViews
   class Run
-    STATUSES = %w[scheduled on_the_way running ended missed cancelled].freeze
-    OPEN = %w[scheduled on_the_way running].freeze
+    STATUSES = %w[scheduled on_the_way running not_started ended missed cancelled].freeze
+    OPEN = %w[scheduled on_the_way running not_started].freeze
 
     attr_reader :occ
 
@@ -18,18 +18,9 @@ module LiveViews
     def key = occ.decorate.key
     def kind_name = KIND_NAMES[occ.kind]
 
-    # cancelled (or skipped) > missed (nobody started it in time) > ended (driver ended, completed, or past its end and never started) > running (started, or its
-    # start passed) > on_the_way (starts within 30 min) > scheduled.
-    def status
-      @status ||=
-        if occ.cancelled? || occ.skipped? then "cancelled"
-        elsif occ.missed_run?(@now) then "missed"
-        elsif occ.completed? || occ.ended_at || (occ.started_at.nil? && @now > occ.ends_at) then "ended"
-        elsif occ.started_at || @now >= occ.starts_at then "running"
-        elsif @now >= occ.starts_at - ON_THE_WAY then "on_the_way"
-        else "scheduled"
-        end
-    end
+    # cancelled (or skipped) > ended (driver ended, or completed) > running (started) > missed (nobody started it in time) >
+    # not_started (start passed) > on_the_way (starts within 30 min) > scheduled: RunStatus#live_view.
+    def status = @status ||= occ.run_status(@now).live_view
 
     def open? = OPEN.include?(status)
     def starts_in = ((occ.starts_at - @now) / 60.0).ceil
@@ -95,6 +86,9 @@ module LiveViews
 
     def reasons
       list = []
+      if status == "not_started" && occ.vehicle_id
+        list << { code: "not_started", message: "Not started. Due at #{occ.start_time_hm}" }
+      end
       if occ.vehicle_id.nil? then list << { code: "no_vehicle", message: "No vehicle assigned" }
       elsif driver.nil? then list << { code: "no_driver", message: "No driver on #{occ.vehicle.plate}" }
       end

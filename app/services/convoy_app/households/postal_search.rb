@@ -8,7 +8,7 @@ module ConvoyApp
       end
 
       def call
-        raise Error.new("Enter a 6-digit postal code", details: { postal: [ "must be 6 digits" ] }) unless @postal.match?(/\A\d{6}\z/)
+        raise Error.new("Enter a 6-digit postal code, like 238823", code: "invalid", field: :postal, details: { postal: [ "must be 6 digits" ] }) unless @postal.match?(/\A\d{6}\z/)
 
         hit = Geo::OneMap.lookup(@postal)
         return { postal: @postal, found: false, message: "Postal code not found, type the block and street" } unless hit

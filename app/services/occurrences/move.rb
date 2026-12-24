@@ -28,9 +28,9 @@ module Occurrences
     end
 
     def call
-      raise Error, "Pick Just This Date or From This Date On" unless SCOPES.include?(@scope)
-      raise Error, "That bus is no longer in use" if @vehicle&.discarded?
-      raise Error, "This run does not run that day (#{@occ.skip_reason})" if @occ.skipped?
+      raise Error.new("Pick Just This Date or From This Date On", field: :scope) unless SCOPES.include?(@scope)
+      raise Error.new("#{@vehicle.plate} is no longer in use. Pick another bus", field: :vehicle_id) if @vehicle&.discarded?
+      raise Error, "This run does not run on #{Company.date_text(@occ.date)} (#{@occ.skip_reason}). Pick a day it runs" if @occ.skipped?
 
       trip = @occ.trip
       from_vehicle = @occ.vehicle
@@ -38,7 +38,7 @@ module Occurrences
       moved = TripOccurrence.transaction do
         @occ.touch # checks lock_version
         members = Members.on_date(@occ)
-        raise Error, "The driver has already started this run, so its bus cannot be changed" if members.any? { it.started_at && !it.cancelled? }
+        raise Error.new("The driver has already started this run, so its bus cannot be changed", code: "run_started") if members.any? { it.started_at && !it.cancelled? }
 
         if @scope == "one" && trip.recurring? then members.each { |m| override(m, members.size) }.then { resync(trip) }
         else
@@ -78,9 +78,15 @@ module Occurrences
       occ.assign_attributes(attrs.merge(Stamps.for(occ, attrs, by: @user), overridden_fields: fields))
       # Off its bus, a Missed run is a run with no bus again. A run with no bus the clock completed now waits for its driver:
       # Missed / Assigned After Start, not done, until someone says it ran (V7-A2).
-      occ.assign_attributes(occ.clock_status) if occ.missed? || (gets_bus && occ.completed_via == "auto" && occ.started_at.nil?)
+      from = occ.status
+      reclock = occ.missed? || (gets_bus && occ.completed_via == "auto" && occ.started_at.nil?)
+      if reclock
+        occ.bus_change
+        occ.completed_via = occ.clock_status[:completed_via]
+      end
       occ.driver_seen_at = nil if Sync::DRIVER_SEES.any? { occ.will_save_change_to_attribute?(it) }
       occ.save!
+      StatusLog.add(occ, event: :bus_change, from:, source: "os", by: @user) if reclock
       bell.changed(occ, before, occ.attributes.symbolize_keys)
     end
 
@@ -97,11 +103,11 @@ module Occurrences
     # A run that has started may be paid for already: its driver (old or new) and its operator.
     def protect_pay!(occ, attrs)
       if [ occ.driver_id, attrs[:driver_id] ].any? { DriverPayMonth.confirmed_for?(it, occ.date) }
-        raise Error, "Driver pay for #{occ.date.strftime('%B %Y')} is confirmed. Reopen it in HR, Earnings first"
+        raise Error, "Driver pay for #{occ.date.strftime('%B %Y')} is confirmed, so the bus cannot be changed. Reopen it in HR, Earnings first"
       end
       return unless OperatorPayBatchLine.exists?(ref: "run:#{occ.id}:#{occ.date}")
 
-      raise Error, "This run is in an operator payment batch, so its bus cannot be changed"
+      raise Error, "This run is in an operator payment batch, so its bus cannot be changed. Take it out of the batch in Operator Payments first"
     end
 
     # Replacements on the new bus (Driver Away, Vehicle Down) apply to the moved runs too.

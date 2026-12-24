@@ -83,17 +83,17 @@ module ConvoyApp
 
       def call
         postal = @params[:postal].to_s.gsub(/\D/, "")
-        raise Error, "Enter a 6-digit postal code" unless postal.match?(/\A\d{6}\z/)
+        raise Error.new("Enter the new 6-digit postal code, like 238823", field: :postal, code: "required") unless postal.match?(/\A\d{6}\z/)
 
         block = @params[:block].to_s.squish
         street = @params[:street].to_s.squish
-        raise Error, "Enter the block or house number and the street" if block.empty? || street.empty?
+        raise Error.new("Enter the block or house number and the street", field: :block, code: "required") if block.empty? || street.empty?
 
         kids = chosen
         today = Parents.within(kids.first.company) { Date.current }
         rule = self.class.rule(kids, today)
         move = Date.parse(@params[:move_on].to_s)
-        raise Error, "Pick the date from the calendar" unless self.class.dates(rule).include?(move)
+        raise Error.new("Pick the date from the calendar", field: :move_on, code: "not_in_list") unless self.class.dates(rule).include?(move)
 
         home = { block:, street:, floor: @params[:floor].to_s.squish.presence, unit: @params[:unit].to_s.squish.presence, postal: }
         address = Household.new(home).address
@@ -106,7 +106,7 @@ module ConvoyApp
         snapshot = ActiveModel::Type::Boolean.new.cast(@params[:update_home]) ? home.merge(line2: nil, lat: point[:lat], lng: point[:lng]).stringify_keys : nil
         ApplicationRecord.transaction { rows.map { create(it, address, point, move, snapshot, now) } }
       rescue Date::Error
-        raise Error, "Pick the date from the calendar"
+        raise Error.new("Pick the date from the calendar", field: :move_on, code: "not_in_list")
       end
 
       private
@@ -114,16 +114,16 @@ module ConvoyApp
       # The children picked and the sessions that move ({ dependant_id, am, pm }); at least one session.
       def chosen
         list = Array(@params[:children]).map { it.to_h.symbolize_keys }
-        raise Error, "Choose at least one child" if list.empty?
+        raise Error.new("Choose at least one child", field: :children, code: "required") if list.empty?
 
         all = self.class.kids(@household)
         out = list.map do |c|
-          kid = all.find { it.dependant.id == c[:dependant_id].to_i } or raise Error, "Choose a child who rides or has a bus request"
+          kid = all.find { it.dependant.id == c[:dependant_id].to_i } or raise Error.new("Choose a child who rides or has a bus request", field: :children)
           am = kid.service != "pm" && c.fetch(:am, true).then { ActiveModel::Type::Boolean.new.cast(it) }
           pm = kid.service != "am" && c.fetch(:pm, true).then { ActiveModel::Type::Boolean.new.cast(it) }
           [ kid, am, pm ]
         end
-        raise Error, "Choose at least one service" if out.none? { _2 || _3 }
+        raise Error.new("Choose Morning or Afternoon for at least one child", field: :children, code: "required") if out.none? { _2 || _3 }
 
         out.select { _2 || _3 }.map { |kid, am, pm| { kid:, am:, pm: } }.tap { @sessions = it }.map { it[:kid] }
       end

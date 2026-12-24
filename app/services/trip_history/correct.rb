@@ -16,7 +16,7 @@ module TripHistory
     end
 
     def call
-      raise Error, "Only a run that ran can be corrected" unless @occ.completed?
+      raise Error, "Only a run that ran can be corrected. This one is not completed" unless @occ.completed?
 
       @corr = @occ.correction || @occ.build_correction
       if @corr.persisted? && !@lock_version.nil? && @lock_version.to_i != @corr.lock_version
@@ -27,10 +27,10 @@ module TripHistory
       vehicle
       driver
       stops
-      raise Error, "Nothing has changed" if @items.empty?
+      raise Error, "Nothing has changed. Change a value before you save" if @items.empty?
 
       reason = @params[:reason].to_s.strip
-      raise Error, "Give the reason for the correction" if reason.blank?
+      raise Error.new("Give the reason for the correction", field_code: "required", field: :reason) if reason.blank?
 
       OccurrenceCorrection.transaction do
         @corr.updated_at = Time.current # children may be all that changed: still bump lock_version
@@ -51,7 +51,7 @@ module TripHistory
       return unless given?(:outcome)
 
       value = @params[:outcome].to_s
-      raise Error, "Outcome must be Completed or Incomplete" unless OccurrenceCorrection::OUTCOMES.include?(value)
+      raise Error.new("Pick the outcome: Completed or Incomplete", field: :outcome) unless OccurrenceCorrection::OUTCOMES.include?(value)
 
       now = TripHistory.outcome(@occ)
       return if value == now
@@ -106,7 +106,7 @@ module TripHistory
       list.each do |input|
         input = input.to_h.with_indifferent_access
         pos = Integer(input[:position], exception: false)
-        raise Error, "Stop #{input[:position]} isn't on this run" unless pos && planned[pos]
+        raise Error, "Stop #{input[:position]} isn't on this run. Reload the run" unless pos && planned[pos]
 
         row = @corr.stop(pos) || @corr.stops.build(position: pos, stop_name: planned[pos][:name])
         STOP_FIELDS.each do |field, label|
@@ -130,7 +130,7 @@ module TripHistory
         Clock.minutes(value.to_s.strip)
       else
         n = Integer(value.to_s.strip, exception: false)
-        raise Error, "Stop #{pos + 1}: #{STOP_FIELDS[field]} must be a whole number" if n.nil? || n.negative?
+        raise Error, "Stop #{pos + 1}: #{STOP_FIELDS[field]} must be a whole number of 0 or more" if n.nil? || n.negative?
 
         n
       end
@@ -141,7 +141,7 @@ module TripHistory
     def check_times(row, recorded, pos)
       arr = row.arrived_at || recorded[:arrived_at]
       dep = row.departed_at || recorded[:departed_at]
-      raise Error, "Stop #{pos + 1}: departure is before arrival" if arr && dep && dep < arr
+      raise Error, "Stop #{pos + 1}: the departure is before the arrival. Change one of the times" if arr && dep && dep < arr
     end
 
     def show(field, value) = %i[arrived_at departed_at].include?(field) ? Clock.hm(value) : value&.to_s

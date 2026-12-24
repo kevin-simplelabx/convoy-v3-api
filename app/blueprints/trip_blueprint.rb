@@ -5,6 +5,8 @@ class TripBlueprint < ApplicationBlueprint
   field(:start_time) { |t| t.start_time_hm }
   field(:end_time) { |t| t.end_time_hm }
   field(:ends_next_day) { |t| t.ends_next_day }
+  # V8-C2 (Ad Hoc / Charter): Set times at each stop, and where the end time came from (set | road | guess; null = not known).
+  fields :stop_times_set, :end_source
   field(:client_name) { |t| t.client&.name }
 
   view :full do
@@ -18,7 +20,7 @@ class TripBlueprint < ApplicationBlueprint
            :client_end_customer_id, :bill_to, :commission_kind, :commission_value, :service_for, :contractor_contact_name,
            :require_contractor_app, :partner_app_id, :contractor_app_name, :contractor_app_android, :contractor_app_ios, :return_billing, :vehicles_required_text, :created_at, :updated_at,
            :shuttle_return, :shuttle_separate_return, :price_by, :trip_value_per, :trip_value_return, :route_tags, :route_label, :route_color,
-           :approved_riders_only, :seat_reservation, :head_count, :no_fixed_bus, :operator_cancel_rule, :session,
+           :approved_riders_only, :seat_reservation, :head_count, :no_fixed_bus, :operator_cancel_rule, :direction,
            :paid_months_mode, :unpaid_months, :unpaid_month_share, :charge_no_school_days, :school_time_estimated, :payer_split_by,
            :route_list_name, :route_list_imported_at, :students_purged_at
     field(:contractor_contact_phone) { |r| PhoneNormalizer.display(r.contractor_contact_phone) }
@@ -50,6 +52,11 @@ class TripBlueprint < ApplicationBlueprint
       t.vehicle_slots.map { |s| { id: s.id, slot_no: s.slot_no, vehicle_id: s.vehicle_id, plate: s.vehicle&.plate, price: s.price } }
     end
     association :standby, blueprint: TripStandbyBlueprint
+    # V8-D3 School Run: the bus attendant's pick-up and drop-off, and which comes first before the stops (asked only when
+    # both the pick-up and the standby are away from the first stop).
+    association :attendant_pickup, blueprint: TripAttendantLegBlueprint
+    association :attendant_dropoff, blueprint: TripAttendantLegBlueprint
+    field :before_order
     association :runs, blueprint: TripRunBlueprint
     field(:price_table) { |t| t.price_cells.map { |c| { row: c.row_key, col: c.col_key, amount: c.amount } } }
     # Client sites the shuttle serves (two or more = Cross-site Route).

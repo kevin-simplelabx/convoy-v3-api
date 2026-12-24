@@ -1,8 +1,9 @@
-# SimpleDrive: MOM public holidays 2026-2027, an MOE school calendar and a general client calendar.
+# SimpleDrive: MOM public holidays 2026-2027, its own copy of the MOE school calendar (made before the built-in one,
+# V8-C4: kept; found with `own`, the built-in row has the same name) and a general client calendar.
 with_company("SD") do
   [ 2026, 2027 ].each { |y| PublicHoliday.import_preset!("SG", y) }
 
-  moe = Calendar.find_or_create_by!(name: "MOE School Calendar") { |c| c.kind = :school }
+  moe = Calendar.own.find_or_create_by!(name: "MOE School Calendar") { |c| c.kind = :school }
   moe.apply_moe_preset!
   moe.days.find_or_create_by!(kind: :early, starts_on: "2026-11-20", ends_on: "2026-11-20") do |d|
     d.label = "Last day of term"

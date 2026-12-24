@@ -1,11 +1,13 @@
 # A run's standby: the trip's Standby Area as one run needs it. Convoy OS (drawer, Trip History) and the Driver app only;
 # never in the Client Portal, the Convoy App or tracking links (clients see the pick-up time and the arrival).
-# - none: no standby on the trip, a School Run / School Bus run, or a shuttle run not ticked (`trip_runs.standby_needed`).
+# - none: no standby on the trip, a School Bus route run, or a shuttle run not ticked (`trip_runs.standby_needed`). A
+#   School Run has standby like other trips (V8-D3), before or after the bus attendant's pick-up (Occurrences::Legs).
 #   A two-way trip's way back is its own trip with its own standby.
 # - report time = the run's first planned pick-up (a shuttle: that run's first stop; This Date Only shift included) − minutes.
 # - at_first_point: set "At the First Pick-up Point" (`same`), or the standby pin is within 20 m of the run's first point.
 #   Then there is no separate standby leg: the arrival at Point 1 is the reporting record. Else the Driver app records
-#   standby_arrived_at / standby_left_at / standby_skipped_at on the run (DriverApp::Drive standby_*).
+#   arrived / left / skipped on the run's standby OccurrenceLegEvent (V8-R1; DriverApp::Drive leg_* / standby_*). The
+#   standby is one of the run's legs (Occurrences::Legs).
 module Occurrences
   module Standby
     SAME_POINT_METRES = 20
@@ -22,7 +24,7 @@ module Occurrences
     def for(occ, points: nil)
       trip = occ.trip
       s = trip&.standby
-      return if s.nil? || occ.school_route_id || trip.school_run?
+      return if s.nil? || occ.school_route_id
       return if occ.trip_run && !occ.trip_run.standby_needed
 
       first = (points || Stops.planned(occ)).find { it[:use] != "via" && !it[:waypoint] }
@@ -37,8 +39,5 @@ module Occurrences
 
       Geo.metres(a, b) <= SAME_POINT_METRES
     end
-
-    # A separate standby the driver has not left (or skipped) yet: Point 1 can't be arrived at.
-    def open?(occ, info = self.for(occ)) = !!info&.separate? && occ.standby_left_at.nil? && occ.kind != "disposal"
   end
 end

@@ -62,7 +62,10 @@ module Plans
         tgt.update!(name: "#{base(tgt.name)} | from #{fmt(d)} | #{n} #{n == 1 ? 'change' : 'changes'}")
         out = { ok: true, txt:, impact: res[:impact] || [], plans: touched.uniq }
       end
-      Plans.resync(*out[:plans]) if out[:ok]
+      if out[:ok]
+        Plans.resync(*out[:plans])
+        Steps.clear(*out[:plans]) # a change written from a request is not undone in Route Plans (V8-F1)
+      end
       out
     end
 

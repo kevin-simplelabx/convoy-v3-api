@@ -56,11 +56,11 @@ RSpec.describe "Bill To and commission" do
 
         trip = build(:trip, client: f[:abc], subcontracted: true, bill_to: "end_customer")
         expect(trip).not_to be_valid
-        expect(trip.errors[:bill_to]).to eq([ "needs an End Customer: pick one first" ])
+        expect(trip.errors[:bill_to]).to eq([ "Pick the End Customer first, or bill the client" ])
 
-        trip = build(:trip, client: f[:abc], kind: :school_run, session: "am", subcontracted: true, client_end_customer: f[:fn], bill_to: "end_customer")
+        trip = build(:trip, client: f[:abc], kind: :school_run, direction: "to_school", subcontracted: true, client_end_customer: f[:fn], bill_to: "end_customer")
         expect(trip).not_to be_valid
-        expect(trip.errors[:bill_to]).to eq([ "can't be the End Customer on a School Run" ])
+        expect(trip.errors[:bill_to]).to eq([ "A School Run cannot be billed to an End Customer. Bill the client" ])
 
         trip = build(:trip, client: f[:abc], subcontracted: true, client_end_customer: f[:fn], bill_to: "end_customer", commission_kind: "percent", commission_value: 120)
         expect(trip).not_to be_valid
@@ -178,7 +178,7 @@ RSpec.describe "Bill To and commission" do
 
       patch api_v1_client_path(f[:fn]), params: { client: { operator_id: f[:abc_op].id } }, as: :json
       expect(response).to have_http_status(:unprocessable_content)
-      expect(json.dig(:error, :message)).to include("only for a transport company client")
+      expect(json.dig(:error, :message)).to include("Only a transport company client has an operator")
     end
   end
 end

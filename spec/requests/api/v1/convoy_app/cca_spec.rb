@@ -120,7 +120,7 @@ RSpec.describe "Convoy App CCA bus" do
     end
 
     api(:post, api_v1_convoy_app_cca_payments_path, school_id: f[:school].id, method: "paynow", picks: [ pick(ethan, "2027-01-19") ])
-    expect(json.dig(:error, :message)).to eq("Ethan Tan is already booked on Tue 19 Jan")
+    expect(json.dig(:error, :message)).to eq("Ethan Tan is already booked on Tue 19 Jan. Untick that day")
     api(:get, api_v1_convoy_app_school_path)
     expect(json.dig(:data, :cca)).to include(booked: true, sub: "Booked: Ethan Tue, Lucas Tue, Ethan Thu")
 
@@ -149,7 +149,7 @@ RSpec.describe "Convoy App CCA bus" do
     expect(full).to include(phase: "late", can_pick: false, tag: "Full", sub: "No seats left on the CCA bus", seats_left: 0)
     expect(free).to include(phase: "late", can_pick: true, sub: "After the cut-off | 2 seats left | paid at once")
     api(:post, api_v1_convoy_app_cca_payments_path, school_id: f[:school].id, method: "paynow", picks: [ pick(ethan, "2027-01-19") ])
-    expect(json.dig(:error, :message)).to eq("The CCA bus on Tue 19 Jan is full")
+    expect(json.dig(:error, :message)).to eq("The CCA bus on Tue 19 Jan is full. Pick another day")
     api(:post, api_v1_convoy_app_cca_payments_path, school_id: f[:school].id, method: "paynow", picks: [ pick(ethan, "2027-01-21") ])
     expect(response).to have_http_status(:created)
     tenant do
@@ -160,9 +160,9 @@ RSpec.describe "Convoy App CCA bus" do
 
     # Today and the days before can no longer be booked, nor a week further on, nor a day the bus does not run
     api(:post, api_v1_convoy_app_cca_payments_path, school_id: f[:school].id, method: "paynow", picks: [ pick(ethan, "2027-01-26") ])
-    expect(json.dig(:error, :message)).to eq("Only next week can be booked")
+    expect(json.dig(:error, :message)).to eq("Only next week can be booked. Pick a day next week")
     api(:post, api_v1_convoy_app_cca_payments_path, school_id: f[:school].id, method: "paynow", picks: [ pick(ethan, "2027-01-20") ])
-    expect(json.dig(:error, :message)).to eq("The CCA bus does not run on Wednesdays")
+    expect(json.dig(:error, :message)).to eq("The CCA bus does not run on Wednesdays. Pick another day")
   end
 
   it "lets any adult say Not Riding, frees the seat, and keeps Riding After All to a free seat" do
@@ -180,7 +180,7 @@ RSpec.describe "Convoy App CCA bus" do
     # Another family takes the freed seat: Riding After All then needs a seat
     tenant { f[:school].cca_bookings.create!(family: lim, child_name: "Ben Lim", date: "2027-01-19", price: 8, paid_on: "2027-01-12", method: "PayNow", late: true) }
     api(:patch, api_v1_convoy_app_cca_booking_not_riding_path(booking), not_riding: false)
-    expect(json.dig(:error, :message)).to eq("The CCA bus on Tue 19 Jan is full, so the seat cannot be taken back")
+    expect(json.dig(:error, :message)).to eq("The CCA bus on Tue 19 Jan is full, so the seat cannot be taken back. Call the bus attendant")
 
     # Another Family's booking is a 404; a ride that has gone cannot be changed
     other = tenant { CcaBooking.where(family: lim).first }
@@ -188,12 +188,12 @@ RSpec.describe "Convoy App CCA bus" do
     expect(response).to have_http_status(:not_found)
     later(Time.zone.local(2027, 1, 20, 9, 0))
     api(:patch, api_v1_convoy_app_cca_booking_not_riding_path(booking), not_riding: false)
-    expect(json.dig(:error, :message)).to eq("A ride that has gone cannot be changed")
+    expect(json.dig(:error, :message)).to eq("A ride that has gone cannot be changed. Pick a ride that is still to come")
   end
 
   it "keeps Same Days Every Week to the school's CCA days and pre-picks next week with it" do
     api(:put, api_v1_convoy_app_cca_same_days_path, school_id: f[:school].id, dependant_id: ethan.id, days: [ 2, 3 ])
-    expect(json.dig(:error, :message)).to eq("The CCA bus runs on Tue and Thu")
+    expect(json.dig(:error, :message)).to eq("The CCA bus only runs on Tue and Thu. Pick days from these")
     api(:put, api_v1_convoy_app_cca_same_days_path, token: david[1], school_id: f[:school].id, dependant_id: ethan.id, days: [ 2, 4 ])
     expect(json[:data]).to eq(dependant_id: ethan.id, on: true, days: [ 2, 4 ], text: "Tue and Thu are picked for Ethan each week. Still pay by Saturday 23:59 to confirm")
 
@@ -233,7 +233,7 @@ RSpec.describe "Convoy App CCA bus" do
     expect(json.dig(:error, :message)).to eq("Ethan's last bus day is 19 Jan")
 
     expect { ConvoyApp::Parents::StopService.call(member: home.members.first, params: { children: [ { dependant_id: lucas.id } ] }) }
-      .to raise_error(ApplicationService::Error, "Pay the first invoice for Lucas first")
+      .to raise_error(ApplicationService::Error, "Pay the first invoice for Lucas first, then try again")
   end
 
   it "checks the Billing Contact, the children and the school" do
@@ -245,7 +245,7 @@ RSpec.describe "Convoy App CCA bus" do
     expect(response).to have_http_status(:ok)
 
     api(:post, api_v1_convoy_app_cca_payments_path, school_id: f[:school].id, method: "paynow", picks: [])
-    expect(json.dig(:error, :message)).to eq("Pick at least one day")
+    expect(json.dig(:error, :message)).to eq("Pick at least one day to pay for")
     api(:post, api_v1_convoy_app_cca_payments_path, school_id: f[:school].id, method: "paynow", picks: [ { dependant_id: 0, date: "2027-01-19" } ])
     expect(json.dig(:error, :message)).to eq("Pick a child who rides this school's bus")
     api(:get, api_v1_convoy_app_cca_path, school_id: 0)

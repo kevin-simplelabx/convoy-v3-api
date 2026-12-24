@@ -22,7 +22,7 @@ module ConvoyApp
 
       def update(params)
         attrs = params.to_h.symbolize_keys.slice(*SWITCHES)
-        attrs.each { |k, v| raise Error.new("Choose on or off", details: { k => [ "must be true or false" ] }) unless [ true, false ].include?(v) }
+        attrs.each { |k, v| raise Error.new("Choose on or off for #{k.to_s.tr('_', ' ')}", field: k, details: { k => [ "must be true or false" ] }) unless [ true, false ].include?(v) }
         @session.update!(attrs)
         show
       end

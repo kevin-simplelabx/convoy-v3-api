@@ -25,14 +25,14 @@ RSpec.describe "Driver app sign-in" do
 
   it "creates the account with the first code, links the company records and picks the only company" do
     post code_api_v1_driver_app_session_path, params: { phone: "+12", country: "SG" }, as: :json
-    expect(json.dig(:error, :message)).to eq("Enter a valid mobile number")
+    expect(json.dig(:error, :message)).to eq("+12 is not a valid mobile number. Check it and enter it again with your region's code, like +65 9123 4567")
     post code_api_v1_driver_app_session_path, params: { phone: "9123 4567", country: "SG" }, as: :json
     expect(json.dig(:error, :details, :phone)).to eq([ "is not a valid mobile number" ])
     post code_api_v1_driver_app_session_path, params: { phone: "+65 9123 4567", country: "VN" }, as: :json
-    expect(json.dig(:error, :message)).to eq("Pick your region")
+    expect(json.dig(:error, :message)).to eq("Pick your region to continue")
     post code_api_v1_driver_app_session_path, params: { phone: "+65 9123 4567" }, as: :json # API-ISSUES #36: 422, not a 400
     expect(response).to have_http_status(:unprocessable_content)
-    expect(json[:error]).to include(message: "Pick your region", details: { country: [ "is not one of SG, TW, MY, TH, HK" ] })
+    expect(json[:error]).to include(message: "Pick your region to continue", details: { country: [ "is not one of SG, TW, MY, TH, HK" ] })
 
     post code_api_v1_driver_app_session_path, params: { phone: "+65 9123 4567", country: "SG" }, as: :json
     expect(json[:data]).to eq(phone: "+6591234567", phone_display: "+65 9123 4567", new_account: true, expires_in: 1800)
@@ -40,7 +40,7 @@ RSpec.describe "Driver app sign-in" do
     Country.find("MY").update!(open: true)
     sign_in_params = { phone: "+65 9123 4567", code: "123456", device_name: "Pixel 8", device_id: "pixel-1", platform: "android", country: "MY" }
     post api_v1_driver_app_session_path, params: sign_in_params.merge(code: "000000"), as: :json
-    expect(json.dig(:error, :message)).to eq("That code is not right. Check the SMS and try again")
+    expect(json.dig(:error, :message)).to eq("That code is not right. Check the code in your SMS and enter it again")
     post api_v1_driver_app_session_path, params: sign_in_params.except(:device_id), as: :json
     expect(json.dig(:error, :details, :device_id)).to eq([ "can't be blank" ])
     post api_v1_driver_app_session_path, params: sign_in_params, as: :json
@@ -55,7 +55,7 @@ RSpec.describe "Driver app sign-in" do
     expect(app_sessions.map { [ it.driver_id, it.signed_out_at ] }).to eq([ [ own.id, nil ] ])
 
     post api_v1_driver_app_session_path, params: sign_in_params, as: :json
-    expect(json.dig(:error, :message)).to eq("That code has expired. Send a new one")
+    expect(json.dig(:error, :message)).to eq("That code has expired. Ask for a new code")
 
     token = data[:token]
     get api_v1_driver_app_session_path, headers: bearer(token)
@@ -162,7 +162,7 @@ RSpec.describe "Driver app sign-in" do
     5.times { post code_api_v1_driver_app_session_path, params: { phone: "+6591234567", country: "SG" }, as: :json }
     expect(response).to have_http_status(:ok)
     post code_api_v1_driver_app_session_path, params: { phone: "+6591234567", country: "SG" }, as: :json
-    expect(json.dig(:error, :message)).to eq("Too many codes asked for. Try again in an hour")
+    expect(json.dig(:error, :message)).to eq("Too many codes were asked for. Wait an hour, then ask for a new code")
   end
 
   it "keeps a code for 30 minutes and 5 tries" do
@@ -170,14 +170,14 @@ RSpec.describe "Driver app sign-in" do
     post code_api_v1_driver_app_session_path, params: { phone: "+6591234567", country: "SG" }, as: :json
     travel 31.minutes do
       post api_v1_driver_app_session_path, params: sign_in_params, as: :json
-      expect(json.dig(:error, :message)).to eq("That code has expired. Send a new one")
+      expect(json.dig(:error, :message)).to eq("That code has expired. Ask for a new code")
     end
 
     post code_api_v1_driver_app_session_path, params: { phone: "+6591234567", country: "SG" }, as: :json
     travel 29.minutes do
       5.times { post api_v1_driver_app_session_path, params: sign_in_params.merge(code: "000000"), as: :json }
       post api_v1_driver_app_session_path, params: sign_in_params, as: :json
-      expect(json.dig(:error, :message)).to eq("That code has expired. Send a new one")
+      expect(json.dig(:error, :message)).to eq("That code has expired. Ask for a new code")
     end
   end
 

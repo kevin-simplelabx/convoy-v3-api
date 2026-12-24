@@ -1,0 +1,7 @@
+<mj-section padding="0 32px 24px 32px">
+  <mj-column background-color="#f4f4f4" border-radius="8px" padding="16px 20px 0 20px">
+    <mj-text padding="0 0 4px 0"><strong>Track the bus in the Convoy App</strong></mj-text>
+    <mj-text padding="0 0 8px 0">Create an account, then add this Booking ID.</mj-text>
+    <mj-button href="{{app_url}}" padding="4px 0 16px 0">Get the Convoy App</mj-button>
+  </mj-column>
+</mj-section>

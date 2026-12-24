@@ -27,11 +27,11 @@ RSpec.describe "School Bus operator pay" do
 
   it "saves and locks the settings, shows BA prices, and works out break-month pay" do
     put api_v1_school_operator_pay_path(school), params: settings.merge(scheme: "some", paid_months: []), as: :json
-    expect(json.dig(:error, :message)).to eq("Pick at least one paid month")
+    expect(json.dig(:error, :message)).to eq("Pick at least one paid month for St. Stephen's School. Only the months you tick are paid to the operator")
     put api_v1_school_operator_pay_path(school), params: settings.merge(part_pct: 120), as: :json
-    expect(json.dig(:error, :message)).to eq("Enter a percentage from 0 to 100")
+    expect(json.dig(:error, :message)).to eq("Enter the part-pay percentage as a number from 0 to 100. 120 is not one")
     put api_v1_school_operator_pay_path(school), params: settings.merge(rates: [ { bus_type: "SMALL_13", rider_on: true, base_price: 1500 } ]), as: :json
-    expect(json.dig(:error, :message)).to eq("13-seater: enter the base price, riders included and extra per rider")
+    expect(json.dig(:error, :message)).to eq("13-seater: enter the base price, riders included and extra per rider. One of the three is empty")
 
     put api_v1_school_operator_pay_path(school), params: settings, as: :json
     d = json[:data]

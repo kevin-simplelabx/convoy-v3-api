@@ -132,7 +132,7 @@ RSpec.describe "Convoy App school bus requests" do
     apply(child(ethan, level: ""))
     expect(json.dig(:error, :message)).to eq("Choose the level")
     apply(child(ethan, pickup: { point: "other", postal: "12", address: "x" }))
-    expect(json.dig(:error, :message)).to eq("Enter the pick-up postal code and address")
+    expect(json.dig(:error, :message)).to eq("Enter the pick-up postal code (6 digits) and address")
     apply(child(ethan, start_when: "fixed", start_on: "2026-12-01"))
     expect(json.dig(:error, :message)).to eq("Pick a date from the first school day, 4 Jan 2027")
     apply(child(ethan, start_when: "fixed", start_on: "2027-02-01", fix_why: "other"))
@@ -181,7 +181,7 @@ RSpec.describe "Convoy App school bus requests" do
     stale = tenant { BusRequest.find_by!(dependant_id: ethan.id) }
     tenant { BusRequest.where(id: stale.id).update_all(status: "Active") } # rubocop:disable Rails/SkipsModelValidations -- paid meanwhile
     expect { tenant { ConvoyApp::Parents::Withdraw.call(stale, account: rachel[0]) } }
-      .to raise_error(ApplicationService::Error, "This request can no longer be withdrawn")
+      .to raise_error(ApplicationService::Error, "This request can no longer be withdrawn. Call the transport company if you need a change")
     tenant { BusRequest.where(id: stale.id).update_all(status: "Requested") } # rubocop:disable Rails/SkipsModelValidations
 
     allow(ConvoyApp::Households::BusService).to receive(:delete_blockers).and_return([])
@@ -281,7 +281,7 @@ RSpec.describe "Convoy App school bus requests" do
       monday = json.dig(:data, :from_dates).third
 
       api(:post, service_changes_api_v1_convoy_app_school_path, service_change: { from: monday, children: [ { dependant_id: ethan.id, service: "both" } ] })
-      expect(json.dig(:error, :message)).to eq("Pick a different service for at least one child")
+      expect(json.dig(:error, :message)).to eq("Pick a different service for at least one child, or leave this page")
       api(:post, service_changes_api_v1_convoy_app_school_path, service_change: { from: monday, children: [ { dependant_id: ethan.id, service: "am" } ] })
       s = json[:data].sole
       expect(s).to include(kind: "svc", status: "Requested", line: "Sent to SimpleDrive on 4 Jan 2027")
@@ -289,7 +289,7 @@ RSpec.describe "Convoy App school bus requests" do
       expect(tenant { BusRequest.find(s[:id]) }).to have_attributes(current_fare: 840, estimate: 504, adds: false, old_am: true, old_pm: true)
 
       api(:post, stops_api_v1_convoy_app_school_path, stop: { last_on: "2027-01-20", why: "other", children: [ { dependant_id: ethan.id } ] })
-      expect(json.dig(:error, :message)).to eq("Say why the bus is no longer needed")
+      expect(json.dig(:error, :message)).to eq("Say why the bus is no longer needed. Write a few words in the note")
       api(:post, stops_api_v1_convoy_app_school_path, stop: { last_on: "2027-01-20", why: "move", children: [ { dependant_id: ethan.id } ] })
       st = json[:data].sole
       expect(st[:change]).to include(last_on: "2027-01-20", earliest_on: "2027-02-04", early: true, notice: { n: 1, unit: "months" })

@@ -34,5 +34,5 @@ class VehicleDepot < ApplicationRecord
   belongs_to :vehicle, inverse_of: :depots
 
   validates :starts_on, uniqueness: { scope: :vehicle_id }
-  validate { errors.add(:vehicle, "is an operator's bus: the operator decides where it parks") if vehicle && !vehicle.own? }
+  validate { errors.add(:vehicle, "#{vehicle.plate} is an operator's bus, so the operator decides where it parks. Set a depot on your own buses only") if vehicle && !vehicle.own? }
 end

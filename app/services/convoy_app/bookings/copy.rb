@@ -14,7 +14,7 @@ module ConvoyApp
       end
 
       def call
-        raise Error, "Pick a date from today" if @first && @first < @today
+        raise Error.new("Pick a date from today", field: :first_day, code: "out_of_range") if @first && @first < @today
 
         from = @b.days.first.date
         shift = @first ? (@first - from).to_i : nil
@@ -35,7 +35,7 @@ module ConvoyApp
       def parse(value)
         value.present? ? Date.iso8601(value.to_s) : nil
       rescue Date::Error
-        raise Error, "Pick the new date"
+        raise Error.new("Send the new first day as YYYY-MM-DD, like 2026-12-28", field: :first_day)
       end
 
       def trip(t)

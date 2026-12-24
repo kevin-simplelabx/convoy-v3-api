@@ -24,7 +24,7 @@ module Api
       def month
         params[:month].present? ? Date.strptime(params[:month], "%Y-%m") : Date.current.beginning_of_month
       rescue Date::Error
-        raise ApplicationService::Error, "Month must look like 2026-11"
+        raise ApplicationService::Error.new("The month cannot be read. Enter it like 2026-11", field: :month)
       end
     end
   end

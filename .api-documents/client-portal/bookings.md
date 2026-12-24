@@ -30,7 +30,7 @@ for the tab labels ("Awaiting Approval 2").
   the client's approval. **Past**: every day before today.
 
 ```json
-{ "id": 9, "number": "SD26000008", "status": "sent", "status_label": "Sent to Transport", "service_for": null,
+{ "id": 9, "number": "SD26000008", "code": "K7MP3XQT", "view_url": "https://convoy.sg/view/V9HD4RWN", "status": "sent", "status_label": "Sent to Transport", "service_for": null,
   "coordinator_name": "Priya Raman", "estimate_amount": "1240.0", "created_at": "2026-11-04T10:00:00+08:00",
   "site": { "id": 1, "name": "Mapletree Business City" },
   "booked_by": { "name": "Priya Raman", "in_portal": true, "me": true },
@@ -41,6 +41,8 @@ for the tab labels ("Awaiting Approval 2").
                "to": "Sentosa, Siloso Beach", "stops": 0, "status": "sent", "status_label": "Sent to Transport",
                "estimate_amount": "1240.0", "buses": [], "changes": null } ] }
 ```
+
+`code` = the Booking ID, `view_url` = the View-Only link for passengers (V8-B1, [public-booking-link.md](../public-booking-link.md)).
 
 Card: number, site chip, "By <coordinator_name> | <first date> to <last date>", estimate (S$, 2 dp), status badge, a row
 per trip ("<start>, back <return>" / "<start>, <hours> h"; "<from> to <to>" or "Disposal from <from>"; Disposal note
@@ -127,7 +129,12 @@ is optional free text; when it is blank and a customer is picked, the customer's
 
 With files: send multipart, `booking` = that JSON as a string, `files[]` = up to 10 files of 5 MB each.
 
-Estimate answer: `{ trips: [{ date, kind, amount, lines, without_rate }], total, rate_card, billed_to, approval }`;
+Estimate answer: `{ trips: [{ date, kind, amount, amount_with_gst, lines, without_rate, distance_note }], total, gst_on, total_with_gst, rate_card, billed_to, approval }`.
+Prices are before GST; when the company charges GST on top (`gst_on: true`) show `amount_with_gst` / `total_with_gst`
+("S$87.20 incl. GST"), else both are `null`. `distance_note` = `"plus distance"` when the rate card charges by distance and the
+trip has no `distance_km` yet: show it after the price. Send `distance_km` / `return_distance_km` (road km of the path on the
+form) on each trip, they are saved with the booking. Public holidays use the Weekend and PH rate (same as Convoy OS).
+
 `approval` is the [Try a Booking](approval-flows.md#3-try-a-booking) shape for this booking (site, the person, trip types,
 total, days ahead): `need: true` → "Rule: <name>", the steps with names ("No one else is on this step, so it goes to the
 Admins" when `fallback`), "Then it goes to <company>", button **Submit for Approval**; `need: false` → "Goes straight to

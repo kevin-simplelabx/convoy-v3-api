@@ -64,7 +64,7 @@ class FeasibilityScenario < ApplicationRecord
 
   def sizes_known
     bad = sizes - SchoolBus::BUS_TYPES.keys
-    errors.add(:sizes, "has unknown bus sizes: #{bad.join(', ')}") if bad.any?
+    errors.add(:sizes, "#{bad.join(', ')} is not a bus size. Pick sizes from the list") if bad.any?
   end
 
   # Blank values mean "company setting"; numbers sent as text become numbers (the engine needs them).
@@ -78,10 +78,10 @@ class FeasibilityScenario < ApplicationRecord
 
   def params_valid
     params.each do |k, v|
-      if PARAM_TIMES.include?(k) then errors.add(:params, "#{k} must look like 06:50") unless v.to_s.match?(TIME)
-      elsif PARAM_NUMBERS.key?(k) then errors.add(:params, "#{k} must be a number #{range_text(PARAM_NUMBERS[k])}") unless v.is_a?(Numeric) && PARAM_NUMBERS[k].cover?(v)
-      elsif k == "effort" then errors.add(:params, "effort must be one of #{PARAM_EFFORT.join(', ')}") unless PARAM_EFFORT.include?(v)
-      else errors.add(:params, "#{k} cannot be changed here")
+      if PARAM_TIMES.include?(k) then errors.add(:params, "Enter #{k.humanize(capitalize: false)} as a time like 06:50") unless v.to_s.match?(TIME)
+      elsif PARAM_NUMBERS.key?(k) then errors.add(:params, "#{k.humanize} must be a number #{range_text(PARAM_NUMBERS[k])}. Change it") unless v.is_a?(Numeric) && PARAM_NUMBERS[k].cover?(v)
+      elsif k == "effort" then errors.add(:params, "Pick an effort of #{PARAM_EFFORT.join(', ')}") unless PARAM_EFFORT.include?(v)
+      else errors.add(:params, "#{k} cannot be changed here. Leave it out")
       end
     end
   end

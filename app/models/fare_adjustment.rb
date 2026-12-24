@@ -78,6 +78,6 @@ class FareAdjustment < ApplicationRecord
   private
 
   def months_in_order
-    errors.add(:to_month, "must be on or after the start month") if to_month && from_month && to_month < from_month
+    errors.add(:to_month, "The end month is before the start month. Pick a later end month") if to_month && from_month && to_month < from_month
   end
 end

@@ -22,9 +22,9 @@ module SchoolRoutes
     end
 
     def call
-      raise Error, "Pick Just This Trip, a Date Range or a Permanent change" unless SCOPES.include?(@scope)
-      raise Error, "Check the dates. The end date is before the start date" if @to < @from
-      raise Error, "Pick the bus" if @vehicle.nil? && @scope != "perm"
+      raise Error.new("Pick Just This Trip, a Date Range or a Permanent change", field: :scope) unless SCOPES.include?(@scope)
+      raise Error.new("The end date #{Company.date_text(@to)} is before the start date #{Company.date_text(@from)}. Change the end date", field: :to) if @to < @from
+      raise Error.new("Pick the bus to use on these days", field: :vehicle_id) if @vehicle.nil? && @scope != "perm"
 
       SchoolRoute.transaction do
         @occ.touch # checks lock_version (409 when the run changed since the drawer / grid was loaded)

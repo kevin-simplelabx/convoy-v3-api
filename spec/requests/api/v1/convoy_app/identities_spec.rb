@@ -52,18 +52,18 @@ RSpec.describe "Convoy App identities" do
       app_add_identity(token, kind: "email", value: "rachel@google.com", tag: "work")
       app_add_identity(token, kind: "email", value: "rachel.tan@google.com", tag: "work")
       expect(response).to have_http_status(:unprocessable_content)
-      expect(json.dig(:error, :message)).to eq("You already have a work email at google.com")
+      expect(json.dig(:error, :message)).to eq("You already have a work email at google.com. Remove it first to add another")
     end
 
     it "takes one personal email and one mobile, unless it is a change" do
       app_add_identity(token, kind: "email", value: "rachel@gmail.com")
       expect(json.dig(:data, :identity, :sign_in)).to be(true)
       app_add_identity(token, kind: "email", value: "rachel@outlook.com")
-      expect(json.dig(:error, :message)).to eq("Only one personal email. Use Change Personal Email")
+      expect(json.dig(:error, :message)).to eq("You can only have one personal email. Use Change Personal Email")
       app_add_identity(token, kind: "mobile", value: "9177 3301")
-      expect(json.dig(:error, :message)).to eq("Only one mobile number. Use Change Mobile")
+      expect(json.dig(:error, :message)).to eq("You can only have one mobile number. Use Change Mobile")
       app_add_identity(token, kind: "email", value: "rachel@gmail.com")
-      expect(json.dig(:error, :message)).to eq("Already on your account")
+      expect(json.dig(:error, :message)).to eq("This is already on your account")
     end
 
     it "treats a mobile as personal whatever tag was sent and checks the format" do
@@ -73,7 +73,7 @@ RSpec.describe "Convoy App identities" do
       app_add_identity(token, kind: "mobile", value: "6123 4567", replace: true)
       expect(json.dig(:error, :message)).to eq("Enter an 8-digit Singapore mobile number")
       app_add_identity(token, kind: "email", value: "nope", tag: "personal")
-      expect(json.dig(:error, :message)).to eq("Enter a valid email address")
+      expect(json.dig(:error, :message)).to eq("Enter a valid email address, like name@example.com")
       app_add_identity(token, kind: "email", value: "x@y.com", tag: "boss")
       expect(json.dig(:error, :details)).to eq(tag: [ "is not valid" ])
     end
@@ -81,12 +81,12 @@ RSpec.describe "Convoy App identities" do
     it "needs the right code, and a code for this value" do
       add = { kind: "email", value: "rachel@gmail.com", password: app_password }
       post verify_api_v1_convoy_app_identities_path, params: add.merge(code: "123456"), headers: app_as(token), as: :json
-      expect(json.dig(:error, :message)).to eq("That code has expired. Send a new one")
+      expect(json.dig(:error, :message)).to eq("That code has expired. Ask for a new code")
       post code_api_v1_convoy_app_identities_path, params: add, headers: app_as(token), as: :json
       post verify_api_v1_convoy_app_identities_path, params: add.merge(code: "654321"), headers: app_as(token), as: :json
-      expect(json.dig(:error, :message)).to eq("That code is not right. Try again")
+      expect(json.dig(:error, :message)).to eq("That code is not right. Check the code you were sent and enter it again")
       post verify_api_v1_convoy_app_identities_path, params: add.merge(value: "other@gmail.com", code: "123456"), headers: app_as(token), as: :json
-      expect(json.dig(:error, :message)).to eq("That code has expired. Send a new one")
+      expect(json.dig(:error, :message)).to eq("That code has expired. Ask for a new code")
       expect(values).to eq([ %w[mobile personal +6591882045] ])
     end
 
@@ -102,7 +102,7 @@ RSpec.describe "Convoy App identities" do
       app_add_identity(token, kind: "email", value: "rachel@google.com", tag: "work")
       post verify_api_v1_convoy_app_identities_path, params: { kind: "email", value: "rachel@google.com", tag: "work", code: "123456" },
                                                      headers: app_as(token), as: :json
-      expect(json.dig(:error, :message)).to eq("That code has expired. Send a new one")
+      expect(json.dig(:error, :message)).to eq("That code has expired. Ask for a new code")
     end
   end
 
@@ -228,12 +228,12 @@ RSpec.describe "Convoy App identities" do
     create(:app_account, first_name: "Other", email: "shared@gmail.com")
     app_add_identity(token, kind: "email", value: "Shared@gmail.com")
     expect(response).to have_http_status(:unprocessable_content)
-    expect(json.dig(:error, :message)).to eq("This email is on another Convoy account. Sign in with it there")
+    expect(json.dig(:error, :message)).to eq("This email is on another Convoy account. Sign in with it there instead")
     expect(values).to eq([ %w[mobile personal +6591882045] ])
 
     create(:app_account, first_name: "Boss", email: "boss@google.com")
     app_add_identity(token, kind: "email", value: "boss@google.com", tag: "work")
-    expect(json.dig(:error, :message)).to eq("This email is on another Convoy account. Sign in with it there")
+    expect(json.dig(:error, :message)).to eq("This email is on another Convoy account. Sign in with it there instead")
     expect(AppIdentityMove.count).to eq(0)
   end
 
@@ -277,7 +277,7 @@ RSpec.describe "Convoy App identities" do
         .to eq("nicole.wong@google.com" => true, "nicole.wong@mapletree.com.sg" => false)
       first, second = AppIdentity.where(value: %w[nicole.wong@google.com nicole.wong@mapletree.com.sg]).order(:id)
       delete api_v1_convoy_app_identity_path(first), headers: app_as(staff)
-      expect(json.dig(:error, :message)).to eq("Used to sign in. Add another first, then switch")
+      expect(json.dig(:error, :message)).to eq("This is how you sign in. Add another one first, then switch to it")
       delete api_v1_convoy_app_identity_path(second), headers: app_as(staff)
       expect(response).to have_http_status(:ok), json.inspect
     end
@@ -285,7 +285,7 @@ RSpec.describe "Convoy App identities" do
     it "refuses a sign-in contact (the personal mobile and email, the last one left) and one in use" do
       delete api_v1_convoy_app_identity_path(account.identities.first), headers: app_as(token)
       expect(response).to have_http_status(:unprocessable_content)
-      expect(json.dig(:error, :message)).to eq("Used to sign in. Add another first, then switch")
+      expect(json.dig(:error, :message)).to eq("This is how you sign in. Add another one first, then switch to it")
 
       app_add_identity(token, kind: "email", value: "rachel@gmail.com")
       app_add_identity(token, kind: "email", value: "rachel@google.com", tag: "work")
@@ -293,7 +293,7 @@ RSpec.describe "Convoy App identities" do
         .to eq("rachel@gmail.com" => true, "rachel@google.com" => false, "+6591882045" => true)
       account.identities.where(tag: "personal").find_each do |identity|
         delete api_v1_convoy_app_identity_path(identity), headers: app_as(token)
-        expect(json.dig(:error, :message)).to eq("Used to sign in. Add another first, then switch")
+        expect(json.dig(:error, :message)).to eq("This is how you sign in. Add another one first, then switch to it")
       end
 
       work = account.identities.find_by(tag: "work")
@@ -301,7 +301,7 @@ RSpec.describe "Convoy App identities" do
         m.call(**args).merge(work.id => [ "Google shuttle" ])
       end
       delete api_v1_convoy_app_identity_path(work), headers: app_as(token)
-      expect(json.dig(:error, :message)).to eq("Used by Google shuttle. Add another first, then switch")
+      expect(json.dig(:error, :message)).to eq("This is used by Google shuttle. Add another one first, then switch to it")
       expect(account.identities.count).to eq(3)
     end
 
@@ -351,7 +351,7 @@ RSpec.describe "Convoy App identities" do
       post verify_api_v1_convoy_app_identities_path, params: { kind: "email", value: "x@google.com", tag: "work", code: "123456" }, headers: app_as(token), as: :json
       expect(response).to have_http_status(:ok)
       post verify_api_v1_convoy_app_identities_path, params: { kind: "email", value: "x@google.com", tag: "work", code: "123456" }, headers: app_as(other_token), as: :json
-      expect(json.dig(:error, :message)).to eq("This email is on another Convoy account. Sign in with it there")
+      expect(json.dig(:error, :message)).to eq("This email is on another Convoy account. Sign in with it there instead")
     end
 
     it "limits codes to 5 an hour per mobile or email, then allows again" do
@@ -360,7 +360,7 @@ RSpec.describe "Convoy App identities" do
       expect(response).to have_http_status(:ok)
       post code_api_v1_convoy_app_identities_path, params:, headers: app_as(token), as: :json
       expect(response).to have_http_status(:unprocessable_content)
-      expect(json.dig(:error, :message)).to eq("Too many codes asked for. Try again in an hour")
+      expect(json.dig(:error, :message)).to eq("Too many codes were asked for. Wait an hour, then ask for a new code")
       travel 61.minutes
       post code_api_v1_convoy_app_identities_path, params:, headers: app_as(token), as: :json
       expect(response).to have_http_status(:ok)

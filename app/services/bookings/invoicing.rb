@@ -42,12 +42,12 @@ module Bookings
     end
 
     def issue!(booking:, user:, today: Date.current)
-      raise ApplicationService::Error, "This booking is paid after the trip" unless booking.pay_before?
+      raise ApplicationService::Error, "This booking is paid after the trip, so there is no invoice to issue before it" unless booking.pay_before?
 
       Booking.transaction do
         booking = Booking.lock.includes(*INCLUDES).find(booking.id)
         trips = left_trips(booking)
-        raise ApplicationService::Error, "Every confirmed trip is already invoiced" if trips.empty?
+        raise ApplicationService::Error, "Every confirmed trip of this booking is already invoiced" if trips.empty?
 
         create_before!(booking, trips, user, today)
       end
@@ -64,8 +64,8 @@ module Bookings
     def draft!(booking:, user:, today: Date.current)
       open = booking.invoices.find { it.invoice? && it.draft? }
       return open if open
-      raise ApplicationService::Error, "Invoice Booking is for clients billed after the trip, per booking" unless booking.paid_by_client? && booking.payment_timing_now == "booking"
-      raise ApplicationService::Error, "Nothing to invoice yet: the trips are not done" unless can_draft?(booking, today:)
+      raise ApplicationService::Error, "Invoice Booking is for clients billed after the trip, per booking. Check the client's billing details" unless booking.paid_by_client? && booking.payment_timing_now == "booking"
+      raise ApplicationService::Error, "Nothing to invoice yet: the trips are not done. Invoice the booking after the last trip" unless can_draft?(booking, today:)
 
       site = booking.client_site&.own_billing? ? booking.client_site : nil
       ClientInvoices::Draft.call(client: booking.client, site:, booking:, user:)
@@ -78,7 +78,7 @@ module Bookings
       site = booking.client_site&.own_billing? ? booking.client_site : nil
       settings = FinanceSetting.current
       invoice = ClientInvoice.create!(company_id: booking.company_id, client: booking.client, client_site: site, booking:, created_by: user,
-                                      **ClientInvoices::Draft.bill_to(booking.client, site), po: booking.po_number.presence || booking.client.default_po,
+                                      **ClientInvoices::Draft.bill_to(booking.client, site), po: booking.po_number.presence,
                                       period_from: first, period_to: trips.map(&:date).max, terms_days: (due - today).to_i,
                                       gst_on: settings.gst_on, gst_rate: settings.gst_rate, gst_mode: settings.gst_mode,
                                       notes: "Pay before the trip: due #{Company.date_text(due)}.#{' More trips on this booking.' if extra}")

@@ -45,9 +45,9 @@ RSpec.describe "Sign-ups" do
       patch account_path(kelvin), params: { driver_account: { name: " ", phone: "+6590000000" } }, as: :json
       expect(json[:error]).to include(message: "Enter the driver's name")
       patch account_path(kelvin), params: { driver_account: { name: "Kelvin", phone: "9123" } }, as: :json
-      expect(json[:error]).to include(message: "Enter a valid mobile number")
+      expect(json[:error]).to include(message: "9123 is not a valid mobile number. Check it and enter it again with your region's code, like +65 9123 4567")
       patch account_path(kelvin), params: { driver_account: { name: "Kelvin", phone: faizal.phone } }, as: :json
-      expect(json[:error]).to include(message: "That number is already used for another Driver account")
+      expect(json[:error]).to include(message: "+65 9832 1180 is already used for another Driver account. Enter a different number")
 
       patch account_path(kelvin), params: { driver_account: { name: "Kelvin Ong Jr", phone: "+65 9377 5599", email: "", country: "MY" } }, as: :json
       expect(response).to have_http_status(:ok), json.inspect
@@ -80,7 +80,7 @@ RSpec.describe "Sign-ups" do
       expect(json[:data].find { it[:id] == own.id }).to include(account_suspended: true)
       post api_v1_vehicle_driver_schedules_path(bus), params: { vehicle_driver_schedule: { driver_id: own.id, starts_on: Date.current } }, as: :json
       expect(response).to have_http_status(:unprocessable_content)
-      expect(json.dig(:error, :details, :driver)).to eq([ "Driver is suspended by Convoy and cannot be given trips" ])
+      expect(json.dig(:error, :details, :driver)).to match([ a_string_ending_with("is suspended by Convoy and cannot be given trips. Pick another driver") ])
 
       sign_in_as(admin)
       post account_path(kelvin, :lift)
@@ -94,7 +94,7 @@ RSpec.describe "Sign-ups" do
         managed = create(:operator_driver, operator: bus.operator, phone: kelvin.phone, driver_account: kelvin)
         kelvin.update!(suspended_at: Time.current, suspended_reason: "Licence expired")
         expect(managed.reload.update(vehicle: bus)).to be(false)
-        expect(managed.errors.full_messages).to eq([ "#{managed.name} is suspended by Convoy and cannot be given trips" ])
+        expect(managed.errors.full_messages).to eq([ "Bus #{managed.name} is suspended by Convoy and cannot be given trips. Pick another driver" ])
         expect { OperatorDrivers::AssignPreview.call(driver: managed, vehicle: bus) }.to raise_error(ApplicationService::Error)
         expect(managed.reload.update(notes: "Off until the new licence")).to be(true)
       end

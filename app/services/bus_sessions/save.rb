@@ -16,13 +16,12 @@ module BusSessions
       raise Error, "Save and lock the Terms & Semesters first" unless SchoolSetup.locked?(school:, year: @year, section: :calendar)
 
       SchoolSetup.ensure_unlocked!(school:, year: @year, section: :sessions)
-      raise Error, "Add at least one session" if @sessions.empty?
+      raise Error.new("Add at least one session", field: :sessions) if @sessions.empty?
 
       BusSession.transaction do
         @year.bus_sessions.destroy_all
         @sessions.each.with_index(1) { |s, i| create(s, i) }
-        names = @year.bus_sessions.reload.map { it.name.downcase }
-        raise Error, "Session names must be different" if names.uniq.size != names.size
+        distinct!(@year.bus_sessions.reload.map(&:name))
 
         SchoolSetup.lock!(school:, year: @year, section: :sessions, user: @user)
       end
@@ -30,42 +29,50 @@ module BusSessions
 
     private
 
+    def distinct!(names)
+      keys = names.map(&:downcase)
+      i = keys.each_index.find { keys.index(keys[it]) < it } or return
+
+      raise Error.new("Two sessions are called #{names[i]}. Give each session its own name", field: "sessions[#{i}].name")
+    end
+
     def create(s, i)
       label = s[:name].presence || "Session #{i}"
-      days = days(s[:days], label)
+      at = "sessions[#{i - 1}]"
+      days = days(s[:days], label, at)
       session = @year.bus_sessions.create!(s.slice(:name, :direction, :service, :max_journey_minutes, :notes, *TIMES)
                                             .merge(position: i, cca: s[:cca] || false, days:))
-      check_times!(session, label)
+      check_times!(session, label, at)
       taken = []
       Array(s[:variants]).each.with_index(1) do |v, k|
-        vdays = days(v[:days], "#{label} Different Timing #{k}")
-        raise Error, "#{label} Different Timing #{k}: pick days the session runs" unless (vdays - days).empty?
-        raise Error, "#{label} Different Timing #{k}: a day is in two timings" if taken.intersect?(vdays)
+        vdays = days(v[:days], "#{label} Different Timing #{k}", "#{at}.variants[#{k - 1}]")
+        raise Error.new("#{label} Different Timing #{k}: pick only days the session runs", field: "#{at}.variants[#{k - 1}].days") unless (vdays - days).empty?
+        raise Error.new("#{label} Different Timing #{k}: a day is already in another timing. Untick it", field: "#{at}.variants[#{k - 1}].days") if taken.intersect?(vdays)
 
         taken.concat(vdays)
         variant = session.variants.create!(v.slice(*TIMES).merge(position: k, days: vdays))
-        check_times!(variant, "#{label} Different Timing #{k}", home: session.to_home?)
+        check_times!(variant, "#{label} Different Timing #{k}", "#{at}.variants[#{k - 1}]", home: session.to_home?)
       end
     rescue ActiveRecord::RecordInvalid => e
-      raise Error, "#{label}: #{e.record.errors.full_messages.to_sentence}"
+      raise Error.new("#{label}: #{ErrorFields.message(e.record)}", fields: ErrorFields.from(e.record, prefix: at))
     end
 
-    def days(list, label)
+    def days(list, label, path)
       days = Array(list).map(&:to_i).uniq.sort
-      raise Error, "#{label}: pick at least one day" if days.empty?
-      raise Error, "#{label}: pick operating days only" unless (days - @year.operating_days).empty?
+      raise Error.new("#{label}: pick at least one day", field: "#{path}.days") if days.empty?
+      raise Error.new("#{label}: pick operating days of the school only", field: "#{path}.days") unless (days - @year.operating_days).empty?
 
       days
     end
 
-    def check_times!(row, label, home: row.respond_to?(:to_home?) && row.to_home?)
-      raise Error, "#{label}: set the arrival window" unless row.arrive_from && row.arrive_to
-      raise Error, "#{label}: the arrival window must end after it starts" unless row.arrive_to > row.arrive_from
+    def check_times!(row, label, path, home: row.respond_to?(:to_home?) && row.to_home?)
+      raise Error.new("#{label}: set the start and end of the arrival window", field: "#{path}.#{row.arrive_from ? 'arrive_to' : 'arrive_from'}") unless row.arrive_from && row.arrive_to
+      raise Error.new("#{label}: the arrival window ends at #{Clock.hm(row.arrive_to)}, not after it starts at #{Clock.hm(row.arrive_from)}. Change one of the times", field: "#{path}.arrive_to") unless row.arrive_to > row.arrive_from
       return unless home
 
-      raise Error, "#{label}: set the dismissal and departure times" unless row.dismissal && row.depart
-      raise Error, "#{label}: departure must be at or after dismissal" if row.depart < row.dismissal
-      raise Error, "#{label}: buses must arrive before departure" if row.arrive_from > row.depart
+      raise Error.new("#{label}: set the dismissal and departure times", field: "#{path}.#{row.dismissal ? 'depart' : 'dismissal'}") unless row.dismissal && row.depart
+      raise Error.new("#{label}: departure #{Clock.hm(row.depart)} is before dismissal #{Clock.hm(row.dismissal)}. Pick a later departure", field: "#{path}.depart") if row.depart < row.dismissal
+      raise Error.new("#{label}: buses arrive from #{Clock.hm(row.arrive_from)}, after they leave at #{Clock.hm(row.depart)}. Make the arrival window earlier", field: "#{path}.arrive_from") if row.arrive_from > row.depart
     end
   end
 end

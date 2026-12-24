@@ -16,7 +16,7 @@ module Families
 
     def call
       rows = CSV.parse(@text, headers: true, header_converters: ->(h) { h.to_s.strip.downcase.tr(" ", "_") })
-      raise Error, "The file has no family_id, family_name or phone column" unless rows.headers.intersect?(%w[family_id family_name phone])
+      raise Error, "The file has no family_id, family_name or phone column. Add one of them as a column heading" unless rows.headers.intersect?(%w[family_id family_name phone])
 
       @out = { families_added: 0, families_renamed: 0, guardians_added: 0, guardians_updated: 0, riders_linked: 0, skipped: 0, families_deleted: 0, warnings: [] }
       @known = SchoolRider.where(school: @school).pluck(:rid).to_set

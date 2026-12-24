@@ -37,14 +37,15 @@ RSpec.describe "Trips page (run list)" do
   it "lists runs with chip counts and the filter menus" do
     get list_api_v1_occurrences_path, params: { from: "2026-11-02", to: "2026-11-03" }
     expect(json[:data].pluck(:title)).to eq([ "Done run", "Live run", "Later run", "Open run", "Tomorrow run" ])
-    expect(json[:meta][:counts]).to eq(all: 5, unassigned: 1, assigned: 2, live: 1, completed: 0, missed: 1, after: 0, cancelled: 0)
+    # V8-A2: the Live run's start passed but its driver has not pressed Start.
+    expect(json[:meta][:counts]).to eq(all: 5, unassigned: 1, assigned: 2, live: 0, not_started: 1, completed: 0, missed: 1, after: 0, cancelled: 0)
     expect(json[:meta][:kinds]).to eq(%w[ad_hoc])
     expect(json[:meta][:operators]).to eq([ { id: d[:op].id, name: "Hup Seng", kind: "managed" } ])
 
     open = json[:data].find { |r| r[:title] == "Open run" }
     expect(open).to include(status_group: "unassigned", plate: nil, required_vehicle_type: "13-seater", customer: "Google", route_text: "Changi to Marina")
     live = json[:data].find { |r| r[:title] == "Live run" }
-    expect(live).to include(status_group: "live", vehicle_seats: 45, operator: { id: d[:op].id, name: "Hup Seng", kind: "managed" })
+    expect(live).to include(status_group: "not_started", grid_status: "not_started", vehicle_seats: 45, operator: { id: d[:op].id, name: "Hup Seng", kind: "managed" })
   end
 
   it "filters by status, operator, search and sorts newest first" do

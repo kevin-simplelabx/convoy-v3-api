@@ -18,6 +18,7 @@ module PublicBookingForms
       raise Error.new("#{company} confirms the price when they reply", code: "estimate_hidden") unless @form.show_estimate
 
       pricer = self.class.pricer(@form)
+      @gst = Cancellations::Gst.current
       types = VehicleType.where(id: Settings.new(@form).vehicle_type_ids).index_by(&:id)
       rows = days.each_with_index.flat_map do |day, di|
         date = parse_date(day[:date])
@@ -36,7 +37,8 @@ module PublicBookingForms
       trip.vehicles = trip.vehicles.select { it.vehicle_type && it.count.between?(1, Page::LIMITS[:max_vehicles_a_type]) }
       result = Bookings::Estimate.call(client: nil, trip:, date:, pricer:)
       priced = trip.vehicles.any? && result.without_rate.zero? && result.amount.positive?
-      { day: day_index, trip: trip_index, priced:, amount: (format("%.2f", result.amount) if priced) }
+      { day: day_index, trip: trip_index, priced:, amount: (format("%.2f", result.amount) if priced),
+        amount_with_gst: (Bookings::Estimate.with_gst(result.amount, @gst) if priced), distance_note: (result.distance_note if priced) }
     end
 
     def summary(rows)
@@ -46,7 +48,8 @@ module PublicBookingForms
       note = if priced.any? then "#{'Not every trip has a price yet. ' unless every}This is an estimate. #{company} confirms the final price before the trip."
       else "#{company} confirms the price when they reply."
       end
-      { trips: rows, total: (format("%.2f", total) if priced.any?), all_priced: every, note: }
+      { trips: rows, total: (format("%.2f", total) if priced.any?), gst_on: @gst.added?,
+        total_with_gst: (Bookings::Estimate.with_gst(total, @gst) if priced.any?), all_priced: every, note: }
     end
 
     def company = @form.company.decorate.display_name

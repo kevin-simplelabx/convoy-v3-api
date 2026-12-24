@@ -16,16 +16,16 @@ module ConvoyApp
 
     # Returns { sent_to { kind, display }, expires_in }.
     def send_code(jwt:, ip: nil)
-      to = contact(jwt.app_account) or raise ApplicationService::Error, "Add a mobile or email first"
+      to = contact(jwt.app_account) or raise ApplicationService::Error.new("Add a mobile number or an email to your account first", code: "contact_needed")
       AppSignInCode.issue!(to.value, purpose: :confirm, account: jwt.app_account, ip:)
       { sent_to: { kind: to.kind, display: to.display }, expires_in: AppSignInCode::TTL.to_i }
     end
 
     def turn_on(jwt:, public_key:, password: nil, code: nil)
-      phone = jwt.app_phone or raise ApplicationService::Error, "Log in again on this phone first"
+      phone = jwt.app_phone or raise ApplicationService::Error.new("Log in again on this phone first, then turn on Face ID", code: "login_needed")
       confirm!(jwt, password:, code:) unless jwt.fresh?
       unless AppPhone.public_key(public_key)
-        raise ApplicationService::Error.new("This key cannot be used", details: { public_key: [ "is not an EC P-256 public key" ] })
+        raise ApplicationService::Error.new("This key cannot be used. Try turning on Face ID again", code: "invalid", field: :public_key, details: { public_key: [ "is not an EC P-256 public key" ] })
       end
 
       AppPhone.transaction do
@@ -43,9 +43,9 @@ module ConvoyApp
       if password.present?
         return if account.password_set? && account.valid_password?(password.to_s)
 
-        raise ApplicationService::Error.new("Wrong password", code: "wrong_password", details: { password: [ "is wrong" ] })
+        raise ApplicationService::Error.new("Wrong password. Check it and try again", code: "wrong_password", field: :password, details: { password: [ "is wrong" ] })
       end
-      raise ApplicationService::Error.new("Confirm it is you first", code: "confirm_needed") if code.blank?
+      raise ApplicationService::Error.new("Confirm it is you first with your password or a code", code: "confirm_needed", field: :code) if code.blank?
 
       AppSignInCode.check!(contact(account)&.value.to_s, code, purpose: :confirm, account:)
     end

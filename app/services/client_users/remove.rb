@@ -11,13 +11,13 @@ module ClientUsers
     def call
       ClientUser.transaction do
         @user.client.lock!
-        raise Error, "You cannot remove #{@user.name}" if @actor.is_a?(ClientUser) && !@actor.manages?(@user, :remove)
+        raise Error, "You cannot remove #{@user.name}. Ask a Super Admin of your organisation" if @actor.is_a?(ClientUser) && !@actor.manages?(@user, :remove)
 
         @user.discard!
         PortalJwt.where(client_user: @user).update_all(client_user_id: nil) # rubocop:disable Rails/SkipsModelValidations
         ClientUser.where(manager_id: @user.id).update_all(manager_id: nil) # rubocop:disable Rails/SkipsModelValidations
         ClientTeam.where(manager_id: @user.id).update_all(manager_id: nil) # rubocop:disable Rails/SkipsModelValidations
-        raise Error, "Keep at least one Super Admin for #{@user.client.name}" if @user.super? && !@user.client.users.kept.super.exists?
+        raise Error, "#{@user.name} is the only Super Admin of #{@user.client.name}. Make someone else Super Admin first" if @user.super? && !@user.client.users.kept.super.exists?
       end
       @user
     end

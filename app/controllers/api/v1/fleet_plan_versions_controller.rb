@@ -25,7 +25,7 @@ module Api
       def create
         authorize FleetPlanVersion
         name = params[:name].to_s.strip
-        raise ApplicationService::Error.new("Give the version a name", code: "name_required") if name.empty?
+        raise ApplicationService::Error.new("Give the version a name", code: "name_required", field: :name) if name.empty?
 
         version = FleetPlanVersion.transaction { FleetPlan::SaveVersion.call(name:, date: plan_date, user: current_user) }
         render_data version, FleetPlanVersionBlueprint, status: :created
@@ -39,11 +39,11 @@ module Api
 
       def plan_date
         day = params[:date].present? ? Date.iso8601(params[:date].to_s) : Date.current
-        raise ApplicationService::Error, "Pick a date from a year back to two years ahead" unless day.between?(Date.current - 1.year, Date.current + 2.years)
+        raise ApplicationService::Error.new("Pick a date from a year back to two years ahead", field: :date) unless day.between?(Date.current - 1.year, Date.current + 2.years)
 
         day
       rescue Date::Error
-        raise ApplicationService::Error, "Pick a valid date (YYYY-MM-DD)"
+        raise ApplicationService::Error.new("Pick a valid date (YYYY-MM-DD)", field: :date)
       end
     end
   end

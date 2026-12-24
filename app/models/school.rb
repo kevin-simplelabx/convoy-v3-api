@@ -38,7 +38,8 @@ class School < ApplicationRecord
 
   belongs_to :client, optional: true
   belongs_to :calendar, optional: true
-  has_many :plans, class_name: "SchoolPlan", dependent: :destroy
+  has_many :plans, -> { kept }, class_name: "SchoolPlan", inverse_of: :school # deleted (discarded) plans are left out (V8-F1)
+  has_many :all_plans, class_name: "SchoolPlan", dependent: :destroy
   has_many :user_schools, dependent: :delete_all
   has_many :route_labels, class_name: "SchoolRouteLabel", dependent: :delete_all
   has_many :rider_datasets, -> { order(:effective_from, :id) }, dependent: :destroy, inverse_of: :school
@@ -75,8 +76,8 @@ class School < ApplicationRecord
   has_many :rider_absences, class_name: "SchoolRiderAbsence", dependent: :delete_all
 
   validates :name, presence: true, uniqueness: { scope: :company_id }
-  validates :postal, format: { with: /\A\d{6}\z/, message: "must be 6 digits" }, allow_nil: true
-  validates :client_id, uniqueness: true, allow_nil: true
+  validates :postal, format: { with: /\A\d{6}\z/, message: "The postal code must be 6 digits. Correct it" }, allow_nil: true
+  validates :client_id, uniqueness: { message: "This client is already linked to another school. Pick another client" }, allow_nil: true
 
   # Parents find every school Convoy runs buses for in the school search (C6): a new or renamed school joins the directory.
   after_commit :list_in_directory, on: %i[create update], if: -> { saved_change_to_name? }

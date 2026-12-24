@@ -38,25 +38,25 @@ RSpec.describe "School Bus Bay" do
   end
 
   it "takes up to 3 photos, shrunk to 1200 px wide, images only, and removes one" do
-    BusBayPhotoUploader.enable_processing = true
+    AttachmentUploader.enable_processing = true
     add_photo
     expect(response).to have_http_status(:created), json.inspect
     photo = json[:data][:photos].sole
     expect(photo[:url]).to start_with("/api/v1/downloads/")
     expect(photo[:thumb_url]).to be_present
-    stored = within_tenant(company) { SchoolBusBayPhoto.sole }
-    expect(MiniMagick::Image.open(stored.photo.path).dimensions).to eq([ 1200, 675 ])
+    stored = within_tenant(company) { Attachment.sole }
+    expect(MiniMagick::Image.open(stored.file.path).dimensions).to eq([ 1200, 675 ])
     expect(json[:data]).to include(set: true, updated_by: "Lim Planner")
 
     add_photo(Rack::Test::UploadedFile.new(Rails.root.join("spec/fixtures/files/bay-tall.jpg"), "image/jpeg"))
-    tall = within_tenant(company) { SchoolBusBayPhoto.order(:id).last }
-    expect(MiniMagick::Image.open(tall.photo.path).dimensions).to eq([ 1200, 2134 ])
+    tall = within_tenant(company) { Attachment.order(:id).last }
+    expect(MiniMagick::Image.open(tall.file.path).dimensions).to eq([ 1200, 2134 ])
 
     add_photo
     expect(json[:data]).to include(can_add_photo: false)
     add_photo
     expect(response).to have_http_status(:unprocessable_content)
-    expect(json[:error][:message]).to eq("Up to 3 photos")
+    expect(json[:error][:message]).to eq("The bus bay already has 3 photos, the most allowed. Remove one first")
 
     delete api_v1_school_bus_bay_photo_path(school, stored.id)
     expect(response).to have_http_status(:ok)
@@ -65,7 +65,7 @@ RSpec.describe "School Bus Bay" do
     add_photo(Rack::Test::UploadedFile.new(Rails.root.join("spec/fixtures/files/sample.pdf"), "application/pdf"))
     expect(response).to have_http_status(:unprocessable_content)
   ensure
-    BusBayPhotoUploader.enable_processing = false
+    AttachmentUploader.enable_processing = false
   end
 
   it "needs Stops & Route Plans to change; others and Convoy Admin only read" do

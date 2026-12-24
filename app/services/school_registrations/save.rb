@@ -31,17 +31,17 @@ module SchoolRegistrations
     private
 
     def check!(reg)
-      error = if [ reg.renew_from, reg.renew_to, reg.general_from, reg.general_to, reg.service_starts_on ].any?(&:nil?) then "Enter every date in Schedule"
-      elsif reg.renew_to < reg.renew_from then "The early window must end after it starts"
-      elsif reg.general_from <= reg.renew_to then "The general window must open after the early window closes"
-      elsif reg.general_to < reg.general_from then "The general window must end after it opens"
-      elsif reg.sessions.empty? then "Pick at least one session"
-      elsif !reg.confirm_hours.to_i.positive? then "Enter the hours parents have to confirm"
-      elsif !reg.ack_days.to_i.positive? || !reg.plan_weeks.to_i.positive? then "Enter the mid-year reply times"
-      elsif reg.auto_near && !reg.near_km.to_d.positive? then "Enter the distance for new applicants"
-      elsif reg.run_mode == "daily" && reg.run_at.nil? then "Enter the time to run auto-accept"
+      field, error = if (blank = %i[renew_from renew_to general_from general_to service_starts_on].find { reg[it].nil? }) then [ blank, "Enter every date in Schedule" ]
+      elsif reg.renew_to < reg.renew_from then [ :renew_to, "The early window must end after it starts" ]
+      elsif reg.general_from <= reg.renew_to then [ :general_from, "The general window must open after the early window closes" ]
+      elsif reg.general_to < reg.general_from then [ :general_to, "The general window must end after it opens" ]
+      elsif reg.sessions.empty? then [ :sessions, "Pick at least one session" ]
+      elsif !reg.confirm_hours.to_i.positive? then [ :confirm_hours, "Enter the hours parents have to confirm" ]
+      elsif !reg.ack_days.to_i.positive? || !reg.plan_weeks.to_i.positive? then [ reg.ack_days.to_i.positive? ? :plan_weeks : :ack_days, "Enter the mid-year reply times" ]
+      elsif reg.auto_near && !reg.near_km.to_d.positive? then [ :near_km, "Enter the distance for new applicants, in km" ]
+      elsif reg.run_mode == "daily" && reg.run_at.nil? then [ :run_at, "Enter the time to run auto-accept" ]
       end
-      raise Error, error if error
+      raise Error.new(error, field:) if error
     end
 
     def ready!

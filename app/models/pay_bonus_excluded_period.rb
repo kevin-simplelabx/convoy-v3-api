@@ -24,5 +24,5 @@ class PayBonusExcludedPeriod < ApplicationRecord
   belongs_to :bonus, class_name: "PayBonus", foreign_key: :pay_bonus_id, inverse_of: :excluded_periods
 
   validates :starts_on, :ends_on, presence: true
-  validate { errors.add(:ends_on, "is before the start date") if starts_on && ends_on && ends_on < starts_on }
+  validate { errors.add(:ends_on, "This excluded period ends on #{ends_on}, before it starts on #{starts_on}. Pick a later end date") if starts_on && ends_on && ends_on < starts_on }
 end

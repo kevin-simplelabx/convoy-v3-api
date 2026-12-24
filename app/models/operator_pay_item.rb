@@ -33,7 +33,7 @@ class OperatorPayItem < ApplicationRecord
   belongs_to :operator
   belongs_to :created_by, class_name: "User", optional: true
 
-  validates :description, presence: { message: "Describe the item" }
-  validates :item_on, presence: { message: "Pick the date" }
-  validates :amount, numericality: { other_than: 0, message: "Enter the amount" }
+  validates :description, presence: { message: "Describe the item, for example \"Fuel top-up\"" }
+  validates :item_on, presence: { message: "Pick the date of the item" }
+  validates :amount, numericality: { other_than: 0, message: "Enter the amount, above or below S$0" }
 end

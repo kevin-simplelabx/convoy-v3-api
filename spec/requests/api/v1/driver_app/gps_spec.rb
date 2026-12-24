@@ -66,9 +66,9 @@ RSpec.describe "Driver app GPS" do
 
     token = driver_token("91234567")
     send_points(token, { at: "soon", lat: 1.3, lng: 103.8 })
-    expect(json.dig(:error, :message)).to eq("Each point needs at (ISO 8601), lat and lng")
+    expect(json.dig(:error, :message)).to eq("A location the app sent is not complete. Update the app and try again")
     send_points(token, *Array.new(501) { point(Time.current, 1.3, 103.8) })
-    expect(json.dig(:error, :message)).to eq("Send 500 points at most")
+    expect(json.dig(:error, :message)).to eq("The app sent 501 points at once, more than the 500 allowed. Update the app and try again")
   end
 
   it "confirms the arrival when slow inside the circle or inside for 15 s, not when driving past" do
@@ -105,7 +105,7 @@ RSpec.describe "Driver app GPS" do
     expect(json.dig(:data, :arrived_at)).to be_present
 
     post geofence_api_v1_driver_app_run_path(occ.id), params: { position: 0, event: "wave" }, headers: as(token), as: :json
-    expect(json.dig(:error, :message)).to eq("event must be enter or exit")
+    expect(json.dig(:error, :message)).to eq("The app sent an unknown geofence event. Update the app and try again")
   end
 
   it "gives the GPS profile and the reason lists" do

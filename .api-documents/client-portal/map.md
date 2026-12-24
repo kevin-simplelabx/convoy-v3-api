@@ -23,11 +23,11 @@ may run for other clients the rest of the day). Poll every 20–30 s while the p
   bookings), `shuttles` Shuttles. Without `activity`: the one with buses on the road, else the next to start, else the first.
 - `count` / `on_road` of an activity are counted from the same runs the list shows (`state` of each run), so a pill and its
   list always agree. **School Bus runs have no On the way**: they are `scheduled` until the bus starts, `started` while
-  on the road, `ended` once arrived. Bookings and Shuttles also use `on_the_way` (the driver started, or 30 minutes before
-  the start when there is no Driver app).
+  on the road, `ended` once arrived. Bookings and Shuttles also use `on_the_way` (the driver started; V8-A2: never the clock).
 - **Trip States** counters filter the list: Started, On the way, Scheduled, Ended, Missed (`state` of each run; `missed` = a Bookings / Shuttles run nobody started within 2 hours of its start, V7-A1).
-- A run with no Driver app events (no `arrived_at` / `departed_at` on its stops) goes `started` at its start and `ended`
-  at its planned end by the clock.
+- V8-A2: the state follows the driver only. A run the driver has not started stays `scheduled` past its start time (then
+  `missed` 2 hours after it when it has a bus); a run on the road stays `on_the_way` / `started` past its planned end until
+  the bus leaves its last point (V8-D4) or the driver or the office ends it.
 
 A run (Bookings, Shuttles):
 
@@ -51,7 +51,7 @@ A School Bus run: the [School Live Ops row](../convoy-os/school-bus-live.md) (`o
 "School bus, afternoon" / "School bus, CCA"), `title`, `school`, `bus { plate }` (`null` without a bus), `state`, `state_label`.
 
 Row text: time range, state badge, title, "site | kind | booking number | plate | N students", then "Next: <stop>,
-<eta_at>" / "Heading to <stop>, due <planned_at>" / "On the map from <starts_at − 30 min>" / "Ended <ends_at>" / "No bus
+<eta_at>" / "Heading to <stop>, due <planned_at>" / "On the map once the driver starts" / "Ended <ends_at>" / "No bus
 assigned yet. Ask <company>" (`bus: null`). `booking` → **Open Booking <number>** (`GET /portal/bookings/:id`).
 
 ## 2. `GET /portal/map/runs/:id` — the trip card

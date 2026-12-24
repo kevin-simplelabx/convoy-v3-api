@@ -49,10 +49,10 @@ class VehicleInsurancePolicy < ApplicationRecord
   DUE_SOON_DAYS = 30
 
   belongs_to :vehicle
-  has_many :documents, class_name: "VehicleInsuranceDocument", dependent: :destroy, inverse_of: :policy
+  has_many :documents, -> { with_attached_file }, class_name: "VehicleInsuranceDocument", dependent: :destroy, inverse_of: :policy
 
   validates :excess, :excess_third_party, :premium, :gst, :total, numericality: { greater_than_or_equal_to: 0 }, allow_nil: true
-  validates :ends_on, comparison: { greater_than_or_equal_to: :starts_on }, if: -> { starts_on && ends_on }
+  validates :ends_on, comparison: { greater_than_or_equal_to: :starts_on, message: "The end date is before the start date. Pick a later end date" }, if: -> { starts_on && ends_on }
 
   scope :current, -> { where(current: true) }
   scope :past, -> { where(current: false).order(ends_on: :desc, renewed_at: :desc) }

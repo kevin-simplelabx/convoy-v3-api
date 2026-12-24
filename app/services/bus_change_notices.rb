@@ -49,7 +49,7 @@ module BusChangeNotices
 
     value.present? ? Time.zone.iso8601(value) : nil
   rescue ArgumentError
-    raise ApplicationService::Error, "Pick a valid time to send"
+    raise ApplicationService::Error.new("The time to send cannot be read. Pick a date and an hour", field: :send_at)
   end
 
   # Why `at` cannot be used for a first run at `first` (nil = no run to check against); nil when it can.
@@ -64,7 +64,7 @@ module BusChangeNotices
 
   def check_send_at!(at, now:, first: nil)
     error = send_at_error(at, now:, first:)
-    raise ApplicationService::Error, error if error
+    raise ApplicationService::Error.new(error, field: :send_at) if error
   end
 
   def hours_until(at, now = Time.current) = (at - now) / 1.hour

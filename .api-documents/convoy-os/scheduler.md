@@ -71,7 +71,7 @@ the unassigned runs (bottom or right tray), the workshop visits (purple blocks) 
                        "vehicle_id": 14, "plate": "PC8841T", "original_vehicle_id": null, "original_plate": null,
                        "driver": { "kind": "own", "id": 10, "name": "Siti Nurhaliza", "phone": "+6590034455", "photo": "/api/v1/downloads/<token>" },
                        "operator_id": null, "pax": 0, "price": "76.19", "trip_value": "1.0", "operator_cost": null,
-                       "status": "scheduled", "grid_status": "ok", "cancelled_at": null, "missed_at": null, "assigned_after_start": false, "ended_at": null, "issue_reason": null, "issue_raised_at": null,
+                       "status": "scheduled", "grid_status": "ok", "cancelled_at": null, "missed_at": null, "assigned_after_start": false, "started_at": null, "ended_at": null, "issue_reason": null, "issue_raised_at": null,
                        "recurring": true, "color": "#3267D6", "group_key": "g1", "pair_trip_id": null, "is_return": false,
                        "replacement_id": null, "trip_assignment_id": null, "overridden_fields": [], "lock_version": 0,
                        "time_off": null } ],
@@ -93,7 +93,7 @@ the unassigned runs (bottom or right tray), the workshop visits (purple blocks) 
 How to draw it:
 
 - **Block position**: `vehicle_id` (row / lane), `date`, `start_time` / `end_time` (`ends_next_day` when it crosses midnight).
-- **Colour / pattern**: `grid_status` — `ok`, `live` (running now), `done`, `missed` (red, "Missed": § 5.1 Missed), `after` (grey stripes, "Assigned After Start": § 5.1), `unassigned`, `cancel`, `cancel_unassigned`,
+- **Colour / pattern**: `grid_status` — `ok`, `live` (On the Road: the driver pressed Start), `not_started` (orange, "Not Started": § 5.1), `done`, `missed` (red, "Missed": § 5.1 Missed), `after` (grey stripes, "Assigned After Start": § 5.1), `unassigned`, `cancel`, `cancel_unassigned`,
   `replacement` (moved to another bus by a replacement: Vehicle Down, Crew Swap, Handover; also a School Bus route run on a
   replacement bus). A driver-only replacement (Driver Unavailable) stays `ok`; use `replacement_id` and `driver` to show it.
 - **Ghost of a replaced run**: when `original_vehicle_id` is set, also draw a ghost block on that vehicle's row. Exception: the
@@ -109,10 +109,14 @@ How to draw it:
 - **Filter chips**: `meta.facets` gives the count for every chip (over the whole fleet). Hide size chips with 0.
 - **Unassigned tray arrows**: `meta.unassigned_before` / `unassigned_after` are the nearest dates with unassigned runs (or null).
 - **Time changed for one date** (V5-A2): `time_change` is set while the run is off its usual time (This Date Only,
-  `shift_minutes` ≠ 0), else `null`: `{ from, to, minutes, note, by, at, files_count }` (`from` = usual start, `to` = start now,
+  `shift_minutes` ≠ 0), else `null`: `{ from, to, minutes, note, by, at, files_count }` (`from` = usual start = the run's
+  `usual_start_time`, `to` = start now,
   `by` / `at` = the latest change; `by` / `at` are `null` on a shift made before 19/12/2026). Draw the amber **update** icon on every card
   variant; tooltip "Time changed for <date> only: `from` to `to`. Why: `note`" (no note: ". No reason given yet"; files:
   " (N file(s) attached)"). The files themselves are only in the drawer (§ 5.2).
+- **Usual start** (V8-R6): every run has `usual_start_time` ("HH:MM"): the trip / timetable / route time with its Every Run
+  From changes, before a calendar Changed Times / Early Dismissal / Late Arrival and This Date Only. Equal to `start_time`
+  on most runs; show "usual `usual_start_time`" (crossed out) when they differ.
 - **Driver Time Off** (V5-B1, § 19): draw each `time_offs[].blocks[]` as a striped amber card on `vehicle_id`, `date`,
   `start_time`–`end_time` (`24:00` = to midnight), orange ring when the block's `to_decide` > 0. Not draggable; click opens the
   Driver Time Off dialog. A run with `time_off` set (`{ id, driver_name, kind, label, from, to }`, only while not kept) adds the
@@ -380,26 +384,38 @@ Drawer response = the run row plus:
   `arrived_at` / `left_at` / `skipped_at`: what the driver recorded at a separate standby (Driver app). Never shown to clients.
 - `time_change` (V5-A2): as on the grid (section 1) plus `files` (signed links, 1 hour). `null` at the usual time. § 5.2 "Why the Time Changed".
 - `changes`: Changes to This Trip / history of this run.
+- `started_at` (every run row) is when the driver pressed Start in the app (null until then; an office Completed mark never sets it).
+  Trip started / completed / completed by = `started_at`, `ended_at`, `ended_by` (or `office_done.by`).
 - `ended_at` (every run row) is when the run ended: the driver pressed End in the app, or someone used Force End Trip.
-  `completed_via` (drawer) says how a completed run got there: `driver` (ended in the app), `force_end` (Force End Trip, by the driver or the office), `office` (Completed switch, V7-A3), `auto` (past its end, never ended); null while not completed.
+  `completed_via` (drawer) says how a completed run got there: `driver` (ended in the app), `force_end` (Force End Trip, by the driver or the office), `office` (Completed switch, V7-A3), `auto` (only on runs from before V8-A2: completed by the clock); null while not completed.
   `ended_by` (drawer) is the person who forced it (null when the driver ended it). Show "Ended by <ended_by> at HH:MM".
+- **The status follows the driver** (V8-A2): a run is `done` only when the driver ends it in the app or the office marks it
+  (Completed switch, Force End Trip); it is `live` (On the Road) only once the driver pressed Start, and stays `live` past its
+  planned end until someone ends it. The clock never completes a run: a run with **no bus** stays `unassigned` in the past (Trip
+  History: Not Run). Same for School Bus routes.
+- **Not Started** (V8-A2): `grid_status: "not_started"` (`status` stays `scheduled`): the run has a bus, its start time has come
+  and the driver has not pressed Start. Drawer text (prototype): "Not started: it was due at HH:MM, but the driver has not pressed
+  Start in the app. Call <driver> on <phone>. If it did run, mark it as completed." (`start_time`, `driver`). The Completed switch
+  is shown (`can_office_done`). 2 hours after the start it becomes Missed.
 - **Missed** (V7-A1): `status: "missed"`, `grid_status: "missed"`, `missed_at` (every run row; start + 120 min). The driver had not
-  started the run 2 hours after its current start time, so it can no longer be started in the app. Scheduler trips with a bus only
-  (Dry Runs included); School Bus routes and runs with no bus are still completed at their planned end. Until the 2 hours are up an
-  unstarted run stays `scheduled` / `live`, also past its planned end. `grid_status` turns `missed` at the minute; `status` and
-  `missed_at` follow within 5 minutes (job), so draw from `grid_status`. A missed run is billed to the client and paid to the operator
+  started the run 2 hours after its current start time, so it can no longer be started in the app. Every run with a bus (Scheduler
+  trips, Dry Runs and, since V8-A2, School Bus routes). Until the 2 hours are up an unstarted run is `not_started`, also past its
+  planned end. `grid_status` turns `missed` at the minute; `status` and `missed_at` follow within 5 minutes (job), so draw from
+  `grid_status`. A missed run is billed to the client and paid to the operator
   like any past run; the driver is not paid for it. Force End Trip answers `422` "This run was missed: the driver did not start it";
-  Raise an Issue `422` "An issue can be raised on a completed run only". Cancel works. Restore gives `scheduled` or `missed` by the clock.
+  Raise an Issue `422` "An issue can be raised on a completed run only". Cancel works. Restore gives `missed` when its 2 hours are
+  over, `completed` when the driver had ended it, else `scheduled`.
 - **Assigned After Start** (V7-A2): the run got its bus after its start time, or the trip was entered after it. Every run row has
   `assigned_after_start` (true / false; it stays true once the run is started or completed). Until then `grid_status` is `after`,
   which wins over `missed` and `done`; `status` stays `scheduled` (first 2 hours) or `missed`, so draw from `grid_status`. A started
   run shows `live` / `done`. A bus moved to another bus never counts; School Bus routes never do. Not paid to the driver while it
-  is not completed; billed like any past run. A run with no bus that had already ended goes back from `completed` to `scheduled` /
-  `missed` when it gets a bus.
+  is not completed; billed like any past run. A run with no bus completed by the clock before V8-A2 goes back from `completed` to
+  `scheduled` / `missed` when it gets a bus.
 - **Completed switch** (V7-A3, drawer): show it when `can_office_done` is true or `office_done` is set; enabled only while
   `can_office_done` (false = not this user's to change: no `vehicles` permission, or Convoy Admin). On = `office_done`
   `{ "by": "Marcus Lim", "at": "…" }` (null = off). Turned on, the run is `status: "completed"`, `grid_status: "done"`,
-  `completed_via: "office"` and counts for reports and driver pay. Turned off, it goes back to Missed / Assigned After Start.
+  `completed_via: "office"` and counts for reports and driver pay. Shown on Missed, Not Started (V8-A2) and Assigned After Start
+  runs. Turned off, it goes back to Missed / Not Started / Assigned After Start.
   `ended_at` then holds when it was marked, not when the run finished.
 
 ### 5.2 Drawer actions
@@ -407,9 +423,9 @@ Drawer response = the run row plus:
 | Action | Call | Notes |
 | --- | --- | --- |
 | Cancel | `PATCH /occurrences/:id/cancel` `{ lock_version, by_client }` | `by_client: true` = cancelled at the client's request (Trip History: Cancelled by Client): `cancelled_at` keeps the date **and time**, and Client Invoices charges the client's cancellation policy measured from it (V3 F1). Default by us: no fee (E9) |
-| Restore | `PATCH /occurrences/:id/restore` `{ lock_version }` | |
-| More › Force End Trip | `PATCH /occurrences/:id/end` `{ lock_version }` | Show it on a run on the road (`grid_status: "live"`). The run ends now: `status: "completed"`, `grid_status: "done"`, `ended_at`, `ended_by`; the planned `ends_at` / `end_time` stay. No undo. `422`: "This run has not started", "This run has already ended", "This run has no bus", "This run is cancelled", "This run was assigned after its start: mark it Completed instead" |
-| Completed switch (Missed / Assigned After Start) | `PATCH /occurrences/:id/office_done` `{ done: true \| false, lock_version }` | V7-A3. Toast "Trip marked as completed" / "Trip is no longer marked completed". `422`: "Only a Missed or Assigned After Start run can be marked Completed", "This run is already marked Completed", "This run is not marked Completed by the office", "Driver pay for <Month YYYY> is confirmed. Reopen it in HR, Earnings first" (on and off); `403` without `vehicles`; `409` stale `lock_version`. Cancel also removes the mark |
+| Restore | `PATCH /occurrences/:id/restore` `{ lock_version }` | V8-A3. The run comes back on the bus and at the time it has **now** (it may have been moved or re-timed while cancelled), also after its start (status then follows the driver: Not Started / Missed…). Its driver gets "Trip back on" (`trip.restored`, today / tomorrow before the start). A run **we** cancelled on a booking sends the booker E9 Confirmed. When `booking_trip_cancelled` is true (the client cancelled the booking trip), ask first: the run comes back but the booking stays cancelled and no email goes out |
+| More › Force End Trip | `PATCH /occurrences/:id/end` `{ lock_version }` | Show it on a run on the road (`grid_status: "live"`, also past its planned end). The run ends now: `status: "completed"`, `grid_status: "done"`, `ended_at`, `ended_by`; the planned `ends_at` / `end_time` stay. No undo. `422`: "This run has not started", "This run has already ended", "This run has no bus", "This run is cancelled", "This run was assigned after its start: mark it Completed instead", "The driver has not pressed Start on this run. Mark it Completed if it did run" (Not Started, V8-A2) |
+| Completed switch (Missed / Not Started / Assigned After Start) | `PATCH /occurrences/:id/office_done` `{ done: true \| false, lock_version }` | V7-A3, V8-A2. Toast "Trip marked as completed" / "Trip is no longer marked completed". `422`: "Only a Missed, Not Started or Assigned After Start run can be marked Completed", "This run is already marked Completed", "This run is not marked Completed by the office", "Driver pay for <Month YYYY> is confirmed. Reopen it in HR, Earnings first" (on and off); `403` without `vehicles`; `409` stale `lock_version`. Cancel also removes the mark |
 | Raise an Issue | `POST /occurrences/:id/issue` `{ reason }` | Only on a run that is done ("An issue can be raised on a completed run only"); holds the driver's pay. `422` "Driver pay for <Month YYYY> is confirmed. Reopen it in HR, Earnings first" once that month is confirmed; `422` "Say what the issue is" with no reason |
 | Clear Issue | `DELETE /occurrences/:id/issue` | |
 | Change the pick-up time: This Date Only | `PATCH /occurrences/:id/time` `{ scope: "today", start_time: "08:20", note, lock_version }` | Recurring trips, **shuttle runs and School Bus route runs** (a one-off trip shows Save, below). This run moves (`shift_minutes`, "Moved +20 min"); every stop moves by the same amount (`route_stops`, `route.stops`, the Driver app). The shuttle timetable / route plan times stay. The value `"today"` is kept: it means This Date Only. Changes on the same date add up and keep one `time_change` (V5-A2, below); optional `note` (≤ 500) saves the Why with the change, so the driver's notification carries it |
@@ -448,7 +464,12 @@ for every This Date Only change (any date in the horizon) with "Why: <note>" whe
 with the `time` call to have it in the push); a back-to-usual change rings the old "Trip changed" (today / tomorrow only).
 All three answer the drawer data (§ 5.1).
 
-**When a time change is refused** (`422`, all three scopes): "This run is cancelled" (Restore it first), "This run has
+**A cancelled run** (V8-A3) can be re-timed (This Date Only, Back to the usual time, Every Run From) and moved to another
+bus (drag-and-drop / `move`) while it stays cancelled. Nobody is told while it is cancelled: no driver line, no Bus Change
+Notice, no E9 / E11. Restore keeps what it has then. The drawer's `booking_trip_cancelled` (true / false) says the client
+cancelled its booking trip.
+
+**When a time change is refused** (`422`, all three scopes): "This run has
 started" (its start time has passed, or the driver pressed Start), "This run is part of a handover. Remove the handover
 first" (either part of a Handover During the Trip). Also "Pick a different time" and "This run does not run that day (…)".
 
@@ -773,26 +794,55 @@ does the spreading.
 - The same budget pre-fills Agreed Pay (`data.budget`, section 8) and the drop dialog's cost (`move_preview.cost`,
   `source: trip`).
 
-**Ad Hoc / Charter: Set times at each stop (V4-B4).** Send `scheduled_time` ("HH:MM") on the outbound stops
-(`direction: 1`). With stop times, the pick-up's time **is** `start_time`; the drop-off's time, when it has one, **is** `end_time` (what you
-send for those is replaced). Without a drop-off time `end_time` is kept as sent (it must differ from the start). Stops in between may be left empty. No stop times = nothing changes. `422` (plain words):
-"Enter the time at the pick-up point, or clear the stop times",
-"The time at MBC (08:10) is before the time at Alexandra (08:30). Stop times must not go back", "Stop times must be within
-24 hours of the pick-up". Past midnight: a time 12 hours or more before the one above is the next day (23:40 → 00:20 ends
-00:20, `ends_next_day: true`). The return of a two-way trip has no stop times (the form shows none). Runs list each stop's own
-time (`route_stops[].time`).
+**Ad Hoc / Charter: Set times at each stop and the end time (V4-B4, V8-C2).** Ad Hoc / Charter only (Disposal ends by its
+hours, a shuttle by its timetable, a School Run by its stops; for those `stop_times_set` is `false` and `end_source` `null`).
 
-**School Run**: `session` (`am` / `pm`), `paid_months_mode` (`all`, `some`, `part`), `unpaid_months` (int[] 1–12),
+| Field | Type | Description |
+| --- | --- | --- |
+| `stop_times_set` | boolean | Set times at each stop is on. `false` clears every stop time. Not sent (an older form) and a stop has a time → turned on |
+| `end_source` | string \| null | Where `end_time` came from: `set` (the drop-off time the user set; written by the server), `road` (road time + 10 min boarding + 5 min per stop in between, worked out by the form), `guess` (rough guess: 45 min + 15 per stop in between, a stop not on the map). `null` = not known (older trips) |
+
+- **Stop 1's time is Start** (one value): a stop 1 with no time takes `start_time`; a changed `start_time` (stop 1 unchanged)
+  moves stop 1; otherwise stop 1's time is the start. The old "Enter the time at the pick-up point" error is gone.
+- **A drop-off time set is the end** and wins over the `end_time` sent: `end_time` = that time, `end_source: set`. The drawer,
+  Live Ops, the Driver app and the Portal / App read the run's end, which follows it. Clearing the drop-off time drops a
+  left-over `set` (send `road` / `guess` with the new `end_time`); sending `end_source: set` with no drop-off time is `422`
+  `end_source` / `drop_off_time_needed`.
+- Stops in between may be left without a time. Past midnight: a time 12 hours or more before the one before is the next day
+  (23:30 → 00:15 ends 00:15, `ends_next_day: true`).
+- **Order** (B7 shape, one row per stop): each time must be **after** the time before it (the same time is refused too):
+  `422` field `stops_attributes[1].scheduled_time`, code `stop_time_order`, "Stop 2 is at 07:50, not after stop 1 at 08:00.
+  Change one of the times" (stop numbers count every stop on the route, the earlier one is the last stop with a time).
+  "The stop times run over 24 hours from the pick-up. Check the times" (field `stops`).
+- The return of a two-way trip has its own `return_trip.stop_times_set` / `end_source`. Runs list each stop's own time
+  (`route_stops[].time`). A booking approved into a trip starts with `end_source: guess` (an hour after the start).
+
+**Stop places and notes (V8-R3, V8-C1).** Every stop (and the standby area, 7.10) keeps:
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `name` | string | What people call the stop. Renaming never moves the pin |
+| `lat`, `lng` | decimal | The exact spot where the bus stops (Adjust Pin). Both or neither (`422` on `lat`) |
+| `place` | object \| null | The place picked from the search: `{ name, lat, lng, address }`; Reset Pin puts `lat` / `lng` back to `place.lat` / `place.lng`. `null` / `{}` = none (the name was emptied, or a name that is not on the map). Half a place is `422` on `place` |
+| `address` | string | The line under the name |
+| `address_by_hand` | boolean | The address was typed: moving the pin does not refill it (only Fill Address from Pin does) |
+| `driver_note`, `rider_note`, `notes_split` | | One note for the driver and riders (`notes_split: false`: the server saves `driver_note` in both; send the one note as `driver_note`), or two (`notes_split: true`). Going back to one note keeps `driver_note` (`rider_note` when the driver's is empty): ask first, as the form does. Not sent: a new stop whose notes differ (a driver note only) is split, so a driver's note never reaches riders |
+
+The server never looks a stop up again by its name once it has a pin: approving a booking copies the spot, place, address
+and `address_by_hand`; Import Route List keeps the spot, place, address and Street View of a stop already on the trip under
+the same name; Fill from Message only gives names (the form searches them).
+
+**School Run**: `direction` (`to_school` / `home`; required, never guessed from the time of day; replaces `session`), `paid_months_mode` (`all`, `some`, `part`), `unpaid_months` (int[] 1–12),
 `unpaid_month_share` (% for `part`), `charge_no_school_days`. Read only: `school_time_estimated`, `route_list_name`, `route_list_imported_at`.
 
 ### 7.4 Nested lists (send the whole list; existing rows with `id`, `_destroy: true` to remove)
 
 | Key | Item fields |
 | --- | --- |
-| `stops_attributes` | `id, direction (1, or 2 = return stops), position (0..), name, return_name, use (pu / do / both / via), address, lat, lng, driver_note, rider_note, street_view_url, client_site_id, scheduled_time, vias [{ lat, lng }], _destroy, photos_attributes [{ id, photo, position, _destroy }], students_attributes [{ id, position, name, class_name, parent_name, phone, phone2, phone2_name, note, _destroy }]` |
+| `stops_attributes` | `id, direction (1, or 2 = return stops), position (0..), name, return_name, use (pu / do / both / via), address, lat, lng, place { name, lat, lng, address }, address_by_hand, driver_note, rider_note, notes_split, street_view_url, client_site_id, scheduled_time, vias [{ lat, lng }], _destroy, photos_attributes [{ id, photo, position, _destroy }], students_attributes [{ id, position, name, class_name, parent_name, phone, phone2, phone2_name, note, _destroy }]` |
 | `vehicle_requirements_attributes` | `id, vehicle_type_id, count, _destroy` |
 | `vehicle_slots_attributes` | `id, slot_no (1..vehicles_count), vehicle_id (empty = unassigned), price (when price_set each), _destroy` |
-| `standby_attributes` | `id, same, location, minutes, lat, lng, address, note, street_view_url, _destroy, photos_attributes [...]` (see 7.10) |
+| `standby_attributes` | `id, same, location, minutes, lat, lng, place { name, lat, lng, address }, address_by_hand, address, note (one note, the driver's), street_view_url, _destroy, photos_attributes [...]` (see 7.10; `same: true` clears the place fields) |
 | `attachments_attributes` | `id, file, _destroy` (max 10) |
 | `runs_attributes` (shuttles) | `id, direction, position, times[], trip_value, standby_needed, _destroy, slots_attributes [{ id, slot_no, vehicle_id, unassigned, group_key, _destroy }]` |
 | `price_table` (shuttles) | `[{ row, col, amount }]`, replaces the whole table |
@@ -849,7 +899,35 @@ Quote response (`km` = road distance from your route, for distance bands; `extra
 | Add New Customer (Service For) | `POST /clients/:client_id/end_customers` `{ "client_end_customer": { "name": "Nanyang Polytechnic" } }` |
 | Client's saved pick-up points (place search, listed first) | In `GET /clients/:id` → `pickup_points` |
 
-### 7.8 Fill from Message
+### 7.8 Fill with Convoy AI
+
+**V8-E1 (25/12/2026).** One card at the top of New Trip and New Booking (and Update From a New Route List on a saved School Run)
+takes a trip request or a school bus route list, as pasted text, a file (PDF, .xlsx, photo, CSV) or both (a screenshot with a line
+of explanation). One Claude call works out which it is.
+
+1. `POST /document_reads` (multipart when there is a file) `{ kind: "trip_fill", input_text, file, prefer, context }`:
+   - `prefer`: `route_list` when the form's type is School Run (a list is tried first; a trip request read there stays a School
+     Run: each Ad Hoc form comes back with `kind: "school_run"` and no `return_trip`), else `trip_request` (default).
+   - `context`: `trip` (New Trip, default) or `booking` (New Booking).
+   - A file Claude cannot read answers **422** at once (`old_excel` for .xls, `file_type`): show `fields[0].message` under the card.
+2. Poll `GET /document_reads/:id` (thinking panel from `progress`, Stop = `POST /document_reads/:id/cancel`:
+   [README § Reading documents with Claude](../README.md#reading-documents-with-claude-background-reads)).
+3. `result.kind`:
+   - `trip_request` → `result.trip_request` is the Fill from Message result below (`forms[]`, `assume`, `miss`...): fill the form.
+   - `route_list` → `result.route_list` is the route list read (label, session, school, rows); `source_name` on the read is the file
+     name or **"Pasted list 23/12/2026"**. Set the type to School Run and open the route list check: `POST /route_lists/review`
+     `{ document_read_id }` (§ 7.9; `trip_attributes.route_list_name` carries the source name into `POST /trips`). Nothing is
+     filled until Add to Trip.
+4. `failed` errors to show as they come:
+   - "This is a school bus route list, and Route List Import is not turned on for your company. Ask Convoy to turn it on"
+     (the company has no Route List Import: Claude only says it is a list, no rows are read). Read
+     `company.addons.import_route_list` to word the card ("Message" vs "Message or Route List").
+   - "This is a school bus route list. Open Scheduler, New Trip, and add it there" (`context: "booking"`).
+   - "This does not look like a trip request or a route list" / "This does not look like a trip request" (no add-on or booking).
+
+The old kinds keep working: `trip_message` (text only, result as below) and `route_list` (§ 7.9).
+
+**Fill from Message result** (`trip_message`, and `result.trip_request` of `trip_fill`):
 
 1. `POST /document_reads` `{ "kind": "trip_message", "input_text": "<pasted message>" }` → poll `GET /document_reads/:id`.
 2. `result`:
@@ -875,7 +953,9 @@ Quote response (`km` = road distance from your route, for distance bands; `extra
 
 **Add-ons.** School Run and Import Route List are paid add-ons. Read `company.addons.school_run` / `import_route_list` from `GET /session`: hide the School Run trip kind and the Import Route List button when false. The server answers `403` for School Run trips and the route list endpoints when the add-on is off. Convoy Admin switches them in [convoy-admin.md](convoy-admin.md).
 
-1. `POST /document_reads` (multipart) `kind=route_list`, `file` (PDF, xlsx, csv, photo) → poll.
+1. `POST /document_reads` (multipart) `kind=route_list`, `file` (PDF, xlsx, csv, photo) → poll; or a `trip_fill` read that came
+   back `kind: "route_list"` (§ 7.8, also for pasted text). `kind=route_list` answers **403** `route_list_import_off` when the
+   add-on is off.
 2. Review: `POST /route_lists/review` `{ document_read_id, joins: [bool per row] (optional), trip_id (when importing onto a saved trip) }`
 
 ```json
@@ -889,7 +969,7 @@ Quote response (`km` = road distance from your route, for distance bands; `extra
                            "phone": "91234567", "flags": [] } ] } ],
   "flagged": 2,
   "changes": { "added": ["Goh Mei"], "removed": ["Ali Hassan"], "changed": [ { "name": "Lim Jia Hui", "changed": ["time"], "before": { "time": "06:35" }, "after": { "time": "06:40" } } ] },
-  "trip_attributes": { "kind": "school_run", "session": "am", "title": "Red Swastika School AM 13", "starts_on": "2026-11-09",
+  "trip_attributes": { "kind": "school_run", "direction": "to_school", "title": "Red Swastika School AM 13", "starts_on": "2026-11-09",
                        "days": [1,2,3,4,5], "end_mode": "never", "notes": "...", "stops_attributes": [ "stops with students_attributes" ] }
 } }
 ```
@@ -903,6 +983,11 @@ Quote response (`km` = road distance from your route, for distance bands; `extra
    - New trip: put `trip_attributes` into the form (plus client, vehicles, price) and `POST /trips`.
    - Saved trip with students: `POST /trips/:trip_id/route_list` `{ document_read_id, joins, apply_from: "2026-11-09" }` →
      the current list becomes an Earlier List until the day before; returns the trip.
+   - **Update From a New Route List** (saved School Run, V8-E1): read the new list with `trip_fill` (`prefer: "route_list"`, file
+     or pasted text), call review with `trip_id` and show `changes` (added / removed / changed) before Apply From. The trip's
+     `route_list_name` becomes the file name or "Pasted list <date>", which is the name the list keeps in Earlier Lists.
+   - Review errors: "The list is still being read. Wait a moment and try again", "That list was not read (failed). Add it again",
+     "That was not read as a route list. Add the route list".
 4. Earlier Lists: `GET /trips/:trip_id/route_list_versions` → `[{ id, name, valid_until, stops, students }]`.
 5. Next 12 Months: `GET /trips/:trip_id/school_run_bill?from=` →
    `{ data: [{ month: "2026-11", runs: 13, no_school_days: 1, share: 0.9286, amount: "2228.57" }], meta: { total, empty_months } }`.
@@ -926,7 +1011,56 @@ Same on the trip (`standby_attributes`) and on the Way Back tab (`return_trip.st
 - No S pin, no S row in the review stop list and no road-time check when `same`.
 - 422 (first broken rule): `Enter the standby location, or turn off Standby Area`, `Enter the standby area for the return,
   or turn it off`, `Tick at least one run that needs standby, or turn off Standby Area` (shuttle with every run unticked).
-- School Run: no standby (unchanged). Client Portal / Convoy App / tracking links never get standby or reporting.
+- School Run: standby like other trips (V8-D3), before or after the bus attendant's pick-up (§ 7.11). Client Portal /
+  Convoy App / tracking links never get standby or reporting.
+
+### 7.11 School Run: Pick Up / Drop Off Bus Attendant (V8-D3)
+
+Before the First Stop and After the Last Stop on a School Run: `attendant_pickup_attributes`,
+`attendant_dropoff_attributes` (one object each; `{ "_destroy": true }` turns it off) and `before_order`.
+
+```json
+"attendant_pickup_attributes": { "attendant_id": 3, "at": "else", "from_usual": true, "time": "06:05" },
+"attendant_dropoff_attributes": { "attendant_id": 3, "at": "else", "name": "Tampines MRT Exit B", "address": "…", "lat": 1.3543, "lng": 103.9452,
+                                  "place": { … }, "address_by_hand": false, "street_view_url": "", "notes_split": false, "note": "…",
+                                  "attendant_note": "…", "photos_attributes": [ { "photo": "<file>" } ], "time": "" },
+"before_order": "attendant_first"
+```
+
+- `attendant_id` (Bus Attendants or Managed Bus Attendants, `GET /attendants`): needed. The name and mobile are copied on
+  the trip (`attendant_name`, `attendant_phone`): a later change or delete of the attendant does not change saved trips.
+- `at`: `stop` = At the First Stop / At the Last Stop: no place, time, notes or photos (the server clears them, also
+  when the stop changes later). `else` = Somewhere Else: `name` (the place) needed; the same place fields as a stop
+  (§ 7.3: `place`, pin, `address_by_hand`, Street View `""` / `"none"` / Google Maps link, photos ≤ 3 JPG / PNG) and notes
+  like a stop (`notes_split: false` = one note for the driver and the attendant; `true` = `note` driver, `attendant_note`
+  attendant). Always send `notes_split`.
+- `from_usual: true` = fill this place from the attendant's usual pick-up / drop-off point (no usual drop-off → the
+  usual pick-up), with its photos, Street View and notes (picking the attendant, and Use Usual Point). The trip gets a
+  copy: changing it here never changes the profile. Compare with `GET /attendants/:id` `usual_pickup` /
+  `usual_dropoff` for "Filled in from the profile" / "Changed for this trip only".
+- `time` (HH:MM) optional. The drop-off with no time gets `time_estimated` = the trip's end + the drive from the last
+  stop (road time, else straight line) → "about 06:57". It is never used to judge the driver late. A too-early time is
+  the form's orange hint only (no server check).
+- `before_order`: `attendant_first` (default) | `standby_first`; ask only when both the pick-up and the standby are
+  Somewhere Else (away from the first stop). Read back on the trip.
+- None of this changes the trip's start / end time or price. Parents, riders and the client never see these places.
+- Read back (trip `full` view, drawer `trip`): `attendant_pickup` / `attendant_dropoff` = `{ id, attendant_id,
+  attendant_name, attendant_phone, at, position, time, time_estimated, name, address, lat, lng, place, address_by_hand,
+  street_view_url, note, attendant_note, notes_split, photos }` or `null`; `before_order`.
+- 422 (`fields`):
+
+| Field | Code | Message |
+| --- | --- | --- |
+| `attendant_dropoff_attributes` | `required` | Pick Up Bus Attendant is on, so the drop-off is needed too. Turn on Drop Off Bus Attendant |
+| `attendant_pickup_attributes.attendant_id` | `required` | Pick Up Bus Attendant is on, but nobody is picked. Pick the bus attendant, or turn it off |
+| `attendant_dropoff_attributes.attendant_id` | `required` | Drop Off Bus Attendant is on, but nobody is picked. Pick the bus attendant (", or turn it off" when there is no pick-up) |
+| `attendant_pickup_attributes.name` | `required` | Enter where the bus picks up Mdm Siti, or pick At the First Stop |
+| `attendant_dropoff_attributes.name` | `required` | Enter where the bus drops off Mdm Siti, or pick At the Last Stop |
+| `attendant_pickup_attributes` | `school_run_only` | Only a School Run picks up or drops off a bus attendant. Turn it off |
+| `before_order` | `inclusion` | Pick Attendant, Then Standby or Standby, Then Attendant |
+
+A drop-off alone is fine (the attendant came by herself). The trip home: the FE turns the trip round and sends the
+drop-off as the new pick-up and the other way round.
 
 ## 8. Assign page
 
@@ -1060,7 +1194,7 @@ A handover adds a second run (`part: 2`) on the new bus from the handover time.
 
 | Action | Call |
 | --- | --- |
-| Calendar list | `GET /calendars`, with **Public Holidays (every trip)** added first by the front end (built in, not a calendar record; picked when there is no other calendar) |
+| Calendar list | `GET /calendars`, with **Public Holidays (every trip)** added first by the front end (built in, not a calendar record; picked when there is no other calendar). The list itself starts with the built-in **MOE School Calendar** (`built_in: true`, `can_edit: false`, V8-C4): pick it like any calendar; Change a Day on it is refused (`403 calendar_built_in`), see [settings.md § 4.1](settings.md#41-tabs-get-calendars) |
 | Public Holidays picked: next three | `GET /public_holidays?next=3` → rows from today on, soonest first, across years ("Next: Christmas Day, Fri 25 Dec \| …") |
 | Add a Day Off for Every Trip | `POST /public_holidays` `{ public_holiday: { date, name } }` (a Sunday also adds the Monday after; `422` "Date is already a public holiday"). Also counts for rates and driver pay |
 | One calendar with its days | `GET /calendars/:id?year=` (the days touching that year; every day without `year`) |
@@ -1371,7 +1505,7 @@ Public page, same endpoint `GET /public/tracking/:token`, `link_type: "series"`.
 riders; the map shows only `line` (a road polyline) and the bus.
 
 ```json
-{ "data": { "link_type": "series", "company": "SimpleDrive", "title": "Red Swastika AM 13", "kind": "School Run", "session": "am",
+{ "data": { "link_type": "series", "company": "SimpleDrive", "title": "Red Swastika AM 13", "kind": "School Run", "direction": "to_school",
             "valid_until": "2027-11-02", "updated_at": "2026-11-02T06:41:05+08:00", "powered_by": "CONVOY",
             "state": "running", "phase": "running", "date": "2026-11-02", "start_time": "06:35", "end_time": "07:15",
             "ends_at": "2026-11-02T07:15:00+08:00", "vehicle": { "plate": "PD4472H", "seats": 13, "picture": "hiace-commuter-hr" },
@@ -1382,9 +1516,9 @@ riders; the map shows only `line` (a road polyline) and the bus.
 | `state` | When | Fields | Page |
 | --- | --- | --- | --- |
 | `on_the_way` | Today's run is started in the Driver app (On the Way) and no stop is departed yet | `phase`, `date`, `start_time`, `end_time`, `ends_at`, `vehicle`, `driver`, `position`, `line` | "The bus is on the way", "The run starts around <start_time>" |
-| `running` | Started, a stop departed, not ended | same | "The bus is on its morning run" (`session` am) / "afternoon run" (pm), "It should finish around <end_time>" |
+| `running` | Started, a stop departed, not ended | same | "The bus is on its way to school" (`direction` to_school) / "on its way home" (home), "It should finish around <end_time>" |
 | `no_gps` | `on_the_way` / `running` (in `phase`) but no usable position: none from this run in the last 10 minutes, approximate or mock location, or the driver's phone Off Shift / Offline / Location Off | same, `position: null` | The no-location card over the map ("No bus location right now. The bus is <on the way / on its run>, but its location is not coming through…"). Never show an old or guessed position |
-| `idle` | No run on the road: before On the Way, after End Trip or Force End, no run today | `next`: `{ date, start_time, session }` or `null` | "No trip right now. Next: <date> at <start_time>, the <morning / afternoon> run. The bus shows here once the driver sets off."; `next: null` = "There are no more runs on this link." |
+| `idle` | No run on the road: before On the Way, after End Trip or Force End, no run today | `next`: `{ date, start_time, direction }` or `null` | "No trip right now. Next: <date> at <start_time>, the <heading to school / heading home> run. The bus shows here once the driver sets off."; `next: null` = "There are no more runs on this link." |
 
 - `vehicle` and `driver` are the run's of the day (a replacement bus or driver shows by itself); `driver` is the company's
   Display Name for the driver, else the first name. `vehicle` is `null` on a run with no bus.
@@ -1404,8 +1538,8 @@ riders; the map shows only `line` (a road polyline) and the bus.
 | Dry run `goal` | `learn` Learn the Route, `time` Record the Times |
 | Dry run `photo_mode` | `missing` Stops with no photo, `all` Every stop, `none` No photos |
 | Stop `use` | `pu` pick-up, `do` drop-off, `both`, `via` Waypoint Only |
-| Run `status` | `scheduled`, `cancelled`, `completed` (ended, not cancelled), `missed` (has a bus, not started within 2 hours of its start), `removed` (no longer made by its trip but kept because of an issue or edits; not listed), `skipped` (the calendar skips the date; only in Trip History, never on the grid) |
-| Run `grid_status` | `ok`, `live`, `done`, `missed`, `after`, `unassigned`, `cancel`, `cancel_unassigned`, `replacement` |
+| Run `status` | `scheduled`, `cancelled`, `completed` (ended by the driver or the office; never by the clock since V8-A2), `missed` (has a bus, not started within 2 hours of its start), `removed` (no longer made by its trip but kept because of an issue or edits; not listed), `skipped` (the calendar skips the date; only in Trip History, never on the grid) |
+| Run `grid_status` | `ok`, `live`, `not_started`, `done`, `missed`, `after`, `unassigned`, `cancel`, `cancel_unassigned`, `replacement` |
 | Run `overridden_fields` | What a person changed on this run: `vehicle_id`, `operator_cost`, `shift_minutes`, `status` |
 | Run `run_key` | `d<direction>r<timing index>`: `d1r0` = Direction 1, first timing; `d2r1` = Return, second timing |
 | Slot key | `<run_key>|<slot_no>` (`d1r0|2`), `trip|<slot_no>` for trips that are not shuttles |

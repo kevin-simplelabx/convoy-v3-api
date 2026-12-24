@@ -63,7 +63,7 @@ RSpec.describe "School Bus route edits" do
     [ optimise_api_v1_route_path(am1), api_v1_plan_optimise_path(plan_id) ].each do |path|
       post path
       expect(response).to have_http_status(:service_unavailable)
-      expect(json[:error]).to eq(code: "routing_unavailable", message: "Routing service is not available")
+      expect(json[:error]).to eq(code: "routing_unavailable", message: "Routing service is not available", fields: [])
     end
   end
 
@@ -71,7 +71,7 @@ RSpec.describe "School Bus route edits" do
     get api_v1_plan_path(plan_id)
     am1 = json.dig(:data, :routes, 0, :id)
     post optimise_api_v1_route_path(am1)
-    expect(json[:meta]).to eq(message: "AM 1 is already in the best order for its passengers")
+    expect(json[:meta]).to eq(message: "AM 1 is already in the best order for its passengers", step: nil) # nothing changed: no Undo step
 
     # Stop 2 before Stop 1: the best order (the stand-in engine: by point) puts them back
     put stops_api_v1_route_path(am1), params: { stops: [ { stop_point_id: points[1], riders: %w[R20 R21 R22] }, { stop_point_id: points[0], riders: %w[R10 R11 R12] } ],

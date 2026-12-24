@@ -20,7 +20,11 @@ module Api
 
         # GET /driver/vehicle/history?month=YYYY-MM → the buses driven each day (from the runs) and the handovers
         def history
-          month = params[:month].present? ? Date.strptime(params[:month], "%Y-%m") : Date.current.beginning_of_month
+          month = begin
+            params[:month].present? ? Date.strptime(params[:month], "%Y-%m") : Date.current.beginning_of_month
+          rescue Date::Error
+            raise ::ApplicationService::Error.new("#{params[:month]} is not a month. Pick a month like #{Date.current.strftime('%Y-%m')}", field: :month)
+          end
           # Driven = started in the app; a run the job completed without a start is not driven (fe-updates #4).
           runs = ::DriverApp::Runs.scope(current_membership).where(date: month..month.end_of_month).where.not(started_at: nil)
                                   .includes(:vehicle).to_a.select { ::DriverApp::Runs.mine?(it, current_membership) && it.vehicle }
@@ -29,8 +33,6 @@ module Api
           end
           render json: { data: { month: month.strftime("%Y-%m"), days:,
                                  handovers: DriverHandoverBlueprint.render_as_hash(handovers.where(at: month.all_month).to_a) } }
-        rescue Date::Error
-          render_error(:unprocessable_content, "Months are YYYY-MM")
         end
 
         private

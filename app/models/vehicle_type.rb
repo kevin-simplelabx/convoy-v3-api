@@ -42,7 +42,7 @@ class VehicleType < ApplicationRecord
   validates :name, presence: true
   validates :seats, numericality: { only_integer: true, greater_than: 0 }
   validates :tyre_layout, inclusion: { in: TYRE_LAYOUTS.keys }
-  validates :min_seats, numericality: { only_integer: true, greater_than: 0, less_than: :seats, message: "must be below the seats" },
+  validates :min_seats, numericality: { only_integer: true, greater_than: 0, less_than: :seats, message: "The fewest seats (%{value}) must be below the seats. Enter a smaller number" },
                         allow_nil: true, if: :seats
   validates :body_seats, numericality: { only_integer: true, greater_than: 0 }, allow_nil: true
 

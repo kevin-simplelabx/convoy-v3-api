@@ -37,7 +37,7 @@ RSpec.describe "Booking approval flow and notifications" do
     ow, tw = data.dig(:days, 0, :trips)
 
     post approve_api_v1_booking_trip_path(ow[:id]), params: {}, as: :json
-    expect(json.dig(:error, :message)).to eq("Enter the trip value")
+    expect(json.dig(:error, :message)).to eq("Enter the trip value, more than 0")
     post approve_api_v1_booking_trip_path(ow[:id]), params: { trip_value: 1.5 }, as: :json
     expect(response).to have_http_status(:ok), response.body
     ow = trip_of(json[:data])
@@ -47,7 +47,7 @@ RSpec.describe "Booking approval flow and notifications" do
     expect(json[:data]).to include(tab: "pending", status_label: "Ready for Approval")
 
     post approve_api_v1_booking_trip_path(tw[:id]), params: { trip_value: 1 }, as: :json
-    expect(json.dig(:error, :message)).to eq("Enter the trip value")
+    expect(json).to have_error_field("return_trip_value", code: "required", message: "Enter the value of the return trip, more than 0")
     post approve_api_v1_booking_trip_path(tw[:id]), params: { trip_value: 1, return_trip_value: 1.2 }, as: :json
     expect(json[:data]).to include(tab: "approved", status_label: "Unassigned")
 
@@ -89,7 +89,7 @@ RSpec.describe "Booking approval flow and notifications" do
 
     trip = edit.("11:00")
     post approve_api_v1_booking_trip_path(trip[:id]), params: { trip_value: 1 }, as: :json
-    expect(json.dig(:error, :message)).to eq("Say how the client agreed to the changes")
+    expect(json.dig(:error, :message)).to eq("Pick how the client agreed to the changes: Phone, Email, WhatsApp or In person")
     post approve_api_v1_booking_trip_path(trip[:id]), params: { trip_value: 1, how: "Phone", note: "Spoke to Alex" }, as: :json
     expect(trip_of(json[:data])[:approval]).to include(how: "Phone", note: "Spoke to Alex")
     expect(trip_of(json[:data])[:acknowledgement]).to be_nil
@@ -99,7 +99,7 @@ RSpec.describe "Booking approval flow and notifications" do
     data = record([ one_way, one_way("13:00") ])
     a, b = data.dig(:days, 0, :trips)
     patch reject_api_v1_booking_trip_path(a[:id]), params: { reason: " " }, as: :json
-    expect(json.dig(:error, :message)).to eq("Enter the reason, the client sees it")
+    expect(json.dig(:error, :message)).to eq("Enter the reason. The client sees it")
     patch reject_api_v1_booking_trip_path(a[:id]), params: { reason: "No bus that day" }, as: :json
     expect(trip_of(json[:data])).to include(status: "rejected", rejection: hash_including(by: user.name, by_kind: "user", by_client: false, reason: "No bus that day"))
     expect(json[:data][:estimate_amount]).to eq("55.0")
@@ -109,7 +109,7 @@ RSpec.describe "Booking approval flow and notifications" do
     get api_v1_booking_path(data[:id]), as: :json
     expect(trip_of(json[:data], 1)).to include(status: "awaiting_client", can_approve: false, can_reject: false)
     patch reject_api_v1_booking_trip_path(b[:id]), params: { reason: "No bus" }, as: :json
-    expect(json.dig(:error, :message)).to eq("This trip is awaiting client approval, so it can't be changed here")
+    expect(json.dig(:error, :message)).to eq("This trip is awaiting client approval, so it can't be changed here. Reload the booking to see it")
   end
 
   it "cancels a confirmed trip for the client with its runs, then the trip not confirmed yet at once" do

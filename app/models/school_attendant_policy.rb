@@ -38,7 +38,7 @@ class SchoolAttendantPolicy < ApplicationRecord
   validates :needs, inclusion: { in: NEEDS }
   validates :provided_by, inclusion: { in: PROVIDERS }
   validate { errors.add(:base, "Pick at least one bus size") if needs == "selected" && sizes.empty? }
-  validate { errors.add(:sizes, "has an unknown bus size") unless (sizes - SchoolBus::BUS_TYPES.keys).empty? }
+  validate { errors.add(:sizes, "That bus size is not known. Pick sizes from the list") unless (sizes - SchoolBus::BUS_TYPES.keys).empty? }
   validate { errors.add(:base, "Pick the levels handed over to an adult") if handover_adult && handover_levels.empty? }
 
   # The sizes the law requires are always ticked; an empty pick stays empty so validation can reject it.

@@ -63,7 +63,7 @@ RSpec.describe "Invoice Log" do
 
     post lock_api_v1_finance_settings_path
     patch invoicing_api_v1_finance_settings_path, params: { mode: "convoy" }, as: :json
-    expect(json.dig(:error, :message)).to eq("Finance Settings are locked. Unlock to change them")
+    expect(json.dig(:error, :message)).to eq("Finance Settings are locked. Unlock them first, then change How You Invoice")
   end
 
   it "keeps a pay-before invoice in the log until Mark Done gives it the number from their software; Undo puts it back unless paid" do
@@ -87,11 +87,11 @@ RSpec.describe "Invoice Log" do
     expect(json[:data].sole).to include(id: invoice.id, display_status: "in_log", balance: nil)
     expect(json.dig(:meta, :counts)).to include(in_log: 1, unpaid: 0)
     pay(invoice.id, 10)
-    expect(json.dig(:error, :message)).to eq("Only an issued invoice can take this") # never counts as invoiced or paid
+    expect(json.dig(:error, :message)).to eq("This invoice is still to do in the Invoice Log. Only an issued invoice can take payments, credit notes or emails") # never counts as invoiced or paid
 
     id = list.sole[:id]
     done(id)
-    expect(json.dig(:error, :message)).to eq("Enter the invoice number from your software")
+    expect(json.dig(:error, :message)).to eq("Enter the invoice number you made in your software, then mark this done")
     done(id, " INV-0042 ", "Made in Xero")
     expect(response).to have_http_status(:ok), response.body
     expect(json[:data]).to include(status: "done", reference: "INV-0042", done_by: "Ops Amy", done_text: "Done by Ops Amy on 02/11/2026 | INV-0042 | Made in Xero",
@@ -112,7 +112,7 @@ RSpec.describe "Invoice Log" do
     other = book("2026-11-25")
     approve(other)
     done(items.sole[:id], "INV-0042")
-    expect(json.dig(:error, :message)).to eq("INV-0042 is already used by another invoice or credit note")
+    expect(json.dig(:error, :message)).to eq("INV-0042 is already used by another invoice or credit note. Enter the number your software gave this one")
   end
 
   it "adds Client Invoices drafts and credit notes to the log in Manual mode" do

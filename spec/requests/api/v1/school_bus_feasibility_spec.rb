@@ -111,7 +111,7 @@ RSpec.describe "School Bus feasibility studies" do
 
       post api_v1_feasibility_studies_path, params: { study: { name: "Nowhere", school_mode: "prospect", prospect_postal: "999999" } }
       expect(response).to have_http_status(:unprocessable_content)
-      expect(json.dig(:error, :message)).to eq("Postal code not found on OneMap")
+      expect(json.dig(:error, :message)).to eq("Postal code 999999 was not found on OneMap. Check it")
       expect(ActsAsTenant.with_tenant(company) { FeasibilityStudy.where(name: "Nowhere").count }).to eq(0)
     end
 
@@ -141,7 +141,7 @@ RSpec.describe "School Bus feasibility studies" do
       sc_id = study.dig(:scenarios, 0, :id)
       post run_api_v1_feasibility_scenario_path(sc_id)
       expect(response).to have_http_status(:unprocessable_content)
-      expect(json.dig(:error, :message)).to eq("Add student postal codes first")
+      expect(json.dig(:error, :message)).to eq("Add student postal codes to the study first")
 
       post rows_api_v1_feasibility_study_path(study[:id]), params: { text: "460101" }
       patch api_v1_feasibility_scenario_path(sc_id), params: { scenario: { sizes: [] } }, as: :json
@@ -152,7 +152,7 @@ RSpec.describe "School Bus feasibility studies" do
       study2_sc = study2.dig(:scenarios, 0, :id)
       patch api_v1_feasibility_study_path(study2[:id]), params: { study: { school_mode: "existing", school_id: nil } }
       post run_api_v1_feasibility_scenario_path(study2_sc)
-      expect(json.dig(:error, :message)).to eq("Set the school location first")
+      expect(json.dig(:error, :message)).to eq("Set the school location first: add its postal code to the study")
       expect(FeasibilityScenario.where(status: "running")).to be_empty
       expect(enqueued_jobs.map { it["job_class"] }).not_to include("FeasibilityRunJob")
     end

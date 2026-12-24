@@ -28,7 +28,8 @@ RSpec.describe "School Bus fares" do
 
   it "checks the table, saves and locks it, and works out each tier's fares per bill" do
     put api_v1_academic_year_fares_path(year), params: table.merge(tiers: [ { max_km: 3, fare: 1200 }, { max_km: 2, fare: 1300 }, { fare: 1500 } ]), as: :json
-    expect(json[:error]).to include(message: "Tier 2 must end further out than tier 1", details: { step: 2, step_name: "Fares" })
+    expect(json[:error]).to include(message: "Tier 2 ends at 2 km, not further out than tier 1 at 3 km. Enter a longer distance", details: { step: 2, step_name: "Fares" })
+    expect(json).to have_error_field("tiers[1].max_km")
     put api_v1_academic_year_fares_path(year), params: table.merge(one_way: { type: "pct" }), as: :json
     expect(json[:error]).to include(message: "Enter the 1-way fare percentage", details: { step: 1, step_name: "Billing" })
     put api_v1_academic_year_fares_path(year), params: table.merge(tiers: [ { max_km: 3, fare: 1200 }, {} ]), as: :json
@@ -111,7 +112,7 @@ RSpec.describe "School Bus fares" do
     put api_v1_academic_year_fares_path(year), params: zones.merge(tiers: [ { name: "North", area: ring, fare: 1200 } ]), as: :json
     expect(json.dig(:error, :message)).to eq("area is replaced by areas: [{ latlngs, exclude }]")
     put api_v1_academic_year_fares_path(year), params: zones.merge(tiers: [ { name: "North", areas: [ { latlngs: ring.first(2) } ], fare: 1200 } ]), as: :json
-    expect(json.dig(:error, :message)).to eq("Zone 1: area 1 needs at least 3 corners")
+    expect(json.dig(:error, :message)).to eq("Zone 1: area 1 needs at least 3 corners. Draw it again")
     put api_v1_academic_year_fares_path(year), params: zones.merge(tiers: [ { name: "North", areas: [ { latlngs: hole, exclude: true } ], fare: 1200 } ]), as: :json
     expect(json[:error]).to include(message: "North: add postal sectors or draw the area", details: { step: 2, step_name: "Fares" })
 
@@ -130,7 +131,7 @@ RSpec.describe "School Bus fares" do
     d = json[:data]
     expect(d[:periods].map { |p| [ p[:label], p[:school_days] ] }).to eq([ [ "Semester 1", 105 ], [ "Semester 2", 40 ] ])
     expect(d.dig(:fares, 0, :std, :two)).to eq(annual: "1200.00", periods: %w[600.00 600.00])
-    expect(d[:problem]).to eq(message: "Above 3 km: enter the 2-way fare", step: 2, step_name: "Fares")
+    expect(d[:problem]).to eq(message: "Above 3 km: enter the 2-way fare", step: 2, step_name: "Fares", field: "tiers[1].fare")
     post preview_api_v1_academic_year_fares_path(year), params: table.merge(by_size: true, size_columns: [ { max_seats: 15 }, {} ],
                                                                              tiers: [ { fare: 1200, sizes: [ { fare: 1500 } ] } ]), as: :json
     expect(json.dig(:data, :problem)).to be_nil
@@ -174,9 +175,9 @@ RSpec.describe "School Bus fares" do
     expect(json.dig(:error, :message)).to eq("targets is replaced by tier_ids and bus_types")
 
     base = { name: "Fuel Surcharge", kind: "pct", value: 10, from_month: "2027-01" }
-    { { name: " " } => "Give the charge a name", { value: 0 } => "Enter an amount above 0", { value: 150 } => "Percentage must be 100 or less",
+    { { name: " " } => "Give the charge a name", { value: 0 } => "Enter an amount above 0", { value: 150 } => "The percentage 150 is too high. Enter 100 or less",
       { from_month: "" } => "Pick the start month", { from_month: "2026-10" } => "Bills before this month are already raised. Pick this month or later",
-      { kind: "once", from_month: "2027-03" } => "No bill is raised in that month", { to_month: "2026-12" } => "End month must be on or after the start month",
+      { kind: "once", from_month: "2027-03" } => "No bill is raised in that month. Pick a month with a bill", { to_month: "2026-12" } => "The end month is before the start month. Pick a later end month",
       { tier_ids: [ 0 ] } => "Pick tiers of this year's Bus Fares", { bus_types: [ "SMALL_13" ] } => "Pick bus sizes only when the school pays per bus" }.each do |change, message|
       post api_v1_academic_year_extra_charges_path(year), params: base.merge(change), as: :json
       expect(json.dig(:error, :message)).to eq(message)

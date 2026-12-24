@@ -16,7 +16,7 @@ module BusRequests
     end
 
     def call
-      raise Error, "Pick how it was paid" unless SchoolBills::RecordPayment::METHODS.include?(@method)
+      raise Error.new("Pick how it was paid", field: :method) unless SchoolBills::RecordPayment::METHODS.include?(@method)
 
       bill = @req.first_bill
       raise Error, "This request has no first invoice to pay" unless bill

@@ -1,6 +1,8 @@
 # Convoy App › Alert Settings of a route (and the list on Account › Notifications › Shuttle Alerts). Defaults for a route never
-# saved (the HTML): the usual route is on with the usual timing, Mon to Fri, 5 minutes, all four change types on; every other
-# route is off. `effective` is what the alert job and the screens use: the saved row, else that default.
+# saved (the HTML): the usual route is on with the usual timing, Mon to Fri, 5 minutes, all four change types on; a pinned
+# route (V8-A4, Q21) is on for No / Changed Service only (no timing, Mon to Fri) until the rider turns it off (that saves a
+# row); every other route is off. `effective` is what the alert job and the screens use: the saved row, else that default.
+# A pin never writes a row, so un-pinning drops the pinned default and keeps a setting the rider saved.
 module ConvoyApp
   module Shuttles
     module AlertSettings
@@ -11,12 +13,18 @@ module ConvoyApp
       module_function
 
       # The setting of a trip for the account (inside the employer's company). `usual` = UsualOf. saved: the row when the caller
-      # loaded them in bulk (nil = none saved); left out, it is read here.
-      def effective(account, trip, usual, saved: :find)
+      # loaded them in bulk (nil = none saved); left out, it is read here. pinned: the rider pinned the route (:find = read it).
+      def effective(account, trip, usual, saved: :find, pinned: false)
         saved = ShuttleAlertSetting.includes(:setting_runs).find_by(app_account_id: account.id, trip_id: trip.id) if saved == :find
         return from_row(saved) if saved
 
         mine = usual.trip_id == trip.id
+        pinned = ShuttlePin.exists?(app_account_id: account.id, trip_id: trip.id) if pinned == :find && !mine
+        if !mine && pinned == true
+          return Effective.new(enabled: true, run_ids: [], weekdays: ShuttleAlertSetting::DEFAULT_WEEKDAYS, lead_minutes: 5,
+                               bus_change: false, service_days: true, late: false, notices: false, saved: false)
+        end
+
         Effective.new(enabled: mine, run_ids: mine ? [ usual.run_id ] : [], weekdays: ShuttleAlertSetting::DEFAULT_WEEKDAYS, lead_minutes: 5,
                       bus_change: true, service_days: true, late: true, notices: true, saved: false)
       end
@@ -33,7 +41,7 @@ module ConvoyApp
           usual = UsualOf.for(account, employer.client)
           { route: { id: trip.id, name: trip.title, tags: Shuttles.tags(trip) }, employer: employer.json,
             timings: Shuttles.directions(trip).flat_map { |d| trip.runs.select { it.direction == d }.sort_by(&:position).map { |r| { run_id: r.id, direction: d, name: DIRECTIONS.fetch(d), time: Shuttles.hm(r.start_time) } } },
-            setting: effective(account, trip, usual).json, paused_until: paused_until(account) }
+            setting: effective(account, trip, usual, pinned: :find).json, paused_until: paused_until(account) }
         end
       end
 
@@ -44,8 +52,9 @@ module ConvoyApp
           Shuttles.within(employer) do
             usual = UsualOf.for(account, employer.client)
             saved = ShuttleAlertSetting.includes(:setting_runs).where(app_account_id: account.id).index_by(&:trip_id)
+            pins = ShuttlePin.where(app_account_id: account.id).pluck(:trip_id).to_set
             Shuttles.trips(employer, Time.zone.today).to_a.select { Shuttles.directions(it).any? }.map do |trip|
-              setting = effective(account, trip, usual, saved: saved[trip.id])
+              setting = effective(account, trip, usual, saved: saved[trip.id], pinned: pins.include?(trip.id))
               { employer: employer.json, route: { id: trip.id, name: trip.title }, **setting.json, timings: setting.run_ids.size }
             end
           end
@@ -61,13 +70,13 @@ module ConvoyApp
         Shuttles.within(employer) do
           trip = Shuttles.trip!(employer, trip_id, Time.zone.today)
           row = ShuttleAlertSetting.includes(:setting_runs).find_or_initialize_by(app_account_id: account.id, trip_id: trip.id)
-          base = row.persisted? ? from_row(row) : effective(account, trip, UsualOf.for(account, employer.client), saved: nil)
+          base = row.persisted? ? from_row(row) : effective(account, trip, UsualOf.for(account, employer.client), saved: nil, pinned: :find)
           attrs = attributes(base, params)
           run_ids = if params.key?(:run_ids) then Array(params[:run_ids]).map(&:to_i).uniq
-          elsif row.new_record? && attrs[:enabled] && base.run_ids.empty? then timing_ids(trip)
+          elsif row.new_record? && attrs[:enabled] && !base.enabled && base.run_ids.empty? then timing_ids(trip)
           else base.run_ids
           end
-          raise ApplicationService::Error, "Pick a timing of this route" unless (run_ids - trip.runs.map(&:id)).empty?
+          raise ApplicationService::Error.new("Pick a timing that belongs to this route", field: :run_ids, code: "not_in_list") unless (run_ids - trip.runs.map(&:id)).empty?
 
           check!(attrs, run_ids)
           ShuttleAlertSetting.transaction do
@@ -88,9 +97,9 @@ module ConvoyApp
 
         any_change = attrs.values_at(:notify_bus_change, :notify_service_days, :notify_late, :notify_notices).any?
         if run_ids.empty? && !any_change
-          raise ApplicationService::Error, "Pick a timing to be reminded for, or a change to hear about, or turn alerts off"
+          raise ApplicationService::Error.new("Pick a timing to be reminded for, or a change to hear about, or turn alerts off", field: :run_ids, code: "required")
         end
-        raise ApplicationService::Error, "Pick at least one day" if run_ids.any? && attrs[:weekdays].empty?
+        raise ApplicationService::Error.new("Pick at least one day for the reminders", field: :weekdays, code: "required") if run_ids.any? && attrs[:weekdays].empty?
       end
 
       # The row's values: each param sent, else what `base` (Effective: saved or default) has.
@@ -108,12 +117,12 @@ module ConvoyApp
       # Pause Alerts: "Alerts Start Again On" a date after today (company time is not needed: the person picks a calendar day).
       def pause(account:, until_date:)
         date = Date.iso8601(until_date.to_s)
-        raise ApplicationService::Error, "Pick a date after today" unless date > Date.current
+        raise ApplicationService::Error.new("Pick a date after today to start the alerts again", field: :until_date) unless date > Date.current
 
         account.update!(shuttle_alerts_paused_until: date)
         date
       rescue Date::Error
-        raise ApplicationService::Error, "Pick a date after today"
+        raise ApplicationService::Error.new("Pick a date after today to start the alerts again", field: :until_date)
       end
 
       def resume(account:) = account.update!(shuttle_alerts_paused_until: nil)

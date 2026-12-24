@@ -95,16 +95,16 @@ class Replacement < ApplicationRecord
   validates :starts_on, :ends_on, presence: true
   validates :ends_on, comparison: { greater_than_or_equal_to: :starts_on }, if: -> { starts_on && ends_on }
   validates :run_date, :slot_no, presence: true, if: :for_run?
-  validate { errors.add(:base, "Pick the run") if for_run? && trip_id.nil? && school_route_id.nil? }
-  validates :vehicle, presence: { message: "must be picked" }, if: -> { kind_veh? || kind_crew? || kind_hand? }
+  validate { errors.add(:base, "Pick the run to replace") if for_run? && trip_id.nil? && school_route_id.nil? }
+  validates :vehicle, presence: { message: "Pick the replacement vehicle" }, if: -> { kind_veh? || kind_crew? || kind_hand? }
   validate :new_driver_given, if: :kind_drv?
   validates :driver, :operator_driver, assignable_driver: true
   validates :handover_stop, :handover_time, presence: true, if: :kind_hand?
   validates :pay_split, presence: true, if: :kind_hand?
   validates :original_share, numericality: { only_integer: true, in: 0..100 }, if: -> { kind_hand? && pay_to_split? }
   validates :deduction, :premium, numericality: { greater_than_or_equal_to: 0 }, allow_nil: true
-  validate { errors.add(:vehicle, "must be another bus") if vehicle_id && vehicle_id == original_vehicle_id }
-  validate { errors.add(:scope, "can only be a date range for Driver Unavailable or Vehicle Down") if for_range? && !(kind_drv? || kind_veh?) }
+  validate { errors.add(:vehicle, "The replacement is the same bus. Pick another one") if vehicle_id && vehicle_id == original_vehicle_id }
+  validate { errors.add(:scope, "A date range is only for Driver Unavailable or Vehicle Down. Pick a single run, or change the reason") if for_range? && !(kind_drv? || kind_veh?) }
 
   scope :overlapping, ->(from, to) { where("starts_on <= ? AND ends_on >= ?", to, from) }
 
@@ -142,6 +142,6 @@ class Replacement < ApplicationRecord
   end
 
   def new_driver_given
-    errors.add(:base, "Pick the replacement driver") if driver_id.nil? && operator_driver_id.nil? && driver_name.blank?
+    errors.add(:driver, :required, message: "Pick the replacement driver") if driver_id.nil? && operator_driver_id.nil? && driver_name.blank?
   end
 end

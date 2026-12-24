@@ -239,7 +239,7 @@ app ids) instead of matching guardians by phone.
 **Row fields.**
 
 - What the parent asked for: `code`, `kind`, `source` (`app`, `console` or `sample`), `child_name`, `level`, `am`, `pm`,
-  `cca`, the parent fields, `submitted_at`, `start_text` (for example "From 16/11/2026, not earlier (moving house)").
+  `cca`, the parent fields, `submitted_at`, `start_text` (for example "From 16/11/2026 at the earliest (moving house)").
 - Where it stands: `status`, `status_label`, `tone`, `tags`, `reason`, `last_event`.
 - `deadline` (mid-year only): `{ stage: ack | answer, by, left (working days), tone: ok | soon | over }`.
 - `check`: Route Fit (section 4).
@@ -256,7 +256,7 @@ The parent fields are `parent_name`, `parent_phone`, `parent_email`, `postal`. A
   "parent_phone": "+65 9123 4567", "parent_email": "weiming.tan@example.com", "postal": "460101", "lat": "1.3305", "lng": "103.9373", "located": true,
   "submitted_at": "2026-10-20T19:50:00+08:00",
   "tags": ["New", "From the App"], "renew": false, "start_when": "date", "start_on": "2026-11-16",
-  "start_text": "From 16/11/2026, not earlier (moving house)", "reason": null,
+  "start_text": "From 16/11/2026 at the earliest (moving house)", "reason": null,
   "deadline": { "stage": "answer", "by": "2026-11-06", "left": 2, "tone": "soon" },
   "check": { "code": "covered", "kind": "fits", "label": "Fits", "tone": "success", "current": false, "free": 3, "summary": "AM Fits on AM 1 | PM Fits on PM 2" }, "offer_by": null, "quote_amount": null, "hours_left": null,
   "end_action": null, "change": null, "rider": null, "family": { "id": 7, "code": "FAM-0007", "name": "TAN Family" },

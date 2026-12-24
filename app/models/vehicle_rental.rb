@@ -42,12 +42,12 @@ class VehicleRental < ApplicationRecord
 
   validates :rental_company, :starts_on, presence: true
   validates :monthly_price, numericality: { greater_than_or_equal_to: 0 }
-  validates :ends_on, comparison: { greater_than_or_equal_to: :starts_on }, if: -> { starts_on && ends_on }
+  validates :ends_on, comparison: { greater_than_or_equal_to: :starts_on, message: "The end date is before the start date. Pick a later end date" }, if: -> { starts_on && ends_on }
   validate :own_bus
 
   private
 
   def own_bus
-    errors.add(:base, "Only our own buses can be rented") if vehicle && !vehicle.own?
+    errors.add(:base, "#{vehicle.plate} is an operator's bus, so it cannot be rented. Only your own buses can be") if vehicle && !vehicle.own?
   end
 end

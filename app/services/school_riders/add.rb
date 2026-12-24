@@ -12,10 +12,10 @@ module SchoolRiders
       p = @params
       first = p[:first_name].to_s.strip
       last = p[:last_name].to_s.strip
-      raise Error, "Enter a first name or last name" if first.empty? && last.empty?
+      raise Error.new("Enter the rider's first name or last name", field: :first_name) if first.empty? && last.empty?
 
       order = p[:name_order] == "first" ? "first" : "last"
-      days = SchoolRider.parse_days(p[:cca_days].is_a?(Array) ? p[:cca_days].join(";") : p[:cca_days]) or raise Error, "CCA days must be days like Mon;Wed"
+      days = SchoolRider.parse_days(p[:cca_days].is_a?(Array) ? p[:cca_days].join(";") : p[:cca_days]) or raise Error.new("CCA days must be days like Mon;Wed. Change them", field: :cca_days)
       rider = @school.riders.new(
         p.slice(:gender, :grade, :address, :starts_on, :ends_on, :parent_name, :parent_contact, :remarks)
          .merge(rid: p[:rid].presence || next_rid, first_name: first.presence, last_name: last.presence, name_order: order,

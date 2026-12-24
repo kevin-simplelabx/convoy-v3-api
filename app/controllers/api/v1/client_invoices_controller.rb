@@ -123,7 +123,7 @@ module Api
       def invoice_now_party(trip)
         billed = trip.billed_parties.map(&:client_id)
         id = params[:client_id].blank? ? billed.first || trip.client_id : billed.find { it == params[:client_id].to_i }
-        raise ApplicationService::Error, "This client is not billed for the trip" unless id
+        raise ApplicationService::Error.new("This client is not billed for the trip, so there is nothing to invoice them. Pick one of the clients the trip bills", field: :client_id) unless id
 
         Client.kept.find(id)
       end
@@ -135,7 +135,7 @@ module Api
       def month
         @month ||= Date.strptime(params[:month].presence || Date.current.prev_month.strftime("%Y-%m"), "%Y-%m")
       rescue Date::Error
-        raise ApplicationService::Error, "Month must look like 2026-11"
+        raise ApplicationService::Error.new("#{params[:month]} is not a month. Enter it like 2026-11", field: :month)
       end
 
       def invoice_params

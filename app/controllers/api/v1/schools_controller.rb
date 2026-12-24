@@ -7,7 +7,7 @@ module Api
         date = params[:date].present? ? Date.iso8601(params[:date]) : Date.current
         render_list policy_scope(School).includes(:client, :rider_datasets, :setup_wizard).order(:name), SchoolBlueprint, date:
       rescue Date::Error
-        raise ApplicationService::Error, "Date must look like 2026-11-02"
+        raise ApplicationService::Error.new("The date cannot be read. Enter it like 2026-11-02", field: :date)
       end
 
       def show
@@ -18,6 +18,12 @@ module Api
         authorize School
         school = Schools::Create.call(params.expect(school: %i[name short_name address postal]))
         render_data school, SchoolBlueprint, view: :record, status: :created
+      end
+
+      # DELETE /schools/:id — refused (422 in_use, details.uses) while the school has riders, plans, bills...
+      def destroy
+        Schools::Destroy.call(authorize(find))
+        head :no_content
       end
 
       # PUT /schools/:id/route_labels { labels: { am: { prefix, start, digits, suffix }, pm: {…}, asa: {…} } }
@@ -38,7 +44,7 @@ module Api
       # POST /schools/:id/unlock { section: levels | attendants }
       def unlock
         section = params.require(:section)
-        raise ApplicationService::Error, "Unknown step" unless SetupLock::SCHOOL_SECTIONS.include?(section)
+        raise ApplicationService::Error.new("#{section} is not a step of the school setup. Reload the page", field: :section) unless SetupLock::SCHOOL_SECTIONS.include?(section)
 
         school = authorize find, section == "operator_pay" ? :money_setup? : :setup?
 

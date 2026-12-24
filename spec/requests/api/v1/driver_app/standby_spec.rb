@@ -42,9 +42,10 @@ RSpec.describe "Driver app standby" do
   def error = json.dig(:error, :code)
   def at(h, m) = Time.zone.local(2026, 11, 3, h, m)
 
-  # Trip History lists finished runs: the job completes it after its end.
+  # Trip History lists finished runs: the driver ends it (V8-A2: not the clock), then the job completes it.
   def history(occ)
     travel_to at(9, 30)
+    within_tenant(company) { occ.reload.update_columns(ended_at: at(9, 0)) unless occ.ended_at } # rubocop:disable Rails/SkipsModelValidations
     OccurrenceCompleteJob.perform_now
     sign_in_as(admin)
     get api_v1_trip_history_run_path(occ.id)

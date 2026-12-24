@@ -38,9 +38,11 @@ class SchoolPayoutAdjustment < ApplicationRecord
   belongs_to :paired_operator, class_name: "Operator", optional: true
   belongs_to :pair, class_name: "SchoolPayoutAdjustment", optional: true
   belongs_to :created_by, class_name: "User", optional: true
-  has_many :files, class_name: "SchoolPayoutFile", dependent: :destroy, inverse_of: :school_payout_adjustment
+  has_attachments :files, profile: :document
 
   validates :kind, :reason, :adj_on, presence: true
   validates :sign, inclusion: { in: [ -1, 1 ] }
   validates :amount, numericality: { greater_than: 0 }
+
+  def attachment_company_id = school_payout.company_id
 end

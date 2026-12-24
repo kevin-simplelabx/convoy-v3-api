@@ -41,6 +41,7 @@ module Api
 
       def assign_tenant
         set_current_tenant(current_company)
+        Current.user = current_user if current_user.is_a?(User)
       end
 
       def use_company_time_zone(&)

@@ -68,7 +68,7 @@ RSpec.describe "Booking payment follow-up" do
       booking = invoiced
       follow(booking, note: " ")
       expect(response).to have_http_status(:unprocessable_content)
-      expect(json.dig(:error, :message)).to eq("Write what happened")
+      expect(json.dig(:error, :message)).to eq("Write what happened in the follow-up")
       follow(booking, how: "fax")
       expect(response).to have_http_status(:unprocessable_content)
       follow(booking, next_on: "2026-11-01")

@@ -14,7 +14,7 @@ module BookingFollowUps
     def call
       @booking.with_lock do
         follow_up = @booking.follow_ups.build(company_id: @booking.company_id, how: @how, note: @note, next_on: @next_on, by: @user, by_name: @user.shown_name)
-        raise Error, follow_up.errors.map(&:message).first || "Invalid follow-up" unless follow_up.save
+        raise Error.for(follow_up) unless follow_up.save
 
         @booking.update_columns(follow_up_on: @next_on)
         follow_up
@@ -28,7 +28,7 @@ module BookingFollowUps
 
       Date.iso8601(value.to_s)
     rescue Date::Error
-      raise Error, "Pick today or a later date to follow up again"
+      raise Error.new("Pick today or a later date to follow up again", field: :next_on)
     end
   end
 end

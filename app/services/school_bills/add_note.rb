@@ -13,21 +13,21 @@ module SchoolBills
     def call
       type = @p[:doc_type].to_s
       cn = type == "cn"
-      raise Error, "Pick a credit note or a debit note" unless %w[cn dn].include?(type)
+      raise Error.new("Pick a credit note or a debit note", field: :type) unless %w[cn dn].include?(type)
       raise Error, "Only an issued bill can have notes" unless @bill.issued?
-      raise Error, "Enter what the #{cn ? 'credit' : 'debit'} is for" if @p[:description].to_s.strip.empty?
-      raise Error, "Enter the amount" unless @p[:amount].to_d.positive?
-      raise Error, "Enter a reason" if @p[:reason].to_s.strip.empty?
+      raise Error.new("Enter what the #{cn ? 'credit' : 'debit'} is for", field: :description) if @p[:description].to_s.strip.empty?
+      raise Error.new("Enter the amount, more than 0", field: :amount) unless @p[:amount].to_d.positive?
+      raise Error.new("Enter the reason for this note", field: :reason) if @p[:reason].to_s.strip.empty?
 
       use = cn ? @p[:credit_use].presence || "reduce" : nil
-      raise Error, "Pick what happens to the credit" if cn && !SchoolDocument::USES.include?(use)
+      raise Error.new("Pick what happens to the credit", field: :credit_use) if cn && !SchoolDocument::USES.include?(use)
 
       s = FinanceSetting.current
       split = FinanceSetting.split(@p[:amount].to_d, on: s.gst_on?, rate: s.gst_rate, mode: s.gst_mode)
       if cn && use == "reduce"
         owed = Calc.call(@bill, policy: @bill.school.policy_versions.in_use_on(@today), today: @today).owed
         if split[:total] > owed + 0.005
-          raise Error, "Only S$#{format('%.2f', owed)} is owed on this bill. Refund the rest or take it off the next bill"
+          raise Error.new("Only S$#{format('%.2f', owed)} is owed on this bill. Refund the rest, or take it off the next bill", field: :credit_use)
         end
       end
       on = @p[:issued_on].presence&.to_date || @today
@@ -38,7 +38,7 @@ module SchoolBills
                              reason: @p[:reason].to_s.strip, credit_use: use, refund_on: refund ? on : nil, method: refund ? @p[:method].presence || "Bank Transfer" : nil,
                              reference: refund ? @p[:reference].to_s.strip.presence : nil, created_by: @user)
     rescue Date::Error
-      raise Error, "Pick the date"
+      raise Error.new("The issue date cannot be read. Pick the date again", field: :issued_on)
     end
   end
 end

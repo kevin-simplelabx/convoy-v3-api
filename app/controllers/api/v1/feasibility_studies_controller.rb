@@ -49,7 +49,7 @@ module Api
           study.rows.delete_all
         else
           list, bad = Feasibility.parse(params.require(:text))
-          raise ApplicationService::Error, "No postal codes found. Put one postal code on each line" if list.empty?
+          raise ApplicationService::Error.new("No postal codes found. Put one postal code on each line", field: :text) if list.empty?
 
           list.each do |r|
             row = study.rows.find_or_initialize_by(postal: r[:postal], session: r[:session], level: r[:level])
@@ -135,7 +135,7 @@ module Api
         authorize Stop, :update?
         sc = find_scenario
         study = sc.feasibility_study
-        fares = Feasibility::Fares.call(study, sc, Feasibility::Cost.call(study, sc)) or raise ApplicationService::Error, "Run the scenario first"
+        fares = Feasibility::Fares.call(study, sc, Feasibility::Cost.call(study, sc)) or raise ApplicationService::Error, "Run the scenario first, then copy its fares"
         study.fare_tiers.delete_all
         fares[:tiers].each.with_index(1) do |t, i|
           study.fare_tiers.create!(position: i, max_km: t[:max_km], fare: t[:suggested], one_way_fare: t[:suggested_one_way])
@@ -149,7 +149,7 @@ module Api
         school = policy_scope(School).find(params.require(:school_id))
         year = school.academic_years.covering(Date.current).first
         table = year&.fare_table
-        raise ApplicationService::Error, "#{school.name} has no locked distance fares this year" unless table&.locked? && !table.zones? && !table.per_bus?
+        raise ApplicationService::Error.new("#{school.name} has no locked distance fares this year. Save & Lock distance fares first, or pick another school", field: :school_id) unless table&.locked? && !table.zones? && !table.per_bus?
 
         calc = FareTables::Calc.call(table, FareTables.periods(year, table))
         tiers = table.tiers.each_with_index.map do |t, i|
@@ -196,12 +196,12 @@ module Api
       def locate(study)
         return study.assign_attributes(prospect_lat: nil, prospect_lng: nil, prospect_address: nil) if study.prospect_postal.blank?
 
-        point = Geo::OneMap.lookup(study.prospect_postal) or raise ApplicationService::Error, "Postal code not found on OneMap"
+        point = Geo::OneMap.lookup(study.prospect_postal) or raise ApplicationService::Error.new("Postal code #{study.prospect_postal} was not found on OneMap. Check it", field: :prospect_postal)
         study.prospect_lat = point[:lat]
         study.prospect_lng = point[:lng]
         study.prospect_address = point[:address]
       rescue Geo::OneMap::Unavailable
-        raise ApplicationService::Error, "OneMap cannot be reached. Try again in a moment"
+        raise ApplicationService::Error.new("OneMap cannot be reached. Try again in a moment", field: :prospect_postal)
       end
 
       def summary(s)

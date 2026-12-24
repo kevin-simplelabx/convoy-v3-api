@@ -47,7 +47,7 @@ RSpec.describe "Finance client invoices" do
     late_run = inv[:lines].second[:runs].first[:id]
     expect(inv[:lines].second[:runs].first).to include(cancelled_hours_before: 2, fee_text: "Full, on the day") # 08:00 run cancelled at 06:00
     patch api_v1_finance_invoice_path(inv[:id]), params: { invoice: { waivers: [ { run_id: late_run, reason: "" } ] } }, as: :json
-    expect(json.dig(:error, :message)).to eq("Enter why this fee is waived")
+    expect(json.dig(:error, :message)).to eq("Enter why this cancellation fee is waived. The reason is empty for one of the fees")
     patch api_v1_finance_invoice_path(inv[:id]), params: { invoice: { waivers: [ { run_id: late_run, reason: "Client goodwill" } ], po: "PO-77",
                                                                       manual_lines: [ { ref: "ERP-OCT", description: "ERP charges", amount: 15 } ] } }, as: :json
     expect(json[:data]).to include(po: "PO-77", subtotal: "255.0", total: "277.95")
@@ -79,7 +79,7 @@ RSpec.describe "Finance client invoices" do
     post issue_api_v1_finance_invoice_path(inv[:id])
     expect(json[:data]).to include(status: "issued", number: "INV-2026-000001", issued_on: "2026-11-02", due_on: "2026-12-02", display_status: "issued", balance: "277.95")
     patch api_v1_finance_invoice_path(inv[:id]), params: { invoice: { po: "X" } }, as: :json
-    expect(json.dig(:error, :message)).to eq("Only drafts can be changed")
+    expect(json.dig(:error, :message)).to eq("INV-2026-000001 is issued, so it cannot be changed any more. Only drafts can be edited. Use a credit note to correct an issued invoice")
 
     post void_api_v1_finance_invoice_path(inv[:id])
     expect(json[:data]).to include(status: "void")
@@ -114,18 +114,18 @@ RSpec.describe "Finance client invoices" do
     post api_v1_finance_invoices_path, params: { client_id: data[:google].id, month: "2026-10" }, as: :json
     id = json.dig(:data, :id)
     post payments_api_v1_finance_invoice_path(id), params: { amount: 10, method: "PayNow" }, as: :json
-    expect(json.dig(:error, :message)).to eq("Only an issued invoice can take this")
+    expect(json.dig(:error, :message)).to eq("This invoice is draft. Only an issued invoice can take payments, credit notes or emails")
     post issue_api_v1_finance_invoice_path(id) # 392.40 due 2 Dec
 
     post payments_api_v1_finance_invoice_path(id), params: { amount: 500, method: "PayNow" }, as: :json
-    expect(json.dig(:error, :message)).to eq("More than the balance of S$392.40")
+    expect(json.dig(:error, :message)).to eq("S$500.00 is more than the S$392.40 still owed on INV-2026-000001. Enter S$392.40 or less")
     post payments_api_v1_finance_invoice_path(id), params: { paid_on: "2026-11-02", amount: 200, method: "PayNow", reference: "TX1" }, as: :json
     post credit_note_api_v1_finance_invoice_path(id), params: { amount: 92.4, reason: "Late bus on 6 Oct" }, as: :json
     expect(json[:data]).to include(paid: "200.0", credited: "92.4", balance: "100.0", display_status: "partly_paid")
     expect(json.dig(:data, :credit_notes, 0)).to include(number: "CN-2026-000001", total: "92.4")
 
     post send_api_v1_finance_invoice_path(id), as: :json
-    expect(json.dig(:error, :message)).to eq("Add who the invoice goes To in Billing Details")
+    expect(json.dig(:error, :message)).to eq("There is nobody to send INV-2026-000001 to. Enter an email in To, or tick To for a person in Billing Details")
     post send_api_v1_finance_invoice_path(id), params: { to: [ "ap@google.com" ] }, as: :json
     expect(json.dig(:data, :sends, 0)).to include(to: [ "ap@google.com" ], cc: [])
 
@@ -136,7 +136,10 @@ RSpec.describe "Finance client invoices" do
     get summary_api_v1_finance_invoices_path
     expect(json[:data]).to include(overdue: "100.0", overdue_count: 1)
     get clients_api_v1_finance_invoices_path
-    expect(json[:data].sole).to include(name: "Google", balance: "100.0", invoices: 1, overdue: 1)
+    expect(json[:data].sole).to include(name: "Google", balance: "100.0", invoices: 1, overdue: 1, pay_day_text: nil)
+    within_tenant(company) { data[:google].update!(pay_day: 15) }
+    get clients_api_v1_finance_invoices_path
+    expect(json[:data].sole).to include(pay_day_text: "Usually pays on the 15th of the following month")
     within_tenant(company) { ClientInvoice.find(id).update_column(:due_on, Date.new(2026, 12, 2)) }
 
     get statement_api_v1_finance_invoices_path, params: { client_id: data[:google].id }

@@ -11,8 +11,8 @@ module ConvoyApp
     end
 
     def call
-      raise Error, "Suggest Convoy from a work email" unless @identity.work?
-      raise Error.new("Enter the company name", details: { company_name: [ "can't be blank" ] }) if @company_name.blank?
+      raise Error.new("Suggest Convoy from a work email. Log in with your work email first", code: "work_email_needed") unless @identity.work?
+      raise Error.new("Enter the company name", field_code: "required", field: :company_name, details: { company_name: [ "can't be blank" ] }) if @company_name.blank?
 
       CompanyLead.create!(domain: @identity.domain, company_name: @company_name.truncate(120), contact: @contact&.truncate(200),
                           named_name: @named ? @account.display_name : nil, named_via: @named ? @identity.value : nil,

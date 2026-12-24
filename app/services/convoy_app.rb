@@ -12,12 +12,12 @@ module ConvoyApp
   # The Device of a log-in request (device_id required, 200 characters at most; platform ios / android or none).
   def device!(params)
     id = params[:device_id].to_s.strip
-    raise ApplicationService::Error.new("This phone has no device id", details: { device_id: [ "can't be blank" ] }) if id.blank?
-    raise ApplicationService::Error.new("This phone has no device id", details: { device_id: [ "is too long" ] }) if id.size > 200
+    raise ApplicationService::Error.new("This phone has no device id. Update the app and try again", field_code: "required", field: :device_id, details: { device_id: [ "can't be blank" ] }) if id.blank?
+    raise ApplicationService::Error.new("This phone's device id is too long (200 characters at most)", field: :device_id, details: { device_id: [ "is too long" ] }) if id.size > 200
 
     platform = params[:platform].presence
     if platform && !AppPhone.platforms.key?(platform)
-      raise ApplicationService::Error.new("Unknown platform", details: { platform: [ "is not ios or android" ] })
+      raise ApplicationService::Error.new("Unknown platform. It must be ios or android", field_code: "not_in_list", field: :platform, details: { platform: [ "is not ios or android" ] })
     end
 
     Device.new(id:, name: params[:device_name].presence, platform:)
@@ -25,7 +25,7 @@ module ConvoyApp
 
   # Log In with something no account has (checked before any code or password is sent).
   def no_account!(display)
-    raise ApplicationService::Error.new("No account with #{display} yet. Check for a typo, or create an account with it", code: "no_account")
+    raise ApplicationService::Error.new("No account with #{display} yet. Check for a typo, or create an account with it", code: "no_account", field: display.to_s.include?("@") ? :email : :mobile)
   end
 
   # "+65 **** 2045" / "r***n@gmail.com": where a code went when the person has not proved who they are yet.

@@ -33,3 +33,42 @@ RSpec.describe Ai::Extract, :tenant do
     expect { described_class.call(instructions: "x", schema: {}) }.to raise_error(ApplicationService::Error, /busy/)
   end
 end
+
+# V8-E2: the answer is streamed; the watch is ticked about once a second and can stop it.
+RSpec.describe Ai::Extract, ".call (streaming)" do
+  let(:watch) do
+    Class.new do
+      attr_reader :texts
+      attr_accessor :stop
+
+      def initialize = @texts = []
+
+      def tick(text)
+        @texts << text
+        stop
+      end
+    end.new
+  end
+
+  before { stub_const("Ai::Extract::TICK", 0.02) }
+
+  it "hands the text so far to the watch while it streams, then parses the whole answer" do
+    fake_claude.reply = { plate: "PD3318K", make: "Toyota" }
+    fake_claude.chunks = 4
+    fake_claude.pause = 0.05
+    result = described_class.call(instructions: "x", schema: {}, watch:)
+
+    expect(result.data).to eq("plate" => "PD3318K", "make" => "Toyota")
+    expect(result).to have_attributes(input_tokens: 1200, output_tokens: 80)
+    expect(watch.texts.reject(&:empty?).first).to start_with('{"plate"')
+  end
+
+  it "closes the stream when the watch says stop, and gives no result" do
+    fake_claude.reply = { plate: "PD3318K" }
+    fake_claude.hold_after = 1
+    watch.stop = :cancelled
+    expect { described_class.call(instructions: "x", schema: {}, watch:) }
+      .to raise_error(Ai::Extract::Stopped) { expect(it.reason).to eq(:cancelled) }
+    expect(fake_claude.closed).to be(true)
+  end
+end

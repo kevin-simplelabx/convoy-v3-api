@@ -10,7 +10,7 @@ module ConvoyApp
         now = Time.current
         rows = kids.filter_map do |kid|
           Parents.within(kid.company) do
-            raise Error, "Pick the date from the list" unless Parents.mondays(Date.current).include?(from)
+            raise Error.new("Pick the date from the list", field: :from, code: "not_in_list") unless Parents.mondays(Date.current).include?(from)
 
             p = per(kid)
             service = SERVICES.key?(p[:service].to_s) ? p[:service].to_s : kid.service
@@ -20,11 +20,11 @@ module ConvoyApp
             { kid:, service:, cca: }
           end
         end
-        raise Error, "Pick a different service for at least one child" if rows.empty?
+        raise Error.new("Pick a different service for at least one child, or leave this page", field: :children, code: "required") if rows.empty?
 
         ApplicationRecord.transaction { rows.map { create(it, from, now) } }
       rescue Date::Error
-        raise Error, "Pick the date from the list"
+        raise Error.new("Pick the date from the list", field: :from, code: "not_in_list")
       end
 
       private

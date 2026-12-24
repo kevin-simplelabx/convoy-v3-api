@@ -34,7 +34,7 @@ module ConvoyApp
       # school_id of a directory school (from GET /app/schools; its name is used), or school_name as typed (Add "…").
       def set_school
         if @params[:school_id].present?
-          row = DirectorySchool.kept.find_by(id: @params[:school_id]) or raise Error.new("Choose the school", details: { school_id: [ "is not a school on Convoy's list" ] })
+          row = DirectorySchool.kept.find_by(id: @params[:school_id]) or raise Error.new("Choose the school from the list, or type its name", field_code: "not_in_list", field: :school_id, details: { school_id: [ "is not a school on Convoy's list" ] })
           @dependant.assign_attributes(directory_school: row, school_check: nil, school_name: row.name)
         elsif @params[:school_name].to_s.squish.present?
           @pick = SchoolChecks.resolve(@params[:school_name])
@@ -50,7 +50,7 @@ module ConvoyApp
         elsif @dependant.school_name.blank? then [ :school_id, "Choose the school" ]
         elsif @dependant.level.blank? then [ :level, "Choose the level" ]
         end
-        raise Error.new(message, details: { field => [ message ] }) if field
+        raise Error.new(message, field_code: "required", field:, details: { field => [ message ] }) if field
       end
     end
   end

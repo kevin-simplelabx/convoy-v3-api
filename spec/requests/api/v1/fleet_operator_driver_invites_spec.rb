@@ -28,7 +28,7 @@ RSpec.describe "Fleet operator driver invites" do
     patch accept_api_v1_operator_driver_path(id)
     patch resend_api_v1_operator_driver_path(id)
     expect(response).to have_http_status(:unprocessable_content)
-    expect(json.dig(:error, :message)).to eq("Muthu is active, so this can't be done")
+    expect(json.dig(:error, :message)).to eq("Muthu is active, so this can't be done. Reload the list and try again")
     expect(resends(id).size).to eq(1)
   end
 
@@ -36,7 +36,7 @@ RSpec.describe "Fleet operator driver invites" do
     id = driver
     patch remove_api_v1_operator_driver_path(id)
     expect(response).to have_http_status(:unprocessable_content)
-    expect(json.dig(:error, :message)).to eq("Muthu is pending, so this can't be done")
+    expect(json.dig(:error, :message)).to eq("Muthu is pending, so this can't be done. Reload the list and try again")
 
     patch accept_api_v1_operator_driver_path(id)
     expect(response).to have_http_status(:ok)
@@ -45,13 +45,13 @@ RSpec.describe "Fleet operator driver invites" do
 
     patch accept_api_v1_operator_driver_path(id)
     expect(response).to have_http_status(:unprocessable_content)
-    expect(json.dig(:error, :message)).to eq("Muthu is active, so this can't be done")
+    expect(json.dig(:error, :message)).to eq("Muthu is active, so this can't be done. Reload the list and try again")
   end
 
   it "declines a pending driver, refuses a past one, and invites again" do
     past = driver(:past)
     patch decline_api_v1_operator_driver_path(past)
-    expect(json.dig(:error, :message)).to eq("Muthu is past, so this can't be done")
+    expect(json.dig(:error, :message)).to eq("Muthu is past, so this can't be done. Reload the list and try again")
 
     patch reinvite_api_v1_operator_driver_path(past)
     expect(json[:data]).to include(status: "pending", invited_at: now, responded_at: nil, joined_at: nil, left_at: nil)
@@ -66,7 +66,7 @@ RSpec.describe "Fleet operator driver invites" do
     patch accept_api_v1_operator_driver_path(past)
     patch reinvite_api_v1_operator_driver_path(past)
     expect(response).to have_http_status(:unprocessable_content)
-    expect(json.dig(:error, :message)).to eq("Muthu is active, so this can't be done")
+    expect(json.dig(:error, :message)).to eq("Muthu is active, so this can't be done. Reload the list and try again")
   end
 
   it "shows what the driver shared, masked until asked, with an audit when shown in full" do

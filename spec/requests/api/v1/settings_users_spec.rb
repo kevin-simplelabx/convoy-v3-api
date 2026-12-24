@@ -83,10 +83,10 @@ RSpec.describe "Settings users" do
 
     it "never lets the company lose its last Super Admin or act on itself" do
       post suspend_api_v1_user_path(owner)
-      expect(json.dig(:error, :message)).to eq("You can't suspend yourself")
+      expect(json.dig(:error, :message)).to eq("You can't suspend yourself. Ask another admin to do it")
 
       save_user(id: owner.id, owner: false, permissions: %w[users vehicles])
-      expect(json.dig(:error, :message)).to eq("There must always be at least one active Super Admin")
+      expect(json.dig(:error, :message)).to eq("This would leave no active Super Admin. Make someone else a Super Admin first")
 
       other = create(:user, company:)
       save_user(id: other.id, owner: true)
@@ -115,14 +115,14 @@ RSpec.describe "Settings users" do
       expect(json[:data].find { |u| u[:id] == admin.id }).to include(can_edit: true, can_act: false)
 
       delete api_v1_user_path(owner)
-      expect(json.dig(:error, :message)).to eq("Only a Super Admin can change a Super Admin")
+      expect(json.dig(:error, :message)).to eq("Olivia Owner is a Super Admin, and only a Super Admin can change a Super Admin. Ask a Super Admin to do it")
       save_user(name: "X", email: "x@example.com", password: "Password1!", owner: true)
-      expect(json.dig(:error, :message)).to eq("Only a Super Admin can make a Super Admin")
+      expect(json.dig(:error, :message)).to eq("Only a Super Admin can make someone a Super Admin. Ask a Super Admin to do it")
     end
 
     it "cannot remove their own Users permission" do
       save_user(id: admin.id, permissions: %w[vehicles])
-      expect(json.dig(:error, :message)).to eq("You can't remove your own Users permission")
+      expect(json.dig(:error, :message)).to eq("You can't remove your own Users permission, or you would lock yourself out of Settings > Users. Ask another admin to change it")
     end
   end
 

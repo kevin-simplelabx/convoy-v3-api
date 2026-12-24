@@ -76,11 +76,11 @@ class FuelEntry < ApplicationRecord
   normalizes :station, with: ->(v) { v.to_s.squish.presence }
   normalizes :note, with: ->(v) { v.to_s.strip.presence }
 
-  validates :date, presence: { message: "must be picked" }
+  validates :date, presence: { message: "Pick the date" }
   validates :quantity, numericality: { greater_than: 0 }
   validates :cost, numericality: { greater_than_or_equal_to: 0 }
   validates :odometer, numericality: { only_integer: true, greater_than: 0 }, allow_nil: true
-  validate { errors.add(:vehicle, "must be one of your own buses") if vehicle && !vehicle.own? }
+  validate { errors.add(:vehicle, "#{vehicle.plate} is an operator's bus. Fuel entries are for your own buses only") if vehicle && !vehicle.own? }
 
   before_validation { self.full = false if def? }
 

@@ -92,7 +92,7 @@ with_company("SD") do
     # H2: a sample photo on two stops (the app shows photos[0]; the others show Street View or no picture).
     [ [ "ECO CBP", "412 Bedok North Ave 2" ], [ "WEN LS", "Lakeside MRT, Exit A" ] ].each do |label, name|
       s = Trip.kept.find_by!(client: google, route_label: label).stops.find_by!(name:)
-      s.photos.create!(photo: SeedFiles.open("app", "stop-sample.png"), position: 0) if s.photos.none?
+      s.photos.create!(file: SeedFiles.open("app", "stop-sample.png"), position: 0) if s.photos.none?
     end
   end
 end

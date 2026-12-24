@@ -566,14 +566,97 @@ Row: `id, name, seats, reason, status, status_label, vehicle_type_id, decided_at
 
 ## 6. Bus Attendants
 
+Fleet & People > Crew > **Bus Attendants** (`kind: own`, people you employ) and Partners > **Managed Bus Attendants**
+(`kind: managed`, people who work for someone else). The same form for both (V8-D1). Reading is open to every user;
+adding, changing, deleting and files need the **Fleet & People** (`vehicles`) permission.
+
 | Action | Call |
 | --- | --- |
-| List | `GET /attendants` (`q[name_cont]=` to search) |
-| Add Attendant | `POST /attendants { "attendant": { name, phone, notes, photo } }` |
-| Edit | `PATCH /attendants/:id` |
-| Delete | `DELETE /attendants/:id` (kept for history; routes keep their name) |
+| Bus Attendants list | `GET /attendants?kind=own` (`q[name_cont]=` to search; no `kind` = both, for the School Run / route pickers) |
+| Managed Bus Attendants list | `GET /attendants?kind=managed` |
+| Open (Edit form) | `GET /attendants/:id` → the row + `documents` (below) |
+| Add Attendant / Add Managed Attendant | `POST /attendants { "attendant": { … } }` → 201 the record |
+| Save | `PATCH /attendants/:id { "attendant": { … } }` → the record |
+| Delete | `DELETE /attendants/:id` → 204. Their files (NRIC too) and usual points are deleted at once; trips and routes already saved keep the name and number |
+| Add a file | `POST /attendants/:id/files` multipart `kind` = `nric` \| `licence` \| `other`, `file` → 201 the record |
+| Remove a file | `DELETE /attendants/:id/files/:file_id` → the record |
+| Open a file | `POST /attendants/:id/files/:file_id/link` → `{ id, url, expires_at }`. The only way to open an NRIC file (5-minute link) |
 
-Columns: Name, Contact (`phone`), Notes. Routes pick an attendant in the School Bus route panel.
+**Body** (`attendant`): `kind` (`own` default \| `managed`), `name`*, `phone`* (the mobile), `email`, `notes`, `photo` /
+`remove_photo`, `licence_valid_until` (`YYYY-MM-DD`, the Bus Attendant Vocational Licence), for a managed one
+`employer_operator_id` (a **Managed** Operator, `GET /operators?q[kind_eq]=managed`) **or** `employer_name` (+
+`employer_phone`, their office number), and the usual points `usual_pickup_attributes` / `usual_dropoff_attributes`:
+
+```json
+{ "name": "Blk 139 Tampines St 11", "address": "139 Tampines Street 11", "lat": 1.3459, "lng": 103.9441,
+  "place": { "name": "Blk 139 Tampines St 11", "lat": 1.3457, "lng": 103.9443, "address": "139 Tampines Street 11" },
+  "address_by_hand": false, "street_view_url": "", "notes_split": false, "note": "Wait at the void deck", "attendant_note": "",
+  "photos_attributes": [ { "photo": "<file>" }, { "id": 4, "_destroy": true } ] }
+```
+
+The same place fields as a stop ([scheduler § 7.3](scheduler.md)): `place` = the place picked (Reset Pin), `lat` / `lng` =
+the exact pin. `street_view_url`: `""` (opens at the pin), `"none"` (Remove: hidden from the driver) or a Google Maps link.
+Notes work like a stop's: `notes_split: false` = one note for the driver and the attendant (the server saves the same text
+in `note` and `attendant_note`); `true` = `note` (driver) and `attendant_note` (attendant) apart. Always send
+`notes_split`. Photos: JPG or PNG, up to 3. `{ "_destroy": true }` (or `{ "id": …, "_destroy": true }`) removes the usual
+point. With no usual drop-off the pick-up point is used for the drop-off (filled in on a School Run, V8-D3).
+
+**Row** (list and record):
+
+```json
+{ "id": 4, "kind": "managed", "name": "Mdm Siti Aminah", "phone": "+65 9111 5566", "email": null, "notes": null, "photo": null,
+  "licence_valid_until": "2027-10-22", "licence_status": "ok", "licence_days_left": 300,
+  "employer": { "operator_id": 1, "name": "Hup Seng Coaches", "phone": null },
+  "usual_pickup": { "id": 1, "role": "pickup", "name": "…", "address": "…", "lat": "1.3459", "lng": "103.9441", "place": { … },
+                    "address_by_hand": false, "street_view_url": null, "note": "…", "attendant_note": "…", "notes_split": false,
+                    "photos": [ { "id": 9, "position": 0, "url": "…", "thumb_url": "…", "name": "gate.jpg" } ] },
+  "usual_dropoff": null,
+  "files": { "nric": 0, "licence": 2, "other": 0 } }
+```
+
+- `employer`: `null` for an own attendant; `operator_id` null when the name was typed.
+- `licence_status`: `ok`, `ending` (60 days or less: orange "Licence Ends in N Days"), `expired` (red), `null` (no date).
+- `files`: counts for the list tags (NRIC, Licence, "2 other files", or None added). The NRIC count shows to everyone,
+  also with NRIC files turned off.
+
+**Record** (`GET /attendants/:id`, and the answer of every write) adds:
+
+```json
+{ "nric_files_enabled": false, "can_open_nric": false,
+  "documents": { "nric": null,
+                 "licence": [ { "id": 31, "name": "front.png", "content_type": "image/png", "size": 51234, "created_at": "…", "url": "/api/v1/downloads/…" } ],
+                 "other": [] } }
+```
+
+**Files.** PDF or photo (JPG, PNG, WebP, HEIC), up to 10 MB, all optional: NRIC up to 2, licence up to 2, other up to 5
+(422 "Up to 2 files for the licence. Remove one first"). Files are kept as sent (no thumbnail).
+
+**NRIC files (Q14).** Off for every company; Convoy Admin turns them on per company
+(`attendant_nric_files_enabled`, [convoy-admin.md § 1](convoy-admin.md)). Company Settings shows the switch read only
+(`GET /companies/:id` → `attendant_nric_files_enabled`).
+- On, and the user has Fleet & People: `can_open_nric: true`, `documents.nric` lists the files **without a link**. Open
+  one with `POST …/files/:file_id/link`: a 5-minute link. Making the link and opening it are both logged (who, when).
+- Off: hide the NRIC section. `documents.nric` is `null`. Adding, removing or linking an NRIC file → **403
+  `nric_files_off`** "NRIC files are turned off for this company. Ask Convoy to turn them on". Links made before stop
+  working. The files stay until the attendant is deleted.
+- Users without Fleet & People, and Convoy Admin, never see NRIC files (403 on the link).
+
+**Errors** (422, `fields`):
+
+| Field | Code | Message |
+| --- | --- | --- |
+| `name` | `required` | Enter the name of the bus attendant |
+| `phone` | `required` | Enter the mobile number, so you and the driver can call Siti Aminah |
+| `phone` | `attendant_mobile_taken` | +65 9111 2233 is already the number of Mdm Rosnah in Managed Bus Attendants. Use that record, or check the number |
+| `email` | `invalid` | Check the email bad@ |
+| `employer_name` | `required` | Pick who Mdm Lim works for, or type the name |
+| `employer_operator_id` | `invalid` | Pick a Managed Operator, or type who Mdm Lim works for |
+| `usual_pickup.street_view_url` | `street_view` | The Street View link must be a Google Maps link |
+| `kind` (files) | `invalid` | Pick the kind of file: nric, licence or other |
+
+The same mobile (compared by its digits) cannot be on two attendants that are not deleted, own or managed.
+Seed: SimpleDrive Mdm Rosnah (usual points, licence ending in 40 days, 2 licence photos), Mr Chandran (licence expired),
+managed Mdm Siti Aminah (Hup Seng Coaches) and Mr Tan Ah Kow (CareRide Agency).
 
 ---
 

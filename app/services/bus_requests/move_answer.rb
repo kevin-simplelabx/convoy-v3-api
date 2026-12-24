@@ -11,10 +11,10 @@ module BusRequests
     def call
       set = BusRequests.mid_settings(@req.academic_year)
       raise Error, "Only a mid-year request under review has an answer date to move" unless @req.status == "Under Review" && BusRequests.mid?(@req, set)
-      raise Error, "Pick the new date" unless @answer_by
-      raise Error, "Pick a different date" if @answer_by == current
-      raise Error, "The new date cannot be in the past" if @answer_by < Date.current
-      raise Error, "Add the reason. The parent sees it" if @reason.blank?
+      raise Error.new("Pick the new answer date", field: :answer_by) unless @answer_by
+      raise Error.new("The answer date is already #{Company.date_text(@answer_by)}. Pick a different date", field: :answer_by) if @answer_by == current
+      raise Error.new("The new date #{Company.date_text(@answer_by)} is in the past. Pick today or later", field: :answer_by) if @answer_by < Date.current
+      raise Error.new("Add the reason for the new date. The parent sees it", field: :reason) if @reason.blank?
 
       ApplicationRecord.transaction do
         @req.answer_moves.create!(from_date: current, to_date: @answer_by, reason: @reason, moved_at: Time.current, moved_by: @user)
@@ -23,7 +23,7 @@ module BusRequests
       end
       @req
     rescue Date::Error
-      raise Error, "Pick the new date"
+      raise Error.new("Pick the new answer date", field: :answer_by)
     end
 
     private

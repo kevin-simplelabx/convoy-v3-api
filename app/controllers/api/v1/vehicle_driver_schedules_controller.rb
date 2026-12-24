@@ -38,7 +38,7 @@ module Api
       def start_minute
         Clock.minutes(entry_params[:start_time].presence || 0)
       rescue ArgumentError
-        raise ApplicationService::Error.new("Start time must be a time like 07:30", details: { start_time: [ "must be a time like 07:30" ] })
+        raise ApplicationService::Error.new("Enter the start time as a time like 07:30", field: :start_time, details: { start_time: [ "must be a time like 07:30" ] })
       end
 
       def entry_params = params.expect(vehicle_driver_schedule: %i[driver_id starts_on start_time])

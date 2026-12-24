@@ -101,7 +101,7 @@ module Api
 
       # Corporate Shuttle add-on off: no new shuttles (422). Editing a shuttle that already exists stays allowed.
       def ensure_corporate_shuttle_on!
-        raise ApplicationService::Error, "Corporate Shuttle is not enabled for this company" unless current_company.corporate_shuttle_enabled?
+        raise ApplicationService::Error.new("Corporate Shuttle is not switched on for your company. Pick another trip type, or ask Convoy to switch it on", field: :kind) unless current_company.corporate_shuttle_enabled?
       end
 
       def kept = policy_scope(Trip).kept

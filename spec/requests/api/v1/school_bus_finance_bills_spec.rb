@@ -98,7 +98,7 @@ RSpec.describe "School Bus finance bills" do
     at Time.zone.local(2027, 1, 5, 9, 0)
     expect(bill(lim[:id])).to include(status: "Overdue", late_fee: "20.0", owed: "1484.96", days_overdue: 8)
     post waive_late_api_v1_school_bill_path(lim[:id]), params: { amount: 30, reason: "First time" }, as: :json
-    expect(json.dig(:error, :message)).to eq("You can waive up to S$20.00")
+    expect(json.dig(:error, :message)).to eq("The late charge is S$20.00. Waive that or less")
     post waive_late_api_v1_school_bill_path(lim[:id]), params: { amount: 10, reason: "First time" }, as: :json
     expect(json[:data]).to include(late_fee: "10.0", owed: "1474.96")
     post payments_api_v1_school_bill_path(lim[:id]), params: { paid_on: "2027-01-05", amount: 474.96, method: "PayNow", reference: "PN123" }, as: :json
@@ -134,7 +134,7 @@ RSpec.describe "School Bus finance bills" do
     post notes_api_v1_school_bill_path(nxt[:id]), params: { doc_type: "dn", description: "Extra stop", amount: 100, reason: "Second address" }, as: :json
     expect(json[:data]).to include(debited: "109.0", owed: "1519.46")
     post notes_api_v1_school_bill_path(nxt[:id]), params: { doc_type: "cn", description: "Too much", amount: 5000, reason: "x", credit_use: "reduce" }, as: :json
-    expect(json.dig(:error, :message)).to eq("Only S$1519.46 is owed on this bill. Refund the rest or take it off the next bill")
+    expect(json.dig(:error, :message)).to eq("Only S$1519.46 is owed on this bill. Refund the rest, or take it off the next bill")
 
     get export_api_v1_school_bills_path(school)
     expect(response.body.lines.first).to start_with("Bill No,Bill To,Code,Period,Amount")
@@ -186,7 +186,7 @@ RSpec.describe "School Bus finance bills" do
                                                                                                     [ "RCP-2026-000001 | Cheque", nil, "1000.0", "464.96" ] ])
 
     post void_api_v1_school_document_path(rcp), params: { reason: "" }, as: :json
-    expect(json.dig(:error, :message)).to eq("Enter why the receipt is void")
+    expect(json.dig(:error, :message)).to eq("Enter why the receipt RCP-2026-000001 is void")
     post void_api_v1_school_document_path(rcp), params: { reason: "Cheque bounced" }, as: :json
     expect(json[:data]).to include(status: "Void", void: hash_including(reason: "Cheque bounced"))
     expect(bill(lim.id)).to include(status: "Due", paid: "0.0", owed: "1464.96")

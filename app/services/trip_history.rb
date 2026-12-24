@@ -1,11 +1,12 @@
-# Trip History: the record of every run that ran, was missed, was cancelled or was skipped (TripHistoryQuery lists them,
-# TripHistory::Record builds one record, TripHistory::Correct corrects one). Values shown are the corrected ones when
-# Correct Record changed them (the correction must be loaded).
+# Trip History: the record of every run that ran, was missed, was cancelled, was skipped or did not run for want of a bus
+# (TripHistoryQuery lists them, TripHistory::Record builds one record, TripHistory::Correct corrects one). Values shown are
+# the corrected ones when Correct Record changed them (the correction must be loaded).
 module TripHistory
   OUTCOMES = {
     "completed" => { label: "Completed", tone: "success" },
     "missed" => { label: "Missed", tone: "danger" },
     "after" => { label: "Assigned After Start", tone: "neutral" },
+    "not_run" => { label: "Not Run (No Vehicle)", tone: "danger" },
     "incomplete" => { label: "Incomplete", tone: "warning" },
     "cancelled_by_client" => { label: "Cancelled by Client", tone: "neutral" },
     "cancelled_by_us" => { label: "Cancelled by Us", tone: "danger" },
@@ -21,6 +22,7 @@ module TripHistory
   def self.recorded_outcome(occ)
     case occ.status
     when "skipped" then "skipped"
+    when "scheduled" then occ.after_start? ? "after" : "not_run"
     when "missed" then occ.after_start? ? "after" : "missed"
     when "cancelled"
       if occ.driver_end == "skipped" then "skipped_by_driver"

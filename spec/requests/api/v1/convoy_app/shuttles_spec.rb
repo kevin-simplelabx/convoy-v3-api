@@ -419,13 +419,19 @@ RSpec.describe "Convoy App shuttles" do
 
     it "shows the calendar's changed times on the strip and the timing" do
       within_tenant(company) do
-        TripTimeChange.create!(trip: f[:trip], effective_from: today + 1, minutes: -60, company_id: company.id)
-        Occurrences::Sync.call(trips: [ f[:trip] ])
+        # Changed Times on the route's calendar (a shuttle's own times only change in the trip form).
+        calendar = create(:calendar, kind: :general)
+        f[:trip].update_columns(calendar_id: calendar.id) # rubocop:disable Rails/SkipsModelValidations
+        calendar.days.create!(kind: "shift", starts_on: today + 1, shift_minutes: -60)
+        Occurrences::Sync.call(trips: [ f[:trip].reload ])
       end
       page = route(rider, date: tomorrow.iso8601)[:data]
       expect(page[:day]).to include(state: "changed", shifts: [ { direction: 1, name: "Morning", minutes: -60 }, { direction: 2, name: "Evening", minutes: -60 } ])
       expect(page[:timings].pluck(:time)).to eq([ "06:30", "07:30" ])
-      expect(page[:timings].first).to include(shift_minutes: -60)
+      expect(page[:timings].first).to include(time: "06:30", usual_time: "07:30", shift_minutes: -60)
+      # V8-A4: every running bus of a direction moves the same: "Morning buses leave 1 hour earlier".
+      expect(page[:day][:time_changes].map { it.except(:runs) }).to eq([ { direction: 1, name: "Morning", minutes: -60, cancelled: [] }, { direction: 2, name: "Evening", minutes: -60, cancelled: [] } ])
+      expect(page[:day][:time_changes].first[:runs].pluck(:usual_time, :time)).to eq([ %w[07:30 06:30], %w[08:30 07:30] ])
     end
 
     it "refuses a date outside today … today + 92 days, and a direction the route does not run" do
@@ -483,6 +489,115 @@ RSpec.describe "Convoy App shuttles" do
       buses = route(r, date: day.iso8601)[:data][:timing][:buses]
       expect(buses[0]).to include(plate: "PD5126A", no_fixed_bus: true, change: nil)
       expect(route(r, date: (day + 1).iso8601)[:data][:timing][:buses].pluck(:change)).to eq([ nil, nil ])
+    end
+  end
+
+  # V8-A4: a shuttle time changed (or a run cancelled) for one day only: usual + new time, the banner / route list data and
+  # the alerts (12:00 the day before, at once when later, usual and pinned routes, back on after a restore).
+  describe "one-day changes" do
+    let(:r) { rider }
+
+    def shift(run, date, time) = within_tenant(company) { [ 1, 2 ].each { Occurrences::Edit.new(occurrence(run, date, it), f[:admin]).shift_today!(time) } }
+    def cancel(run, date, slots = [ 1, 2 ]) = within_tenant(company) { slots.each { Occurrences::Edit.new(occurrence(run, date, it), f[:admin]).cancel! } }
+    def restore(run, date, slot = 1) = within_tenant(company) { Occurrences::Edit.new(occurrence(run, date, slot), f[:admin]).restore! }
+    def alerts_of(who, kinds = %w[shuttle_service_day shuttle_cancelled shuttle_restored]) = AppNotification.where(app_account_id: who[:account].id, kind: kinds).order(:id).pluck(:kind, :title, :body)
+
+    before { put "#{base(r)}/usual", params: { trip_id: f[:trip].id, run_id: f[:am1].id, stop_id: f[:alexandra].id }, headers: r[:h], as: :json }
+
+    it "gives the usual and new time on every timing, the day's changes in the order of the new times and the rider's usual bus" do
+      shift(f[:am1], tomorrow, "08:45") # 07:30 now leaves after the 08:30
+      cancel(f[:am2], tomorrow)
+      page = route(r, date: tomorrow.iso8601, direction: 1)[:data]
+      expected = { direction: 1, name: "Morning", minutes: 75, runs: [ { run_id: f[:am1].id, usual_time: "07:30", time: "08:45", minutes: 75 } ],
+                   cancelled: [ { run_id: f[:am2].id, usual_time: "08:30", time: "08:30" } ] }
+      expect(page[:day]).to include(state: "changed", time_changes: [ expected ], your_run: { run_id: f[:am1].id, usual_time: "07:30", time: "08:45", minutes: 75 })
+      expect(page[:timings].pluck(:run_id, :time, :usual_time, :state, :change)).to eq([ [ f[:am2].id, "08:30", "08:30", "cancelled", "cancelled" ], [ f[:am1].id, "08:45", "07:30", "scheduled", "time" ] ])
+      expect(page[:timing]).to include(run_id: f[:am1].id, time: "08:45", usual_time: "07:30")
+      expect(page[:timing][:buses].first[:change]).to eq(kind: "time", minutes: 75, usual_time: "07:30")
+      # Live tracking reads the new time: departs, stop times.
+      expect(page[:timing][:status][:departs_at]).to eq(Time.zone.local(2026, 11, 17, 8, 45).as_json)
+      expect(page[:timing][:stops].pluck(:planned_time)).to eq(%w[08:45 08:55 09:10])
+      expect(page[:next_change]).to include(date: tomorrow.iso8601, your_run: a_hash_including(usual_time: "07:30", time: "08:45"))
+
+      card = shuttles(r)[:routes].find { it[:id] == f[:trip].id }
+      expect(card[:next_change]).to include(date: tomorrow.iso8601, time_changes: [ expected ], your_run: a_hash_including(run_id: f[:am1].id, time: "08:45"))
+
+      get "#{base(r)}/routes/#{f[:trip].id}/schedule", params: { direction: 1, date: tomorrow.iso8601 }, headers: r[:h]
+      data = json[:data]
+      expect(data[:days].find { it[:date] == tomorrow.iso8601 }[:time_changes]).to eq([ expected ])
+      expect(data[:timetable][:day]).to include(time_changes: [ expected ], your_run: a_hash_including(run_id: f[:am1].id))
+      expect(data[:timetable][:timings].pluck(:time, :usual_time, :shift_minutes)).to eq([ [ "08:30", "08:30", 0 ], [ "08:45", "07:30", 75 ] ])
+
+      # The day after is back to the usual times.
+      expect(route(r, date: (tomorrow + 1).iso8601, direction: 1)[:data][:day]).to include(state: "service", time_changes: [], your_run: nil)
+    end
+
+    it "alerts the usual route at 12:00 the day before, once, and at once for a change made later or on the day" do
+      shift(f[:am1], tomorrow, "06:45")
+      travel_to Time.zone.local(2026, 11, 16, 11, 59)
+      ConvoyApp::Shuttles::Alerts.call
+      expect(alerts_of(r)).to eq([])
+      travel_to Time.zone.local(2026, 11, 16, 12, 0)
+      ConvoyApp::Shuttles::Alerts.call
+      expect(alerts_of(r)).to eq([ [ "shuttle_service_day", "Tomorrow your 07:30 bus leaves at 06:45", "MBC Campus Shuttle. Tomorrow only." ] ])
+      expect(ConvoyApp::Shuttles::Alerts.call).to eq(0)
+
+      travel_to Time.zone.local(2026, 11, 16, 15, 0) # after 12:00: another change for tomorrow goes out at once
+      shift(f[:pm], tomorrow, "16:00")
+      expect(ConvoyApp::Shuttles::Alerts.call).to eq(1)
+      expect(ConvoyApp::Shuttles::Alerts.call).to eq(0)
+
+      travel_to Time.zone.local(2026, 11, 17, 5, 0) # on the day (17/11 = `tomorrow`): the same change is not told again; a new one is
+      expect(ConvoyApp::Shuttles::Alerts.call).to eq(0)
+      shift(f[:am2], tomorrow, "09:00")
+      ConvoyApp::Shuttles::Alerts.call
+      expect(alerts_of(r).last).to eq([ "shuttle_service_day", "Today your 07:30 bus leaves at 06:45", "MBC Campus Shuttle. Today only." ])
+      expect(AppNotification.where(app_account_id: r[:account].id, kind: "shuttle_service_day").last.banner_until).to be_within(1.second).of(tomorrow.end_of_day)
+    end
+
+    it "alerts a pinned route (the route's changes), until the rider turns its alerts off; un-pinning keeps that choice" do
+      o = rider(mobile: "9177 3301", email: "david@google.com")
+      put "#{base(o)}/routes/#{f[:trip].id}/pin", params: { pinned: true }, headers: o[:h], as: :json
+      get "#{base(o)}/routes/#{f[:trip].id}/alerts", headers: o[:h]
+      expect(json.dig(:data, :setting)).to include(enabled: true, saved: false, run_ids: [], notify: { bus_change: false, service_days: true, late: false, notices: false })
+
+      shift(f[:pm], tomorrow, "16:00")
+      cancel(f[:am2], tomorrow)
+      travel_to Time.zone.local(2026, 11, 16, 12, 0)
+      ConvoyApp::Shuttles::Alerts.call
+      expect(alerts_of(o)).to eq([ [ "shuttle_service_day", "Shuttle times change tomorrow", "MBC Campus Shuttle. Evening buses leave 2 hours earlier. The 08:30 bus is cancelled." ] ])
+
+      put "#{base(o)}/routes/#{f[:trip].id}/alerts", params: { enabled: false }, headers: o[:h], as: :json
+      put "#{base(o)}/routes/#{f[:trip].id}/pin", params: { pinned: false }, headers: o[:h], as: :json
+      put "#{base(o)}/routes/#{f[:trip].id}/pin", params: { pinned: true }, headers: o[:h], as: :json
+      shift(f[:am1], tomorrow, "07:00")
+      ConvoyApp::Shuttles::Alerts.call
+      expect(alerts_of(o).size).to eq(1) # turned off: nothing more
+      get "#{base(o)}/routes/#{f[:trip].id}/alerts", headers: o[:h]
+      expect(json.dig(:data, :setting)).to include(enabled: false, saved: true)
+
+      other = rider(mobile: "9650 1187", email: "mei@google.com") # neither usual nor pinned: no alert
+      ConvoyApp::Shuttles::Alerts.call
+      expect(alerts_of(other)).to eq([])
+    end
+
+    it "tells riders told of a cancellation when the run is back on, and again for a second cancel" do
+      cancel(f[:am1], tomorrow)
+      ConvoyApp::Shuttles::Alerts.call
+      expect(alerts_of(r).map(&:first)).to eq(%w[shuttle_cancelled])
+      restore(f[:am1], tomorrow)
+      expect(ConvoyApp::Shuttles::Alerts.call).to eq(1)
+      expect(alerts_of(r).last).to eq([ "shuttle_restored", "Shuttle back on", "The 07:30 MBC Campus Shuttle shuttle tomorrow is back on." ])
+      expect(ConvoyApp::Shuttles::Alerts.call).to eq(0)
+
+      cancel(f[:am1], tomorrow, [ 1 ])
+      ConvoyApp::Shuttles::Alerts.call
+      restore(f[:am1], tomorrow)
+      ConvoyApp::Shuttles::Alerts.call
+      expect(alerts_of(r).map(&:first)).to eq(%w[shuttle_cancelled shuttle_restored shuttle_cancelled shuttle_restored])
+
+      o = rider(mobile: "9177 3301", email: "david@google.com") # never told: nothing
+      expect(alerts_of(o)).to eq([])
     end
   end
 
@@ -552,11 +667,11 @@ RSpec.describe "Convoy App shuttles" do
       put "#{base(r)}/routes/#{f[:trip].id}/alerts", params: { enabled: true, run_ids: [], bus_change: false, service_days: false, late: false, notices: false }, headers: r[:h], as: :json
       expect(json.dig(:error, :message)).to eq("Pick a timing to be reminded for, or a change to hear about, or turn alerts off")
       put "#{base(r)}/routes/#{f[:trip].id}/alerts", params: { enabled: true, run_ids: [ f[:am1].id ], weekdays: [] }, headers: r[:h], as: :json
-      expect(json.dig(:error, :message)).to eq("Pick at least one day")
+      expect(json.dig(:error, :message)).to eq("Pick at least one day for the reminders")
       put "#{base(r)}/routes/#{f[:trip].id}/alerts", params: { run_ids: [ f[:am1].id ], lead_minutes: 7 }, headers: r[:h], as: :json
       expect(response).to have_http_status(:unprocessable_content)
       put "#{base(r)}/routes/#{f[:trip].id}/alerts", params: { run_ids: [ 999_999 ] }, headers: r[:h], as: :json
-      expect(json.dig(:error, :message)).to eq("Pick a timing of this route")
+      expect(json.dig(:error, :message)).to eq("Pick a timing that belongs to this route")
       put "#{base(r)}/routes/#{f[:trip].id}/alerts", params: { enabled: false, run_ids: [] }, headers: r[:h], as: :json # off is always allowed
       expect(response).to have_http_status(:ok)
     end
@@ -564,7 +679,7 @@ RSpec.describe "Convoy App shuttles" do
     it "pauses until a date after today, resumes, and lets the date pass" do
       r = rider
       put "/api/v1/app/shuttles/pause", params: { until: today.iso8601 }, headers: r[:h], as: :json
-      expect(json.dig(:error, :message)).to eq("Pick a date after today")
+      expect(json.dig(:error, :message)).to eq("Pick a date after today to start the alerts again")
       put "/api/v1/app/shuttles/pause", params: { until: "2026-12-01" }, headers: r[:h], as: :json
       expect(json[:data]).to eq(paused_until: "2026-12-01")
       get "/api/v1/app/shuttles/alerts", headers: r[:h]

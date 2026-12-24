@@ -50,7 +50,7 @@ module ConvoyApp
     def check!(email)
       target = Target.call(kind: "email", value: email)
       personal = ConvoyApp.free_mail?(target.domain) || AppIdentity.exists?(kind: "email", value: target.value, tag: "personal")
-      raise ApplicationService::Error.new(PERSONAL, code: "personal_email", details: { email: [ "is a personal email" ] }) if personal
+      raise ApplicationService::Error.new(PERSONAL, code: "personal_email", field: :email, details: { email: [ "is a personal email" ] }) if personal
 
       target
     end

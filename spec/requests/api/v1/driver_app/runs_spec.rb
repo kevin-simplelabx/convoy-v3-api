@@ -107,7 +107,7 @@ RSpec.describe "Driver app runs" do
     get schedule_api_v1_driver_app_runs_path, params: { month: "2026-11" }, headers: as(kumar)
     expect(json.dig(:data, :days).first(3)).to eq([ { date: "2026-11-02", runs: 1 }, { date: "2026-11-03", runs: 1 }, { date: "2026-11-04", runs: 1 } ])
     get schedule_api_v1_driver_app_runs_path, params: { month: "11/2026" }, headers: as(kumar)
-    expect(json.dig(:error, :message)).to eq("Dates are YYYY-MM-DD, months YYYY-MM")
+    expect(json.dig(:error, :message)).to eq("11/2026 is not a month. Pick a month like 2026-11")
 
     get on_going_api_v1_driver_app_runs_path, headers: as(kumar)
     expect(json[:data]).to be_nil
@@ -156,7 +156,7 @@ RSpec.describe "Driver app runs" do
       kumar = driver_token("91234567")
       get api_v1_driver_app_runs_path, params: { date: "2026-11-03" }, headers: as(kumar)
       card = json[:data].find { it[:kind] == "school" }
-      expect(card).to include(title: "SSS AM 1", direction: "To School", client: { name: "St. Stephen's School", via: nil }, points_count: 3,
+      expect(card).to include(title: "SSS AM 1", direction: "Heading to School", client: { name: "St. Stephen's School", via: nil }, points_count: 3,
                               last_point: "St. Stephen's School", expected_pax: 2, requires: "attendance")
 
       get api_v1_driver_app_run_path(card[:id]), headers: as(kumar)

@@ -55,7 +55,7 @@ module Api
         client = policy_scope(Client).kept.find(params.require(:client_id))
         trip = Bookings::TripBuilder.call(BookingTrip.new, params.require(:trip).permit(*Bookings::TripBuilder::PERMIT))
         result = Bookings::Estimate.call(client:, trip:, date: Date.iso8601(params.require(:date)))
-        render json: { data: { amount: result.amount, lines: result.lines, without_rate: result.without_rate, card: result.card&.slice(:id, :name) } }
+        render json: { data: { amount: result.amount, lines: result.lines, without_rate: result.without_rate, distance_note: result.distance_note, card: result.card&.slice(:id, :name) } }
       end
 
       # POST /bookings/:id/issue_invoice — pay before the trip: Issue Invoice (the confirmed trips not invoiced yet), or

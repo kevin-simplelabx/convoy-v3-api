@@ -15,8 +15,8 @@ module InvoiceLog
     def call
       InvoiceLogItem.transaction do
         @item.lock!
-        raise Error.new("Already marked done", code: "already_done") if @item.done?
-        raise Error, "Enter the #{@item.reference_label.downcase.sub(' in your software', '')} from your software" if @item.needs_number? && !@reference
+        raise Error.new("This item is already marked done. Reload the Invoice Log to see it", code: "already_done") if @item.done?
+        raise Error.new("Enter the #{@item.reference_label.downcase.sub(' in your software', '')} you made in your software, then mark this done", field_code: "required", field: :reference) if @item.needs_number? && !@reference
 
         issue_record! if @item.needs_number?
         mark_refunded! if @item.refund? && @item.booking_cancellation
@@ -24,7 +24,7 @@ module InvoiceLog
       end
       @item
     rescue ActiveRecord::RecordNotUnique
-      raise Error, "#{@reference} is already used by another invoice or credit note"
+      raise Error.new("#{@reference} is already used by another invoice or credit note. Enter the number your software gave this one", field_code: "exists", field: :reference)
     end
 
     private
@@ -33,7 +33,7 @@ module InvoiceLog
       inv = @item.client_invoice
       inv.lock!
       return unless inv.todo?
-      raise Error, "#{@reference} is already used by another invoice or credit note" if ClientInvoice.where.not(id: inv.id).exists?(number: @reference)
+      raise Error.new("#{@reference} is already used by another invoice or credit note. Enter the number your software gave this one", field_code: "exists", field: :reference) if ClientInvoice.where.not(id: inv.id).exists?(number: @reference)
 
       inv.update!(status: "issued", number: @reference, issued_on: @at.to_date, issued_at: @at, issued_by: @user, audit_comment: "Made in your software as #{@reference}")
       apply_credit!(inv) if inv.invoice? && inv.booking_cancellation_id

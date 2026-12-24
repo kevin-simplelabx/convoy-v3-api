@@ -198,20 +198,20 @@ Manual invoicing: the same call returns `status: "todo"`, `number: null` and add
 
 ### 2.3 Billing Details
 
-`{ client_id, name, kind, billing_name, bill_name, uen, billing_address, payment_terms_days, terms_days, default_po,
-cancellation_policy: { own, text }, payment: { timing, timing_label, set, terms_days, text }, payment_timings: [{ value, label }],
+`{ client_id, name, kind, billing_name, bill_name, uen, billing_address, payment_terms_days, terms_days,
+cancellation_policy: { own, text }, payment: { timing, timing_label, terms_days, text, pay_day, pay_day_text }, payment_timings: [{ value, label }],
 billing_contacts [{ id, name, email, send_as, attention }] }`. `cancellation_policy`
 replaces the Late Cancellation Cut-off field: show `text` (read only) with a **Change** link that opens the client's policy
 (Managed Clients › Cancellation Policy, [clients.md](clients.md#cancellation-policy)).
 `payment_terms_days` = the saved value (`null` = not set; this is the field to edit), `terms_days` = the terms used (read
 only: the saved value, else 0 for individuals and 30 for others). Save body `{ billing: { billing_name, uen, billing_address,
-payment_terms_days, payment_timing, default_po, billing_contacts: [...] } }` (people rules as Edit Site,
+payment_terms_days, payment_timing, pay_day, billing_contacts: [...] } }` (people rules as Edit Site,
 [clients § 2.1](clients.md#21-sites)).
 
 - **When They Pay** (V3 F2), next to Payment Terms: a select from `payment_timings` (`month` "After the trip, monthly",
-  `booking` "After the trip, per booking", `before` "Before the trip"); `payment.timing` = the one used, `payment.set` =
-  chosen here (`false` = the default: before the trip for individuals, monthly for the others). Save `payment_timing`
-  (`""` = back to the default); another value → 422 with `details.payment_timing`. Hint under it: "Only new bookings take
+  `booking` "After the trip, per booking", `before` "Before the trip"); `payment.timing` = the one used. There is no
+  "Default" choice (V8-B6): a new client starts monthly (company) or before the trip (individual). Save `payment_timing`;
+  empty or another value → 422 with `fields[].field = "payment_timing"`. Hint under it: "Only new bookings take
   a change." `payment.text` is the sentence ("Before the trip: due 7 days after the invoice, no later than 3 days before the
   first trip" / "After the trip, monthly, 30 days"). What each does: [trips § Payment](trips.md#payment-v3-f2).
 
@@ -224,7 +224,7 @@ payment_terms_days, payment_timing, default_po, billing_contacts: [...] } }` (pe
 | Action | Call |
 | --- | --- |
 | KPIs and Aging card | `GET /finance/invoices/summary?month=2026-11` |
-| Clients card (balance by billing entity) | `GET /finance/invoices/clients` → `[{ client_id, client_site_id, name, balance, invoices, overdue }]` (`overdue` = invoices past due with a balance: "N overdue") |
+| Clients card (balance by billing entity) | `GET /finance/invoices/clients` → `[{ client_id, client_site_id, name, balance, invoices, overdue, pay_day_text }]` (`overdue` = invoices past due with a balance: "N overdue"; `pay_day_text` = Usual Pay Day sentence or `null`) |
 | Statement (print) | `GET /finance/invoices/statement?client_id=&client_site_id=` → `{ rows, balance, aging }` |
 | Record Payment | `POST /finance/invoices/:id/payments { paid_on, amount, method, reference }` |
 | Credit Note | `POST /finance/invoices/:id/credit_note { amount, reason }` |

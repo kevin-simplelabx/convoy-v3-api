@@ -37,7 +37,7 @@ RSpec.describe "School Run Parent Tracking Link" do
 
   def create_trip(**attrs)
     post api_v1_trips_path, params: { trip: {
-      kind: "school_run", session: "am", client_id: f[:client].id, title: "Red Swastika AM 13", starts_on: "2026-11-02",
+      kind: "school_run", direction: "to_school", client_id: f[:client].id, title: "Red Swastika AM 13", starts_on: "2026-11-02",
       days: [ 1, 2, 3, 4, 5 ], end_mode: "never",
       vehicle_requirements_attributes: [ { vehicle_type_id: f[:type].id, count: 1 } ], vehicle_slots_attributes: [ { slot_no: 1, vehicle_id: f[:bus].id } ],
       stops_attributes: [
@@ -131,7 +131,7 @@ RSpec.describe "School Run Parent Tracking Link" do
     it "shows the next run when no run is on the road, never the stops" do
       data = page(token)[:data]
       expect(data).to include(link_type: "series", state: "idle", company: company.name, title: "Red Swastika AM 13", kind: "School Run",
-                              session: "am", next: { date: "2026-11-02", start_time: "06:40", session: "am" }, powered_by: "CONVOY")
+                              direction: "to_school", next: { date: "2026-11-02", start_time: "06:40", direction: "to_school" }, powered_by: "CONVOY")
       expect(response.body).not_to include("Bedok")
       expect(data).not_to have_key(:line)
     end

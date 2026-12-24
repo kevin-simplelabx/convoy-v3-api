@@ -12,8 +12,8 @@ module BusChangeNotices
     end
 
     def call
-      raise Error, "Pick the notices to send" if @ids.empty?
-      raise Error, "Send at most #{MAX} notices at a time" if @ids.size > MAX
+      raise Error.new("Tick the notices to send", field: :ids) if @ids.empty?
+      raise Error.new("#{@ids.size} notices are ticked. Send at most #{MAX} at a time", field: :ids) if @ids.size > MAX
 
       done = Deliver.call(ids: @ids, as: "sent", user: @user, resend: true, now: @now)
       ids = done.select(&:sent?).map(&:id)

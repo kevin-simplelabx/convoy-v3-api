@@ -51,7 +51,7 @@ RSpec.describe Vehicle, :tenant do
     expect(v.reload.update(notes: "Kept")).to be(true)
     other = build(:vehicle, vehicle_type: type)
     expect(other).not_to be_valid
-    expect(other.errors[:vehicle_type]).to eq([ "is turned off for your company. Turn it on in Vehicle Types first" ])
+    expect(other.errors[:vehicle_type]).to contain_exactly(a_string_ending_with("is turned off for your company. Turn it on in Vehicle Types first"))
   end
 
   it "finds the default driver on a date" do

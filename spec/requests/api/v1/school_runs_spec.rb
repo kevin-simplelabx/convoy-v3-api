@@ -9,7 +9,7 @@ RSpec.describe "School Runs" do
       cal = create(:calendar, kind: :school)
       { client: create(:client, name: "Eastern Coaches", kind: :transport_company), type: create(:vehicle_type, seats: 13),
         bus: create(:vehicle, plate: "PD3318K"), cal:,
-        other: create(:trip, kind: :school_run, session: :am, title: "Other Run").tap { |t| t.stops.first.students.create!(name: "Tan Wei") } }
+        other: create(:trip, kind: :school_run, direction: "to_school", title: "Other Run").tap { |t| t.stops.first.students.create!(name: "Tan Wei") } }
     end
   end
 
@@ -19,7 +19,7 @@ RSpec.describe "School Runs" do
   end
 
   def school_run(**attrs)
-    { kind: "school_run", session: "am", client_id: f[:client].id, starts_on: "2026-11-02", days: [ 1, 2, 3, 4, 5 ], end_mode: "never",
+    { kind: "school_run", direction: "to_school", client_id: f[:client].id, starts_on: "2026-11-02", days: [ 1, 2, 3, 4, 5 ], end_mode: "never",
       calendar_id: f[:cal].id, price: 2100, price_basis: "month",
       vehicle_requirements_attributes: [ { vehicle_type_id: f[:type].id, count: 1 } ], vehicle_slots_attributes: [ { slot_no: 1, vehicle_id: f[:bus].id } ],
       stops_attributes: [
@@ -81,7 +81,7 @@ RSpec.describe "School Runs" do
       expect(d[:flagged]).to eq(2)
 
       attrs = d[:trip_attributes]
-      expect(attrs).to include(title: "Red Swastika School AM 13", session: "am", starts_on: "2026-11-09", days: [ 1, 2, 3, 4, 5 ])
+      expect(attrs).to include(title: "Red Swastika School AM 13", direction: "to_school", starts_on: "2026-11-09", days: [ 1, 2, 3, 4, 5 ])
       expect(attrs[:stops_attributes].pluck(:name, :use, :scheduled_time)).to eq([
         [ "Blk 443A Bedok North", "pu", "06:40" ], [ "Blk 120 Bedok", "pu", "06:35" ], [ "Red Swastika School", "do", "07:20" ]
       ])
@@ -119,6 +119,44 @@ RSpec.describe "School Runs" do
       get passengers_api_v1_occurrence_path(json.dig(:data, 0, :id))
       expect(json.dig(:data, :stops).flat_map { |s| s[:students].pluck(:name) }).to eq([ "Lim Jia Hui", "Ali Hassan", "Chen Yu" ])
     end
+
+    it "Update From a New Route List takes pasted text (Fill with Convoy AI): changes first, kept as a Pasted list (V8-E1)" do
+      post api_v1_trips_path, params: { trip: school_run }, as: :json
+      trip_id = json.dig(:data, :id)
+
+      fake_claude.reply = { kind: "route_list", trip_request: nil, route_list: list }
+      perform_enqueued_jobs do
+        post api_v1_document_reads_path, params: { kind: "trip_fill", prefer: "route_list", input_text: "AM 13\nLim Jia Hui P3 ..." }
+      end
+      read_id = json.dig(:data, :id)
+      post api_v1_route_list_review_path, params: { document_read_id: read_id, trip_id: }, as: :json
+      expect(json.dig(:data, :changes)).to include(added: [ "Goh Mei", "Tan Wei" ], removed: [ "Ali Hassan", "Chen Yu" ])
+
+      post api_v1_trip_route_list_path(trip_id), params: { document_read_id: read_id, apply_from: "2026-11-09" }, as: :json
+      expect(json.dig(:data, :route_list_name)).to eq("Pasted list 02/11/2026")
+      post api_v1_trip_route_list_path(trip_id), params: { document_read_id: read_list(list), apply_from: "2026-11-16" }, as: :json
+      get api_v1_trip_route_list_versions_path(trip_id)
+      expect(json[:data].pluck(:name)).to include("Pasted list 02/11/2026")
+
+      fake_claude.reply = { kind: "trip_request", trip_request: nil, route_list: nil }
+      perform_enqueued_jobs { post api_v1_document_reads_path, params: { kind: "trip_fill", input_text: "x" } }
+      post api_v1_route_list_review_path, params: { document_read_id: json.dig(:data, :id), trip_id: }, as: :json
+      expect(json.dig(:error, :message)).to eq("That list was not read (failed). Add it again")
+    end
+
+    it "keeps the spot of a stop already on the trip under the same name (V8-C1: never looked up again by its name)" do
+      stops = school_run[:stops_attributes].dup
+      place = { name: "Blk 120 Bedok North", lat: 1.3301, lng: 103.9302, address: "120 Bedok North Street 1" }
+      stops[1] = stops[1].merge(lat: 1.3305, lng: 103.9311, place:, address_by_hand: true, address: "Shelter by the carpark", street_view_url: "https://maps.app.goo.gl/x")
+      post api_v1_trips_path, params: { trip: school_run(stops_attributes: stops) }, as: :json
+      trip_id = json.dig(:data, :id)
+
+      post api_v1_trip_route_list_path(trip_id), params: { document_read_id: read_list(list), apply_from: "2026-11-09" }, as: :json
+      expect(response).to have_http_status(:ok), json.inspect
+      moved = json.dig(:data, :stops).find { it[:name] == "Blk 120 Bedok" }
+      expect(moved).to include(lat: "1.3305", lng: "103.9311", place:, address_by_hand: true, address: "Shelter by the carpark",
+                               street_view_url: "https://maps.app.goo.gl/x")
+    end
   end
 
   it "puts students of two stops with the same name on their own point, in order" do
@@ -152,7 +190,7 @@ RSpec.describe "School Runs" do
 
   it "clears student data 7 years after the run ended" do
     old = within_tenant(company) do
-      t = create(:trip, kind: :school_run, session: :am, days: [ 1 ], end_mode: :date, starts_on: Date.new(2018, 1, 1), ends_on: Date.new(2019, 6, 30))
+      t = create(:trip, kind: :school_run, direction: "to_school", days: [ 1 ], end_mode: :date, starts_on: Date.new(2018, 1, 1), ends_on: Date.new(2019, 6, 30))
       t.stops.first.students.create!(name: "Kept Too Long")
       t
     end

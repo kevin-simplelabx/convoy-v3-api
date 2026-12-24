@@ -4,10 +4,10 @@
 module TripHistory
   class Record
     VIA_TEXT = Hash.new("").merge("force_end" => " (force ended)", "office" => " (marked done by the office)").freeze
-    INCLUDES = [ :vehicle, :original_vehicle, :driver, :operator_driver, :operator, :client, :cancelled_by, :issue_raised_by,
+    INCLUDES = [ :vehicle, :original_vehicle, :driver, :operator_driver, :operator, :client, :issue_raised_by, { status_changes: :by_user },
                  { history_notes: :author, driver_report: :photos, correction: [ :vehicle, :driver, :stops, { logs: :user } ],
-                   stop_events: [], trip_summary: [], company: [], replacement: %i[vehicle driver operator_driver], disposal: %i[runs extensions],
-                   trip: [ :standby, :created_by, { stops: [], runs: :times } ], trip_run: :times,
+                   stop_events: [], leg_events: [], trip_summary: [], company: [], replacement: %i[vehicle driver operator_driver], disposal: %i[runs extensions],
+                   trip: [ :standby, :attendant_pickup, :attendant_dropoff, :created_by, { stops: [], runs: :times } ], trip_run: :times,
                    passenger_marks: [], school_route: [ :attendant, { stops: [ :riders, :stop_point, { stop: :points } ], plan: :school } ] } ].freeze
 
     def self.call(occ) = new(occ).call
@@ -30,7 +30,7 @@ module TripHistory
         correction_lock_version: @occ.correction&.lock_version, was:,
         vehicle: used_vehicle, original_vehicle: vehicle(@occ.original_vehicle),
         operator: @occ.operator&.slice(:id, :name, :kind), crew:, stops:, stop_summary:, has_track: @occ.trip_summary&.ping_count.to_i.positive?,
-        speed:, driving_summary:, trip_info:, standby:, point_of_contact:,
+        speed:, driving_summary:, trip_info:, standby:, bus_attendant:, point_of_contact:,
         passengers:, driver_report:, issue:,
         replacement: @occ.replacement && ReplacementBlueprint.render_as_hash(@occ.replacement.decorate),
         gps_off_at: @occ.gps_off_at, early_min: @occ.early_min, late_min: @occ.late_min,
@@ -60,11 +60,12 @@ module TripHistory
       end
     end
 
-    # Why it did not run: the calendar's reason, or who cancelled it and for whom.
+    # Why it did not run: the calendar's reason, who cancelled it and for whom, or no bus (V8-A2).
     def not_run
       if @occ.skipped? then { kind: "skipped", reason: @occ.skip_reason }
       elsif @occ.after_start? then { kind: "after", at: @occ.vehicle_assigned_at }
       elsif @occ.missed? then { kind: "missed", at: @occ.missed_at }
+      elsif @occ.scheduled? && @occ.vehicle_id.nil? then { kind: "no_vehicle", at: @occ.starts_at }
       elsif @occ.cancelled?
         { kind: "cancelled", by_client: @occ.cancelled_by_client, by: @occ.cancelled_by&.name, at: @occ.cancelled_at }
       end
@@ -162,6 +163,39 @@ module TripHistory
                  skipped_at: @occ.standby_skipped_at, reporting:)
     end
 
+    # V8-D4 Bus Attendant card (Convoy OS only): where and when the attendant got on and off, planned and actual.
+    # boarded: true (On board) | false (Not on board: no drop-off) | null (Not answered). The drop-off's skipped_at =
+    # They Got Off Here (at the last point after all). null when the trip has neither leg.
+    def bus_attendant
+      pickup = @trip&.attendant_pickup
+      drop = @trip&.attendant_dropoff
+      return nil if (pickup.nil? && drop.nil?) || @trip.dry_run?
+
+      { pickup: pickup && attendant_leg(pickup).merge(boarded: @occ.leg_event(:attendant_pickup)&.boarded,
+                                                       boarded_at: @occ.leg_event(:attendant_pickup)&.boarded_at),
+        dropoff: drop && attendant_leg(drop).merge(not_needed: @occ.leg_event(:attendant_pickup)&.boarded == false),
+        last_point_left_at: @occ.last_point_left_at }
+    end
+
+    def attendant_leg(leg)
+      e = @occ.leg_event(leg.kind)
+      { name: leg.attendant_name, phone: PhoneNormalizer.display(leg.attendant_phone), at: leg.at, place: leg.name, address: leg.address,
+        planned_time: leg.time_hm, time_estimated: leg.time_estimated_hm, arrived_at: e&.arrived_at, left_at: e&.left_at, skipped_at: e&.skipped_at }
+    end
+
+    # Log lines of the bus attendant's pick-up and drop-off.
+    def attendant_log(plate)
+      ba = bus_attendant or return []
+      p = ba[:pickup]
+      d = ba[:dropoff]
+      [ (p && p[:arrived_at] && { at: p[:arrived_at], text: "#{plate} arrived at the bus attendant's pick-up, #{p[:place]}", by: nil }),
+        (p && p[:skipped_at] && { at: p[:skipped_at], text: "#{plate} skipped the bus attendant's pick-up", by: nil }),
+        (p && p[:boarded] == true && { at: p[:boarded_at], text: "#{p[:name]} got on the bus", by: nil }),
+        (p && p[:boarded] == false && { at: p[:boarded_at], text: "#{plate} left without the bus attendant, #{p[:name]}", by: nil }),
+        (d && d[:arrived_at] && { at: d[:arrived_at], text: "#{plate} dropped off #{d[:name]} at #{d[:place]}", by: nil }),
+        (d && d[:skipped_at] && { at: d[:skipped_at], text: "#{d[:name]} got off at the last point", by: nil }) ].select { it.is_a?(Hash) }
+    end
+
     def standby_info = defined?(@standby_info) ? @standby_info : (@standby_info = Occurrences::Standby.for(@occ))
 
     # Point 1's arrival (corrected first) against the reporting time and the pick-up time.
@@ -203,7 +237,7 @@ module TripHistory
     def driver_report
       r = @occ.driver_report
       r && { driver_name: r.driver_name, note: r.note, submitted_at: r.submitted_at,
-             photos: r.photos.map { |p| { id: p.id, caption: p.caption }.merge(p.decorate.file_info(:image)) } }
+             photos: r.photos.map { |p| { id: p.id, caption: p.caption }.merge(p.decorate.file_info(:file)) } }
     end
 
     def issue
@@ -224,7 +258,7 @@ module TripHistory
     def stop_log
       plate = TripHistory.vehicle(@occ)[:plate] || "The vehicle"
       last = stops.size - 1
-      standby_log(plate) + stops.select { |s| s[:served] }.flat_map do |s|
+      standby_log(plate) + attendant_log(plate) + stops.select { |s| s[:served] }.flat_map do |s|
         arr = at(s[:arrived_at])
         dep = at(s[:departed_at])
         next [ { at: arr, text: "#{plate} skipped #{s[:name]}. No passenger to pick up", by: nil } ] if s[:skipped]
@@ -255,7 +289,7 @@ module TripHistory
       audits.select { |a| a.action == "update" }.each { |a| items << { at: a.created_at, text: "Run changed: #{a.audited_changes.keys.join(', ')}", by: a.user&.name } }
       items << { at: @occ.replacement.created_at, text: "Replacement arranged", by: nil } if @occ.replacement
       items << { at: @occ.cancelled_at, text: @occ.cancelled_by_client ? "Cancelled at the client's request" : "Cancelled", by: @occ.cancelled_by&.name } if @occ.cancelled?
-      items << { at: @occ.missed_at, text: "Missed: the driver did not start the run within #{TripOccurrence::MISSED_AFTER.in_hours.to_i} hours", by: nil } if @occ.missed? && !@occ.after_start?
+      items << { at: @occ.missed_at, text: "Missed: the driver did not start the run within #{RunStatus::MISSED_AFTER.in_hours.to_i} hours", by: nil } if @occ.missed? && !@occ.after_start?
       items << { at: @occ.vehicle_assigned_at, text: "Assigned after start: the run got its bus after its start time", by: nil } if @occ.after_start?
       items << { at: @occ.starts_at, text: "Planned start", by: nil } if @occ.completed? || @occ.missed?
       items << { at: @occ.ended_at || @occ.ends_at, text: "Run completed#{VIA_TEXT[@occ.completed_via]}", by: @occ.ended_by&.name } if @occ.completed?

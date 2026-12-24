@@ -23,7 +23,7 @@ module SchoolRoutes
         r.attendant_provided_by = by == policy.provided_by ? nil : by
       end
       if @p.key?(:attendant_price)
-        raise Error, "Needs the Fares & Billing permission" unless @money
+        raise Error.new("You need the Fares & Billing permission to change the attendant price or who is paid. Ask an Admin", field: (%i[attendant_price pay_to pay_to_operator_id] & @p.keys.map(&:to_sym)).first) unless @money
 
         r.attendant_price = @p[:attendant_price].presence
       end

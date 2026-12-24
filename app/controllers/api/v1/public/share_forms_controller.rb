@@ -7,9 +7,10 @@ module Api
         include ErrorHandling
 
         before_action :set_link
-        # The page shows the first thing to fix as written ("Enter your name"), not as a full model message.
+        # The page shows the first thing to fix as written ("Enter your name"); details keep the short messages.
         rescue_from ActiveRecord::RecordInvalid do |e|
-          render_error(:unprocessable_content, e.record.errors.first.message, details: e.record.errors.to_hash, code: "invalid")
+          error = ApiError.invalid(e.record).merge(details: e.record.errors.to_hash)
+          render_error(:unprocessable_content, error[:message], **error.except(:message))
         end
 
         # { company } for the page title ("<company> asked for your bus details").

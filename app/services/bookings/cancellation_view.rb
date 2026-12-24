@@ -17,7 +17,7 @@ module Bookings
           ids: waiting.map(&:id), requested_by_name: waiting.first.requested_by_name, requested_at: waiting.first.requested_at,
           source: waiting.first.source, trips_count: waiting.sum { it.items.size }, policy_fee: waiting.sum(0.to_d, &:policy_fee),
           text: "#{waiting.first.requested_by_name} asked to cancel #{n_trips(waiting.sum { it.items.size })} on " \
-                "#{Company.date_text(waiting.first.requested_at.to_date, booking.company)} in #{where(waiting.first.source)}. " \
+                "#{Company.date_text(waiting.first.requested_at.to_date, booking.company)} #{where(waiting.first.source)}. " \
                 "Policy fee #{money(waiting.sum(0.to_d, &:policy_fee), gst.on?)}. The trips stay booked until #{company || 'the company'} confirms."
         } : nil,
         log: booking.cancellations.sort_by { [ it.cancelled_at || it.requested_at, it.id ] }.reverse.map { entry(it, internal:, company:) }
@@ -91,11 +91,8 @@ module Bookings
       end
     end
 
-    # "the office" (recorded in Convoy OS), "the Client Portal", "the Convoy App".
-    def where(source)
-      label = BookingCancellation::SOURCE_LABELS[source]
-      label.start_with?("the ") ? label : "the #{label}"
-    end
+    # "in the office" (recorded in Convoy OS), "in the Client Portal", "in the Convoy App", "on the booking link".
+    def where(source) = BookingCancellation.where_text(source)
 
     def money(x, gst_on) = "#{Cancellations.money(x)}#{' incl. GST' if gst_on}"
     def n_trips(n) = n == 1 ? "1 trip" : "#{n} trips"

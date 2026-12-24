@@ -40,7 +40,7 @@ RSpec.describe "Dashboard" do
     expect(json[:data]).to include(saved: true, follows_role: false)
     expect(json.dig(:data, :pages, 0, :items).map { |i| i[:widget] }).to eq(%w[docs]) # profit needs vehfin
     put api_v1_dashboard_layout_path, params: { pages: [ { name: "Bad", items: [ { widget: "docs", x: 7, y: 0, cols: 2, rows: 2 } ] } ] }, as: :json
-    expect(json.dig(:error, :details, :pages)).to eq([ "Pages Page 1 has a widget out of the grid" ])
+    expect(json.dig(:error, :details, :pages)).to eq([ "Page 1 has a widget out of the grid" ])
 
     delete api_v1_dashboard_layout_path
     expect(json[:data]).to include(saved: false, follows_role: true, period: "d7")

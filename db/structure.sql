@@ -213,6 +213,39 @@ ALTER SEQUENCE public.app_accounts_id_seq OWNED BY public.app_accounts.id;
 
 
 --
+-- Name: app_booking_links; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.app_booking_links (
+    id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    app_account_id bigint NOT NULL,
+    booking_id bigint NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
+-- Name: app_booking_links_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.app_booking_links_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: app_booking_links_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.app_booking_links_id_seq OWNED BY public.app_booking_links.id;
+
+
+--
 -- Name: app_devices; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -549,8 +582,8 @@ CREATE TABLE public.app_releases (
     updated_by_id bigint,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
-    CONSTRAINT app_releases_app CHECK (((app)::text = ANY (ARRAY[('driver'::character varying)::text, ('consumer'::character varying)::text]))),
-    CONSTRAINT app_releases_status CHECK (((status)::text = ANY (ARRAY[('draft'::character varying)::text, ('live'::character varying)::text])))
+    CONSTRAINT app_releases_app CHECK (((app)::text = ANY ((ARRAY['driver'::character varying, 'consumer'::character varying])::text[]))),
+    CONSTRAINT app_releases_status CHECK (((status)::text = ANY ((ARRAY['draft'::character varying, 'live'::character varying])::text[])))
 );
 
 
@@ -666,7 +699,7 @@ CREATE TABLE public.app_taglines (
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
     CONSTRAINT app_taglines_age_range_check CHECK (((min_age IS NULL) OR (max_age IS NULL) OR (min_age <= max_age))),
-    CONSTRAINT app_taglines_audience_check CHECK (((audience)::text = ANY (ARRAY[('kids'::character varying)::text, ('general'::character varying)::text, ('parent'::character varying)::text, ('school_staff'::character varying)::text, ('corporate'::character varying)::text])))
+    CONSTRAINT app_taglines_audience_check CHECK (((audience)::text = ANY ((ARRAY['kids'::character varying, 'general'::character varying, 'parent'::character varying, 'school_staff'::character varying, 'corporate'::character varying])::text[])))
 );
 
 
@@ -702,6 +735,97 @@ CREATE TABLE public.ar_internal_metadata (
 
 
 --
+-- Name: attachments; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.attachments (
+    id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    attachable_type character varying NOT NULL,
+    attachable_id bigint NOT NULL,
+    role character varying NOT NULL,
+    file character varying NOT NULL,
+    name character varying,
+    content_type character varying,
+    byte_size bigint,
+    "position" integer DEFAULT 0 NOT NULL,
+    caption character varying,
+    sensitive boolean DEFAULT false NOT NULL,
+    uploaded_by_id bigint,
+    uploaded_by_client_user_id bigint,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT attachments_uploaded_by_one CHECK ((num_nonnulls(uploaded_by_id, uploaded_by_client_user_id) <= 1))
+);
+
+
+--
+-- Name: attachments_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.attachments_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: attachments_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.attachments_id_seq OWNED BY public.attachments.id;
+
+
+--
+-- Name: attendant_places; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.attendant_places (
+    id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    attendant_id bigint NOT NULL,
+    role character varying NOT NULL,
+    name character varying,
+    address text,
+    lat numeric(10,7),
+    lng numeric(10,7),
+    place_name character varying,
+    place_lat numeric(10,7),
+    place_lng numeric(10,7),
+    place_address text,
+    address_by_hand boolean DEFAULT false NOT NULL,
+    street_view_url character varying,
+    note text,
+    attendant_note text,
+    notes_split boolean DEFAULT false NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT attendant_places_role CHECK (((role)::text = ANY ((ARRAY['pickup'::character varying, 'dropoff'::character varying])::text[])))
+);
+
+
+--
+-- Name: attendant_places_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.attendant_places_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: attendant_places_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.attendant_places_id_seq OWNED BY public.attendant_places.id;
+
+
+--
 -- Name: attendants; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -714,7 +838,14 @@ CREATE TABLE public.attendants (
     notes text,
     discarded_at timestamp(6) without time zone,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    kind character varying DEFAULT 'own'::character varying NOT NULL,
+    email character varying,
+    licence_valid_until date,
+    employer_operator_id bigint,
+    employer_name character varying,
+    employer_phone character varying,
+    CONSTRAINT attendants_kind CHECK (((kind)::text = ANY ((ARRAY['own'::character varying, 'managed'::character varying])::text[])))
 );
 
 
@@ -997,42 +1128,6 @@ ALTER SEQUENCE public.booking_approvals_id_seq OWNED BY public.booking_approvals
 
 
 --
--- Name: booking_attachments; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.booking_attachments (
-    id bigint NOT NULL,
-    company_id bigint NOT NULL,
-    booking_id bigint NOT NULL,
-    file character varying NOT NULL,
-    uploaded_by_id bigint,
-    created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL,
-    uploaded_by_client_user_id bigint,
-    CONSTRAINT booking_attachments_uploaded_by_one CHECK ((num_nonnulls(uploaded_by_id, uploaded_by_client_user_id) <= 1))
-);
-
-
---
--- Name: booking_attachments_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.booking_attachments_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: booking_attachments_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.booking_attachments_id_seq OWNED BY public.booking_attachments.id;
-
-
---
 -- Name: booking_cancellation_items; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -1127,15 +1222,15 @@ CREATE TABLE public.booking_cancellations (
     settled_at timestamp(6) without time zone,
     settled_by_id bigint,
     settled_reference character varying,
-    CONSTRAINT booking_cancellations_billing CHECK (((billing IS NULL) OR ((billing)::text = ANY (ARRAY[('none'::character varying)::text, ('next_invoice'::character varying)::text, ('refund'::character varying)::text, ('refund_full'::character varying)::text, ('due'::character varying)::text])))),
+    CONSTRAINT booking_cancellations_billing CHECK (((billing IS NULL) OR ((billing)::text = ANY ((ARRAY['none'::character varying, 'next_invoice'::character varying, 'refund'::character varying, 'refund_full'::character varying, 'due'::character varying])::text[])))),
     CONSTRAINT booking_cancellations_cancelled_by_one CHECK ((num_nonnulls(cancelled_by_id, cancelled_by_client_user_id, cancelled_by_app_account_id) <= 1)),
-    CONSTRAINT booking_cancellations_how CHECK (((how IS NULL) OR ((how)::text = ANY (ARRAY[('phone'::character varying)::text, ('email'::character varying)::text, ('whatsapp'::character varying)::text, ('in_person'::character varying)::text])))),
-    CONSTRAINT booking_cancellations_kind_status CHECK (((((kind)::text = 'request'::text) AND ((status)::text = ANY (ARRAY[('open'::character varying)::text, ('accepted'::character varying)::text, ('declined'::character varying)::text]))) OR (((kind)::text = 'cancellation'::text) AND ((status)::text = 'done'::text)))),
-    CONSTRAINT booking_cancellations_override_kind CHECK (((override_kind IS NULL) OR ((override_kind)::text = ANY (ARRAY[('waive'::character varying)::text, ('reduce'::character varying)::text])))),
+    CONSTRAINT booking_cancellations_how CHECK (((how IS NULL) OR ((how)::text = ANY ((ARRAY['phone'::character varying, 'email'::character varying, 'whatsapp'::character varying, 'in_person'::character varying])::text[])))),
+    CONSTRAINT booking_cancellations_kind_status CHECK (((((kind)::text = 'request'::text) AND ((status)::text = ANY ((ARRAY['open'::character varying, 'accepted'::character varying, 'declined'::character varying])::text[]))) OR (((kind)::text = 'cancellation'::text) AND ((status)::text = 'done'::text)))),
+    CONSTRAINT booking_cancellations_override_kind CHECK (((override_kind IS NULL) OR ((override_kind)::text = ANY ((ARRAY['waive'::character varying, 'reduce'::character varying])::text[])))),
     CONSTRAINT booking_cancellations_requested_by_one CHECK ((num_nonnulls(requested_by_id, requested_by_client_user_id, requested_by_app_account_id) <= 1)),
-    CONSTRAINT booking_cancellations_scope CHECK (((scope)::text = ANY (ARRAY[('booking'::character varying)::text, ('day'::character varying)::text, ('trip'::character varying)::text]))),
+    CONSTRAINT booking_cancellations_scope CHECK (((scope)::text = ANY ((ARRAY['booking'::character varying, 'day'::character varying, 'trip'::character varying])::text[]))),
     CONSTRAINT booking_cancellations_scope_target CHECK (((((scope)::text = 'trip'::text) = (booking_trip_id IS NOT NULL)) AND (((scope)::text = 'day'::text) = (booking_day_id IS NOT NULL)))),
-    CONSTRAINT booking_cancellations_source CHECK (((source)::text = ANY (ARRAY[('os'::character varying)::text, ('portal'::character varying)::text, ('app'::character varying)::text])))
+    CONSTRAINT booking_cancellations_source CHECK (((source)::text = ANY ((ARRAY['os'::character varying, 'portal'::character varying, 'app'::character varying, 'link'::character varying])::text[])))
 );
 
 
@@ -1230,6 +1325,50 @@ ALTER SEQUENCE public.booking_days_id_seq OWNED BY public.booking_days.id;
 
 
 --
+-- Name: booking_email_deliveries; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.booking_email_deliveries (
+    id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    booking_id bigint NOT NULL,
+    booking_trip_id bigint,
+    occurrence_id bigint,
+    occurrence_date date,
+    kind character varying NOT NULL,
+    variant character varying,
+    recipient_email character varying NOT NULL,
+    status character varying DEFAULT 'queued'::character varying NOT NULL,
+    sent_at timestamp with time zone,
+    message_id character varying,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT booking_email_deliveries_kind CHECK (((kind)::text = ANY ((ARRAY['e9'::character varying, 'e10'::character varying, 'e11'::character varying, 'e14'::character varying, 'e15'::character varying, 'e17'::character varying])::text[]))),
+    CONSTRAINT booking_email_deliveries_run CHECK ((num_nonnulls(occurrence_id, occurrence_date) = ANY (ARRAY[0, 2]))),
+    CONSTRAINT booking_email_deliveries_status CHECK (((status)::text = ANY ((ARRAY['queued'::character varying, 'sent'::character varying, 'filtered'::character varying])::text[])))
+);
+
+
+--
+-- Name: booking_email_deliveries_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.booking_email_deliveries_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: booking_email_deliveries_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.booking_email_deliveries_id_seq OWNED BY public.booking_email_deliveries.id;
+
+
+--
 -- Name: booking_events; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -1281,7 +1420,7 @@ CREATE TABLE public.booking_follow_ups (
     by_name character varying,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
-    CONSTRAINT booking_follow_ups_how CHECK (((how)::text = ANY (ARRAY[('call'::character varying)::text, ('email'::character varying)::text, ('wa'::character varying)::text, ('meet'::character varying)::text])))
+    CONSTRAINT booking_follow_ups_how CHECK (((how)::text = ANY ((ARRAY['call'::character varying, 'email'::character varying, 'wa'::character varying, 'meet'::character varying])::text[])))
 );
 
 
@@ -1399,6 +1538,11 @@ CREATE TABLE public.booking_trip_points (
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
     path_after numeric(10,7)[] DEFAULT '{}'::numeric[] NOT NULL,
+    place_name character varying,
+    place_lat numeric(10,7),
+    place_lng numeric(10,7),
+    place_address text,
+    address_by_hand boolean DEFAULT false NOT NULL,
     CONSTRAINT booking_trip_points_path_after_shape CHECK (((cardinality(path_after) = 0) OR ((array_ndims(path_after) = 2) AND (array_length(path_after, 2) = 2))))
 );
 
@@ -1439,6 +1583,12 @@ CREATE TABLE public.booking_trip_standbys (
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
     same boolean DEFAULT false NOT NULL,
+    place_name character varying,
+    place_lat numeric(10,7),
+    place_lng numeric(10,7),
+    place_address text,
+    address_by_hand boolean DEFAULT false NOT NULL,
+    address text,
     CONSTRAINT booking_trip_standbys_place CHECK ((same OR (location IS NOT NULL)))
 );
 
@@ -1616,10 +1766,15 @@ CREATE TABLE public.bookings (
     payment_timing character varying,
     payment_terms_days integer,
     follow_up_on date,
+    code character varying NOT NULL,
+    view_code character varying NOT NULL,
+    link_failed_attempts integer DEFAULT 0 NOT NULL,
+    link_locked_until timestamp with time zone,
     CONSTRAINT bookings_client_or_public CHECK (((client_id IS NOT NULL) OR ((source)::text = 'public'::text))),
+    CONSTRAINT bookings_codes CHECK ((((code)::text ~ '^[2-9A-HJ-NP-Z]{8}$'::text) AND ((view_code)::text ~ '^[2-9A-HJ-NP-Z]{8}$'::text) AND ((code)::text <> (view_code)::text))),
     CONSTRAINT bookings_created_by_one CHECK ((num_nonnulls(created_by_id, created_by_client_user_id, created_by_app_account_id) <= 1)),
     CONSTRAINT bookings_payer CHECK (((payer)::text = ANY (ARRAY[('client'::character varying)::text, ('self'::character varying)::text]))),
-    CONSTRAINT bookings_payment_timing CHECK (((payment_timing IS NULL) OR ((payment_timing)::text = ANY (ARRAY[('month'::character varying)::text, ('booking'::character varying)::text, ('before'::character varying)::text]))))
+    CONSTRAINT bookings_payment_timing CHECK (((payment_timing IS NULL) OR ((payment_timing)::text = ANY ((ARRAY['month'::character varying, 'booking'::character varying, 'before'::character varying])::text[]))))
 );
 
 
@@ -1675,10 +1830,10 @@ CREATE TABLE public.bus_change_notices (
     updated_at timestamp(6) without time zone NOT NULL,
     send_at timestamp with time zone,
     CONSTRAINT bus_change_notices_audience CHECK ((audience <@ ARRAY['driver'::character varying, 'riders'::character varying, 'parents'::character varying, 'client'::character varying])),
-    CONSTRAINT bus_change_notices_closed_reason CHECK (((closed_reason IS NULL) OR ((closed_reason)::text = ANY (ARRAY[('changed_again'::character varying)::text, ('run_over'::character varying)::text, ('moved_back'::character varying)::text])))),
-    CONSTRAINT bus_change_notices_scope CHECK (((scope)::text = ANY (ARRAY[('one'::character varying)::text, ('later'::character varying)::text]))),
-    CONSTRAINT bus_change_notices_source CHECK (((source)::text = ANY (ARRAY[('scheduler'::character varying)::text, ('plan'::character varying)::text]))),
-    CONSTRAINT bus_change_notices_status CHECK (((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('sent'::character varying)::text, ('auto'::character varying)::text, ('not_sent'::character varying)::text]))),
+    CONSTRAINT bus_change_notices_closed_reason CHECK (((closed_reason IS NULL) OR ((closed_reason)::text = ANY ((ARRAY['changed_again'::character varying, 'run_over'::character varying, 'moved_back'::character varying])::text[])))),
+    CONSTRAINT bus_change_notices_scope CHECK (((scope)::text = ANY ((ARRAY['one'::character varying, 'later'::character varying])::text[]))),
+    CONSTRAINT bus_change_notices_source CHECK (((source)::text = ANY ((ARRAY['scheduler'::character varying, 'plan'::character varying])::text[]))),
+    CONSTRAINT bus_change_notices_status CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'sent'::character varying, 'auto'::character varying, 'not_sent'::character varying])::text[]))),
     CONSTRAINT bus_change_notices_target CHECK (((trip_id IS NOT NULL) OR (school_route_id IS NOT NULL)))
 );
 
@@ -2048,7 +2203,7 @@ ALTER SEQUENCE public.cable_tickets_id_seq OWNED BY public.cable_tickets.id;
 
 CREATE TABLE public.calendar_days (
     id bigint NOT NULL,
-    company_id bigint NOT NULL,
+    company_id bigint,
     calendar_id bigint NOT NULL,
     kind character varying NOT NULL,
     starts_on date NOT NULL,
@@ -2090,7 +2245,7 @@ ALTER SEQUENCE public.calendar_days_id_seq OWNED BY public.calendar_days.id;
 
 CREATE TABLE public.calendars (
     id bigint NOT NULL,
-    company_id bigint NOT NULL,
+    company_id bigint,
     name character varying NOT NULL,
     kind character varying NOT NULL,
     observed_holidays character varying DEFAULT 'off'::character varying NOT NULL,
@@ -2098,7 +2253,10 @@ CREATE TABLE public.calendars (
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
     morning_time integer DEFAULT 450 NOT NULL,
-    afternoon_time integer DEFAULT 810 NOT NULL
+    afternoon_time integer DEFAULT 810 NOT NULL,
+    built_in boolean DEFAULT false NOT NULL,
+    key character varying,
+    CONSTRAINT calendars_built_in_no_company CHECK ((built_in = (company_id IS NULL)))
 );
 
 
@@ -3038,7 +3196,7 @@ CREATE TABLE public.client_invoice_lines (
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
     amount_overridden boolean DEFAULT false NOT NULL,
-    CONSTRAINT client_invoice_lines_source CHECK (((source)::text = ANY (ARRAY[('trip'::character varying)::text, ('late_cancel'::character varying)::text, ('manual'::character varying)::text, ('booking_trip'::character varying)::text])))
+    CONSTRAINT client_invoice_lines_source CHECK (((source)::text = ANY ((ARRAY['trip'::character varying, 'late_cancel'::character varying, 'manual'::character varying, 'booking_trip'::character varying])::text[])))
 );
 
 
@@ -3176,7 +3334,7 @@ CREATE TABLE public.client_invoices (
     booking_cancellation_id bigint,
     credit_applied numeric(12,2) DEFAULT 0.0 NOT NULL,
     CONSTRAINT client_invoices_kind CHECK (((kind)::text = ANY (ARRAY[('invoice'::character varying)::text, ('credit_note'::character varying)::text]))),
-    CONSTRAINT client_invoices_status CHECK (((status)::text = ANY (ARRAY[('draft'::character varying)::text, ('todo'::character varying)::text, ('issued'::character varying)::text, ('void'::character varying)::text])))
+    CONSTRAINT client_invoices_status CHECK (((status)::text = ANY ((ARRAY['draft'::character varying, 'todo'::character varying, 'issued'::character varying, 'void'::character varying])::text[])))
 );
 
 
@@ -3455,18 +3613,19 @@ CREATE TABLE public.clients (
     updated_at timestamp(6) without time zone NOT NULL,
     rate_card_id bigint,
     payment_terms_days integer,
-    default_po character varying,
     billing_name character varying,
     brand_logo character varying,
     brand_logo_ratio numeric(5,2),
     brand_color character varying,
     app_account_id bigint,
-    payment_timing character varying,
+    payment_timing character varying NOT NULL,
     managed boolean DEFAULT true NOT NULL,
     main_contractor_id bigint,
     operator_id bigint,
+    pay_day smallint,
     CONSTRAINT clients_main_contractor_not_self CHECK (((main_contractor_id IS NULL) OR (main_contractor_id <> id))),
-    CONSTRAINT clients_payment_timing CHECK (((payment_timing IS NULL) OR ((payment_timing)::text = ANY (ARRAY[('month'::character varying)::text, ('booking'::character varying)::text, ('before'::character varying)::text])))),
+    CONSTRAINT clients_pay_day CHECK (((pay_day IS NULL) OR (((pay_day >= 1) AND (pay_day <= 31)) AND ((payment_timing)::text = 'month'::text)))),
+    CONSTRAINT clients_payment_timing CHECK (((payment_timing IS NULL) OR ((payment_timing)::text = ANY ((ARRAY['month'::character varying, 'booking'::character varying, 'before'::character varying])::text[])))),
     CONSTRAINT clients_unmanaged_needs_main_contractor CHECK ((managed OR (main_contractor_id IS NOT NULL)))
 );
 
@@ -4082,7 +4241,12 @@ CREATE TABLE public.document_reads (
     output_tokens integer,
     finished_at timestamp(6) without time zone,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    prefer character varying,
+    context character varying,
+    progress jsonb,
+    started_at timestamp(6) without time zone,
+    cancelled_at timestamp(6) without time zone
 );
 
 
@@ -4254,8 +4418,8 @@ CREATE TABLE public.driver_app_statuses (
     received_at timestamp with time zone NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
-    CONSTRAINT driver_app_statuses_loc CHECK (((loc)::text = ANY (ARRAY[('ok'::character varying)::text, ('perm'::character varying)::text, ('bg'::character varying)::text, ('svc'::character varying)::text, ('signal'::character varying)::text, ('saver'::character varying)::text]))),
-    CONSTRAINT driver_app_statuses_perm_location CHECK (((perm_location)::text = ANY (ARRAY[('precise'::character varying)::text, ('approximate'::character varying)::text, ('off'::character varying)::text])))
+    CONSTRAINT driver_app_statuses_loc CHECK (((loc)::text = ANY ((ARRAY['ok'::character varying, 'perm'::character varying, 'bg'::character varying, 'svc'::character varying, 'signal'::character varying, 'saver'::character varying])::text[]))),
+    CONSTRAINT driver_app_statuses_perm_location CHECK (((perm_location)::text = ANY ((ARRAY['precise'::character varying, 'approximate'::character varying, 'off'::character varying])::text[])))
 );
 
 
@@ -4541,7 +4705,7 @@ CREATE TABLE public.driver_locations (
     accuracy_m double precision,
     approximate boolean DEFAULT false NOT NULL,
     mock boolean DEFAULT false NOT NULL,
-    CONSTRAINT driver_locations_device_status CHECK (((device_status)::text = ANY (ARRAY[('moving'::character varying)::text, ('parked'::character varying)::text, ('weak'::character varying)::text])))
+    CONSTRAINT driver_locations_device_status CHECK (((device_status)::text = ANY ((ARRAY['moving'::character varying, 'parked'::character varying, 'weak'::character varying])::text[])))
 );
 
 
@@ -4865,9 +5029,9 @@ CREATE TABLE public.driver_pay_rate_overrides (
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
     CONSTRAINT driver_pay_rate_overrides_dates CHECK (((ends_on IS NULL) OR (ends_on >= starts_on))),
-    CONSTRAINT driver_pay_rate_overrides_mode CHECK (((mode)::text = ANY (ARRAY[('as'::character varying)::text, ('min'::character varying)::text]))),
+    CONSTRAINT driver_pay_rate_overrides_mode CHECK (((mode)::text = ANY ((ARRAY['as'::character varying, 'min'::character varying])::text[]))),
     CONSTRAINT driver_pay_rate_overrides_other_note CHECK ((((reason)::text IS DISTINCT FROM 'other'::text) OR (btrim(COALESCE(note, ''::text)) <> ''::text))),
-    CONSTRAINT driver_pay_rate_overrides_reason CHECK (((reason IS NULL) OR ((reason)::text = ANY (ARRAY[('shop'::character varying)::text, ('swap'::character varying)::text, ('relief'::character varying)::text, ('grade'::character varying)::text, ('other'::character varying)::text])))),
+    CONSTRAINT driver_pay_rate_overrides_reason CHECK (((reason IS NULL) OR ((reason)::text = ANY ((ARRAY['shop'::character varying, 'swap'::character varying, 'relief'::character varying, 'grade'::character varying, 'other'::character varying])::text[])))),
     CONSTRAINT driver_pay_rate_overrides_reason_required CHECK ((legacy OR (reason IS NOT NULL)))
 );
 
@@ -5100,10 +5264,10 @@ CREATE TABLE public.driver_shifts (
     end_event_id character varying,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
-    CONSTRAINT driver_shifts_end_source CHECK (((end_source IS NULL) OR ((end_source)::text = ANY (ARRAY[('manual'::character varying)::text, ('trip_start'::character varying)::text, ('disposal_start'::character varying)::text, ('reminder'::character varying)::text])))),
+    CONSTRAINT driver_shifts_end_source CHECK (((end_source IS NULL) OR ((end_source)::text = ANY ((ARRAY['manual'::character varying, 'trip_start'::character varying, 'disposal_start'::character varying, 'reminder'::character varying])::text[])))),
     CONSTRAINT driver_shifts_has_a_time CHECK (((started_at IS NOT NULL) OR (ended_at IS NOT NULL))),
     CONSTRAINT driver_shifts_order CHECK (((ended_at IS NULL) OR (started_at IS NULL) OR (ended_at >= started_at))),
-    CONSTRAINT driver_shifts_start_source CHECK (((start_source IS NULL) OR ((start_source)::text = ANY (ARRAY[('manual'::character varying)::text, ('trip_start'::character varying)::text, ('disposal_start'::character varying)::text, ('reminder'::character varying)::text]))))
+    CONSTRAINT driver_shifts_start_source CHECK (((start_source IS NULL) OR ((start_source)::text = ANY ((ARRAY['manual'::character varying, 'trip_start'::character varying, 'disposal_start'::character varying, 'reminder'::character varying])::text[]))))
 );
 
 
@@ -5124,40 +5288,6 @@ CREATE SEQUENCE public.driver_shifts_id_seq
 --
 
 ALTER SEQUENCE public.driver_shifts_id_seq OWNED BY public.driver_shifts.id;
-
-
---
--- Name: driver_time_off_files; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.driver_time_off_files (
-    id bigint NOT NULL,
-    company_id bigint NOT NULL,
-    driver_time_off_id bigint NOT NULL,
-    file character varying NOT NULL,
-    uploaded_by_id bigint,
-    created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
-);
-
-
---
--- Name: driver_time_off_files_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.driver_time_off_files_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: driver_time_off_files_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.driver_time_off_files_id_seq OWNED BY public.driver_time_off_files.id;
 
 
 --
@@ -5215,12 +5345,12 @@ CREATE TABLE public.driver_time_offs (
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
     CONSTRAINT driver_time_offs_dates CHECK (((ends_on >= starts_on) AND (((kind)::text = 'leave_day'::text) OR (ends_on = starts_on)))),
-    CONSTRAINT driver_time_offs_kind CHECK (((kind)::text = ANY (ARRAY[('medical'::character varying)::text, ('personal'::character varying)::text, ('leave_am'::character varying)::text, ('leave_pm'::character varying)::text, ('leave_day'::character varying)::text]))),
+    CONSTRAINT driver_time_offs_kind CHECK (((kind)::text = ANY ((ARRAY['medical'::character varying, 'personal'::character varying, 'leave_am'::character varying, 'leave_pm'::character varying, 'leave_day'::character varying])::text[]))),
     CONSTRAINT driver_time_offs_note_length CHECK ((char_length(note) <= 500)),
     CONSTRAINT driver_time_offs_one_driver CHECK ((num_nonnulls(driver_id, operator_driver_id) = 1)),
     CONSTRAINT driver_time_offs_times CHECK (
 CASE
-    WHEN ((kind)::text = ANY (ARRAY[('medical'::character varying)::text, ('personal'::character varying)::text])) THEN ((start_time >= 0) AND (end_time > start_time) AND (end_time <= 1439))
+    WHEN ((kind)::text = ANY ((ARRAY['medical'::character varying, 'personal'::character varying])::text[])) THEN ((start_time >= 0) AND (end_time > start_time) AND (end_time <= 1439))
     ELSE ((start_time IS NULL) AND (end_time IS NULL))
 END)
 );
@@ -5303,7 +5433,6 @@ CREATE TABLE public.dry_run_photos (
     company_id bigint NOT NULL,
     trip_dry_run_id bigint NOT NULL,
     trip_stop_id bigint NOT NULL,
-    photo character varying NOT NULL,
     taken_at timestamp(6) without time zone NOT NULL,
     used_at timestamp(6) without time zone,
     created_at timestamp(6) without time zone NOT NULL,
@@ -5344,7 +5473,7 @@ CREATE TABLE public.dry_run_stops (
     note_used_at timestamp(6) without time zone,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
-    CONSTRAINT dry_run_stops_miss_reason CHECK (((miss_reason)::text = ANY (ARRAY[('nosafe'::character varying)::text, ('blocked'::character varying)::text, ('other'::character varying)::text])))
+    CONSTRAINT dry_run_stops_miss_reason CHECK (((miss_reason)::text = ANY ((ARRAY['nosafe'::character varying, 'blocked'::character varying, 'other'::character varying])::text[])))
 );
 
 
@@ -6141,6 +6270,40 @@ ALTER SEQUENCE public.feasibility_studies_id_seq OWNED BY public.feasibility_stu
 
 
 --
+-- Name: file_access_logs; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.file_access_logs (
+    id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    attachment_id bigint,
+    user_id bigint,
+    version character varying,
+    at timestamp with time zone NOT NULL,
+    event character varying DEFAULT 'open'::character varying NOT NULL
+);
+
+
+--
+-- Name: file_access_logs_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.file_access_logs_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: file_access_logs_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.file_access_logs_id_seq OWNED BY public.file_access_logs.id;
+
+
+--
 -- Name: finance_approvers; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -6216,7 +6379,7 @@ CREATE TABLE public.finance_settings (
     invoicing_mode character varying DEFAULT 'convoy'::character varying NOT NULL,
     CONSTRAINT finance_settings_approval CHECK (((approval)::text = ANY (ARRAY[('single'::character varying)::text, ('maker'::character varying)::text]))),
     CONSTRAINT finance_settings_gst_mode CHECK (((gst_mode)::text = ANY (ARRAY[('excl'::character varying)::text, ('incl'::character varying)::text]))),
-    CONSTRAINT finance_settings_invoicing_mode CHECK (((invoicing_mode)::text = ANY (ARRAY[('convoy'::character varying)::text, ('manual'::character varying)::text])))
+    CONSTRAINT finance_settings_invoicing_mode CHECK (((invoicing_mode)::text = ANY ((ARRAY['convoy'::character varying, 'manual'::character varying])::text[])))
 );
 
 
@@ -6289,7 +6452,7 @@ CREATE TABLE public.fleet_plan_draft_items (
     live_decision character varying,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
-    CONSTRAINT fleet_plan_draft_items_live_decision CHECK (((live_decision IS NULL) OR ((live_decision)::text = ANY (ARRAY[('keep'::character varying)::text, ('take'::character varying)::text, ('added'::character varying)::text, ('noted'::character varying)::text])))),
+    CONSTRAINT fleet_plan_draft_items_live_decision CHECK (((live_decision IS NULL) OR ((live_decision)::text = ANY ((ARRAY['keep'::character varying, 'take'::character varying, 'added'::character varying, 'noted'::character varying])::text[])))),
     CONSTRAINT fleet_plan_draft_items_vehicle_when_moved CHECK ((moved OR (vehicle_id IS NULL)))
 );
 
@@ -6331,7 +6494,7 @@ CREATE TABLE public.fleet_plan_drafts (
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
     CONSTRAINT fleet_plan_drafts_applied_at CHECK ((((status)::text = 'draft'::text) OR (applied_at IS NOT NULL))),
-    CONSTRAINT fleet_plan_drafts_status CHECK (((status)::text = ANY (ARRAY[('draft'::character varying)::text, ('applied'::character varying)::text])))
+    CONSTRAINT fleet_plan_drafts_status CHECK (((status)::text = ANY ((ARRAY['draft'::character varying, 'applied'::character varying])::text[])))
 );
 
 
@@ -6370,8 +6533,8 @@ CREATE TABLE public.fleet_plan_fixed_lines (
     m_amount numeric(12,2) DEFAULT 0.0 NOT NULL,
     use_records boolean DEFAULT true NOT NULL,
     CONSTRAINT fleet_plan_fixed_lines_amounts CHECK (((s_amount >= (0)::numeric) AND (m_amount >= (0)::numeric) AND (b_amount >= (0)::numeric))),
-    CONSTRAINT fleet_plan_fixed_lines_line CHECK (((line)::text = ANY (ARRAY[('instalment'::character varying)::text, ('insurance'::character varying)::text, ('road_tax'::character varying)::text, ('parking'::character varying)::text, ('inspection'::character varying)::text, ('gps'::character varying)::text, ('washing'::character varying)::text]))),
-    CONSTRAINT fleet_plan_fixed_lines_records_lines CHECK (((use_records = false) OR ((line)::text <> ALL (ARRAY[('inspection'::character varying)::text, ('gps'::character varying)::text]))))
+    CONSTRAINT fleet_plan_fixed_lines_line CHECK (((line)::text = ANY ((ARRAY['instalment'::character varying, 'insurance'::character varying, 'road_tax'::character varying, 'parking'::character varying, 'inspection'::character varying, 'gps'::character varying, 'washing'::character varying])::text[]))),
+    CONSTRAINT fleet_plan_fixed_lines_records_lines CHECK (((use_records = false) OR ((line)::text <> ALL ((ARRAY['inspection'::character varying, 'gps'::character varying])::text[]))))
 );
 
 
@@ -6412,7 +6575,7 @@ CREATE TABLE public.fleet_plan_rates (
     m_energy numeric(8,4) NOT NULL,
     m_maintenance numeric(8,4) NOT NULL,
     CONSTRAINT fleet_plan_rates_amounts CHECK (((s_energy >= (0)::numeric) AND (s_maintenance >= (0)::numeric) AND (m_energy >= (0)::numeric) AND (m_maintenance >= (0)::numeric) AND (b_energy >= (0)::numeric) AND (b_maintenance >= (0)::numeric))),
-    CONSTRAINT fleet_plan_rates_energy CHECK (((energy)::text = ANY (ARRAY[('diesel'::character varying)::text, ('hybrid'::character varying)::text, ('electric'::character varying)::text])))
+    CONSTRAINT fleet_plan_rates_energy CHECK (((energy)::text = ANY ((ARRAY['diesel'::character varying, 'hybrid'::character varying, 'electric'::character varying])::text[])))
 );
 
 
@@ -6460,10 +6623,10 @@ CREATE TABLE public.fleet_plan_requests (
     note text,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
-    CONSTRAINT fleet_plan_requests_kind CHECK (((kind)::text = ANY (ARRAY[('sb'::character varying)::text, ('mgr'::character varying)::text]))),
+    CONSTRAINT fleet_plan_requests_kind CHECK (((kind)::text = ANY ((ARRAY['sb'::character varying, 'mgr'::character varying])::text[]))),
     CONSTRAINT fleet_plan_requests_pay_amount CHECK (((pay_amount IS NULL) OR (pay_amount >= (0)::numeric))),
-    CONSTRAINT fleet_plan_requests_pay_basis CHECK (((pay_basis IS NULL) OR ((pay_basis)::text = ANY (ARRAY[('run'::character varying)::text, ('day'::character varying)::text, ('month'::character varying)::text])))),
-    CONSTRAINT fleet_plan_requests_status CHECK (((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('approved'::character varying)::text, ('declined'::character varying)::text]))),
+    CONSTRAINT fleet_plan_requests_pay_basis CHECK (((pay_basis IS NULL) OR ((pay_basis)::text = ANY ((ARRAY['run'::character varying, 'day'::character varying, 'month'::character varying])::text[])))),
+    CONSTRAINT fleet_plan_requests_status CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'approved'::character varying, 'declined'::character varying])::text[]))),
     CONSTRAINT fleet_plan_requests_target CHECK (((trip_id IS NOT NULL) OR (school_route_id IS NOT NULL)))
 );
 
@@ -6587,7 +6750,7 @@ CREATE TABLE public.fleet_plan_unconfirmed_trips (
     updated_at timestamp(6) without time zone NOT NULL,
     CONSTRAINT fleet_plan_unconfirmed_trips_amounts CHECK (((seats >= 0) AND (monthly_price >= (0)::numeric))),
     CONSTRAINT fleet_plan_unconfirmed_trips_days CHECK ((days <@ ARRAY[0, 1, 2, 3, 4, 5, 6])),
-    CONSTRAINT fleet_plan_unconfirmed_trips_kind CHECK (((kind)::text = ANY (ARRAY[('corporate_shuttle'::character varying)::text, ('school_run'::character varying)::text, ('ad_hoc'::character varying)::text, ('airport_transfer'::character varying)::text, ('disposal'::character varying)::text]))),
+    CONSTRAINT fleet_plan_unconfirmed_trips_kind CHECK (((kind)::text = ANY ((ARRAY['corporate_shuttle'::character varying, 'school_run'::character varying, 'ad_hoc'::character varying, 'airport_transfer'::character varying, 'disposal'::character varying])::text[]))),
     CONSTRAINT fleet_plan_unconfirmed_trips_named CHECK (((btrim((COALESCE(title, ''::character varying))::text) <> ''::text) OR (btrim((COALESCE(client_name, ''::character varying))::text) <> ''::text))),
     CONSTRAINT fleet_plan_unconfirmed_trips_note_length CHECK ((char_length(note) <= 500)),
     CONSTRAINT fleet_plan_unconfirmed_trips_times CHECK (((start_time >= 0) AND (end_time > start_time) AND (end_time <= 1439)))
@@ -6758,6 +6921,70 @@ CREATE SEQUENCE public.fleet_plan_versions_id_seq
 --
 
 ALTER SEQUENCE public.fleet_plan_versions_id_seq OWNED BY public.fleet_plan_versions.id;
+
+
+--
+-- Name: flipper_features; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.flipper_features (
+    id bigint NOT NULL,
+    key character varying NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
+-- Name: flipper_features_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.flipper_features_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: flipper_features_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.flipper_features_id_seq OWNED BY public.flipper_features.id;
+
+
+--
+-- Name: flipper_gates; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.flipper_gates (
+    id bigint NOT NULL,
+    feature_key character varying NOT NULL,
+    key character varying NOT NULL,
+    value text,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
+-- Name: flipper_gates_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.flipper_gates_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: flipper_gates_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.flipper_gates_id_seq OWNED BY public.flipper_gates.id;
 
 
 --
@@ -7040,8 +7267,8 @@ CREATE TABLE public.invoice_log_items (
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
     CONSTRAINT invoice_log_items_done CHECK ((((status)::text = 'done'::text) = (done_at IS NOT NULL))),
-    CONSTRAINT invoice_log_items_kind CHECK (((kind)::text = ANY (ARRAY[('invoice'::character varying)::text, ('credit_note'::character varying)::text, ('fee_invoice'::character varying)::text, ('refund'::character varying)::text, ('other'::character varying)::text]))),
-    CONSTRAINT invoice_log_items_status CHECK (((status)::text = ANY (ARRAY[('open'::character varying)::text, ('done'::character varying)::text])))
+    CONSTRAINT invoice_log_items_kind CHECK (((kind)::text = ANY ((ARRAY['invoice'::character varying, 'credit_note'::character varying, 'fee_invoice'::character varying, 'refund'::character varying, 'other'::character varying])::text[]))),
+    CONSTRAINT invoice_log_items_status CHECK (((status)::text = ANY ((ARRAY['open'::character varying, 'done'::character varying])::text[])))
 );
 
 
@@ -7113,7 +7340,7 @@ CREATE TABLE public.live_views (
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
     CONSTRAINT live_views_name CHECK (((btrim((name)::text) <> ''::text) AND (char_length((name)::text) <= 60))),
-    CONSTRAINT live_views_share CHECK (((share)::text = ANY (ARRAY[('me'::character varying)::text, ('all'::character varying)::text])))
+    CONSTRAINT live_views_share CHECK (((share)::text = ANY ((ARRAY['me'::character varying, 'all'::character varying])::text[])))
 );
 
 
@@ -7790,6 +8017,47 @@ ALTER SEQUENCE public.occurrence_driver_reports_id_seq OWNED BY public.occurrenc
 
 
 --
+-- Name: occurrence_leg_events; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.occurrence_leg_events (
+    id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    occurrence_id bigint NOT NULL,
+    occurrence_date date NOT NULL,
+    trip_leg_id bigint,
+    kind character varying NOT NULL,
+    arrived_at timestamp with time zone,
+    left_at timestamp with time zone,
+    skipped_at timestamp with time zone,
+    boarded boolean,
+    boarded_at timestamp with time zone,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT occurrence_leg_events_kind CHECK (((kind)::text = ANY ((ARRAY['standby'::character varying, 'attendant_pickup'::character varying, 'attendant_dropoff'::character varying])::text[])))
+);
+
+
+--
+-- Name: occurrence_leg_events_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.occurrence_leg_events_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: occurrence_leg_events_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.occurrence_leg_events_id_seq OWNED BY public.occurrence_leg_events.id;
+
+
+--
 -- Name: occurrence_notes; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -8302,25 +8570,33 @@ CREATE TABLE public.occurrence_positions_y2027m06 (
 
 
 --
--- Name: occurrence_report_photos; Type: TABLE; Schema: public; Owner: -
+-- Name: occurrence_status_changes; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE TABLE public.occurrence_report_photos (
+CREATE TABLE public.occurrence_status_changes (
     id bigint NOT NULL,
     company_id bigint NOT NULL,
-    occurrence_driver_report_id bigint NOT NULL,
-    image character varying NOT NULL,
-    caption character varying,
-    created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    occurrence_id bigint NOT NULL,
+    occurrence_date date NOT NULL,
+    from_status character varying,
+    to_status character varying NOT NULL,
+    event character varying NOT NULL,
+    by_user_id bigint,
+    by_driver_account_id bigint,
+    by_client boolean DEFAULT false NOT NULL,
+    by_name character varying,
+    source character varying NOT NULL,
+    at timestamp with time zone NOT NULL,
+    note text,
+    created_at timestamp with time zone NOT NULL
 );
 
 
 --
--- Name: occurrence_report_photos_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+-- Name: occurrence_status_changes_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
 
-CREATE SEQUENCE public.occurrence_report_photos_id_seq
+CREATE SEQUENCE public.occurrence_status_changes_id_seq
     START WITH 1
     INCREMENT BY 1
     NO MINVALUE
@@ -8329,10 +8605,10 @@ CREATE SEQUENCE public.occurrence_report_photos_id_seq
 
 
 --
--- Name: occurrence_report_photos_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+-- Name: occurrence_status_changes_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
-ALTER SEQUENCE public.occurrence_report_photos_id_seq OWNED BY public.occurrence_report_photos.id;
+ALTER SEQUENCE public.occurrence_status_changes_id_seq OWNED BY public.occurrence_status_changes.id;
 
 
 --
@@ -8382,40 +8658,6 @@ CREATE SEQUENCE public.occurrence_stop_events_id_seq
 --
 
 ALTER SEQUENCE public.occurrence_stop_events_id_seq OWNED BY public.occurrence_stop_events.id;
-
-
---
--- Name: occurrence_time_change_files; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.occurrence_time_change_files (
-    id bigint NOT NULL,
-    company_id bigint NOT NULL,
-    occurrence_time_change_id bigint NOT NULL,
-    file character varying NOT NULL,
-    uploaded_by_id bigint,
-    created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
-);
-
-
---
--- Name: occurrence_time_change_files_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.occurrence_time_change_files_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: occurrence_time_change_files_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.occurrence_time_change_files_id_seq OWNED BY public.occurrence_time_change_files.id;
 
 
 --
@@ -10986,40 +11228,6 @@ ALTER SEQUENCE public.school_bills_id_seq OWNED BY public.school_bills.id;
 
 
 --
--- Name: school_bus_bay_photos; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.school_bus_bay_photos (
-    id bigint NOT NULL,
-    company_id bigint NOT NULL,
-    school_bus_bay_id bigint NOT NULL,
-    photo character varying NOT NULL,
-    "position" integer DEFAULT 0 NOT NULL,
-    created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
-);
-
-
---
--- Name: school_bus_bay_photos_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.school_bus_bay_photos_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: school_bus_bay_photos_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.school_bus_bay_photos_id_seq OWNED BY public.school_bus_bay_photos.id;
-
-
---
 -- Name: school_bus_bays; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -11428,39 +11636,6 @@ ALTER SEQUENCE public.school_payout_adjustments_id_seq OWNED BY public.school_pa
 
 
 --
--- Name: school_payout_files; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.school_payout_files (
-    id bigint NOT NULL,
-    school_payout_adjustment_id bigint NOT NULL,
-    file character varying NOT NULL,
-    name character varying,
-    created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
-);
-
-
---
--- Name: school_payout_files_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.school_payout_files_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: school_payout_files_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.school_payout_files_id_seq OWNED BY public.school_payout_files.id;
-
-
---
 -- Name: school_payout_payments; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -11580,6 +11755,45 @@ ALTER SEQUENCE public.school_plan_changes_id_seq OWNED BY public.school_plan_cha
 
 
 --
+-- Name: school_plan_steps; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.school_plan_steps (
+    id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    school_plan_id bigint NOT NULL,
+    seq integer NOT NULL,
+    label character varying NOT NULL,
+    permission character varying DEFAULT 'update?'::character varying NOT NULL,
+    snapshot jsonb NOT NULL,
+    expect_digest character varying NOT NULL,
+    user_id bigint,
+    routing_run_id bigint,
+    at timestamp with time zone NOT NULL,
+    undone_at timestamp with time zone
+);
+
+
+--
+-- Name: school_plan_steps_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.school_plan_steps_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: school_plan_steps_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.school_plan_steps_id_seq OWNED BY public.school_plan_steps.id;
+
+
+--
 -- Name: school_plans; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -11605,7 +11819,8 @@ CREATE TABLE public.school_plans (
     routing_run_id bigint,
     adopted_by_id bigint,
     created_by_id bigint,
-    riders_assigned_at timestamp(6) without time zone
+    riders_assigned_at timestamp(6) without time zone,
+    discarded_at timestamp with time zone
 );
 
 
@@ -12758,7 +12973,7 @@ CREATE TABLE public.tracking_links (
     turned_off_at timestamp with time zone,
     route_line text,
     route_line_digest character varying,
-    CONSTRAINT tracking_links_scope_check CHECK ((((scope)::text = ANY (ARRAY[('run'::character varying)::text, ('series'::character varying)::text])) AND (((scope)::text = 'series'::text) OR ((run_date IS NOT NULL) AND (expires_at IS NOT NULL) AND (snapshot IS NOT NULL)))))
+    CONSTRAINT tracking_links_scope_check CHECK ((((scope)::text = ANY ((ARRAY['run'::character varying, 'series'::character varying])::text[])) AND (((scope)::text = 'series'::text) OR ((run_date IS NOT NULL) AND (expires_at IS NOT NULL) AND (snapshot IS NOT NULL)))))
 );
 
 
@@ -12856,40 +13071,6 @@ ALTER SEQUENCE public.trip_assignments_id_seq OWNED BY public.trip_assignments.i
 
 
 --
--- Name: trip_attachments; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.trip_attachments (
-    id bigint NOT NULL,
-    company_id bigint NOT NULL,
-    trip_id bigint NOT NULL,
-    file character varying NOT NULL,
-    uploaded_by_id bigint,
-    created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
-);
-
-
---
--- Name: trip_attachments_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.trip_attachments_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: trip_attachments_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.trip_attachments_id_seq OWNED BY public.trip_attachments.id;
-
-
---
 -- Name: trip_drafts; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -12931,8 +13112,8 @@ CREATE TABLE public.trip_dry_runs (
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
     times_used_at timestamp(6) without time zone,
-    CONSTRAINT trip_dry_runs_goal CHECK (((goal)::text = ANY (ARRAY[('learn'::character varying)::text, ('time'::character varying)::text]))),
-    CONSTRAINT trip_dry_runs_photo_mode CHECK (((photo_mode)::text = ANY (ARRAY[('missing'::character varying)::text, ('all'::character varying)::text, ('none'::character varying)::text])))
+    CONSTRAINT trip_dry_runs_goal CHECK (((goal)::text = ANY ((ARRAY['learn'::character varying, 'time'::character varying])::text[]))),
+    CONSTRAINT trip_dry_runs_photo_mode CHECK (((photo_mode)::text = ANY ((ARRAY['missing'::character varying, 'all'::character varying, 'none'::character varying])::text[])))
 );
 
 
@@ -12953,6 +13134,62 @@ CREATE SEQUENCE public.trip_dry_runs_id_seq
 --
 
 ALTER SEQUENCE public.trip_dry_runs_id_seq OWNED BY public.trip_dry_runs.id;
+
+
+--
+-- Name: trip_legs; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.trip_legs (
+    id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    trip_id bigint NOT NULL,
+    kind character varying NOT NULL,
+    "position" integer DEFAULT 0 NOT NULL,
+    at character varying DEFAULT 'else'::character varying NOT NULL,
+    minutes integer,
+    attendant_id bigint,
+    attendant_name character varying,
+    attendant_phone character varying,
+    "time" integer,
+    time_estimated integer,
+    name character varying,
+    address text,
+    lat numeric(10,7),
+    lng numeric(10,7),
+    place_name character varying,
+    place_lat numeric(10,7),
+    place_lng numeric(10,7),
+    place_address text,
+    address_by_hand boolean DEFAULT false NOT NULL,
+    street_view_url character varying,
+    note text,
+    attendant_note text,
+    notes_split boolean DEFAULT false NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT trip_legs_at CHECK (((at)::text = ANY ((ARRAY['stop'::character varying, 'else'::character varying])::text[]))),
+    CONSTRAINT trip_legs_kind CHECK (((kind)::text = ANY ((ARRAY['standby'::character varying, 'attendant_pickup'::character varying, 'attendant_dropoff'::character varying])::text[])))
+);
+
+
+--
+-- Name: trip_legs_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.trip_legs_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: trip_legs_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.trip_legs_id_seq OWNED BY public.trip_legs.id;
 
 
 --
@@ -12984,7 +13221,6 @@ CREATE TABLE public.trip_occurrences (
     original_vehicle_id bigint,
     status character varying DEFAULT 'scheduled'::character varying NOT NULL,
     cancelled_at timestamp with time zone,
-    cancelled_by_id bigint,
     ended_at timestamp with time zone,
     issue_reason text,
     issue_raised_at timestamp with time zone,
@@ -13006,7 +13242,6 @@ CREATE TABLE public.trip_occurrences (
     cancelled_by_client boolean DEFAULT false NOT NULL,
     max_delay_minutes integer,
     started_at timestamp with time zone,
-    ended_by_id bigint,
     original_driver_id bigint,
     original_operator_driver_id bigint,
     driver_seen_at timestamp(6) without time zone,
@@ -13015,9 +13250,6 @@ CREATE TABLE public.trip_occurrences (
     end_on_board integer,
     contractor_app_choice character varying,
     contractor_app_chosen_at timestamp with time zone,
-    standby_arrived_at timestamp with time zone,
-    standby_left_at timestamp with time zone,
-    standby_skipped_at timestamp with time zone,
     gps_off_at timestamp with time zone,
     early_min integer,
     late_min integer,
@@ -13025,11 +13257,11 @@ CREATE TABLE public.trip_occurrences (
     vehicle_assigned_at timestamp with time zone,
     vehicle_assigned_by_id bigint,
     driver_assigned_at timestamp with time zone,
-    missed_at timestamp with time zone,
-    CONSTRAINT trip_occurrences_completed_via CHECK (((completed_via)::text = ANY (ARRAY[('driver'::character varying)::text, ('force_end'::character varying)::text, ('office'::character varying)::text, ('auto'::character varying)::text]))),
-    CONSTRAINT trip_occurrences_missed_at CHECK ((((status)::text <> 'missed'::text) OR (missed_at IS NOT NULL))),
+    usual_start_time integer,
+    last_point_left_at timestamp with time zone,
+    CONSTRAINT trip_occurrences_completed_via CHECK (((completed_via)::text = ANY ((ARRAY['driver'::character varying, 'force_end'::character varying, 'office'::character varying, 'auto'::character varying])::text[]))),
     CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
-    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text, ('missed'::character varying)::text])))
+    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY ((ARRAY['scheduled'::character varying, 'cancelled'::character varying, 'completed'::character varying, 'removed'::character varying, 'skipped'::character varying, 'missed'::character varying])::text[])))
 )
 PARTITION BY RANGE (date);
 
@@ -13077,7 +13309,6 @@ CREATE TABLE public.trip_occurrences_y2025m10 (
     original_vehicle_id bigint,
     status character varying DEFAULT 'scheduled'::character varying NOT NULL,
     cancelled_at timestamp with time zone,
-    cancelled_by_id bigint,
     ended_at timestamp with time zone,
     issue_reason text,
     issue_raised_at timestamp with time zone,
@@ -13099,7 +13330,6 @@ CREATE TABLE public.trip_occurrences_y2025m10 (
     cancelled_by_client boolean DEFAULT false NOT NULL,
     max_delay_minutes integer,
     started_at timestamp with time zone,
-    ended_by_id bigint,
     original_driver_id bigint,
     original_operator_driver_id bigint,
     driver_seen_at timestamp(6) without time zone,
@@ -13108,9 +13338,6 @@ CREATE TABLE public.trip_occurrences_y2025m10 (
     end_on_board integer,
     contractor_app_choice character varying,
     contractor_app_chosen_at timestamp with time zone,
-    standby_arrived_at timestamp with time zone,
-    standby_left_at timestamp with time zone,
-    standby_skipped_at timestamp with time zone,
     gps_off_at timestamp with time zone,
     early_min integer,
     late_min integer,
@@ -13118,11 +13345,11 @@ CREATE TABLE public.trip_occurrences_y2025m10 (
     vehicle_assigned_at timestamp with time zone,
     vehicle_assigned_by_id bigint,
     driver_assigned_at timestamp with time zone,
-    missed_at timestamp with time zone,
-    CONSTRAINT trip_occurrences_completed_via CHECK (((completed_via)::text = ANY (ARRAY[('driver'::character varying)::text, ('force_end'::character varying)::text, ('office'::character varying)::text, ('auto'::character varying)::text]))),
-    CONSTRAINT trip_occurrences_missed_at CHECK ((((status)::text <> 'missed'::text) OR (missed_at IS NOT NULL))),
+    usual_start_time integer,
+    last_point_left_at timestamp with time zone,
+    CONSTRAINT trip_occurrences_completed_via CHECK (((completed_via)::text = ANY ((ARRAY['driver'::character varying, 'force_end'::character varying, 'office'::character varying, 'auto'::character varying])::text[]))),
     CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
-    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text, ('missed'::character varying)::text])))
+    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY ((ARRAY['scheduled'::character varying, 'cancelled'::character varying, 'completed'::character varying, 'removed'::character varying, 'skipped'::character varying, 'missed'::character varying])::text[])))
 );
 
 
@@ -13155,7 +13382,6 @@ CREATE TABLE public.trip_occurrences_y2025m11 (
     original_vehicle_id bigint,
     status character varying DEFAULT 'scheduled'::character varying NOT NULL,
     cancelled_at timestamp with time zone,
-    cancelled_by_id bigint,
     ended_at timestamp with time zone,
     issue_reason text,
     issue_raised_at timestamp with time zone,
@@ -13177,7 +13403,6 @@ CREATE TABLE public.trip_occurrences_y2025m11 (
     cancelled_by_client boolean DEFAULT false NOT NULL,
     max_delay_minutes integer,
     started_at timestamp with time zone,
-    ended_by_id bigint,
     original_driver_id bigint,
     original_operator_driver_id bigint,
     driver_seen_at timestamp(6) without time zone,
@@ -13186,9 +13411,6 @@ CREATE TABLE public.trip_occurrences_y2025m11 (
     end_on_board integer,
     contractor_app_choice character varying,
     contractor_app_chosen_at timestamp with time zone,
-    standby_arrived_at timestamp with time zone,
-    standby_left_at timestamp with time zone,
-    standby_skipped_at timestamp with time zone,
     gps_off_at timestamp with time zone,
     early_min integer,
     late_min integer,
@@ -13196,11 +13418,11 @@ CREATE TABLE public.trip_occurrences_y2025m11 (
     vehicle_assigned_at timestamp with time zone,
     vehicle_assigned_by_id bigint,
     driver_assigned_at timestamp with time zone,
-    missed_at timestamp with time zone,
-    CONSTRAINT trip_occurrences_completed_via CHECK (((completed_via)::text = ANY (ARRAY[('driver'::character varying)::text, ('force_end'::character varying)::text, ('office'::character varying)::text, ('auto'::character varying)::text]))),
-    CONSTRAINT trip_occurrences_missed_at CHECK ((((status)::text <> 'missed'::text) OR (missed_at IS NOT NULL))),
+    usual_start_time integer,
+    last_point_left_at timestamp with time zone,
+    CONSTRAINT trip_occurrences_completed_via CHECK (((completed_via)::text = ANY ((ARRAY['driver'::character varying, 'force_end'::character varying, 'office'::character varying, 'auto'::character varying])::text[]))),
     CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
-    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text, ('missed'::character varying)::text])))
+    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY ((ARRAY['scheduled'::character varying, 'cancelled'::character varying, 'completed'::character varying, 'removed'::character varying, 'skipped'::character varying, 'missed'::character varying])::text[])))
 );
 
 
@@ -13233,7 +13455,6 @@ CREATE TABLE public.trip_occurrences_y2025m12 (
     original_vehicle_id bigint,
     status character varying DEFAULT 'scheduled'::character varying NOT NULL,
     cancelled_at timestamp with time zone,
-    cancelled_by_id bigint,
     ended_at timestamp with time zone,
     issue_reason text,
     issue_raised_at timestamp with time zone,
@@ -13255,7 +13476,6 @@ CREATE TABLE public.trip_occurrences_y2025m12 (
     cancelled_by_client boolean DEFAULT false NOT NULL,
     max_delay_minutes integer,
     started_at timestamp with time zone,
-    ended_by_id bigint,
     original_driver_id bigint,
     original_operator_driver_id bigint,
     driver_seen_at timestamp(6) without time zone,
@@ -13264,9 +13484,6 @@ CREATE TABLE public.trip_occurrences_y2025m12 (
     end_on_board integer,
     contractor_app_choice character varying,
     contractor_app_chosen_at timestamp with time zone,
-    standby_arrived_at timestamp with time zone,
-    standby_left_at timestamp with time zone,
-    standby_skipped_at timestamp with time zone,
     gps_off_at timestamp with time zone,
     early_min integer,
     late_min integer,
@@ -13274,11 +13491,11 @@ CREATE TABLE public.trip_occurrences_y2025m12 (
     vehicle_assigned_at timestamp with time zone,
     vehicle_assigned_by_id bigint,
     driver_assigned_at timestamp with time zone,
-    missed_at timestamp with time zone,
-    CONSTRAINT trip_occurrences_completed_via CHECK (((completed_via)::text = ANY (ARRAY[('driver'::character varying)::text, ('force_end'::character varying)::text, ('office'::character varying)::text, ('auto'::character varying)::text]))),
-    CONSTRAINT trip_occurrences_missed_at CHECK ((((status)::text <> 'missed'::text) OR (missed_at IS NOT NULL))),
+    usual_start_time integer,
+    last_point_left_at timestamp with time zone,
+    CONSTRAINT trip_occurrences_completed_via CHECK (((completed_via)::text = ANY ((ARRAY['driver'::character varying, 'force_end'::character varying, 'office'::character varying, 'auto'::character varying])::text[]))),
     CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
-    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text, ('missed'::character varying)::text])))
+    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY ((ARRAY['scheduled'::character varying, 'cancelled'::character varying, 'completed'::character varying, 'removed'::character varying, 'skipped'::character varying, 'missed'::character varying])::text[])))
 );
 
 
@@ -13311,7 +13528,6 @@ CREATE TABLE public.trip_occurrences_y2026m01 (
     original_vehicle_id bigint,
     status character varying DEFAULT 'scheduled'::character varying NOT NULL,
     cancelled_at timestamp with time zone,
-    cancelled_by_id bigint,
     ended_at timestamp with time zone,
     issue_reason text,
     issue_raised_at timestamp with time zone,
@@ -13333,7 +13549,6 @@ CREATE TABLE public.trip_occurrences_y2026m01 (
     cancelled_by_client boolean DEFAULT false NOT NULL,
     max_delay_minutes integer,
     started_at timestamp with time zone,
-    ended_by_id bigint,
     original_driver_id bigint,
     original_operator_driver_id bigint,
     driver_seen_at timestamp(6) without time zone,
@@ -13342,9 +13557,6 @@ CREATE TABLE public.trip_occurrences_y2026m01 (
     end_on_board integer,
     contractor_app_choice character varying,
     contractor_app_chosen_at timestamp with time zone,
-    standby_arrived_at timestamp with time zone,
-    standby_left_at timestamp with time zone,
-    standby_skipped_at timestamp with time zone,
     gps_off_at timestamp with time zone,
     early_min integer,
     late_min integer,
@@ -13352,11 +13564,11 @@ CREATE TABLE public.trip_occurrences_y2026m01 (
     vehicle_assigned_at timestamp with time zone,
     vehicle_assigned_by_id bigint,
     driver_assigned_at timestamp with time zone,
-    missed_at timestamp with time zone,
-    CONSTRAINT trip_occurrences_completed_via CHECK (((completed_via)::text = ANY (ARRAY[('driver'::character varying)::text, ('force_end'::character varying)::text, ('office'::character varying)::text, ('auto'::character varying)::text]))),
-    CONSTRAINT trip_occurrences_missed_at CHECK ((((status)::text <> 'missed'::text) OR (missed_at IS NOT NULL))),
+    usual_start_time integer,
+    last_point_left_at timestamp with time zone,
+    CONSTRAINT trip_occurrences_completed_via CHECK (((completed_via)::text = ANY ((ARRAY['driver'::character varying, 'force_end'::character varying, 'office'::character varying, 'auto'::character varying])::text[]))),
     CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
-    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text, ('missed'::character varying)::text])))
+    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY ((ARRAY['scheduled'::character varying, 'cancelled'::character varying, 'completed'::character varying, 'removed'::character varying, 'skipped'::character varying, 'missed'::character varying])::text[])))
 );
 
 
@@ -13389,7 +13601,6 @@ CREATE TABLE public.trip_occurrences_y2026m02 (
     original_vehicle_id bigint,
     status character varying DEFAULT 'scheduled'::character varying NOT NULL,
     cancelled_at timestamp with time zone,
-    cancelled_by_id bigint,
     ended_at timestamp with time zone,
     issue_reason text,
     issue_raised_at timestamp with time zone,
@@ -13411,7 +13622,6 @@ CREATE TABLE public.trip_occurrences_y2026m02 (
     cancelled_by_client boolean DEFAULT false NOT NULL,
     max_delay_minutes integer,
     started_at timestamp with time zone,
-    ended_by_id bigint,
     original_driver_id bigint,
     original_operator_driver_id bigint,
     driver_seen_at timestamp(6) without time zone,
@@ -13420,9 +13630,6 @@ CREATE TABLE public.trip_occurrences_y2026m02 (
     end_on_board integer,
     contractor_app_choice character varying,
     contractor_app_chosen_at timestamp with time zone,
-    standby_arrived_at timestamp with time zone,
-    standby_left_at timestamp with time zone,
-    standby_skipped_at timestamp with time zone,
     gps_off_at timestamp with time zone,
     early_min integer,
     late_min integer,
@@ -13430,11 +13637,11 @@ CREATE TABLE public.trip_occurrences_y2026m02 (
     vehicle_assigned_at timestamp with time zone,
     vehicle_assigned_by_id bigint,
     driver_assigned_at timestamp with time zone,
-    missed_at timestamp with time zone,
-    CONSTRAINT trip_occurrences_completed_via CHECK (((completed_via)::text = ANY (ARRAY[('driver'::character varying)::text, ('force_end'::character varying)::text, ('office'::character varying)::text, ('auto'::character varying)::text]))),
-    CONSTRAINT trip_occurrences_missed_at CHECK ((((status)::text <> 'missed'::text) OR (missed_at IS NOT NULL))),
+    usual_start_time integer,
+    last_point_left_at timestamp with time zone,
+    CONSTRAINT trip_occurrences_completed_via CHECK (((completed_via)::text = ANY ((ARRAY['driver'::character varying, 'force_end'::character varying, 'office'::character varying, 'auto'::character varying])::text[]))),
     CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
-    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text, ('missed'::character varying)::text])))
+    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY ((ARRAY['scheduled'::character varying, 'cancelled'::character varying, 'completed'::character varying, 'removed'::character varying, 'skipped'::character varying, 'missed'::character varying])::text[])))
 );
 
 
@@ -13467,7 +13674,6 @@ CREATE TABLE public.trip_occurrences_y2026m03 (
     original_vehicle_id bigint,
     status character varying DEFAULT 'scheduled'::character varying NOT NULL,
     cancelled_at timestamp with time zone,
-    cancelled_by_id bigint,
     ended_at timestamp with time zone,
     issue_reason text,
     issue_raised_at timestamp with time zone,
@@ -13489,7 +13695,6 @@ CREATE TABLE public.trip_occurrences_y2026m03 (
     cancelled_by_client boolean DEFAULT false NOT NULL,
     max_delay_minutes integer,
     started_at timestamp with time zone,
-    ended_by_id bigint,
     original_driver_id bigint,
     original_operator_driver_id bigint,
     driver_seen_at timestamp(6) without time zone,
@@ -13498,9 +13703,6 @@ CREATE TABLE public.trip_occurrences_y2026m03 (
     end_on_board integer,
     contractor_app_choice character varying,
     contractor_app_chosen_at timestamp with time zone,
-    standby_arrived_at timestamp with time zone,
-    standby_left_at timestamp with time zone,
-    standby_skipped_at timestamp with time zone,
     gps_off_at timestamp with time zone,
     early_min integer,
     late_min integer,
@@ -13508,11 +13710,11 @@ CREATE TABLE public.trip_occurrences_y2026m03 (
     vehicle_assigned_at timestamp with time zone,
     vehicle_assigned_by_id bigint,
     driver_assigned_at timestamp with time zone,
-    missed_at timestamp with time zone,
-    CONSTRAINT trip_occurrences_completed_via CHECK (((completed_via)::text = ANY (ARRAY[('driver'::character varying)::text, ('force_end'::character varying)::text, ('office'::character varying)::text, ('auto'::character varying)::text]))),
-    CONSTRAINT trip_occurrences_missed_at CHECK ((((status)::text <> 'missed'::text) OR (missed_at IS NOT NULL))),
+    usual_start_time integer,
+    last_point_left_at timestamp with time zone,
+    CONSTRAINT trip_occurrences_completed_via CHECK (((completed_via)::text = ANY ((ARRAY['driver'::character varying, 'force_end'::character varying, 'office'::character varying, 'auto'::character varying])::text[]))),
     CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
-    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text, ('missed'::character varying)::text])))
+    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY ((ARRAY['scheduled'::character varying, 'cancelled'::character varying, 'completed'::character varying, 'removed'::character varying, 'skipped'::character varying, 'missed'::character varying])::text[])))
 );
 
 
@@ -13545,7 +13747,6 @@ CREATE TABLE public.trip_occurrences_y2026m04 (
     original_vehicle_id bigint,
     status character varying DEFAULT 'scheduled'::character varying NOT NULL,
     cancelled_at timestamp with time zone,
-    cancelled_by_id bigint,
     ended_at timestamp with time zone,
     issue_reason text,
     issue_raised_at timestamp with time zone,
@@ -13567,7 +13768,6 @@ CREATE TABLE public.trip_occurrences_y2026m04 (
     cancelled_by_client boolean DEFAULT false NOT NULL,
     max_delay_minutes integer,
     started_at timestamp with time zone,
-    ended_by_id bigint,
     original_driver_id bigint,
     original_operator_driver_id bigint,
     driver_seen_at timestamp(6) without time zone,
@@ -13576,9 +13776,6 @@ CREATE TABLE public.trip_occurrences_y2026m04 (
     end_on_board integer,
     contractor_app_choice character varying,
     contractor_app_chosen_at timestamp with time zone,
-    standby_arrived_at timestamp with time zone,
-    standby_left_at timestamp with time zone,
-    standby_skipped_at timestamp with time zone,
     gps_off_at timestamp with time zone,
     early_min integer,
     late_min integer,
@@ -13586,11 +13783,11 @@ CREATE TABLE public.trip_occurrences_y2026m04 (
     vehicle_assigned_at timestamp with time zone,
     vehicle_assigned_by_id bigint,
     driver_assigned_at timestamp with time zone,
-    missed_at timestamp with time zone,
-    CONSTRAINT trip_occurrences_completed_via CHECK (((completed_via)::text = ANY (ARRAY[('driver'::character varying)::text, ('force_end'::character varying)::text, ('office'::character varying)::text, ('auto'::character varying)::text]))),
-    CONSTRAINT trip_occurrences_missed_at CHECK ((((status)::text <> 'missed'::text) OR (missed_at IS NOT NULL))),
+    usual_start_time integer,
+    last_point_left_at timestamp with time zone,
+    CONSTRAINT trip_occurrences_completed_via CHECK (((completed_via)::text = ANY ((ARRAY['driver'::character varying, 'force_end'::character varying, 'office'::character varying, 'auto'::character varying])::text[]))),
     CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
-    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text, ('missed'::character varying)::text])))
+    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY ((ARRAY['scheduled'::character varying, 'cancelled'::character varying, 'completed'::character varying, 'removed'::character varying, 'skipped'::character varying, 'missed'::character varying])::text[])))
 );
 
 
@@ -13623,7 +13820,6 @@ CREATE TABLE public.trip_occurrences_y2026m05 (
     original_vehicle_id bigint,
     status character varying DEFAULT 'scheduled'::character varying NOT NULL,
     cancelled_at timestamp with time zone,
-    cancelled_by_id bigint,
     ended_at timestamp with time zone,
     issue_reason text,
     issue_raised_at timestamp with time zone,
@@ -13645,7 +13841,6 @@ CREATE TABLE public.trip_occurrences_y2026m05 (
     cancelled_by_client boolean DEFAULT false NOT NULL,
     max_delay_minutes integer,
     started_at timestamp with time zone,
-    ended_by_id bigint,
     original_driver_id bigint,
     original_operator_driver_id bigint,
     driver_seen_at timestamp(6) without time zone,
@@ -13654,9 +13849,6 @@ CREATE TABLE public.trip_occurrences_y2026m05 (
     end_on_board integer,
     contractor_app_choice character varying,
     contractor_app_chosen_at timestamp with time zone,
-    standby_arrived_at timestamp with time zone,
-    standby_left_at timestamp with time zone,
-    standby_skipped_at timestamp with time zone,
     gps_off_at timestamp with time zone,
     early_min integer,
     late_min integer,
@@ -13664,11 +13856,11 @@ CREATE TABLE public.trip_occurrences_y2026m05 (
     vehicle_assigned_at timestamp with time zone,
     vehicle_assigned_by_id bigint,
     driver_assigned_at timestamp with time zone,
-    missed_at timestamp with time zone,
-    CONSTRAINT trip_occurrences_completed_via CHECK (((completed_via)::text = ANY (ARRAY[('driver'::character varying)::text, ('force_end'::character varying)::text, ('office'::character varying)::text, ('auto'::character varying)::text]))),
-    CONSTRAINT trip_occurrences_missed_at CHECK ((((status)::text <> 'missed'::text) OR (missed_at IS NOT NULL))),
+    usual_start_time integer,
+    last_point_left_at timestamp with time zone,
+    CONSTRAINT trip_occurrences_completed_via CHECK (((completed_via)::text = ANY ((ARRAY['driver'::character varying, 'force_end'::character varying, 'office'::character varying, 'auto'::character varying])::text[]))),
     CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
-    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text, ('missed'::character varying)::text])))
+    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY ((ARRAY['scheduled'::character varying, 'cancelled'::character varying, 'completed'::character varying, 'removed'::character varying, 'skipped'::character varying, 'missed'::character varying])::text[])))
 );
 
 
@@ -13701,7 +13893,6 @@ CREATE TABLE public.trip_occurrences_y2026m06 (
     original_vehicle_id bigint,
     status character varying DEFAULT 'scheduled'::character varying NOT NULL,
     cancelled_at timestamp with time zone,
-    cancelled_by_id bigint,
     ended_at timestamp with time zone,
     issue_reason text,
     issue_raised_at timestamp with time zone,
@@ -13723,7 +13914,6 @@ CREATE TABLE public.trip_occurrences_y2026m06 (
     cancelled_by_client boolean DEFAULT false NOT NULL,
     max_delay_minutes integer,
     started_at timestamp with time zone,
-    ended_by_id bigint,
     original_driver_id bigint,
     original_operator_driver_id bigint,
     driver_seen_at timestamp(6) without time zone,
@@ -13732,9 +13922,6 @@ CREATE TABLE public.trip_occurrences_y2026m06 (
     end_on_board integer,
     contractor_app_choice character varying,
     contractor_app_chosen_at timestamp with time zone,
-    standby_arrived_at timestamp with time zone,
-    standby_left_at timestamp with time zone,
-    standby_skipped_at timestamp with time zone,
     gps_off_at timestamp with time zone,
     early_min integer,
     late_min integer,
@@ -13742,11 +13929,11 @@ CREATE TABLE public.trip_occurrences_y2026m06 (
     vehicle_assigned_at timestamp with time zone,
     vehicle_assigned_by_id bigint,
     driver_assigned_at timestamp with time zone,
-    missed_at timestamp with time zone,
-    CONSTRAINT trip_occurrences_completed_via CHECK (((completed_via)::text = ANY (ARRAY[('driver'::character varying)::text, ('force_end'::character varying)::text, ('office'::character varying)::text, ('auto'::character varying)::text]))),
-    CONSTRAINT trip_occurrences_missed_at CHECK ((((status)::text <> 'missed'::text) OR (missed_at IS NOT NULL))),
+    usual_start_time integer,
+    last_point_left_at timestamp with time zone,
+    CONSTRAINT trip_occurrences_completed_via CHECK (((completed_via)::text = ANY ((ARRAY['driver'::character varying, 'force_end'::character varying, 'office'::character varying, 'auto'::character varying])::text[]))),
     CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
-    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text, ('missed'::character varying)::text])))
+    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY ((ARRAY['scheduled'::character varying, 'cancelled'::character varying, 'completed'::character varying, 'removed'::character varying, 'skipped'::character varying, 'missed'::character varying])::text[])))
 );
 
 
@@ -13779,7 +13966,6 @@ CREATE TABLE public.trip_occurrences_y2026m07 (
     original_vehicle_id bigint,
     status character varying DEFAULT 'scheduled'::character varying NOT NULL,
     cancelled_at timestamp with time zone,
-    cancelled_by_id bigint,
     ended_at timestamp with time zone,
     issue_reason text,
     issue_raised_at timestamp with time zone,
@@ -13801,7 +13987,6 @@ CREATE TABLE public.trip_occurrences_y2026m07 (
     cancelled_by_client boolean DEFAULT false NOT NULL,
     max_delay_minutes integer,
     started_at timestamp with time zone,
-    ended_by_id bigint,
     original_driver_id bigint,
     original_operator_driver_id bigint,
     driver_seen_at timestamp(6) without time zone,
@@ -13810,9 +13995,6 @@ CREATE TABLE public.trip_occurrences_y2026m07 (
     end_on_board integer,
     contractor_app_choice character varying,
     contractor_app_chosen_at timestamp with time zone,
-    standby_arrived_at timestamp with time zone,
-    standby_left_at timestamp with time zone,
-    standby_skipped_at timestamp with time zone,
     gps_off_at timestamp with time zone,
     early_min integer,
     late_min integer,
@@ -13820,11 +14002,11 @@ CREATE TABLE public.trip_occurrences_y2026m07 (
     vehicle_assigned_at timestamp with time zone,
     vehicle_assigned_by_id bigint,
     driver_assigned_at timestamp with time zone,
-    missed_at timestamp with time zone,
-    CONSTRAINT trip_occurrences_completed_via CHECK (((completed_via)::text = ANY (ARRAY[('driver'::character varying)::text, ('force_end'::character varying)::text, ('office'::character varying)::text, ('auto'::character varying)::text]))),
-    CONSTRAINT trip_occurrences_missed_at CHECK ((((status)::text <> 'missed'::text) OR (missed_at IS NOT NULL))),
+    usual_start_time integer,
+    last_point_left_at timestamp with time zone,
+    CONSTRAINT trip_occurrences_completed_via CHECK (((completed_via)::text = ANY ((ARRAY['driver'::character varying, 'force_end'::character varying, 'office'::character varying, 'auto'::character varying])::text[]))),
     CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
-    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text, ('missed'::character varying)::text])))
+    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY ((ARRAY['scheduled'::character varying, 'cancelled'::character varying, 'completed'::character varying, 'removed'::character varying, 'skipped'::character varying, 'missed'::character varying])::text[])))
 );
 
 
@@ -13857,7 +14039,6 @@ CREATE TABLE public.trip_occurrences_y2026m08 (
     original_vehicle_id bigint,
     status character varying DEFAULT 'scheduled'::character varying NOT NULL,
     cancelled_at timestamp with time zone,
-    cancelled_by_id bigint,
     ended_at timestamp with time zone,
     issue_reason text,
     issue_raised_at timestamp with time zone,
@@ -13879,7 +14060,6 @@ CREATE TABLE public.trip_occurrences_y2026m08 (
     cancelled_by_client boolean DEFAULT false NOT NULL,
     max_delay_minutes integer,
     started_at timestamp with time zone,
-    ended_by_id bigint,
     original_driver_id bigint,
     original_operator_driver_id bigint,
     driver_seen_at timestamp(6) without time zone,
@@ -13888,9 +14068,6 @@ CREATE TABLE public.trip_occurrences_y2026m08 (
     end_on_board integer,
     contractor_app_choice character varying,
     contractor_app_chosen_at timestamp with time zone,
-    standby_arrived_at timestamp with time zone,
-    standby_left_at timestamp with time zone,
-    standby_skipped_at timestamp with time zone,
     gps_off_at timestamp with time zone,
     early_min integer,
     late_min integer,
@@ -13898,11 +14075,11 @@ CREATE TABLE public.trip_occurrences_y2026m08 (
     vehicle_assigned_at timestamp with time zone,
     vehicle_assigned_by_id bigint,
     driver_assigned_at timestamp with time zone,
-    missed_at timestamp with time zone,
-    CONSTRAINT trip_occurrences_completed_via CHECK (((completed_via)::text = ANY (ARRAY[('driver'::character varying)::text, ('force_end'::character varying)::text, ('office'::character varying)::text, ('auto'::character varying)::text]))),
-    CONSTRAINT trip_occurrences_missed_at CHECK ((((status)::text <> 'missed'::text) OR (missed_at IS NOT NULL))),
+    usual_start_time integer,
+    last_point_left_at timestamp with time zone,
+    CONSTRAINT trip_occurrences_completed_via CHECK (((completed_via)::text = ANY ((ARRAY['driver'::character varying, 'force_end'::character varying, 'office'::character varying, 'auto'::character varying])::text[]))),
     CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
-    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text, ('missed'::character varying)::text])))
+    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY ((ARRAY['scheduled'::character varying, 'cancelled'::character varying, 'completed'::character varying, 'removed'::character varying, 'skipped'::character varying, 'missed'::character varying])::text[])))
 );
 
 
@@ -13935,7 +14112,6 @@ CREATE TABLE public.trip_occurrences_y2026m09 (
     original_vehicle_id bigint,
     status character varying DEFAULT 'scheduled'::character varying NOT NULL,
     cancelled_at timestamp with time zone,
-    cancelled_by_id bigint,
     ended_at timestamp with time zone,
     issue_reason text,
     issue_raised_at timestamp with time zone,
@@ -13957,7 +14133,6 @@ CREATE TABLE public.trip_occurrences_y2026m09 (
     cancelled_by_client boolean DEFAULT false NOT NULL,
     max_delay_minutes integer,
     started_at timestamp with time zone,
-    ended_by_id bigint,
     original_driver_id bigint,
     original_operator_driver_id bigint,
     driver_seen_at timestamp(6) without time zone,
@@ -13966,9 +14141,6 @@ CREATE TABLE public.trip_occurrences_y2026m09 (
     end_on_board integer,
     contractor_app_choice character varying,
     contractor_app_chosen_at timestamp with time zone,
-    standby_arrived_at timestamp with time zone,
-    standby_left_at timestamp with time zone,
-    standby_skipped_at timestamp with time zone,
     gps_off_at timestamp with time zone,
     early_min integer,
     late_min integer,
@@ -13976,11 +14148,11 @@ CREATE TABLE public.trip_occurrences_y2026m09 (
     vehicle_assigned_at timestamp with time zone,
     vehicle_assigned_by_id bigint,
     driver_assigned_at timestamp with time zone,
-    missed_at timestamp with time zone,
-    CONSTRAINT trip_occurrences_completed_via CHECK (((completed_via)::text = ANY (ARRAY[('driver'::character varying)::text, ('force_end'::character varying)::text, ('office'::character varying)::text, ('auto'::character varying)::text]))),
-    CONSTRAINT trip_occurrences_missed_at CHECK ((((status)::text <> 'missed'::text) OR (missed_at IS NOT NULL))),
+    usual_start_time integer,
+    last_point_left_at timestamp with time zone,
+    CONSTRAINT trip_occurrences_completed_via CHECK (((completed_via)::text = ANY ((ARRAY['driver'::character varying, 'force_end'::character varying, 'office'::character varying, 'auto'::character varying])::text[]))),
     CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
-    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text, ('missed'::character varying)::text])))
+    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY ((ARRAY['scheduled'::character varying, 'cancelled'::character varying, 'completed'::character varying, 'removed'::character varying, 'skipped'::character varying, 'missed'::character varying])::text[])))
 );
 
 
@@ -14013,7 +14185,6 @@ CREATE TABLE public.trip_occurrences_y2026m10 (
     original_vehicle_id bigint,
     status character varying DEFAULT 'scheduled'::character varying NOT NULL,
     cancelled_at timestamp with time zone,
-    cancelled_by_id bigint,
     ended_at timestamp with time zone,
     issue_reason text,
     issue_raised_at timestamp with time zone,
@@ -14035,7 +14206,6 @@ CREATE TABLE public.trip_occurrences_y2026m10 (
     cancelled_by_client boolean DEFAULT false NOT NULL,
     max_delay_minutes integer,
     started_at timestamp with time zone,
-    ended_by_id bigint,
     original_driver_id bigint,
     original_operator_driver_id bigint,
     driver_seen_at timestamp(6) without time zone,
@@ -14044,9 +14214,6 @@ CREATE TABLE public.trip_occurrences_y2026m10 (
     end_on_board integer,
     contractor_app_choice character varying,
     contractor_app_chosen_at timestamp with time zone,
-    standby_arrived_at timestamp with time zone,
-    standby_left_at timestamp with time zone,
-    standby_skipped_at timestamp with time zone,
     gps_off_at timestamp with time zone,
     early_min integer,
     late_min integer,
@@ -14054,11 +14221,11 @@ CREATE TABLE public.trip_occurrences_y2026m10 (
     vehicle_assigned_at timestamp with time zone,
     vehicle_assigned_by_id bigint,
     driver_assigned_at timestamp with time zone,
-    missed_at timestamp with time zone,
-    CONSTRAINT trip_occurrences_completed_via CHECK (((completed_via)::text = ANY (ARRAY[('driver'::character varying)::text, ('force_end'::character varying)::text, ('office'::character varying)::text, ('auto'::character varying)::text]))),
-    CONSTRAINT trip_occurrences_missed_at CHECK ((((status)::text <> 'missed'::text) OR (missed_at IS NOT NULL))),
+    usual_start_time integer,
+    last_point_left_at timestamp with time zone,
+    CONSTRAINT trip_occurrences_completed_via CHECK (((completed_via)::text = ANY ((ARRAY['driver'::character varying, 'force_end'::character varying, 'office'::character varying, 'auto'::character varying])::text[]))),
     CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
-    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text, ('missed'::character varying)::text])))
+    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY ((ARRAY['scheduled'::character varying, 'cancelled'::character varying, 'completed'::character varying, 'removed'::character varying, 'skipped'::character varying, 'missed'::character varying])::text[])))
 );
 
 
@@ -14091,7 +14258,6 @@ CREATE TABLE public.trip_occurrences_y2026m11 (
     original_vehicle_id bigint,
     status character varying DEFAULT 'scheduled'::character varying NOT NULL,
     cancelled_at timestamp with time zone,
-    cancelled_by_id bigint,
     ended_at timestamp with time zone,
     issue_reason text,
     issue_raised_at timestamp with time zone,
@@ -14113,7 +14279,6 @@ CREATE TABLE public.trip_occurrences_y2026m11 (
     cancelled_by_client boolean DEFAULT false NOT NULL,
     max_delay_minutes integer,
     started_at timestamp with time zone,
-    ended_by_id bigint,
     original_driver_id bigint,
     original_operator_driver_id bigint,
     driver_seen_at timestamp(6) without time zone,
@@ -14122,9 +14287,6 @@ CREATE TABLE public.trip_occurrences_y2026m11 (
     end_on_board integer,
     contractor_app_choice character varying,
     contractor_app_chosen_at timestamp with time zone,
-    standby_arrived_at timestamp with time zone,
-    standby_left_at timestamp with time zone,
-    standby_skipped_at timestamp with time zone,
     gps_off_at timestamp with time zone,
     early_min integer,
     late_min integer,
@@ -14132,11 +14294,11 @@ CREATE TABLE public.trip_occurrences_y2026m11 (
     vehicle_assigned_at timestamp with time zone,
     vehicle_assigned_by_id bigint,
     driver_assigned_at timestamp with time zone,
-    missed_at timestamp with time zone,
-    CONSTRAINT trip_occurrences_completed_via CHECK (((completed_via)::text = ANY (ARRAY[('driver'::character varying)::text, ('force_end'::character varying)::text, ('office'::character varying)::text, ('auto'::character varying)::text]))),
-    CONSTRAINT trip_occurrences_missed_at CHECK ((((status)::text <> 'missed'::text) OR (missed_at IS NOT NULL))),
+    usual_start_time integer,
+    last_point_left_at timestamp with time zone,
+    CONSTRAINT trip_occurrences_completed_via CHECK (((completed_via)::text = ANY ((ARRAY['driver'::character varying, 'force_end'::character varying, 'office'::character varying, 'auto'::character varying])::text[]))),
     CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
-    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text, ('missed'::character varying)::text])))
+    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY ((ARRAY['scheduled'::character varying, 'cancelled'::character varying, 'completed'::character varying, 'removed'::character varying, 'skipped'::character varying, 'missed'::character varying])::text[])))
 );
 
 
@@ -14169,7 +14331,6 @@ CREATE TABLE public.trip_occurrences_y2026m12 (
     original_vehicle_id bigint,
     status character varying DEFAULT 'scheduled'::character varying NOT NULL,
     cancelled_at timestamp with time zone,
-    cancelled_by_id bigint,
     ended_at timestamp with time zone,
     issue_reason text,
     issue_raised_at timestamp with time zone,
@@ -14191,7 +14352,6 @@ CREATE TABLE public.trip_occurrences_y2026m12 (
     cancelled_by_client boolean DEFAULT false NOT NULL,
     max_delay_minutes integer,
     started_at timestamp with time zone,
-    ended_by_id bigint,
     original_driver_id bigint,
     original_operator_driver_id bigint,
     driver_seen_at timestamp(6) without time zone,
@@ -14200,9 +14360,6 @@ CREATE TABLE public.trip_occurrences_y2026m12 (
     end_on_board integer,
     contractor_app_choice character varying,
     contractor_app_chosen_at timestamp with time zone,
-    standby_arrived_at timestamp with time zone,
-    standby_left_at timestamp with time zone,
-    standby_skipped_at timestamp with time zone,
     gps_off_at timestamp with time zone,
     early_min integer,
     late_min integer,
@@ -14210,11 +14367,11 @@ CREATE TABLE public.trip_occurrences_y2026m12 (
     vehicle_assigned_at timestamp with time zone,
     vehicle_assigned_by_id bigint,
     driver_assigned_at timestamp with time zone,
-    missed_at timestamp with time zone,
-    CONSTRAINT trip_occurrences_completed_via CHECK (((completed_via)::text = ANY (ARRAY[('driver'::character varying)::text, ('force_end'::character varying)::text, ('office'::character varying)::text, ('auto'::character varying)::text]))),
-    CONSTRAINT trip_occurrences_missed_at CHECK ((((status)::text <> 'missed'::text) OR (missed_at IS NOT NULL))),
+    usual_start_time integer,
+    last_point_left_at timestamp with time zone,
+    CONSTRAINT trip_occurrences_completed_via CHECK (((completed_via)::text = ANY ((ARRAY['driver'::character varying, 'force_end'::character varying, 'office'::character varying, 'auto'::character varying])::text[]))),
     CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
-    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text, ('missed'::character varying)::text])))
+    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY ((ARRAY['scheduled'::character varying, 'cancelled'::character varying, 'completed'::character varying, 'removed'::character varying, 'skipped'::character varying, 'missed'::character varying])::text[])))
 );
 
 
@@ -14247,7 +14404,6 @@ CREATE TABLE public.trip_occurrences_y2027m01 (
     original_vehicle_id bigint,
     status character varying DEFAULT 'scheduled'::character varying NOT NULL,
     cancelled_at timestamp with time zone,
-    cancelled_by_id bigint,
     ended_at timestamp with time zone,
     issue_reason text,
     issue_raised_at timestamp with time zone,
@@ -14269,7 +14425,6 @@ CREATE TABLE public.trip_occurrences_y2027m01 (
     cancelled_by_client boolean DEFAULT false NOT NULL,
     max_delay_minutes integer,
     started_at timestamp with time zone,
-    ended_by_id bigint,
     original_driver_id bigint,
     original_operator_driver_id bigint,
     driver_seen_at timestamp(6) without time zone,
@@ -14278,9 +14433,6 @@ CREATE TABLE public.trip_occurrences_y2027m01 (
     end_on_board integer,
     contractor_app_choice character varying,
     contractor_app_chosen_at timestamp with time zone,
-    standby_arrived_at timestamp with time zone,
-    standby_left_at timestamp with time zone,
-    standby_skipped_at timestamp with time zone,
     gps_off_at timestamp with time zone,
     early_min integer,
     late_min integer,
@@ -14288,11 +14440,11 @@ CREATE TABLE public.trip_occurrences_y2027m01 (
     vehicle_assigned_at timestamp with time zone,
     vehicle_assigned_by_id bigint,
     driver_assigned_at timestamp with time zone,
-    missed_at timestamp with time zone,
-    CONSTRAINT trip_occurrences_completed_via CHECK (((completed_via)::text = ANY (ARRAY[('driver'::character varying)::text, ('force_end'::character varying)::text, ('office'::character varying)::text, ('auto'::character varying)::text]))),
-    CONSTRAINT trip_occurrences_missed_at CHECK ((((status)::text <> 'missed'::text) OR (missed_at IS NOT NULL))),
+    usual_start_time integer,
+    last_point_left_at timestamp with time zone,
+    CONSTRAINT trip_occurrences_completed_via CHECK (((completed_via)::text = ANY ((ARRAY['driver'::character varying, 'force_end'::character varying, 'office'::character varying, 'auto'::character varying])::text[]))),
     CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
-    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text, ('missed'::character varying)::text])))
+    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY ((ARRAY['scheduled'::character varying, 'cancelled'::character varying, 'completed'::character varying, 'removed'::character varying, 'skipped'::character varying, 'missed'::character varying])::text[])))
 );
 
 
@@ -14325,7 +14477,6 @@ CREATE TABLE public.trip_occurrences_y2027m02 (
     original_vehicle_id bigint,
     status character varying DEFAULT 'scheduled'::character varying NOT NULL,
     cancelled_at timestamp with time zone,
-    cancelled_by_id bigint,
     ended_at timestamp with time zone,
     issue_reason text,
     issue_raised_at timestamp with time zone,
@@ -14347,7 +14498,6 @@ CREATE TABLE public.trip_occurrences_y2027m02 (
     cancelled_by_client boolean DEFAULT false NOT NULL,
     max_delay_minutes integer,
     started_at timestamp with time zone,
-    ended_by_id bigint,
     original_driver_id bigint,
     original_operator_driver_id bigint,
     driver_seen_at timestamp(6) without time zone,
@@ -14356,9 +14506,6 @@ CREATE TABLE public.trip_occurrences_y2027m02 (
     end_on_board integer,
     contractor_app_choice character varying,
     contractor_app_chosen_at timestamp with time zone,
-    standby_arrived_at timestamp with time zone,
-    standby_left_at timestamp with time zone,
-    standby_skipped_at timestamp with time zone,
     gps_off_at timestamp with time zone,
     early_min integer,
     late_min integer,
@@ -14366,11 +14513,11 @@ CREATE TABLE public.trip_occurrences_y2027m02 (
     vehicle_assigned_at timestamp with time zone,
     vehicle_assigned_by_id bigint,
     driver_assigned_at timestamp with time zone,
-    missed_at timestamp with time zone,
-    CONSTRAINT trip_occurrences_completed_via CHECK (((completed_via)::text = ANY (ARRAY[('driver'::character varying)::text, ('force_end'::character varying)::text, ('office'::character varying)::text, ('auto'::character varying)::text]))),
-    CONSTRAINT trip_occurrences_missed_at CHECK ((((status)::text <> 'missed'::text) OR (missed_at IS NOT NULL))),
+    usual_start_time integer,
+    last_point_left_at timestamp with time zone,
+    CONSTRAINT trip_occurrences_completed_via CHECK (((completed_via)::text = ANY ((ARRAY['driver'::character varying, 'force_end'::character varying, 'office'::character varying, 'auto'::character varying])::text[]))),
     CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
-    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text, ('missed'::character varying)::text])))
+    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY ((ARRAY['scheduled'::character varying, 'cancelled'::character varying, 'completed'::character varying, 'removed'::character varying, 'skipped'::character varying, 'missed'::character varying])::text[])))
 );
 
 
@@ -14403,7 +14550,6 @@ CREATE TABLE public.trip_occurrences_y2027m03 (
     original_vehicle_id bigint,
     status character varying DEFAULT 'scheduled'::character varying NOT NULL,
     cancelled_at timestamp with time zone,
-    cancelled_by_id bigint,
     ended_at timestamp with time zone,
     issue_reason text,
     issue_raised_at timestamp with time zone,
@@ -14425,7 +14571,6 @@ CREATE TABLE public.trip_occurrences_y2027m03 (
     cancelled_by_client boolean DEFAULT false NOT NULL,
     max_delay_minutes integer,
     started_at timestamp with time zone,
-    ended_by_id bigint,
     original_driver_id bigint,
     original_operator_driver_id bigint,
     driver_seen_at timestamp(6) without time zone,
@@ -14434,9 +14579,6 @@ CREATE TABLE public.trip_occurrences_y2027m03 (
     end_on_board integer,
     contractor_app_choice character varying,
     contractor_app_chosen_at timestamp with time zone,
-    standby_arrived_at timestamp with time zone,
-    standby_left_at timestamp with time zone,
-    standby_skipped_at timestamp with time zone,
     gps_off_at timestamp with time zone,
     early_min integer,
     late_min integer,
@@ -14444,11 +14586,11 @@ CREATE TABLE public.trip_occurrences_y2027m03 (
     vehicle_assigned_at timestamp with time zone,
     vehicle_assigned_by_id bigint,
     driver_assigned_at timestamp with time zone,
-    missed_at timestamp with time zone,
-    CONSTRAINT trip_occurrences_completed_via CHECK (((completed_via)::text = ANY (ARRAY[('driver'::character varying)::text, ('force_end'::character varying)::text, ('office'::character varying)::text, ('auto'::character varying)::text]))),
-    CONSTRAINT trip_occurrences_missed_at CHECK ((((status)::text <> 'missed'::text) OR (missed_at IS NOT NULL))),
+    usual_start_time integer,
+    last_point_left_at timestamp with time zone,
+    CONSTRAINT trip_occurrences_completed_via CHECK (((completed_via)::text = ANY ((ARRAY['driver'::character varying, 'force_end'::character varying, 'office'::character varying, 'auto'::character varying])::text[]))),
     CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
-    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text, ('missed'::character varying)::text])))
+    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY ((ARRAY['scheduled'::character varying, 'cancelled'::character varying, 'completed'::character varying, 'removed'::character varying, 'skipped'::character varying, 'missed'::character varying])::text[])))
 );
 
 
@@ -14481,7 +14623,6 @@ CREATE TABLE public.trip_occurrences_y2027m04 (
     original_vehicle_id bigint,
     status character varying DEFAULT 'scheduled'::character varying NOT NULL,
     cancelled_at timestamp with time zone,
-    cancelled_by_id bigint,
     ended_at timestamp with time zone,
     issue_reason text,
     issue_raised_at timestamp with time zone,
@@ -14503,7 +14644,6 @@ CREATE TABLE public.trip_occurrences_y2027m04 (
     cancelled_by_client boolean DEFAULT false NOT NULL,
     max_delay_minutes integer,
     started_at timestamp with time zone,
-    ended_by_id bigint,
     original_driver_id bigint,
     original_operator_driver_id bigint,
     driver_seen_at timestamp(6) without time zone,
@@ -14512,9 +14652,6 @@ CREATE TABLE public.trip_occurrences_y2027m04 (
     end_on_board integer,
     contractor_app_choice character varying,
     contractor_app_chosen_at timestamp with time zone,
-    standby_arrived_at timestamp with time zone,
-    standby_left_at timestamp with time zone,
-    standby_skipped_at timestamp with time zone,
     gps_off_at timestamp with time zone,
     early_min integer,
     late_min integer,
@@ -14522,11 +14659,11 @@ CREATE TABLE public.trip_occurrences_y2027m04 (
     vehicle_assigned_at timestamp with time zone,
     vehicle_assigned_by_id bigint,
     driver_assigned_at timestamp with time zone,
-    missed_at timestamp with time zone,
-    CONSTRAINT trip_occurrences_completed_via CHECK (((completed_via)::text = ANY (ARRAY[('driver'::character varying)::text, ('force_end'::character varying)::text, ('office'::character varying)::text, ('auto'::character varying)::text]))),
-    CONSTRAINT trip_occurrences_missed_at CHECK ((((status)::text <> 'missed'::text) OR (missed_at IS NOT NULL))),
+    usual_start_time integer,
+    last_point_left_at timestamp with time zone,
+    CONSTRAINT trip_occurrences_completed_via CHECK (((completed_via)::text = ANY ((ARRAY['driver'::character varying, 'force_end'::character varying, 'office'::character varying, 'auto'::character varying])::text[]))),
     CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
-    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text, ('missed'::character varying)::text])))
+    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY ((ARRAY['scheduled'::character varying, 'cancelled'::character varying, 'completed'::character varying, 'removed'::character varying, 'skipped'::character varying, 'missed'::character varying])::text[])))
 );
 
 
@@ -14559,7 +14696,6 @@ CREATE TABLE public.trip_occurrences_y2027m05 (
     original_vehicle_id bigint,
     status character varying DEFAULT 'scheduled'::character varying NOT NULL,
     cancelled_at timestamp with time zone,
-    cancelled_by_id bigint,
     ended_at timestamp with time zone,
     issue_reason text,
     issue_raised_at timestamp with time zone,
@@ -14581,7 +14717,6 @@ CREATE TABLE public.trip_occurrences_y2027m05 (
     cancelled_by_client boolean DEFAULT false NOT NULL,
     max_delay_minutes integer,
     started_at timestamp with time zone,
-    ended_by_id bigint,
     original_driver_id bigint,
     original_operator_driver_id bigint,
     driver_seen_at timestamp(6) without time zone,
@@ -14590,9 +14725,6 @@ CREATE TABLE public.trip_occurrences_y2027m05 (
     end_on_board integer,
     contractor_app_choice character varying,
     contractor_app_chosen_at timestamp with time zone,
-    standby_arrived_at timestamp with time zone,
-    standby_left_at timestamp with time zone,
-    standby_skipped_at timestamp with time zone,
     gps_off_at timestamp with time zone,
     early_min integer,
     late_min integer,
@@ -14600,11 +14732,11 @@ CREATE TABLE public.trip_occurrences_y2027m05 (
     vehicle_assigned_at timestamp with time zone,
     vehicle_assigned_by_id bigint,
     driver_assigned_at timestamp with time zone,
-    missed_at timestamp with time zone,
-    CONSTRAINT trip_occurrences_completed_via CHECK (((completed_via)::text = ANY (ARRAY[('driver'::character varying)::text, ('force_end'::character varying)::text, ('office'::character varying)::text, ('auto'::character varying)::text]))),
-    CONSTRAINT trip_occurrences_missed_at CHECK ((((status)::text <> 'missed'::text) OR (missed_at IS NOT NULL))),
+    usual_start_time integer,
+    last_point_left_at timestamp with time zone,
+    CONSTRAINT trip_occurrences_completed_via CHECK (((completed_via)::text = ANY ((ARRAY['driver'::character varying, 'force_end'::character varying, 'office'::character varying, 'auto'::character varying])::text[]))),
     CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
-    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text, ('missed'::character varying)::text])))
+    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY ((ARRAY['scheduled'::character varying, 'cancelled'::character varying, 'completed'::character varying, 'removed'::character varying, 'skipped'::character varying, 'missed'::character varying])::text[])))
 );
 
 
@@ -14637,7 +14769,6 @@ CREATE TABLE public.trip_occurrences_y2027m06 (
     original_vehicle_id bigint,
     status character varying DEFAULT 'scheduled'::character varying NOT NULL,
     cancelled_at timestamp with time zone,
-    cancelled_by_id bigint,
     ended_at timestamp with time zone,
     issue_reason text,
     issue_raised_at timestamp with time zone,
@@ -14659,7 +14790,6 @@ CREATE TABLE public.trip_occurrences_y2027m06 (
     cancelled_by_client boolean DEFAULT false NOT NULL,
     max_delay_minutes integer,
     started_at timestamp with time zone,
-    ended_by_id bigint,
     original_driver_id bigint,
     original_operator_driver_id bigint,
     driver_seen_at timestamp(6) without time zone,
@@ -14668,9 +14798,6 @@ CREATE TABLE public.trip_occurrences_y2027m06 (
     end_on_board integer,
     contractor_app_choice character varying,
     contractor_app_chosen_at timestamp with time zone,
-    standby_arrived_at timestamp with time zone,
-    standby_left_at timestamp with time zone,
-    standby_skipped_at timestamp with time zone,
     gps_off_at timestamp with time zone,
     early_min integer,
     late_min integer,
@@ -14678,11 +14805,11 @@ CREATE TABLE public.trip_occurrences_y2027m06 (
     vehicle_assigned_at timestamp with time zone,
     vehicle_assigned_by_id bigint,
     driver_assigned_at timestamp with time zone,
-    missed_at timestamp with time zone,
-    CONSTRAINT trip_occurrences_completed_via CHECK (((completed_via)::text = ANY (ARRAY[('driver'::character varying)::text, ('force_end'::character varying)::text, ('office'::character varying)::text, ('auto'::character varying)::text]))),
-    CONSTRAINT trip_occurrences_missed_at CHECK ((((status)::text <> 'missed'::text) OR (missed_at IS NOT NULL))),
+    usual_start_time integer,
+    last_point_left_at timestamp with time zone,
+    CONSTRAINT trip_occurrences_completed_via CHECK (((completed_via)::text = ANY ((ARRAY['driver'::character varying, 'force_end'::character varying, 'office'::character varying, 'auto'::character varying])::text[]))),
     CONSTRAINT trip_occurrences_one_source CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
-    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('cancelled'::character varying)::text, ('completed'::character varying)::text, ('removed'::character varying)::text, ('skipped'::character varying)::text, ('missed'::character varying)::text])))
+    CONSTRAINT trip_occurrences_status CHECK (((status)::text = ANY ((ARRAY['scheduled'::character varying, 'cancelled'::character varying, 'completed'::character varying, 'removed'::character varying, 'skipped'::character varying, 'missed'::character varying])::text[])))
 );
 
 
@@ -14703,7 +14830,7 @@ CREATE TABLE public.trip_parties (
     share_value numeric(12,2),
     calendar_id bigint,
     charge_no_school_days boolean DEFAULT true NOT NULL,
-    CONSTRAINT trip_parties_role CHECK (((role)::text = ANY (ARRAY[('client'::character varying)::text, ('end_customer'::character varying)::text, ('school'::character varying)::text]))),
+    CONSTRAINT trip_parties_role CHECK (((role)::text = ANY ((ARRAY['client'::character varying, 'end_customer'::character varying, 'school'::character varying])::text[]))),
     CONSTRAINT trip_parties_share_value CHECK (((share_value IS NULL) OR (share_value > (0)::numeric)))
 );
 
@@ -14904,115 +15031,6 @@ ALTER SEQUENCE public.trip_runs_id_seq OWNED BY public.trip_runs.id;
 
 
 --
--- Name: trip_standby_photos; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.trip_standby_photos (
-    id bigint NOT NULL,
-    company_id bigint NOT NULL,
-    trip_standby_id bigint NOT NULL,
-    photo character varying NOT NULL,
-    "position" integer DEFAULT 0 NOT NULL,
-    created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
-);
-
-
---
--- Name: trip_standby_photos_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.trip_standby_photos_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: trip_standby_photos_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.trip_standby_photos_id_seq OWNED BY public.trip_standby_photos.id;
-
-
---
--- Name: trip_standbys; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.trip_standbys (
-    id bigint NOT NULL,
-    company_id bigint NOT NULL,
-    trip_id bigint NOT NULL,
-    location character varying,
-    minutes integer DEFAULT 10 NOT NULL,
-    lat numeric(10,7),
-    lng numeric(10,7),
-    address text,
-    note text,
-    street_view_url character varying,
-    created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL,
-    same boolean DEFAULT false NOT NULL,
-    CONSTRAINT trip_standbys_place CHECK ((same OR (location IS NOT NULL)))
-);
-
-
---
--- Name: trip_standbys_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.trip_standbys_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: trip_standbys_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.trip_standbys_id_seq OWNED BY public.trip_standbys.id;
-
-
---
--- Name: trip_stop_photos; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.trip_stop_photos (
-    id bigint NOT NULL,
-    company_id bigint NOT NULL,
-    trip_stop_id bigint NOT NULL,
-    photo character varying NOT NULL,
-    "position" integer DEFAULT 0 NOT NULL,
-    created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
-);
-
-
---
--- Name: trip_stop_photos_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.trip_stop_photos_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: trip_stop_photos_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.trip_stop_photos_id_seq OWNED BY public.trip_stop_photos.id;
-
-
---
 -- Name: trip_stop_students; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -15081,6 +15099,12 @@ CREATE TABLE public.trip_stops (
     rider_note text,
     path_after numeric(10,7)[] DEFAULT '{}'::numeric[] NOT NULL,
     trip_party_id bigint,
+    place_name character varying,
+    place_lat numeric(10,7),
+    place_lng numeric(10,7),
+    place_address text,
+    address_by_hand boolean DEFAULT false NOT NULL,
+    notes_split boolean DEFAULT false NOT NULL,
     CONSTRAINT trip_stops_path_after_shape CHECK (((cardinality(path_after) = 0) OR ((array_ndims(path_after) = 2) AND (array_length(path_after, 2) = 2))))
 );
 
@@ -15294,7 +15318,7 @@ CREATE TABLE public.trips (
     seat_reservation boolean DEFAULT false NOT NULL,
     head_count boolean DEFAULT false NOT NULL,
     no_fixed_bus boolean DEFAULT false NOT NULL,
-    session character varying,
+    direction character varying,
     paid_months_mode character varying DEFAULT 'all'::character varying NOT NULL,
     unpaid_months integer[] DEFAULT '{}'::integer[] NOT NULL,
     unpaid_month_share integer DEFAULT 50 NOT NULL,
@@ -15316,13 +15340,16 @@ CREATE TABLE public.trips (
     commission_kind character varying,
     commission_value numeric(12,2),
     payer_split_by character varying,
+    stop_times_set boolean DEFAULT false NOT NULL,
+    end_source character varying,
     CONSTRAINT trips_client_unless_dry_run CHECK (((client_id IS NOT NULL) OR ((kind)::text = 'dry_run'::text))),
-    CONSTRAINT trips_commission_kind CHECK (((commission_kind IS NULL) OR ((commission_kind)::text = ANY (ARRAY[('amount'::character varying)::text, ('percent'::character varying)::text])))),
+    CONSTRAINT trips_commission_kind CHECK (((commission_kind IS NULL) OR ((commission_kind)::text = ANY ((ARRAY['amount'::character varying, 'percent'::character varying])::text[])))),
     CONSTRAINT trips_commission_value CHECK ((((commission_kind IS NULL) = (commission_value IS NULL)) AND ((commission_value IS NULL) OR (commission_value > (0)::numeric)) AND (((commission_kind)::text IS DISTINCT FROM 'percent'::text) OR (commission_value <= (100)::numeric)))),
     CONSTRAINT trips_end_mode CHECK (((end_mode)::text = ANY (ARRAY[('none'::character varying)::text, ('never'::character varying)::text, ('date'::character varying)::text, ('count'::character varying)::text]))),
-    CONSTRAINT trips_kind CHECK (((kind)::text = ANY (ARRAY[('ad_hoc'::character varying)::text, ('corporate_shuttle'::character varying)::text, ('airport_transfer'::character varying)::text, ('disposal'::character varying)::text, ('school_run'::character varying)::text, ('dry_run'::character varying)::text]))),
-    CONSTRAINT trips_operator_cost_basis CHECK (((operator_cost_basis)::text = ANY (ARRAY[('run'::character varying)::text, ('day'::character varying)::text, ('month'::character varying)::text, ('hour'::character varying)::text, ('trip'::character varying)::text]))),
-    CONSTRAINT trips_operator_cost_way CHECK (((operator_cost_way)::text = ANY (ARRAY[('one'::character varying)::text, ('both'::character varying)::text]))),
+    CONSTRAINT trips_end_source CHECK (((end_source)::text = ANY ((ARRAY['set'::character varying, 'road'::character varying, 'guess'::character varying])::text[]))),
+    CONSTRAINT trips_kind CHECK (((kind)::text = ANY ((ARRAY['ad_hoc'::character varying, 'corporate_shuttle'::character varying, 'airport_transfer'::character varying, 'disposal'::character varying, 'school_run'::character varying, 'dry_run'::character varying])::text[]))),
+    CONSTRAINT trips_operator_cost_basis CHECK (((operator_cost_basis)::text = ANY ((ARRAY['run'::character varying, 'day'::character varying, 'month'::character varying, 'hour'::character varying, 'trip'::character varying])::text[]))),
+    CONSTRAINT trips_operator_cost_way CHECK (((operator_cost_way)::text = ANY ((ARRAY['one'::character varying, 'both'::character varying])::text[]))),
     CONSTRAINT trips_payer_split_by CHECK (((payer_split_by IS NULL) OR ((payer_split_by)::text = ANY ((ARRAY['amount'::character varying, 'percent'::character varying])::text[])))),
     CONSTRAINT trips_route_color_hex CHECK (((route_color IS NULL) OR ((route_color)::text ~ '^#[0-9A-F]{6}$'::text)))
 );
@@ -15716,8 +15743,6 @@ CREATE TABLE public.vehicle_handover_photos (
     id bigint NOT NULL,
     vehicle_handover_id bigint NOT NULL,
     side character varying NOT NULL,
-    photo character varying NOT NULL,
-    marked_photo character varying,
     marks jsonb DEFAULT '[]'::jsonb NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL
@@ -15792,7 +15817,6 @@ CREATE TABLE public.vehicle_insurance_documents (
     id bigint NOT NULL,
     company_id bigint NOT NULL,
     vehicle_insurance_policy_id bigint NOT NULL,
-    file character varying NOT NULL,
     kind character varying DEFAULT 'other'::character varying NOT NULL,
     plate_on_document character varying,
     plate_differs boolean DEFAULT false NOT NULL,
@@ -15896,9 +15920,9 @@ CREATE TABLE public.vehicle_live_positions (
     mock boolean DEFAULT false NOT NULL,
     acc boolean,
     alarm_type character varying,
-    CONSTRAINT vehicle_live_positions_alarm_type CHECK (((alarm_type)::text = ANY (ARRAY[('sos'::character varying)::text, ('overspeed'::character varying)::text, ('vibration'::character varying)::text, ('power_cut'::character varying)::text, ('other'::character varying)::text]))),
-    CONSTRAINT vehicle_live_positions_device_status CHECK (((device_status)::text = ANY (ARRAY[('moving'::character varying)::text, ('parked'::character varying)::text, ('idle'::character varying)::text, ('weak'::character varying)::text, ('alarm'::character varying)::text]))),
-    CONSTRAINT vehicle_live_positions_source CHECK (((source)::text = ANY (ARRAY[('phone'::character varying)::text, ('tracker'::character varying)::text])))
+    CONSTRAINT vehicle_live_positions_alarm_type CHECK (((alarm_type)::text = ANY ((ARRAY['sos'::character varying, 'overspeed'::character varying, 'vibration'::character varying, 'power_cut'::character varying, 'other'::character varying])::text[]))),
+    CONSTRAINT vehicle_live_positions_device_status CHECK (((device_status)::text = ANY ((ARRAY['moving'::character varying, 'parked'::character varying, 'idle'::character varying, 'weak'::character varying, 'alarm'::character varying])::text[]))),
+    CONSTRAINT vehicle_live_positions_source CHECK (((source)::text = ANY ((ARRAY['phone'::character varying, 'tracker'::character varying])::text[])))
 );
 
 
@@ -15964,7 +15988,6 @@ CREATE TABLE public.vehicle_log_cards (
     company_id bigint NOT NULL,
     vehicle_id bigint NOT NULL,
     uploaded_by_id bigint,
-    file character varying NOT NULL,
     current boolean DEFAULT true NOT NULL,
     plate_on_card character varying,
     plate_conflict boolean DEFAULT false NOT NULL,
@@ -16177,7 +16200,7 @@ CREATE TABLE public.vehicles (
     ownership_type character varying DEFAULT 'owned'::character varying NOT NULL,
     vehicle_type_id bigint,
     CONSTRAINT vehicles_fuel_type CHECK (((fuel_type)::text = ANY (ARRAY[('diesel'::character varying)::text, ('petrol'::character varying)::text, ('electric'::character varying)::text, ('hybrid'::character varying)::text]))),
-    CONSTRAINT vehicles_ownership_type CHECK (((ownership_type)::text = ANY (ARRAY[('owned'::character varying)::text, ('rental'::character varying)::text]))),
+    CONSTRAINT vehicles_ownership_type CHECK (((ownership_type)::text = ANY ((ARRAY['owned'::character varying, 'rental'::character varying])::text[]))),
     CONSTRAINT vehicles_rental_own_bus_only CHECK ((((ownership_type)::text = 'owned'::text) OR (operator_id IS NULL)))
 );
 
@@ -16565,6 +16588,13 @@ ALTER TABLE ONLY public.app_accounts ALTER COLUMN id SET DEFAULT nextval('public
 
 
 --
+-- Name: app_booking_links id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_booking_links ALTER COLUMN id SET DEFAULT nextval('public.app_booking_links_id_seq'::regclass);
+
+
+--
 -- Name: app_devices id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -16649,6 +16679,20 @@ ALTER TABLE ONLY public.app_taglines ALTER COLUMN id SET DEFAULT nextval('public
 
 
 --
+-- Name: attachments id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.attachments ALTER COLUMN id SET DEFAULT nextval('public.attachments_id_seq'::regclass);
+
+
+--
+-- Name: attendant_places id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.attendant_places ALTER COLUMN id SET DEFAULT nextval('public.attendant_places_id_seq'::regclass);
+
+
+--
 -- Name: attendants id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -16705,13 +16749,6 @@ ALTER TABLE ONLY public.booking_approvals ALTER COLUMN id SET DEFAULT nextval('p
 
 
 --
--- Name: booking_attachments id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.booking_attachments ALTER COLUMN id SET DEFAULT nextval('public.booking_attachments_id_seq'::regclass);
-
-
---
 -- Name: booking_cancellation_items id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -16737,6 +16774,13 @@ ALTER TABLE ONLY public.booking_change_replies ALTER COLUMN id SET DEFAULT nextv
 --
 
 ALTER TABLE ONLY public.booking_days ALTER COLUMN id SET DEFAULT nextval('public.booking_days_id_seq'::regclass);
+
+
+--
+-- Name: booking_email_deliveries id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.booking_email_deliveries ALTER COLUMN id SET DEFAULT nextval('public.booking_email_deliveries_id_seq'::regclass);
 
 
 --
@@ -17398,13 +17442,6 @@ ALTER TABLE ONLY public.driver_shifts ALTER COLUMN id SET DEFAULT nextval('publi
 
 
 --
--- Name: driver_time_off_files id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.driver_time_off_files ALTER COLUMN id SET DEFAULT nextval('public.driver_time_off_files_id_seq'::regclass);
-
-
---
 -- Name: driver_time_off_keeps id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -17580,6 +17617,13 @@ ALTER TABLE ONLY public.feasibility_studies ALTER COLUMN id SET DEFAULT nextval(
 
 
 --
+-- Name: file_access_logs id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.file_access_logs ALTER COLUMN id SET DEFAULT nextval('public.file_access_logs_id_seq'::regclass);
+
+
+--
 -- Name: finance_approvers id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -17682,6 +17726,20 @@ ALTER TABLE ONLY public.fleet_plan_version_items ALTER COLUMN id SET DEFAULT nex
 --
 
 ALTER TABLE ONLY public.fleet_plan_versions ALTER COLUMN id SET DEFAULT nextval('public.fleet_plan_versions_id_seq'::regclass);
+
+
+--
+-- Name: flipper_features id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.flipper_features ALTER COLUMN id SET DEFAULT nextval('public.flipper_features_id_seq'::regclass);
+
+
+--
+-- Name: flipper_gates id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.flipper_gates ALTER COLUMN id SET DEFAULT nextval('public.flipper_gates_id_seq'::regclass);
 
 
 --
@@ -17867,6 +17925,13 @@ ALTER TABLE ONLY public.occurrence_driver_reports ALTER COLUMN id SET DEFAULT ne
 
 
 --
+-- Name: occurrence_leg_events id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.occurrence_leg_events ALTER COLUMN id SET DEFAULT nextval('public.occurrence_leg_events_id_seq'::regclass);
+
+
+--
 -- Name: occurrence_notes id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -17888,10 +17953,10 @@ ALTER TABLE ONLY public.occurrence_passengers ALTER COLUMN id SET DEFAULT nextva
 
 
 --
--- Name: occurrence_report_photos id; Type: DEFAULT; Schema: public; Owner: -
+-- Name: occurrence_status_changes id; Type: DEFAULT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.occurrence_report_photos ALTER COLUMN id SET DEFAULT nextval('public.occurrence_report_photos_id_seq'::regclass);
+ALTER TABLE ONLY public.occurrence_status_changes ALTER COLUMN id SET DEFAULT nextval('public.occurrence_status_changes_id_seq'::regclass);
 
 
 --
@@ -17899,13 +17964,6 @@ ALTER TABLE ONLY public.occurrence_report_photos ALTER COLUMN id SET DEFAULT nex
 --
 
 ALTER TABLE ONLY public.occurrence_stop_events ALTER COLUMN id SET DEFAULT nextval('public.occurrence_stop_events_id_seq'::regclass);
-
-
---
--- Name: occurrence_time_change_files id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.occurrence_time_change_files ALTER COLUMN id SET DEFAULT nextval('public.occurrence_time_change_files_id_seq'::regclass);
 
 
 --
@@ -18364,13 +18422,6 @@ ALTER TABLE ONLY public.school_bills ALTER COLUMN id SET DEFAULT nextval('public
 
 
 --
--- Name: school_bus_bay_photos id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.school_bus_bay_photos ALTER COLUMN id SET DEFAULT nextval('public.school_bus_bay_photos_id_seq'::regclass);
-
-
---
 -- Name: school_bus_bays id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -18441,13 +18492,6 @@ ALTER TABLE ONLY public.school_payout_adjustments ALTER COLUMN id SET DEFAULT ne
 
 
 --
--- Name: school_payout_files id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.school_payout_files ALTER COLUMN id SET DEFAULT nextval('public.school_payout_files_id_seq'::regclass);
-
-
---
 -- Name: school_payout_payments id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -18466,6 +18510,13 @@ ALTER TABLE ONLY public.school_payouts ALTER COLUMN id SET DEFAULT nextval('publ
 --
 
 ALTER TABLE ONLY public.school_plan_changes ALTER COLUMN id SET DEFAULT nextval('public.school_plan_changes_id_seq'::regclass);
+
+
+--
+-- Name: school_plan_steps id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.school_plan_steps ALTER COLUMN id SET DEFAULT nextval('public.school_plan_steps_id_seq'::regclass);
 
 
 --
@@ -18686,17 +18737,17 @@ ALTER TABLE ONLY public.trip_assignments ALTER COLUMN id SET DEFAULT nextval('pu
 
 
 --
--- Name: trip_attachments id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.trip_attachments ALTER COLUMN id SET DEFAULT nextval('public.trip_attachments_id_seq'::regclass);
-
-
---
 -- Name: trip_dry_runs id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.trip_dry_runs ALTER COLUMN id SET DEFAULT nextval('public.trip_dry_runs_id_seq'::regclass);
+
+
+--
+-- Name: trip_legs id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.trip_legs ALTER COLUMN id SET DEFAULT nextval('public.trip_legs_id_seq'::regclass);
 
 
 --
@@ -18739,27 +18790,6 @@ ALTER TABLE ONLY public.trip_run_times ALTER COLUMN id SET DEFAULT nextval('publ
 --
 
 ALTER TABLE ONLY public.trip_runs ALTER COLUMN id SET DEFAULT nextval('public.trip_runs_id_seq'::regclass);
-
-
---
--- Name: trip_standby_photos id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.trip_standby_photos ALTER COLUMN id SET DEFAULT nextval('public.trip_standby_photos_id_seq'::regclass);
-
-
---
--- Name: trip_standbys id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.trip_standbys ALTER COLUMN id SET DEFAULT nextval('public.trip_standbys_id_seq'::regclass);
-
-
---
--- Name: trip_stop_photos id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.trip_stop_photos ALTER COLUMN id SET DEFAULT nextval('public.trip_stop_photos_id_seq'::regclass);
 
 
 --
@@ -18999,6 +19029,14 @@ ALTER TABLE ONLY public.app_accounts
 
 
 --
+-- Name: app_booking_links app_booking_links_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_booking_links
+    ADD CONSTRAINT app_booking_links_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: app_devices app_devices_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19103,6 +19141,22 @@ ALTER TABLE ONLY public.ar_internal_metadata
 
 
 --
+-- Name: attachments attachments_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.attachments
+    ADD CONSTRAINT attachments_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: attendant_places attendant_places_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.attendant_places
+    ADD CONSTRAINT attendant_places_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: attendants attendants_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19167,14 +19221,6 @@ ALTER TABLE ONLY public.booking_approvals
 
 
 --
--- Name: booking_attachments booking_attachments_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.booking_attachments
-    ADD CONSTRAINT booking_attachments_pkey PRIMARY KEY (id);
-
-
---
 -- Name: booking_cancellation_items booking_cancellation_items_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19204,6 +19250,14 @@ ALTER TABLE ONLY public.booking_change_replies
 
 ALTER TABLE ONLY public.booking_days
     ADD CONSTRAINT booking_days_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: booking_email_deliveries booking_email_deliveries_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.booking_email_deliveries
+    ADD CONSTRAINT booking_email_deliveries_pkey PRIMARY KEY (id);
 
 
 --
@@ -19959,14 +20013,6 @@ ALTER TABLE ONLY public.driver_shifts
 
 
 --
--- Name: driver_time_off_files driver_time_off_files_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.driver_time_off_files
-    ADD CONSTRAINT driver_time_off_files_pkey PRIMARY KEY (id);
-
-
---
 -- Name: driver_time_off_keeps driver_time_off_keeps_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -20167,6 +20213,14 @@ ALTER TABLE ONLY public.feasibility_studies
 
 
 --
+-- Name: file_access_logs file_access_logs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.file_access_logs
+    ADD CONSTRAINT file_access_logs_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: finance_approvers finance_approvers_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -20284,6 +20338,22 @@ ALTER TABLE ONLY public.fleet_plan_version_items
 
 ALTER TABLE ONLY public.fleet_plan_versions
     ADD CONSTRAINT fleet_plan_versions_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: flipper_features flipper_features_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.flipper_features
+    ADD CONSTRAINT flipper_features_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: flipper_gates flipper_gates_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.flipper_gates
+    ADD CONSTRAINT flipper_gates_pkey PRIMARY KEY (id);
 
 
 --
@@ -20495,6 +20565,14 @@ ALTER TABLE ONLY public.occurrence_driver_reports
 
 
 --
+-- Name: occurrence_leg_events occurrence_leg_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.occurrence_leg_events
+    ADD CONSTRAINT occurrence_leg_events_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: occurrence_notes occurrence_notes_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -20695,11 +20773,11 @@ ALTER TABLE ONLY public.occurrence_positions_y2027m06
 
 
 --
--- Name: occurrence_report_photos occurrence_report_photos_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: occurrence_status_changes occurrence_status_changes_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.occurrence_report_photos
-    ADD CONSTRAINT occurrence_report_photos_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.occurrence_status_changes
+    ADD CONSTRAINT occurrence_status_changes_pkey PRIMARY KEY (id);
 
 
 --
@@ -20708,14 +20786,6 @@ ALTER TABLE ONLY public.occurrence_report_photos
 
 ALTER TABLE ONLY public.occurrence_stop_events
     ADD CONSTRAINT occurrence_stop_events_pkey PRIMARY KEY (id);
-
-
---
--- Name: occurrence_time_change_files occurrence_time_change_files_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.occurrence_time_change_files
-    ADD CONSTRAINT occurrence_time_change_files_pkey PRIMARY KEY (id);
 
 
 --
@@ -21255,14 +21325,6 @@ ALTER TABLE ONLY public.school_bills
 
 
 --
--- Name: school_bus_bay_photos school_bus_bay_photos_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.school_bus_bay_photos
-    ADD CONSTRAINT school_bus_bay_photos_pkey PRIMARY KEY (id);
-
-
---
 -- Name: school_bus_bays school_bus_bays_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -21343,14 +21405,6 @@ ALTER TABLE ONLY public.school_payout_adjustments
 
 
 --
--- Name: school_payout_files school_payout_files_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.school_payout_files
-    ADD CONSTRAINT school_payout_files_pkey PRIMARY KEY (id);
-
-
---
 -- Name: school_payout_payments school_payout_payments_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -21372,6 +21426,14 @@ ALTER TABLE ONLY public.school_payouts
 
 ALTER TABLE ONLY public.school_plan_changes
     ADD CONSTRAINT school_plan_changes_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: school_plan_steps school_plan_steps_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.school_plan_steps
+    ADD CONSTRAINT school_plan_steps_pkey PRIMARY KEY (id);
 
 
 --
@@ -21623,14 +21685,6 @@ ALTER TABLE ONLY public.trip_assignments
 
 
 --
--- Name: trip_attachments trip_attachments_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.trip_attachments
-    ADD CONSTRAINT trip_attachments_pkey PRIMARY KEY (id);
-
-
---
 -- Name: trip_drafts trip_drafts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -21644,6 +21698,14 @@ ALTER TABLE ONLY public.trip_drafts
 
 ALTER TABLE ONLY public.trip_dry_runs
     ADD CONSTRAINT trip_dry_runs_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: trip_legs trip_legs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.trip_legs
+    ADD CONSTRAINT trip_legs_pkey PRIMARY KEY (id);
 
 
 --
@@ -21876,30 +21938,6 @@ ALTER TABLE ONLY public.trip_runs
 
 ALTER TABLE ONLY public.trip_runs
     ADD CONSTRAINT trip_runs_pkey PRIMARY KEY (id);
-
-
---
--- Name: trip_standby_photos trip_standby_photos_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.trip_standby_photos
-    ADD CONSTRAINT trip_standby_photos_pkey PRIMARY KEY (id);
-
-
---
--- Name: trip_standbys trip_standbys_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.trip_standbys
-    ADD CONSTRAINT trip_standbys_pkey PRIMARY KEY (id);
-
-
---
--- Name: trip_stop_photos trip_stop_photos_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.trip_stop_photos
-    ADD CONSTRAINT trip_stop_photos_pkey PRIMARY KEY (id);
 
 
 --
@@ -22500,6 +22538,27 @@ CREATE INDEX index_app_accounts_on_delete_requested_at ON public.app_accounts US
 
 
 --
+-- Name: index_app_booking_links_on_app_account_id_and_booking_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_app_booking_links_on_app_account_id_and_booking_id ON public.app_booking_links USING btree (app_account_id, booking_id);
+
+
+--
+-- Name: index_app_booking_links_on_booking_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_app_booking_links_on_booking_id ON public.app_booking_links USING btree (booking_id);
+
+
+--
+-- Name: index_app_booking_links_on_company_id_and_app_account_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_app_booking_links_on_company_id_and_app_account_id ON public.app_booking_links USING btree (company_id, app_account_id);
+
+
+--
 -- Name: index_app_devices_on_app_account_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -22794,6 +22853,55 @@ CREATE UNIQUE INDEX index_app_taglines_on_code ON public.app_taglines USING btre
 
 
 --
+-- Name: index_attachments_on_attachable_role; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_attachments_on_attachable_role ON public.attachments USING btree (attachable_type, attachable_id, role);
+
+
+--
+-- Name: index_attachments_on_company_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_attachments_on_company_id ON public.attachments USING btree (company_id);
+
+
+--
+-- Name: index_attachments_on_uploaded_by_client_user_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_attachments_on_uploaded_by_client_user_id ON public.attachments USING btree (uploaded_by_client_user_id) WHERE (uploaded_by_client_user_id IS NOT NULL);
+
+
+--
+-- Name: index_attachments_on_uploaded_by_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_attachments_on_uploaded_by_id ON public.attachments USING btree (uploaded_by_id) WHERE (uploaded_by_id IS NOT NULL);
+
+
+--
+-- Name: index_attendant_places_on_attendant_id_and_role; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_attendant_places_on_attendant_id_and_role ON public.attendant_places USING btree (attendant_id, role);
+
+
+--
+-- Name: index_attendant_places_on_company_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_attendant_places_on_company_id ON public.attendant_places USING btree (company_id);
+
+
+--
+-- Name: index_attendants_kept_on_company_kind_phone; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_attendants_kept_on_company_kind_phone ON public.attendants USING btree (company_id, kind, phone) WHERE (discarded_at IS NULL);
+
+
+--
 -- Name: index_attendants_on_company_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -22805,6 +22913,13 @@ CREATE INDEX index_attendants_on_company_id ON public.attendants USING btree (co
 --
 
 CREATE INDEX index_attendants_on_discarded_at ON public.attendants USING btree (discarded_at);
+
+
+--
+-- Name: index_attendants_on_employer_operator_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_attendants_on_employer_operator_id ON public.attendants USING btree (employer_operator_id) WHERE (employer_operator_id IS NOT NULL);
 
 
 --
@@ -22896,34 +23011,6 @@ CREATE INDEX index_booking_approvals_on_client_approval_rule_id ON public.bookin
 --
 
 CREATE INDEX index_booking_approvals_on_company_id_and_status ON public.booking_approvals USING btree (company_id, status);
-
-
---
--- Name: index_booking_attachments_on_booking_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_booking_attachments_on_booking_id ON public.booking_attachments USING btree (booking_id);
-
-
---
--- Name: index_booking_attachments_on_company_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_booking_attachments_on_company_id ON public.booking_attachments USING btree (company_id);
-
-
---
--- Name: index_booking_attachments_on_uploaded_by_client_user_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_booking_attachments_on_uploaded_by_client_user_id ON public.booking_attachments USING btree (uploaded_by_client_user_id);
-
-
---
--- Name: index_booking_attachments_on_uploaded_by_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_booking_attachments_on_uploaded_by_id ON public.booking_attachments USING btree (uploaded_by_id);
 
 
 --
@@ -23120,6 +23207,41 @@ CREATE INDEX index_booking_days_on_company_id ON public.booking_days USING btree
 --
 
 CREATE INDEX index_booking_days_on_company_id_and_date ON public.booking_days USING btree (company_id, date);
+
+
+--
+-- Name: index_booking_email_deliveries_bus_details_once; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_booking_email_deliveries_bus_details_once ON public.booking_email_deliveries USING btree (occurrence_id, occurrence_date) WHERE ((kind)::text = 'e17'::text);
+
+
+--
+-- Name: index_booking_email_deliveries_on_booking_id_and_kind; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_booking_email_deliveries_on_booking_id_and_kind ON public.booking_email_deliveries USING btree (booking_id, kind);
+
+
+--
+-- Name: index_booking_email_deliveries_on_booking_trip_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_booking_email_deliveries_on_booking_trip_id ON public.booking_email_deliveries USING btree (booking_trip_id) WHERE (booking_trip_id IS NOT NULL);
+
+
+--
+-- Name: index_booking_email_deliveries_on_company_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_booking_email_deliveries_on_company_id ON public.booking_email_deliveries USING btree (company_id);
+
+
+--
+-- Name: index_booking_email_deliveries_on_run; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_booking_email_deliveries_on_run ON public.booking_email_deliveries USING btree (occurrence_id, occurrence_date, kind) WHERE (occurrence_id IS NOT NULL);
 
 
 --
@@ -23333,6 +23455,13 @@ CREATE INDEX index_bookings_on_client_site_id ON public.bookings USING btree (cl
 
 
 --
+-- Name: index_bookings_on_code; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_bookings_on_code ON public.bookings USING btree (code);
+
+
+--
 -- Name: index_bookings_on_company_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -23396,6 +23525,13 @@ CREATE UNIQUE INDEX index_bookings_on_submit_token ON public.bookings USING btre
 
 
 --
+-- Name: index_bookings_on_view_code; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_bookings_on_view_code ON public.bookings USING btree (view_code);
+
+
+--
 -- Name: index_bus_change_notices_on_fleet_plan_draft_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -23434,7 +23570,7 @@ CREATE INDEX index_bus_change_notices_pending_send_at ON public.bus_change_notic
 -- Name: index_bus_change_notices_sent_by_trip; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX index_bus_change_notices_sent_by_trip ON public.bus_change_notices USING btree (trip_id, effective_from) WHERE ((status)::text = ANY (ARRAY[('sent'::character varying)::text, ('auto'::character varying)::text]));
+CREATE INDEX index_bus_change_notices_sent_by_trip ON public.bus_change_notices USING btree (trip_id, effective_from) WHERE ((status)::text = ANY ((ARRAY['sent'::character varying, 'auto'::character varying])::text[]));
 
 
 --
@@ -23631,6 +23767,13 @@ CREATE UNIQUE INDEX index_calendars_on_company_id_and_name ON public.calendars U
 --
 
 CREATE INDEX index_calendars_on_discarded_at ON public.calendars USING btree (discarded_at);
+
+
+--
+-- Name: index_calendars_on_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_calendars_on_key ON public.calendars USING btree (key) WHERE (key IS NOT NULL);
 
 
 --
@@ -24803,6 +24946,13 @@ CREATE INDEX index_document_reads_on_user_id ON public.document_reads USING btre
 
 
 --
+-- Name: index_document_reads_pending; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_document_reads_pending ON public.document_reads USING btree (created_at) WHERE ((status)::text = 'pending'::text);
+
+
+--
 -- Name: index_driver_accounts_on_created_at_and_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -25279,27 +25429,6 @@ CREATE UNIQUE INDEX index_driver_shifts_one_open ON public.driver_shifts USING b
 
 
 --
--- Name: index_driver_time_off_files_on_company_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_driver_time_off_files_on_company_id ON public.driver_time_off_files USING btree (company_id);
-
-
---
--- Name: index_driver_time_off_files_on_driver_time_off_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_driver_time_off_files_on_driver_time_off_id ON public.driver_time_off_files USING btree (driver_time_off_id);
-
-
---
--- Name: index_driver_time_off_files_on_uploaded_by_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_driver_time_off_files_on_uploaded_by_id ON public.driver_time_off_files USING btree (uploaded_by_id);
-
-
---
 -- Name: index_driver_time_off_keeps_on_company_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -25692,6 +25821,27 @@ CREATE INDEX index_feasibility_studies_on_company_id_and_updated_at ON public.fe
 
 
 --
+-- Name: index_file_access_logs_on_attachment_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_file_access_logs_on_attachment_id ON public.file_access_logs USING btree (attachment_id);
+
+
+--
+-- Name: index_file_access_logs_on_company_id_and_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_file_access_logs_on_company_id_and_at ON public.file_access_logs USING btree (company_id, at);
+
+
+--
+-- Name: index_file_access_logs_on_user_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_file_access_logs_on_user_id ON public.file_access_logs USING btree (user_id) WHERE (user_id IS NOT NULL);
+
+
+--
 -- Name: index_finance_approvers_on_company_id_and_user_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -25892,6 +26042,20 @@ CREATE INDEX index_fleet_plan_versions_on_company_id_and_created_at ON public.fl
 --
 
 CREATE INDEX index_fleet_plan_versions_on_fleet_plan_draft_id ON public.fleet_plan_versions USING btree (fleet_plan_draft_id);
+
+
+--
+-- Name: index_flipper_features_on_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_flipper_features_on_key ON public.flipper_features USING btree (key);
+
+
+--
+-- Name: index_flipper_gates_on_feature_key_and_key_and_value; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_flipper_gates_on_feature_key_and_key_and_value ON public.flipper_gates USING btree (feature_key, key, value);
 
 
 --
@@ -26483,6 +26647,34 @@ CREATE INDEX index_occurrence_driver_reports_on_company_id ON public.occurrence_
 
 
 --
+-- Name: index_occurrence_leg_events_not_boarded; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_occurrence_leg_events_not_boarded ON public.occurrence_leg_events USING btree (company_id, boarded_at) WHERE (boarded = false);
+
+
+--
+-- Name: index_occurrence_leg_events_on_company_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_occurrence_leg_events_on_company_id ON public.occurrence_leg_events USING btree (company_id);
+
+
+--
+-- Name: index_occurrence_leg_events_on_run_and_kind; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_occurrence_leg_events_on_run_and_kind ON public.occurrence_leg_events USING btree (occurrence_id, occurrence_date, kind);
+
+
+--
+-- Name: index_occurrence_leg_events_on_trip_leg_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_occurrence_leg_events_on_trip_leg_id ON public.occurrence_leg_events USING btree (trip_leg_id) WHERE (trip_leg_id IS NOT NULL);
+
+
+--
 -- Name: index_occurrence_notes_on_author_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -26539,17 +26731,31 @@ CREATE INDEX index_occurrence_positions_on_run ON ONLY public.occurrence_positio
 
 
 --
--- Name: index_occurrence_report_photos_on_company_id; Type: INDEX; Schema: public; Owner: -
+-- Name: index_occurrence_status_changes_on_by_driver_account_id; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX index_occurrence_report_photos_on_company_id ON public.occurrence_report_photos USING btree (company_id);
+CREATE INDEX index_occurrence_status_changes_on_by_driver_account_id ON public.occurrence_status_changes USING btree (by_driver_account_id) WHERE (by_driver_account_id IS NOT NULL);
 
 
 --
--- Name: index_occurrence_report_photos_on_occurrence_driver_report_id; Type: INDEX; Schema: public; Owner: -
+-- Name: index_occurrence_status_changes_on_by_user_id; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX index_occurrence_report_photos_on_occurrence_driver_report_id ON public.occurrence_report_photos USING btree (occurrence_driver_report_id);
+CREATE INDEX index_occurrence_status_changes_on_by_user_id ON public.occurrence_status_changes USING btree (by_user_id) WHERE (by_user_id IS NOT NULL);
+
+
+--
+-- Name: index_occurrence_status_changes_on_company_id_and_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_occurrence_status_changes_on_company_id_and_at ON public.occurrence_status_changes USING btree (company_id, at);
+
+
+--
+-- Name: index_occurrence_status_changes_on_run; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_occurrence_status_changes_on_run ON public.occurrence_status_changes USING btree (occurrence_id, occurrence_date, at);
 
 
 --
@@ -26557,27 +26763,6 @@ CREATE INDEX index_occurrence_report_photos_on_occurrence_driver_report_id ON pu
 --
 
 CREATE INDEX index_occurrence_stop_events_on_company_id ON public.occurrence_stop_events USING btree (company_id);
-
-
---
--- Name: index_occurrence_time_change_files_on_change_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_occurrence_time_change_files_on_change_id ON public.occurrence_time_change_files USING btree (occurrence_time_change_id);
-
-
---
--- Name: index_occurrence_time_change_files_on_company_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_occurrence_time_change_files_on_company_id ON public.occurrence_time_change_files USING btree (company_id);
-
-
---
--- Name: index_occurrence_time_change_files_on_uploaded_by_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_occurrence_time_change_files_on_uploaded_by_id ON public.occurrence_time_change_files USING btree (uploaded_by_id);
 
 
 --
@@ -27666,13 +27851,6 @@ CREATE UNIQUE INDEX index_school_bills_one_per_school_period ON public.school_bi
 
 
 --
--- Name: index_school_bus_bay_photos_on_school_bus_bay_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_school_bus_bay_photos_on_school_bus_bay_id ON public.school_bus_bay_photos USING btree (school_bus_bay_id);
-
-
---
 -- Name: index_school_bus_bays_on_school_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -27820,13 +27998,6 @@ CREATE INDEX index_school_payout_adjustments_on_school_payout_id ON public.schoo
 
 
 --
--- Name: index_school_payout_files_on_school_payout_adjustment_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_school_payout_files_on_school_payout_adjustment_id ON public.school_payout_files USING btree (school_payout_adjustment_id);
-
-
---
 -- Name: index_school_payout_payments_on_school_payout_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -27869,10 +28040,45 @@ CREATE INDEX index_school_plan_changes_on_school_plan_id ON public.school_plan_c
 
 
 --
+-- Name: index_school_plan_steps_on_company_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_school_plan_steps_on_company_id ON public.school_plan_steps USING btree (company_id);
+
+
+--
+-- Name: index_school_plan_steps_on_routing_run_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_school_plan_steps_on_routing_run_id ON public.school_plan_steps USING btree (routing_run_id) WHERE (routing_run_id IS NOT NULL);
+
+
+--
+-- Name: index_school_plan_steps_on_school_plan_id_and_seq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_school_plan_steps_on_school_plan_id_and_seq ON public.school_plan_steps USING btree (school_plan_id, seq);
+
+
+--
+-- Name: index_school_plan_steps_on_user_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_school_plan_steps_on_user_id ON public.school_plan_steps USING btree (user_id) WHERE (user_id IS NOT NULL);
+
+
+--
 -- Name: index_school_plans_on_company_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX index_school_plans_on_company_id ON public.school_plans USING btree (company_id);
+
+
+--
+-- Name: index_school_plans_on_discarded_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_school_plans_on_discarded_at ON public.school_plans USING btree (discarded_at) WHERE (discarded_at IS NOT NULL);
 
 
 --
@@ -28611,27 +28817,6 @@ CREATE INDEX index_trip_assignments_on_vehicle_id ON public.trip_assignments USI
 
 
 --
--- Name: index_trip_attachments_on_company_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_trip_attachments_on_company_id ON public.trip_attachments USING btree (company_id);
-
-
---
--- Name: index_trip_attachments_on_trip_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_trip_attachments_on_trip_id ON public.trip_attachments USING btree (trip_id);
-
-
---
--- Name: index_trip_attachments_on_uploaded_by_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_trip_attachments_on_uploaded_by_id ON public.trip_attachments USING btree (uploaded_by_id);
-
-
---
 -- Name: index_trip_drafts_on_company_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -28678,6 +28863,27 @@ CREATE INDEX index_trip_dry_runs_on_source_trip_id ON public.trip_dry_runs USING
 --
 
 CREATE UNIQUE INDEX index_trip_dry_runs_on_trip_id ON public.trip_dry_runs USING btree (trip_id);
+
+
+--
+-- Name: index_trip_legs_on_attendant_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_trip_legs_on_attendant_id ON public.trip_legs USING btree (attendant_id) WHERE (attendant_id IS NOT NULL);
+
+
+--
+-- Name: index_trip_legs_on_company_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_trip_legs_on_company_id ON public.trip_legs USING btree (company_id);
+
+
+--
+-- Name: index_trip_legs_on_trip_id_and_kind; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_trip_legs_on_trip_id_and_kind ON public.trip_legs USING btree (trip_id, kind);
 
 
 --
@@ -28930,48 +29136,6 @@ CREATE INDEX index_trip_runs_on_company_id ON public.trip_runs USING btree (comp
 --
 
 CREATE INDEX index_trip_runs_on_trip_id ON public.trip_runs USING btree (trip_id);
-
-
---
--- Name: index_trip_standby_photos_on_company_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_trip_standby_photos_on_company_id ON public.trip_standby_photos USING btree (company_id);
-
-
---
--- Name: index_trip_standby_photos_on_trip_standby_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_trip_standby_photos_on_trip_standby_id ON public.trip_standby_photos USING btree (trip_standby_id);
-
-
---
--- Name: index_trip_standbys_on_company_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_trip_standbys_on_company_id ON public.trip_standbys USING btree (company_id);
-
-
---
--- Name: index_trip_standbys_on_trip_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE UNIQUE INDEX index_trip_standbys_on_trip_id ON public.trip_standbys USING btree (trip_id);
-
-
---
--- Name: index_trip_stop_photos_on_company_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_trip_stop_photos_on_company_id ON public.trip_stop_photos USING btree (company_id);
-
-
---
--- Name: index_trip_stop_photos_on_trip_stop_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_trip_stop_photos_on_trip_stop_id ON public.trip_stop_photos USING btree (trip_stop_id);
 
 
 --
@@ -34191,14 +34355,6 @@ ALTER TABLE ONLY public.document_reads
 
 
 --
--- Name: occurrence_time_change_files fk_rails_02e2554ed2; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.occurrence_time_change_files
-    ADD CONSTRAINT fk_rails_02e2554ed2 FOREIGN KEY (company_id) REFERENCES public.companies(id);
-
-
---
 -- Name: maintenance_visits fk_rails_030d6ae94e; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -34260,6 +34416,22 @@ ALTER TABLE ONLY public.cancellation_policies
 
 ALTER TABLE ONLY public.school_documents
     ADD CONSTRAINT fk_rails_058b692d46 FOREIGN KEY (school_bill_id) REFERENCES public.school_bills(id) ON DELETE CASCADE;
+
+
+--
+-- Name: file_access_logs fk_rails_05ea70f6fe; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.file_access_logs
+    ADD CONSTRAINT fk_rails_05ea70f6fe FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: attendants fk_rails_05f74d82eb; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.attendants
+    ADD CONSTRAINT fk_rails_05f74d82eb FOREIGN KEY (employer_operator_id) REFERENCES public.operators(id) ON DELETE SET NULL;
 
 
 --
@@ -34639,6 +34811,14 @@ ALTER TABLE ONLY public.trip_run_groups
 
 
 --
+-- Name: app_booking_links fk_rails_142bbb3c6c; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_booking_links
+    ADD CONSTRAINT fk_rails_142bbb3c6c FOREIGN KEY (app_account_id) REFERENCES public.app_accounts(id) ON DELETE CASCADE;
+
+
+--
 -- Name: client_approval_step_people fk_rails_144f3cc0e7; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -34783,6 +34963,14 @@ ALTER TABLE ONLY public.public_booking_form_vehicle_types
 
 
 --
+-- Name: occurrence_leg_events fk_rails_174ac90e27; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.occurrence_leg_events
+    ADD CONSTRAINT fk_rails_174ac90e27 FOREIGN KEY (trip_leg_id) REFERENCES public.trip_legs(id) ON DELETE SET NULL;
+
+
+--
 -- Name: user_schools fk_rails_176db57c4b; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -34812,6 +35000,14 @@ ALTER TABLE ONLY public.trip_parties
 
 ALTER TABLE ONLY public.bus_change_notices
     ADD CONSTRAINT fk_rails_1850d9139d FOREIGN KEY (created_by_id) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: attendant_places fk_rails_185ffba02f; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.attendant_places
+    ADD CONSTRAINT fk_rails_185ffba02f FOREIGN KEY (attendant_id) REFERENCES public.attendants(id) ON DELETE CASCADE;
 
 
 --
@@ -34908,6 +35104,14 @@ ALTER TABLE ONLY public.bus_change_notices
 
 ALTER TABLE ONLY public.maintenance_invoices
     ADD CONSTRAINT fk_rails_1babfd3bc0 FOREIGN KEY (maintenance_visit_id) REFERENCES public.maintenance_visits(id);
+
+
+--
+-- Name: school_plan_steps fk_rails_1c3f72abcf; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.school_plan_steps
+    ADD CONSTRAINT fk_rails_1c3f72abcf FOREIGN KEY (school_plan_id) REFERENCES public.school_plans(id) ON DELETE CASCADE;
 
 
 --
@@ -35020,6 +35224,14 @@ ALTER TABLE ONLY public.school_bills
 
 ALTER TABLE ONLY public.school_rider_absences
     ADD CONSTRAINT fk_rails_1f62c013f9 FOREIGN KEY (school_id) REFERENCES public.schools(id);
+
+
+--
+-- Name: attachments fk_rails_1f9c747ac7; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.attachments
+    ADD CONSTRAINT fk_rails_1f9c747ac7 FOREIGN KEY (company_id) REFERENCES public.companies(id);
 
 
 --
@@ -35159,14 +35371,6 @@ ALTER TABLE ONLY public.family_guardians
 
 
 --
--- Name: trip_standby_photos fk_rails_233b0eaa96; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.trip_standby_photos
-    ADD CONSTRAINT fk_rails_233b0eaa96 FOREIGN KEY (trip_standby_id) REFERENCES public.trip_standbys(id);
-
-
---
 -- Name: bookings fk_rails_234999336f; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -35236,14 +35440,6 @@ ALTER TABLE ONLY public.cca_off_days
 
 ALTER TABLE ONLY public.school_route_rules
     ADD CONSTRAINT fk_rails_25a6795090 FOREIGN KEY (company_id) REFERENCES public.companies(id);
-
-
---
--- Name: occurrence_report_photos fk_rails_25b7d44265; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.occurrence_report_photos
-    ADD CONSTRAINT fk_rails_25b7d44265 FOREIGN KEY (company_id) REFERENCES public.companies(id);
 
 
 --
@@ -35396,6 +35592,14 @@ ALTER TABLE ONLY public.user_schools
 
 ALTER TABLE ONLY public.vehicle_insurance_documents
     ADD CONSTRAINT fk_rails_2a52534714 FOREIGN KEY (vehicle_insurance_policy_id) REFERENCES public.vehicle_insurance_policies(id);
+
+
+--
+-- Name: trip_legs fk_rails_2b26673895; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.trip_legs
+    ADD CONSTRAINT fk_rails_2b26673895 FOREIGN KEY (attendant_id) REFERENCES public.attendants(id) ON DELETE SET NULL;
 
 
 --
@@ -35559,14 +35763,6 @@ ALTER TABLE ONLY public.client_invoice_line_runs
 
 
 --
--- Name: driver_time_off_files fk_rails_31c63fd249; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.driver_time_off_files
-    ADD CONSTRAINT fk_rails_31c63fd249 FOREIGN KEY (driver_time_off_id) REFERENCES public.driver_time_offs(id) ON DELETE CASCADE;
-
-
---
 -- Name: finance_settings fk_rails_32019f445e; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -35692,14 +35888,6 @@ ALTER TABLE ONLY public.operator_drivers
 
 ALTER TABLE ONLY public.trip_stop_students
     ADD CONSTRAINT fk_rails_34efd4f967 FOREIGN KEY (company_id) REFERENCES public.companies(id);
-
-
---
--- Name: trip_standbys fk_rails_34f438cd3b; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.trip_standbys
-    ADD CONSTRAINT fk_rails_34f438cd3b FOREIGN KEY (company_id) REFERENCES public.companies(id);
 
 
 --
@@ -35927,6 +36115,14 @@ ALTER TABLE ONLY public.driver_point_deductions
 
 
 --
+-- Name: file_access_logs fk_rails_3d45cc2872; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.file_access_logs
+    ADD CONSTRAINT fk_rails_3d45cc2872 FOREIGN KEY (company_id) REFERENCES public.companies(id);
+
+
+--
 -- Name: fleet_plan_requests fk_rails_3d5816c99b; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -36079,6 +36275,14 @@ ALTER TABLE ONLY public.dependants
 
 
 --
+-- Name: booking_email_deliveries fk_rails_40a0705128; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.booking_email_deliveries
+    ADD CONSTRAINT fk_rails_40a0705128 FOREIGN KEY (company_id) REFERENCES public.companies(id);
+
+
+--
 -- Name: shuttle_usuals fk_rails_40c47682af; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -36140,6 +36344,14 @@ ALTER TABLE ONLY public.finance_settings
 
 ALTER TABLE ONLY public.workshops
     ADD CONSTRAINT fk_rails_42ed2095b4 FOREIGN KEY (company_id) REFERENCES public.companies(id);
+
+
+--
+-- Name: trip_legs fk_rails_42f766a00f; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.trip_legs
+    ADD CONSTRAINT fk_rails_42f766a00f FOREIGN KEY (company_id) REFERENCES public.companies(id);
 
 
 --
@@ -36407,22 +36619,6 @@ ALTER TABLE ONLY public.maintenance_invoices
 
 
 --
--- Name: occurrence_time_change_files fk_rails_4b21a733ae; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.occurrence_time_change_files
-    ADD CONSTRAINT fk_rails_4b21a733ae FOREIGN KEY (uploaded_by_id) REFERENCES public.users(id) ON DELETE SET NULL;
-
-
---
--- Name: booking_attachments fk_rails_4bc31dd3f8; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.booking_attachments
-    ADD CONSTRAINT fk_rails_4bc31dd3f8 FOREIGN KEY (uploaded_by_client_user_id) REFERENCES public.client_users(id);
-
-
---
 -- Name: school_setup_wizards fk_rails_4be8bef804; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -36575,6 +36771,14 @@ ALTER TABLE ONLY public.bookings
 
 
 --
+-- Name: school_plan_steps fk_rails_4f457b095b; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.school_plan_steps
+    ADD CONSTRAINT fk_rails_4f457b095b FOREIGN KEY (routing_run_id) REFERENCES public.routing_runs(id) ON DELETE SET NULL;
+
+
+--
 -- Name: app_devices fk_rails_4f9e061692; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -36591,6 +36795,14 @@ ALTER TABLE ONLY public.booking_trip_vehicles
 
 
 --
+-- Name: occurrence_status_changes fk_rails_4fe6da76f4; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.occurrence_status_changes
+    ADD CONSTRAINT fk_rails_4fe6da76f4 FOREIGN KEY (by_user_id) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
 -- Name: fare_adjustments fk_rails_518ebad3d3; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -36604,14 +36816,6 @@ ALTER TABLE ONLY public.fare_adjustments
 
 ALTER TABLE ONLY public.bus_requests
     ADD CONSTRAINT fk_rails_5198383da3 FOREIGN KEY (school_id) REFERENCES public.schools(id);
-
-
---
--- Name: booking_attachments fk_rails_51c3735ca4; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.booking_attachments
-    ADD CONSTRAINT fk_rails_51c3735ca4 FOREIGN KEY (booking_id) REFERENCES public.bookings(id);
 
 
 --
@@ -36679,14 +36883,6 @@ ALTER TABLE ONLY public.fleet_plan_fixed_lines
 
 
 --
--- Name: booking_attachments fk_rails_54e3badbf9; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.booking_attachments
-    ADD CONSTRAINT fk_rails_54e3badbf9 FOREIGN KEY (uploaded_by_id) REFERENCES public.users(id);
-
-
---
 -- Name: trip_price_cells fk_rails_55263bd202; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -36708,14 +36904,6 @@ ALTER TABLE ONLY public.school_route_vehicle_changes
 
 ALTER TABLE ONLY public.live_views
     ADD CONSTRAINT fk_rails_555e42f524 FOREIGN KEY (created_by_id) REFERENCES public.users(id) ON DELETE SET NULL;
-
-
---
--- Name: occurrence_report_photos fk_rails_55680d95df; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.occurrence_report_photos
-    ADD CONSTRAINT fk_rails_55680d95df FOREIGN KEY (occurrence_driver_report_id) REFERENCES public.occurrence_driver_reports(id);
 
 
 --
@@ -36807,14 +36995,6 @@ ALTER TABLE ONLY public.notices
 
 
 --
--- Name: trip_standby_photos fk_rails_58f10f94a3; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.trip_standby_photos
-    ADD CONSTRAINT fk_rails_58f10f94a3 FOREIGN KEY (company_id) REFERENCES public.companies(id);
-
-
---
 -- Name: booking_cancellation_items fk_rails_58f9ca0df3; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -36895,27 +37075,11 @@ ALTER TABLE ONLY public.maintenance_lines
 
 
 --
--- Name: school_bus_bay_photos fk_rails_5a55c254ea; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.school_bus_bay_photos
-    ADD CONSTRAINT fk_rails_5a55c254ea FOREIGN KEY (company_id) REFERENCES public.companies(id);
-
-
---
 -- Name: operator_pay_batch_lines fk_rails_5a6580df3a; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.operator_pay_batch_lines
     ADD CONSTRAINT fk_rails_5a6580df3a FOREIGN KEY (operator_pay_batch_operator_id) REFERENCES public.operator_pay_batch_operators(id);
-
-
---
--- Name: driver_time_off_files fk_rails_5ae4a5f91f; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.driver_time_off_files
-    ADD CONSTRAINT fk_rails_5ae4a5f91f FOREIGN KEY (company_id) REFERENCES public.companies(id);
 
 
 --
@@ -37071,11 +37235,11 @@ ALTER TABLE ONLY public.dry_run_photos
 
 
 --
--- Name: trip_stop_photos fk_rails_600dadf610; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: school_plan_steps fk_rails_5ff9e09eba; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.trip_stop_photos
-    ADD CONSTRAINT fk_rails_600dadf610 FOREIGN KEY (trip_stop_id) REFERENCES public.trip_stops(id);
+ALTER TABLE ONLY public.school_plan_steps
+    ADD CONSTRAINT fk_rails_5ff9e09eba FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE SET NULL;
 
 
 --
@@ -37151,14 +37315,6 @@ ALTER TABLE ONLY public.directory_schools
 
 
 --
--- Name: school_bus_bay_photos fk_rails_62e4175504; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.school_bus_bay_photos
-    ADD CONSTRAINT fk_rails_62e4175504 FOREIGN KEY (school_bus_bay_id) REFERENCES public.school_bus_bays(id) ON DELETE CASCADE;
-
-
---
 -- Name: school_operator_pays fk_rails_6336137d8f; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -37172,14 +37328,6 @@ ALTER TABLE ONLY public.school_operator_pays
 
 ALTER TABLE ONLY public.pay_bonus_drivers
     ADD CONSTRAINT fk_rails_6370488d2c FOREIGN KEY (signed_up_by_id) REFERENCES public.users(id);
-
-
---
--- Name: trip_stop_photos fk_rails_6457b1f23d; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.trip_stop_photos
-    ADD CONSTRAINT fk_rails_6457b1f23d FOREIGN KEY (company_id) REFERENCES public.companies(id);
 
 
 --
@@ -37463,6 +37611,14 @@ ALTER TABLE ONLY public.trip_stop_students
 
 
 --
+-- Name: attachments fk_rails_6c9f4010ba; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.attachments
+    ADD CONSTRAINT fk_rails_6c9f4010ba FOREIGN KEY (uploaded_by_client_user_id) REFERENCES public.client_users(id) ON DELETE SET NULL;
+
+
+--
 -- Name: routing_settings fk_rails_6ccbc22684; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -37476,14 +37632,6 @@ ALTER TABLE ONLY public.routing_settings
 
 ALTER TABLE ONLY public.vehicle_type_requests
     ADD CONSTRAINT fk_rails_6d4aaf983d FOREIGN KEY (company_id) REFERENCES public.companies(id);
-
-
---
--- Name: trip_attachments fk_rails_6d6699756b; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.trip_attachments
-    ADD CONSTRAINT fk_rails_6d6699756b FOREIGN KEY (uploaded_by_id) REFERENCES public.users(id);
 
 
 --
@@ -37780,6 +37928,14 @@ ALTER TABLE ONLY public.school_payment_methods
 
 ALTER TABLE ONLY public.driver_phones
     ADD CONSTRAINT fk_rails_751a799d4a FOREIGN KEY (driver_account_id) REFERENCES public.driver_accounts(id) ON DELETE CASCADE;
+
+
+--
+-- Name: booking_email_deliveries fk_rails_7563463277; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.booking_email_deliveries
+    ADD CONSTRAINT fk_rails_7563463277 FOREIGN KEY (booking_trip_id) REFERENCES public.booking_trips(id) ON DELETE SET NULL;
 
 
 --
@@ -38116,14 +38272,6 @@ ALTER TABLE ONLY public.app_issue_reports
 
 ALTER TABLE ONLY public.school_payout_adjustments
     ADD CONSTRAINT fk_rails_80fd8ab835 FOREIGN KEY (school_payout_id) REFERENCES public.school_payouts(id) ON DELETE CASCADE;
-
-
---
--- Name: trip_standbys fk_rails_811768cb79; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.trip_standbys
-    ADD CONSTRAINT fk_rails_811768cb79 FOREIGN KEY (trip_id) REFERENCES public.trips(id);
 
 
 --
@@ -38631,6 +38779,14 @@ ALTER TABLE ONLY public.fuel_alerts
 
 
 --
+-- Name: file_access_logs fk_rails_9343996279; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.file_access_logs
+    ADD CONSTRAINT fk_rails_9343996279 FOREIGN KEY (attachment_id) REFERENCES public.attachments(id) ON DELETE SET NULL;
+
+
+--
 -- Name: access_requests fk_rails_93e06b79ef; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -39047,6 +39203,14 @@ ALTER TABLE ONLY public.routing_runs
 
 
 --
+-- Name: attendant_places fk_rails_a0aefe4c3b; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.attendant_places
+    ADD CONSTRAINT fk_rails_a0aefe4c3b FOREIGN KEY (company_id) REFERENCES public.companies(id);
+
+
+--
 -- Name: cancellation_policies fk_rails_a0e071d4cc; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -39247,6 +39411,14 @@ ALTER TABLE ONLY public.driver_jwts
 
 
 --
+-- Name: occurrence_status_changes fk_rails_a86d1431e6; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.occurrence_status_changes
+    ADD CONSTRAINT fk_rails_a86d1431e6 FOREIGN KEY (company_id) REFERENCES public.companies(id);
+
+
+--
 -- Name: booking_trip_vehicles fk_rails_a8aaa68933; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -39436,14 +39608,6 @@ ALTER TABLE ONLY public.feasibility_scenarios
 
 ALTER TABLE ONLY public.fleet_plan_draft_items
     ADD CONSTRAINT fk_rails_aed9fd9065 FOREIGN KEY (company_id) REFERENCES public.companies(id);
-
-
---
--- Name: trip_attachments fk_rails_aeee2a4ae8; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.trip_attachments
-    ADD CONSTRAINT fk_rails_aeee2a4ae8 FOREIGN KEY (company_id) REFERENCES public.companies(id);
 
 
 --
@@ -39727,6 +39891,14 @@ ALTER TABLE ONLY public.trip_dry_runs
 
 
 --
+-- Name: attachments fk_rails_b8dde915ef; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.attachments
+    ADD CONSTRAINT fk_rails_b8dde915ef FOREIGN KEY (uploaded_by_id) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
 -- Name: booking_change_replies fk_rails_b914b9e7ff; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -39796,6 +39968,14 @@ ALTER TABLE ONLY public.school_payouts
 
 ALTER TABLE ONLY public.fleet_plan_unconfirmed_trips
     ADD CONSTRAINT fk_rails_bc51cfa397 FOREIGN KEY (client_id) REFERENCES public.clients(id) ON DELETE SET NULL;
+
+
+--
+-- Name: app_booking_links fk_rails_bc6bca26b8; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_booking_links
+    ADD CONSTRAINT fk_rails_bc6bca26b8 FOREIGN KEY (company_id) REFERENCES public.companies(id);
 
 
 --
@@ -40351,14 +40531,6 @@ ALTER TABLE ONLY public.households
 
 
 --
--- Name: school_payout_files fk_rails_cee9745a5d; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.school_payout_files
-    ADD CONSTRAINT fk_rails_cee9745a5d FOREIGN KEY (school_payout_adjustment_id) REFERENCES public.school_payout_adjustments(id) ON DELETE CASCADE;
-
-
---
 -- Name: vehicle_handovers fk_rails_cf6e55299c; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -40444,6 +40616,14 @@ ALTER TABLE ONLY public.school_setup_wizards
 
 ALTER TABLE ONLY public.pay_rate_period_ranges
     ADD CONSTRAINT fk_rails_d27459b6a2 FOREIGN KEY (pay_rate_period_id) REFERENCES public.pay_rate_periods(id);
+
+
+--
+-- Name: occurrence_status_changes fk_rails_d3064ed673; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.occurrence_status_changes
+    ADD CONSTRAINT fk_rails_d3064ed673 FOREIGN KEY (by_driver_account_id) REFERENCES public.driver_accounts(id) ON DELETE SET NULL;
 
 
 --
@@ -40967,6 +41147,22 @@ ALTER TABLE ONLY public.invoice_log_items
 
 
 --
+-- Name: app_booking_links fk_rails_e3aeb03f33; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_booking_links
+    ADD CONSTRAINT fk_rails_e3aeb03f33 FOREIGN KEY (booking_id) REFERENCES public.bookings(id) ON DELETE CASCADE;
+
+
+--
+-- Name: booking_email_deliveries fk_rails_e41e7a8204; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.booking_email_deliveries
+    ADD CONSTRAINT fk_rails_e41e7a8204 FOREIGN KEY (booking_id) REFERENCES public.bookings(id) ON DELETE CASCADE;
+
+
+--
 -- Name: operator_pay_batches fk_rails_e42544b8c9; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -41207,14 +41403,6 @@ ALTER TABLE ONLY public.school_payout_adjustments
 
 
 --
--- Name: driver_time_off_files fk_rails_eaffe2db8c; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.driver_time_off_files
-    ADD CONSTRAINT fk_rails_eaffe2db8c FOREIGN KEY (uploaded_by_id) REFERENCES public.users(id) ON DELETE SET NULL;
-
-
---
 -- Name: shuttle_alert_settings fk_rails_eb27cf4901; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -41239,19 +41427,19 @@ ALTER TABLE ONLY public.driver_notice_recipients
 
 
 --
+-- Name: occurrence_leg_events fk_rails_ebadf9b70b; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.occurrence_leg_events
+    ADD CONSTRAINT fk_rails_ebadf9b70b FOREIGN KEY (company_id) REFERENCES public.companies(id);
+
+
+--
 -- Name: cca_credits fk_rails_ebbf5e2a69; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.cca_credits
     ADD CONSTRAINT fk_rails_ebbf5e2a69 FOREIGN KEY (family_id) REFERENCES public.families(id);
-
-
---
--- Name: trip_attachments fk_rails_ebc0d3e350; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.trip_attachments
-    ADD CONSTRAINT fk_rails_ebc0d3e350 FOREIGN KEY (trip_id) REFERENCES public.trips(id);
 
 
 --
@@ -41455,14 +41643,6 @@ ALTER TABLE ONLY public.setup_locks
 
 
 --
--- Name: booking_attachments fk_rails_f2d803a27e; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.booking_attachments
-    ADD CONSTRAINT fk_rails_f2d803a27e FOREIGN KEY (company_id) REFERENCES public.companies(id);
-
-
---
 -- Name: external_vehicle_share_links fk_rails_f30a1943c8; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -41532,6 +41712,14 @@ ALTER TABLE ONLY public.driver_parkings
 
 ALTER TABLE ONLY public.vehicle_driver_schedules
     ADD CONSTRAINT fk_rails_f38af088ae FOREIGN KEY (driver_id) REFERENCES public.drivers(id);
+
+
+--
+-- Name: trip_legs fk_rails_f3a6ac302e; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.trip_legs
+    ADD CONSTRAINT fk_rails_f3a6ac302e FOREIGN KEY (trip_id) REFERENCES public.trips(id) ON DELETE CASCADE;
 
 
 --
@@ -41679,6 +41867,14 @@ ALTER TABLE ONLY public.trip_stop_students
 
 
 --
+-- Name: school_plan_steps fk_rails_f9ba708f34; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.school_plan_steps
+    ADD CONSTRAINT fk_rails_f9ba708f34 FOREIGN KEY (company_id) REFERENCES public.companies(id);
+
+
+--
 -- Name: trip_time_changes fk_rails_f9d4691e24; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -41756,14 +41952,6 @@ ALTER TABLE ONLY public.driver_pay_rate_overrides
 
 ALTER TABLE ONLY public.driver_pay_months
     ADD CONSTRAINT fk_rails_fbbecf700c FOREIGN KEY (confirmed_by_id) REFERENCES public.users(id);
-
-
---
--- Name: occurrence_time_change_files fk_rails_fc2a2baa45; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.occurrence_time_change_files
-    ADD CONSTRAINT fk_rails_fc2a2baa45 FOREIGN KEY (occurrence_time_change_id) REFERENCES public.occurrence_time_changes(id) ON DELETE CASCADE;
 
 
 --
@@ -41855,14 +42043,6 @@ ALTER TABLE public.occurrence_positions
 
 
 --
--- Name: trip_occurrences trip_occurrences_cancelled_by_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE public.trip_occurrences
-    ADD CONSTRAINT trip_occurrences_cancelled_by_id_fkey FOREIGN KEY (cancelled_by_id) REFERENCES public.users(id);
-
-
---
 -- Name: trip_occurrences trip_occurrences_client_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -41884,14 +42064,6 @@ ALTER TABLE public.trip_occurrences
 
 ALTER TABLE public.trip_occurrences
     ADD CONSTRAINT trip_occurrences_driver_id_fkey FOREIGN KEY (driver_id) REFERENCES public.drivers(id);
-
-
---
--- Name: trip_occurrences trip_occurrences_ended_by_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE public.trip_occurrences
-    ADD CONSTRAINT trip_occurrences_ended_by_id_fkey FOREIGN KEY (ended_by_id) REFERENCES public.users(id) ON DELETE SET NULL;
 
 
 --
@@ -41997,6 +42169,31 @@ ALTER TABLE public.trip_occurrences
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261226000200'),
+('20261226000100'),
+('20261226000000'),
+('20261225235001'),
+('20261225235000'),
+('20261225233100'),
+('20261225233000'),
+('20261225170100'),
+('20261225170000'),
+('20261225165500'),
+('20261225160100'),
+('20261225160000'),
+('20261225150000'),
+('20261225140100'),
+('20261225140000'),
+('20261225120000'),
+('20261225110000'),
+('20261225100100'),
+('20261225100000'),
+('20261225090100'),
+('20261225090000'),
+('20261224190100'),
+('20261224190000'),
+('20261224171100'),
+('20261224171000'),
 ('20261224150000'),
 ('20261224130000'),
 ('20261224110000'),

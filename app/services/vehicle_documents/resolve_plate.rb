@@ -7,7 +7,7 @@ module VehicleDocuments
     end
 
     def call
-      raise Error, "Pick card or vehicle" unless %w[card vehicle].include?(@use)
+      raise Error.new("Choose which plate is right: the log card's or the vehicle's", field: :use) unless %w[card vehicle].include?(@use)
 
       VehicleLogCard.transaction do
         @card.update!(plate_conflict: false)

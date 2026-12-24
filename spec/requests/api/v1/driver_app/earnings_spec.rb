@@ -19,7 +19,8 @@ RSpec.describe "Driver app earnings" do
       trip = create(:trip, title: "Office Shuttle")
       occ = ->(date, from, to, **attrs) do
         TripOccurrence.create!({ trip:, date:, start_time: from, end_time: to, starts_at: date.in_time_zone.change(hour: from / 60),
-                                 ends_at: date.in_time_zone.change(hour: to / 60), started_at: date < Date.new(2026, 11, 20) ? date.in_time_zone.change(hour: from / 60) : nil, kind: "ad_hoc", trip_label: "TID-#{date.day}-#{from}",
+                                 ends_at: date.in_time_zone.change(hour: to / 60), started_at: date < Date.new(2026, 11, 20) ? date.in_time_zone.change(hour: from / 60) : nil,
+                                 ended_at: date < Date.new(2026, 11, 20) ? date.in_time_zone.change(hour: to / 60) : nil, kind: "ad_hoc", trip_label: "TID-#{date.day}-#{from}",
                                  vehicle: bus, driver: eric, trip_value: 1, run_key: "r#{date}#{from}", slot_no: from }.merge(attrs))
       end
       runs = [ occ.(Date.new(2026, 10, 6), 480, 540), occ.(Date.new(2026, 10, 7), 480, 540, trip_value: 1.5),
@@ -73,8 +74,8 @@ RSpec.describe "Driver app earnings" do
 
     expect(earnings(token, month: "2026-09").dig(:error, :message)).to eq("Pick a month from October 2026 to November 2026")
     expect(earnings(token, month: "2026-12").dig(:error, :message)).to eq("Pick a month from October 2026 to November 2026")
-    expect(earnings(token, month: "Nov").dig(:error, :message)).to eq("Month must look like 2026-11")
-    expect(earnings(token, month: "2026-11-01").dig(:error, :message)).to eq("Month must look like 2026-11")
+    expect(earnings(token, month: "Nov").dig(:error, :message)).to eq("Pick a month like 2026-11")
+    expect(earnings(token, month: "2026-11-01").dig(:error, :message)).to eq("Pick a month like 2026-11")
   end
 
   # API-ISSUES #35: a month with a School Bus run answered 500 (the run's route preloaded a school it reaches through its plan).
@@ -109,7 +110,7 @@ RSpec.describe "Driver app earnings" do
     post api_v1_pay_earning_confirm_path(eric), params: { month: "2026-10" }
     data = earnings(token)[:data]
     expect(data).to include(state: "ok", month: "2026-10", status: "confirmed", months: [ { month: "2026-10", confirmed: true } ])
-    expect(earnings(token, month: "2026-11").dig(:error, :message)).to eq("Your company shows your pay once a month is confirmed")
+    expect(earnings(token, month: "2026-11").dig(:error, :message)).to eq("Your company shows your pay once a month is confirmed. Pick an earlier month")
 
     patch api_v1_pay_earnings_visibility_path, params: { pay_visibility: "off" }, as: :json
     expect(config(token)).to eq(visible: false, scope: nil, own: true)
@@ -124,7 +125,7 @@ RSpec.describe "Driver app earnings" do
                [ "update", "Driver App", "SimpleDrive", "Show Pay to Drivers: Confirmed Months Only" ] ])
 
     patch api_v1_pay_earnings_visibility_path, params: { pay_visibility: "weekly" }, as: :json
-    expect(json.dig(:error, :message)).to eq("Pick This Month and Confirmed Months, Confirmed Months Only or Don't Show")
+    expect(json.dig(:error, :message)).to eq("Pick one of: This Month and Confirmed Months, Confirmed Months Only or Don't Show")
   end
 
   it "lets only finance users change the setting" do

@@ -40,9 +40,9 @@ RSpec.describe "Trip parties" do
 
     it "uses role school for a School Run we run for the school, client when sub-contracted; none for a Dry Run with no client" do
       within_tenant(company) do
-        school = create(:trip, client: f[:google], kind: :school_run, session: "am")
+        school = create(:trip, client: f[:google], kind: :school_run, direction: "to_school")
         expect(school.parties.sole.role).to eq("school")
-        sub = create(:trip, client: f[:abc], kind: :school_run, session: "am", subcontracted: true)
+        sub = create(:trip, client: f[:abc], kind: :school_run, direction: "to_school", subcontracted: true)
         expect(sub.parties.sole.role).to eq("client")
         dry = create(:trip, client: nil, kind: :dry_run)
         expect(dry.parties).to be_empty
@@ -54,11 +54,11 @@ RSpec.describe "Trip parties" do
         xyz = create(:client, name: "XYZ Coaches", kind: :transport_company)
         trip = build(:trip, client: xyz, subcontracted: true, client_end_customer: f[:fn])
         expect(trip).not_to be_valid
-        expect(trip.errors[:client_end_customer]).to eq([ "is not one of this client's customers" ])
+        expect(trip.errors[:client_end_customer]).to eq([ "F&N Foods is not one of this client's End Customers. Pick one from the list" ])
 
         trip = build(:trip, client: f[:fn])
         expect(trip).not_to be_valid
-        expect(trip.errors[:client]).to eq([ "F&N Foods is not in Managed Clients. Add it as a client first" ])
+        expect(trip.errors[:client]).to eq([ "F&N Foods is not in Managed Clients. Add it as a client first, then pick it here" ])
       end
     end
 
@@ -145,7 +145,7 @@ RSpec.describe "Trip parties" do
       expect(json[:data].map { [ it.dig(:client, :name), it[:amount] ] }).to eq([ [ "F&N Foods", "100.0" ] ])
 
       post api_v1_finance_invoices_path, params: { trip_id: trip.id, client_id: f[:abc].id }, as: :json
-      expect(json.dig(:error, :message)).to eq("This client is not billed for the trip")
+      expect(json.dig(:error, :message)).to eq("This client is not billed for the trip, so there is nothing to invoice them. Pick one of the clients the trip bills")
       post api_v1_finance_invoices_path, params: { trip_id: trip.id }, as: :json
       expect(response).to have_http_status(:created), json.inspect
       expect(json[:data]).to include(bill_to_name: "F&N Foods", subtotal: "100.0")

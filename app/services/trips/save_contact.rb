@@ -15,8 +15,8 @@ module Trips
     end
 
     def call
-      fields = KINDS[@kind] or raise Error, "Pick which contact to save: #{KINDS.keys.to_sentence(last_word_connector: ' or ')}"
-      name = @trip.public_send(fields[:name]).presence or raise Error, "Enter the contact's name first"
+      fields = KINDS[@kind] or raise Error.new("Pick which contact to save: #{KINDS.keys.to_sentence(last_word_connector: ' or ')}", field: "save_contact.kind")
+      name = @trip.public_send(fields[:name]).presence or raise Error.new("Enter the contact's name before you save it to the client", field_code: "required", field: fields[:name])
       customer = @trip.client_end_customer if fields[:customer]
       contact = ClientContact.new(client: @trip.client, client_end_customer: customer, name:, role: fields[:role],
                                   phone: @trip.public_send(fields[:phone]), email: fields[:email] && @trip.public_send(fields[:email]))

@@ -40,9 +40,9 @@ module Portal
     private
 
     def check_files
-      raise Error, "Up to #{Booking::MAX_ATTACHMENTS} files per booking" if @files.size > Booking::MAX_ATTACHMENTS
+      raise Error.new("You attached #{@files.size} files, and a booking takes up to #{Booking::MAX_ATTACHMENTS}. Remove some files", field: :files) if @files.size > Booking::MAX_ATTACHMENTS
       big = @files.find { it.size > MAX_FILE }
-      raise Error, "#{big.original_filename} is over 5 MB" if big
+      raise Error.new("#{big.original_filename} is over 5 MB. Attach a smaller file", field: :files) if big
     end
 
     def wait_for_approval(booking)

@@ -7,8 +7,7 @@ module VehicleTeams
     end
 
     def call
-      raise Error, "Give every team a name" if @rows.any? { |r| r[:name].blank? }
-      raise Error, "Two teams have the same name" if @rows.map { |r| r[:name].downcase }.uniq.size < @rows.size
+      check_names!
 
       VehicleTeam.transaction do
         teams = VehicleTeam.all.index_by(&:id)
@@ -24,6 +23,17 @@ module VehicleTeams
           team
         end
       end
+    end
+
+    private
+
+    def check_names!
+      names = @rows.map { |r| r[:name].downcase }
+      blank = names.index("")
+      raise Error.new("Give every team a name", field: "teams[#{blank}].name") if blank
+
+      twice = names.each_index.find { |i| names.index(names[i]) < i }
+      raise Error.new("Two teams are named #{@rows[twice][:name]}. Give each team a different name", field: "teams[#{twice}].name") if twice
     end
   end
 end

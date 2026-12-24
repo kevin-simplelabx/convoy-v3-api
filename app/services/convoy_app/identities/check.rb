@@ -20,13 +20,13 @@ module ConvoyApp
       end
 
       def call
-        raise Error.new("Choose personal or work", details: { tag: [ "is not valid" ] }) unless %w[personal work].include?(@tag)
+        raise Error.new("Choose personal or work", field_code: "not_in_list", field: :tag, details: { tag: [ "is not valid" ] }) unless %w[personal work].include?(@tag)
 
         mine = @account.identities.find { it.kind == @target.kind && it.value == @target.value }
         reverify = mine&.work? && @tag == "work"
         replaces = nil
         unless reverify
-          raise Error, "Already on your account" if mine
+          raise Error.new("This is already on your account", field_code: "exists", field: :value) if mine
 
           @tag == "work" ? check_work! : replaces = check_personal!
         end
@@ -38,9 +38,9 @@ module ConvoyApp
       def check_work!
         if ConvoyApp.free_mail?(@target.domain)
           raise Error.new("Gmail, Outlook and other personal providers can't be a work email. Add it as your personal email instead",
-                          details: { value: [ "is a personal provider" ] })
+                          code: "not_work_email", field: :value, details: { value: [ "is a personal provider" ] })
         end
-        raise Error, "You already have a work email at #{@target.domain}" if @account.work_emails.any? { it.domain == @target.domain }
+        raise Error.new("You already have a work email at #{@target.domain}. Remove it first to add another", field_code: "exists", field: :value) if @account.work_emails.any? { it.domain == @target.domain }
       end
 
       # The personal identity a Change replaces (confirmed first), or nil for an Add.
@@ -48,10 +48,11 @@ module ConvoyApp
         old = @account.identities.find { it.kind == @target.kind && it.personal? }
         return unless old
         unless @replace
-          raise Error, @target.kind == "mobile" ? "Only one mobile number. Use Change Mobile" : "Only one personal email. Use Change Personal Email"
+          raise Error.new(@target.kind == "mobile" ? "You can only have one mobile number. Use Change Mobile" : "You can only have one personal email. Use Change Personal Email",
+                          field_code: "exists", field: :value)
         end
         if old.mobile? && @account.personal_email.nil?
-          raise Error.new("Add a personal email first, so you can still log in while you change your number", code: "email_needed")
+          raise Error.new("Add a personal email first, so you can still log in while you change your number", code: "email_needed", field: :value)
         end
 
         Confirm.check!(account: @account, identity: old, token: @confirm_token)

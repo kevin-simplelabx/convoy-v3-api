@@ -5,6 +5,8 @@ module Api
   module V1
     module ConvoyApp
       class BookingsController < BookingBaseController
+        before_action :bookable!, only: %i[form estimate create]
+
         # GET /app/bookings/accounts → { accounts: [account], work_hint }  (work_hint: no school / company link yet)
         def accounts
           list = ::ConvoyApp::Bookings.accounts(current_account)
@@ -46,6 +48,16 @@ module Api
             detail(account, booking)
           end
           render json: { data: }, status: repeated ? :ok : :created
+        end
+
+        private
+
+        # A Personal account that only holds bookings added by their Booking ID (the company takes no Personal bookings).
+        def bookable!
+          return if account.can_book
+
+          raise ::ApplicationService::Error.new("#{account.tc} does not take personal bookings in the app. Call #{account.tc} to book",
+                                                code: "cannot_book", field: :account)
         end
       end
     end

@@ -36,5 +36,5 @@ class FamilyRider < ApplicationRecord
   belongs_to :school
   belongs_to :dependant, optional: true
 
-  validates :rid, presence: true, uniqueness: { scope: :school_id, message: "is already in a family at this school" }
+  validates :rid, presence: true, uniqueness: { scope: :school_id, message: "%{value} is already in a family at this school. Remove it there first" }
 end

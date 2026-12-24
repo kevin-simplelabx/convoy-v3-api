@@ -1,0 +1,27 @@
+Hi {{name}},
+
+Your bus:
+
+Bus: {{plate}}
+<!-- if driver -->
+Driver: {{driver}}
+<!-- end if -->
+Date: {{trip_date}}
+Pickup Time: {{pickup_time}}
+From: {{pickup}}
+<!-- if dropoff -->
+To: {{dropoff}}
+<!-- end if -->
+Booking ID: {{booking_id}}
+
+Follow the Bus: {{booking_url}}
+<!-- if links -->
+
+Edit Link: {{booking_url}}
+Anyone with this link can change or cancel the booking. Share it only with people you trust.
+View-Only Link (for passengers): {{view_url}}
+<!-- end if -->
+<!-- if app_block -->
+
+Track the bus in the Convoy App. Create an account, then add this Booking ID: {{app_url}}
+<!-- end if -->

@@ -7,7 +7,7 @@ module Api
         MAX_DAYS = 31
 
         before_action :require_membership!
-        rescue_from(Date::Error) { render_error(:unprocessable_content, "Dates are YYYY-MM-DD, months YYYY-MM") }
+        rescue_from(Date::Error) { render_error(:unprocessable_content, "That date is not valid. Pick a day like #{Date.current.iso8601}") }
 
         # GET /driver/runs?date=YYYY-MM-DD (default today) or ?from=&to= (up to 31 days)
         def index
@@ -90,16 +90,25 @@ module Api
         def run(includes) = ::DriverApp::Runs.scope(current_membership).includes(includes).find_by!(id: params[:id])
 
         def range
-          from = parse_date(params[:from] || params[:date]) || Date.current
-          to = parse_date(params[:to]) || from
-          raise ApplicationService::Error, "to must be on or after from" if to < from
-          raise ApplicationService::Error, "Ask for #{MAX_DAYS} days at most" if (to - from).to_i >= MAX_DAYS
+          from = parse_date(params[:from].presence || params[:date], params[:from].presence ? :from : :date) || Date.current
+          to = parse_date(params[:to], :to) || from
+          raise ApplicationService::Error.new("The last day (#{to}) is before the first day (#{from}). Pick the days again", field: :to) if to < from
+          raise ApplicationService::Error.new("Ask for #{MAX_DAYS} days at most", field_code: "out_of_range", field: :to) if (to - from).to_i >= MAX_DAYS
 
           [ from, to ]
         end
 
-        def parse_date(value) = value.presence && Date.iso8601(value)
-        def parse_month(value) = value.present? ? Date.strptime(value, "%Y-%m") : Date.current.beginning_of_month
+        def parse_date(value, key)
+          value.presence && Date.iso8601(value)
+        rescue Date::Error
+          raise ApplicationService::Error.new("#{value} is not a date. Pick a day like #{Date.current.iso8601}", field: key)
+        end
+
+        def parse_month(value)
+          value.present? ? Date.strptime(value, "%Y-%m") : Date.current.beginning_of_month
+        rescue Date::Error
+          raise ApplicationService::Error.new("#{value} is not a month. Pick a month like #{Date.current.strftime('%Y-%m')}", field: :month)
+        end
       end
     end
   end

@@ -18,7 +18,7 @@ module Trips
 
     def call
       trip = @link.trip
-      base = { link_type: "series", company: @link.company.name, title: trip.title, kind: trip.kind_name, session: trip.session,
+      base = { link_type: "series", company: @link.company.name, title: trip.title, kind: trip.kind_name, direction: trip.direction,
                valid_until: @link.valid_until, updated_at: @now, powered_by: "CONVOY" }
       occ = on_the_road
       return base.merge(state: "idle", next: next_run) unless occ
@@ -43,7 +43,7 @@ module Trips
 
     def next_run
       occ = runs.where(date: today..).where(started_at: nil, ended_at: nil).order(:date, :start_time, :part).first
-      occ && { date: occ.date, start_time: occ.start_time_hm, session: @link.trip.session }
+      occ && { date: occ.date, start_time: occ.start_time_hm, direction: @link.trip.direction }
     end
 
     def vehicle_of(occ)

@@ -32,7 +32,7 @@ class DriverAppAction < ApplicationRecord
 
   KINDS = %w[start arrive leave skip_stop attendance count route complete force_end skip
              app_choice disposal_start disposal_run_start disposal_run_end disposal_extend disposal_end
-             standby_arrive standby_leave standby_skip].freeze
+             standby_arrive standby_leave standby_skip leg_arrive leg_leave leg_skip leg_board].freeze
 
   belongs_to :driver_account
   belongs_to :occurrence, class_name: "TripOccurrence", foreign_key: %i[occurrence_id occurrence_date], primary_key: %i[id date]

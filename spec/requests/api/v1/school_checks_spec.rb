@@ -80,7 +80,7 @@ RSpec.describe "Schools to Check" do
 
     decide(check, status: "same")
     expect(response).to have_http_status(:unprocessable_content)
-    expect(json[:error][:message]).to eq("Choose the listed school")
+    expect(json[:error][:message]).to eq("Choose the school in the MOE list that this one is (not itself)")
 
     decide(check, status: "same", directory_school_id: sss.id)
     expect(json[:data]).to include(status: "same", status_label: "Same as a Listed School", listed_school: { id: sss.id, name: "St. Stephen's School", listed: true })
@@ -106,7 +106,7 @@ RSpec.describe "Schools to Check" do
     expect(json[:data]).to include(status: "not_school", note: "Parent teaches at home")
 
     decide(check, status: "maybe")
-    expect(json[:error][:message]).to eq("Choose a decision")
+    expect(json[:error][:message]).to eq("Choose a decision for this school")
   end
 
   it "closes a waiting name when a transport company adds that school in Convoy OS" do

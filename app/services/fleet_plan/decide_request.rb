@@ -19,7 +19,7 @@ module FleetPlan
     end
 
     def call
-      raise Error, BusChangeNotices::CHOICES_TEXT if @notice && !BusChangeNotices::CHOICES.include?(@notice.to_s)
+      raise Error.new(BusChangeNotices::CHOICES_TEXT, field: :notice) if @notice && !BusChangeNotices::CHOICES.include?(@notice.to_s)
 
       send_at = BusChangeNotices.parse_send_at(@send_at)
       BusChangeNotices.check_send_at!(send_at, now: @now) if send_at
@@ -27,7 +27,7 @@ module FleetPlan
       writer = nil
       written = FleetPlanRequest.transaction do
         @request.lock!
-        raise Error.new("This change was already #{@request.status}", code: "decided") unless @request.pending?
+        raise Error.new("This change was already #{@request.status}. Reload the list", code: "decided") unless @request.pending?
         raise Error.new(@request.kind == "sb" ? "Only a School Bus admin can decide this" : "Only a manager can decide this", code: "forbidden") unless
           FleetPlan.approver_kinds(@user).include?(@request.kind)
 

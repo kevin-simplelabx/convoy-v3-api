@@ -11,8 +11,8 @@ module BusChangeNotices
     end
 
     def call
-      raise Error, "Pick the notices to delay" if @ids.empty?
-      raise Error, "Delay at most #{SendMany::MAX} notices at a time" if @ids.size > SendMany::MAX
+      raise Error.new("Tick the notices to delay", field: :ids) if @ids.empty?
+      raise Error.new("#{@ids.size} notices are ticked. Delay at most #{SendMany::MAX} at a time", field: :ids) if @ids.size > SendMany::MAX
 
       ids = BusChangeNotice.transaction do
         rows = BusChangeNotice.where(id: @ids).order(:id).lock.to_a
@@ -30,7 +30,7 @@ module BusChangeNotices
     def check!(first)
       return BusChangeNotices.check_send_at!(@send_at, now: @now, first:) if @send_at
 
-      raise Error, "A trip starts in under 1 hour: only Send Now is left" if first - ASK_FROM <= @now
+      raise Error.new("A trip starts in under 1 hour: only Send Now is left", field: :send_at) if first - ASK_FROM <= @now
     end
   end
 end

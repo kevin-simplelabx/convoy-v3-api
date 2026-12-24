@@ -19,7 +19,7 @@ module DriverApp
     end
 
     def call
-      raise Error, "Unknown action" unless ACTIONS.include?(@action)
+      raise Error.new("The app asked for something a dry run cannot do. Update the app and try again", field_code: "not_in_list", field: :action) unless ACTIONS.include?(@action)
 
       @dry = @occ.trip&.dry_run or raise Error.new("This trip is not a dry run", code: "not_dry_run")
       raise Error.new("This trip was given to another driver", code: "replaced") unless Runs.mine?(@occ, @member)
@@ -57,7 +57,7 @@ module DriverApp
     def photo
       stop = stop!
       file = @params[:photo]
-      raise Error.new("Send the photo", details: { photo: [ "can't be blank" ] }) unless file.respond_to?(:original_filename)
+      raise Error.new("Take the photo again. The app did not send it", field_code: "required", field: :photo, details: { photo: [ "can't be blank" ] }) unless file.respond_to?(:original_filename)
 
       taken = time(:taken_at)
       row = @dry.photos.find_or_initialize_by(trip_stop_id: stop.id)
@@ -70,18 +70,18 @@ module DriverApp
       updated!
       answer
     rescue ActiveRecord::RecordInvalid => e
-      raise Error.new(e.record.errors.full_messages.to_sentence, details: e.record.errors.to_hash)
+      raise Error.for(e.record)
     end
 
     def stop
       stop = stop!
-      raise Error.new("Send a note or miss", details: { note: [ "or miss is needed" ] }) unless @params.key?(:note) || @params.key?(:miss)
+      raise Error.new("Write a note, or say why there is no photo", field_code: "required", field: :note, details: { note: [ "or miss is needed" ] }) unless @params.key?(:note) || @params.key?(:miss)
 
       row = @dry.stop_results.find_or_initialize_by(trip_stop_id: stop.id)
       row.company_id = @occ.company_id
       row.assign_attributes(note: @params[:note]) if @params.key?(:note)
       row.note_used_at = nil if row.note_changed?
-      raise Error.new("Pick why there is no photo", details: { miss: [ "is not on the list" ] }) if @params[:miss].present? && DryRunStop::MISS_REASONS.exclude?(@params[:miss])
+      raise Error.new("Pick why there is no photo from the list", field_code: "not_in_list", field: :miss, details: { miss: [ "is not on the list" ] }) if @params[:miss].present? && DryRunStop::MISS_REASONS.exclude?(@params[:miss])
 
       row.miss_reason = @params[:miss].presence if @params.key?(:miss) && !@dry.photos.exists?(trip_stop_id: stop.id)
 
@@ -91,7 +91,7 @@ module DriverApp
       updated! if changed
       answer
     rescue ActiveRecord::RecordInvalid => e
-      raise Error.new(e.record.errors.full_messages.to_sentence, details: e.record.errors.to_hash)
+      raise Error.for(e.record)
     end
 
     def done
@@ -114,8 +114,8 @@ module DriverApp
 
     def stop!
       stop = @occ.trip.stops.find { it.id == @params[:stop_id].to_i }
-      raise Error.new("This stop is not on the dry run", details: { stop_id: [ "is not a stop of this trip" ] }) unless stop
-      raise Error.new("A waypoint has no photo or note", details: { stop_id: [ "is a waypoint" ] }) if stop.waypoint?
+      raise Error.new("This stop is not on the dry run. Reload the trip and try again", field_code: "not_in_list", field: :stop_id, details: { stop_id: [ "is not a stop of this trip" ] }) unless stop
+      raise Error.new("A waypoint has no photo or note. Pick a stop", code: "waypoint", field: :stop_id, details: { stop_id: [ "is a waypoint" ] }) if stop.waypoint?
 
       stop
     end
@@ -132,7 +132,7 @@ module DriverApp
       given = @params[key].presence && Time.zone.iso8601(@params[key].to_s)
       [ given || Time.current, Time.current ].min
     rescue ArgumentError
-      raise Error.new("#{key} must be an ISO 8601 time", details: { key => [ "is not a time" ] })
+      raise Error.new("The time the app sent is not valid. Update the app and try again", code: "invalid", field: key, details: { key => [ "is not a time" ] })
     end
   end
 end

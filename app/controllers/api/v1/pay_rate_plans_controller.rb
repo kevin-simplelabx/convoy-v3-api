@@ -35,7 +35,7 @@ module Api
         plan = authorize find_plan
         plan.ensure_unlocked!(admin: policy(plan).admin?)
         names = Array(used_by[plan.id])
-        raise ApplicationService::Error, "Used by #{names.to_sentence}. Pick another rate plan there first" if names.any?
+        raise ApplicationService::Error.new("#{plan.name} is used by #{names.to_sentence}, so it cannot be deleted. Pick another rate plan for them first", code: "in_use") if names.any?
 
         plan.discard!
         plan.audits.create!(action: "destroy", audited_changes: { "name" => plan.name })

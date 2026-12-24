@@ -39,11 +39,11 @@ RSpec.describe "Client Portal sign-in" do
     expect(code).to match(/\A\d{6}\z/)
 
     post verify_api_v1_portal_session_path, params: { email: "priya@google.com", code: "000000" == code ? "111111" : "000000" }, as: :json
-    expect(json.dig(:error, :message)).to eq("That code is not right. Check the email and try again")
+    expect(json.dig(:error, :message)).to eq("That code is not right. Check the code in your email and enter it again")
     post verify_api_v1_portal_session_path, params: { email: "priya@google.com", code: }, as: :json
     set_token = json.dig(:data, :set_password_token)
     post verify_api_v1_portal_session_path, params: { email: "priya@google.com", code: }, as: :json
-    expect(json.dig(:error, :message)).to eq("That code has expired. Send a new one")
+    expect(json.dig(:error, :message)).to eq("That code has expired. Ask for a new code")
 
     post api_v1_portal_password_path, params: { set_password_token: set_token, password: "short", password_confirmation: "short" }, as: :json
     expect(json.dig(:error, :details, :password)).to eq([ "Password needs at least 8 characters" ])
@@ -54,7 +54,7 @@ RSpec.describe "Client Portal sign-in" do
     expect(json.dig(:data, :accounts, 0)).to include(role_label: "Super Admin", company: hash_including(name: "SimpleDrive"))
 
     post api_v1_portal_password_path, params: { set_password_token: set_token, password: "Another123!" }, as: :json
-    expect(json.dig(:error, :message)).to eq("This link has expired. Ask for a new code")
+    expect(json.dig(:error, :message)).to eq("This link has expired. Ask for a new code, then set your password again")
 
     post lookup_api_v1_portal_session_path, params: { email: "priya@google.com" }, as: :json
     expect(json[:data]).to eq(email: "priya@google.com", next: "password")

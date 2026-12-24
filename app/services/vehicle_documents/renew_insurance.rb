@@ -8,7 +8,7 @@ module VehicleDocuments
     def call
       VehicleInsurancePolicy.transaction do
         current = @vehicle.current_insurance_policy
-        raise Error, "There is no policy to renew" if current.nil?
+        raise Error, "There is no policy to renew. Add the policy first" if current.nil?
 
         current.update!(current: false, renewed_at: Time.current)
         @vehicle.insurance_policies.create!(current: true, insurer: current.insurer, agent: current.agent,

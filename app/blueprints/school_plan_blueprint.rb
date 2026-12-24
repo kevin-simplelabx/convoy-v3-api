@@ -3,6 +3,7 @@
 class SchoolPlanBlueprint < ApplicationBlueprint
   fields :name, :session, :source, :priority, :effective_from, :effective_to, :created_at, :adopted_at
   field(:state) { |p| p.state }
+  field(:deleted) { |p| p.discarded? } # true only in the answer of an Undo / Redo that deleted it (V8-F1)
   field(:created_by) { |p| p.created_by&.name }
   field(:routes_count) { |p| p.routes.size }
   field(:riders) { |p| p.routes.sum(&:riders_count) }

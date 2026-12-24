@@ -70,10 +70,10 @@ RSpec.describe "Driver Time Off" do
 
     expect(add(driver_id: nil).dig(:error, :message)).to eq("Pick the driver")
     expect(add(starts_on: nil).dig(:error, :message)).to eq("Pick the date")
-    expect(add(start_time: "10:00", end_time: "09:00").dig(:error, :message)).to eq("Enter a start and end time, end after start")
-    expect(add(kind: "personal", end_time: nil).dig(:error, :message)).to eq("Enter a start and end time, end after start")
+    expect(add(start_time: "10:00", end_time: "09:00").dig(:error, :message)).to eq("Enter a start and end time, with the end after the start")
+    expect(add(kind: "personal", end_time: nil).dig(:error, :message)).to eq("Enter a start and end time, with the end after the start")
     within_tenant(company) { f[:siti].update_columns(status: "past") }
-    expect(add(driver_id: f[:siti].id).dig(:error, :message)).to eq("Pick an active driver")
+    expect(add(driver_id: f[:siti].id).dig(:error, :message)).to match(a_string_ending_with("is not an active driver. Pick an active driver"))
 
     patch api_v1_driver_time_off_path(data[:id]), params: { driver_time_off: { kind: "personal", note: "" }, remove_file_ids: [ data.dig(:files, 0, :id) ],
                                                             files: Array.new(5) { pdf } }
@@ -82,11 +82,11 @@ RSpec.describe "Driver Time Off" do
 
     patch api_v1_driver_time_off_path(data[:id]), params: { driver_time_off: { note: "x" }, files: [ pdf ] }
     expect(response).to have_http_status(:unprocessable_content)
-    expect(json[:error]).to include(code: "too_many_files", message: "Up to 5 files per time off")
+    expect(json[:error]).to include(code: "too_many_files", message: "A time off keeps up to 5 files. Remove one before adding another")
 
     delete api_v1_driver_time_off_path(data[:id])
     expect(response).to have_http_status(:no_content)
-    expect(within_tenant(company) { [ DriverTimeOff.count, DriverTimeOffFile.count ] }).to eq([ 3, 0 ])
+    expect(within_tenant(company) { [ DriverTimeOff.count, Attachment.where(attachable_type: "DriverTimeOff").count ] }).to eq([ 3, 0 ])
   end
 
   it "follows the driver: default schedule changes mid-range, a switch during the day, replacements of each kind" do
@@ -157,7 +157,7 @@ RSpec.describe "Driver Time Off" do
     post api_v1_driver_time_offs_path, params: { driver_time_off: { driver_id: f[:kumar].id, kind: "leave_am", starts_on: "2026-11-04" },
                                                  files: [ Rack::Test::UploadedFile.new(big.path, "application/pdf", original_filename: "letter.pdf") ] }
     expect(response).to have_http_status(:unprocessable_content)
-    expect(json[:error]).to include(code: "file_too_big", message: "letter.pdf is over 5 MB")
+    expect(json[:error]).to include(code: "file_too_big", message: "letter.pdf is over 5 MB. Choose a smaller file")
     expect(within_tenant(company) { DriverTimeOff.count }).to eq(0)
   end
 

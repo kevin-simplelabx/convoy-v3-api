@@ -24,7 +24,7 @@ RSpec.describe Stops::Archive do
     within_tenant(company) do
       SchoolStop.create!(school:, stop:)
       school.rider_assignments.create!(rid: "R1", stop_point: stop.points.first)
-      expect { described_class.call(stop) }.to raise_error(ApplicationService::Error, "Unlink BDSZ03-0001 from every school first")
+      expect { described_class.call(stop) }.to raise_error(ApplicationService::Error, "BDSZ03-0001 is still linked to a school. Unlink it from every school, then delete it")
       expect([ stop.reload.discarded?, RiderAssignment.count ]).to eq([ false, 1 ])
     end
   end

@@ -69,6 +69,10 @@ class Company < ApplicationRecord
   include MinuteTime
   # Only the Driver app pay setting is audited (HR > Audit Log).
   audited only: :pay_visibility
+  include FeatureSwitches
+  # V8-D1 (Q14): NRIC files of bus attendants. Off for every company; Convoy Admin turns it on (Company Settings). Off =
+  # the files are hidden (no links, no uploads) and kept until the attendant is deleted.
+  feature_switch :attendant_nric_files
 
   has_many :users, dependent: :restrict_with_error
   has_many :country_requests, class_name: "CompanyCountryRequest", dependent: :restrict_with_error

@@ -11,8 +11,8 @@ module BusRequests
 
     def call
       raise Error, "Only a stop request waiting for a decision can be confirmed" unless @req.kind == "stop" && @req.status == "Requested"
-      raise Error, "Pick the last day" unless @last
-      raise Error, "The last day cannot be in the past" if @last < Date.current
+      raise Error.new("Pick the last day the child rides", field: :last_on) unless @last
+      raise Error.new("The last day #{Company.date_text(@last)} is in the past. Pick today or later", field: :last_on) if @last < Date.current
 
       pay_to = @req.earliest_on && @last < @req.earliest_on ? @req.earliest_on : @last
       ApplicationRecord.transaction do
@@ -23,7 +23,7 @@ module BusRequests
       PlanSync.call(@req, user: @user)
       @req
     rescue Date::Error
-      raise Error, "Pick the last day"
+      raise Error.new("Pick the last day the child rides", field: :last_on)
     end
   end
 end

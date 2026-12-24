@@ -3,6 +3,8 @@
 class PortalBookingBlueprint < Blueprinter::Base
   identifier :id
   fields :number, :service_for, :coordinator_name, :estimate_amount, :created_at
+  # Booking ID and the passengers' View-Only link (V8-B1).
+  fields :code, :view_url
 
   field(:status) { |b| Portal::BookingStatus.booking(trips(b), Portal::BookingStatus.requested_ids(b)) }
   field(:status_label) { |b| Portal::BookingStatus::LABELS.fetch(Portal::BookingStatus.booking(trips(b), Portal::BookingStatus.requested_ids(b))) }

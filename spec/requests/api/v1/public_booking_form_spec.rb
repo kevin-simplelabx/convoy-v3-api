@@ -98,8 +98,8 @@ RSpec.describe "Public Booking Form settings" do
   it "needs at least one vehicle type the company uses, and a card from the list" do
     expect(save(:unprocessable_content, vehicle_type_ids: [])).to include(code: "vehicle_type_required")
     within_tenant(company) { DisabledVehicleType.create!(vehicle_type: f[:bus]) }
-    expect(save(:unprocessable_content, vehicle_type_ids: [ f[:bus].id ])[:message]).to eq("Pick vehicle types from the list")
-    expect(save(:unprocessable_content, rate_card_id: 0)[:message]).to eq("Pick a rate card from the list")
+    expect(save(:unprocessable_content, vehicle_type_ids: [ f[:bus].id ])[:message]).to eq("One of the vehicle types is not one your company offers. Pick vehicle types from the list")
+    expect(save(:unprocessable_content, rate_card_id: 0)[:message]).to eq("That rate card is not available any more. Pick a rate card from the list")
   end
 
   it "stops offering a type the company turns off" do

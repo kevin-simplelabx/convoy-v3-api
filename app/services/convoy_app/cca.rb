@@ -70,17 +70,17 @@ module ConvoyApp
     # The picks of a payment as CcaRides::Pay takes them: [{ dependant_id:, date: }] → child, class, rider, date.
     def picks(offer, raw)
       list = Array(raw).map { |p| p.respond_to?(:to_unsafe_h) ? p.to_unsafe_h : p.to_h }
-      raise ApplicationService::Error, "Pick at least one day" if list.empty?
+      raise ApplicationService::Error.new("Pick at least one day to pay for", field_code: "required", field: :picks) if list.empty?
 
-      list.map do |p|
+      list.each_with_index.map do |p, index|
         kid = offer.kids.find { it.dependant.id == p["dependant_id"].to_i || it.dependant.id == p[:dependant_id].to_i } or
-          raise ApplicationService::Error, "Pick a child who rides this school's bus"
+          raise ApplicationService::Error.new("Pick a child who rides this school's bus", field: "picks[#{index}].dependant_id")
         date = Date.iso8601(p["date"].presence || p[:date].to_s)
-        (why = outside(kid, date)) and raise ApplicationService::Error, why
+        (why = outside(kid, date)) and raise ApplicationService::Error.new(why, field: "picks[#{index}].date")
         { child_name: kid.rider.name, class_name: kid.rider.grade || kid.dependant.level, school_rider: kid.rider, date: }
       end.uniq { [ it[:child_name], it[:date] ] }
     rescue Date::Error
-      raise ApplicationService::Error, "Pick at least one day"
+      raise ApplicationService::Error.new("Pick the days as dates like 2026-12-28", field: :picks)
     end
 
     # The Home card: next week's rides, or the cut-off. nil when no school charges the CCA bus per ride.

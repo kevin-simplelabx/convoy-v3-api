@@ -34,7 +34,7 @@ RSpec.describe "Finance vehicle P&L" do
     expect(response).to have_http_status(:created)
     expect(json[:data].first).to include(category: "Parking and ERP", by: be_present)
     post api_v1_finance_vehicle_entries_path(data[:bus]), params: { entry: { kind: "cost", category: "School Bus", entry_on: "2026-09-05", amount: 30 } }, as: :json
-    expect(json.dig(:error, :details, :category)).to eq([ "Category is not a cost category" ])
+    expect(json.dig(:error, :details, :category)).to eq([ "School Bus is not a cost category. Pick one from the cost categories" ])
 
     get api_v1_finance_vehicle_pl_path(data[:bus]), params: { month: "2026-10", basis: "profit" }
     cats = json.dig(:data, :categories).to_h { |c| [ c[:category], c[:amount] ] }

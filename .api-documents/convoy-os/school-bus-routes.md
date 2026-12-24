@@ -23,6 +23,7 @@ them ("Road travel times could not be loaded…").
 2. [Run Routing](#2-run-routing)
 3. [Plans](#3-plans)
 4. [Hand edits and Route Again](#4-hand-edits-and-route-again)
+   - [Undo and Redo](#undo-and-redo)
 5. [Adopt Plan and rider assignments](#5-adopt-plan-and-rider-assignments)
 6. [Route bus and money](#6-route-bus-and-money)
 7. [Feasibility Studies](#7-feasibility-studies)
@@ -114,7 +115,7 @@ with no riders at all gives the same: a plan with no routes and an empty `unassi
 | `GET /schools/:id/routes?date=` | The routes of the plans in use that day (default today), AM / PM / CCA by number: `[{ id, label, session, plan_id, riders_count, start_time, end_time, vehicle_plate }]`. A light list for pickers (School route notices, [scheduler.md § 12](scheduler.md#12-notice-form)) |
 | `POST /schools/:id/plans { session, date }` | **Draw Routes** (prototype `createManualPlan`): an empty plan (`source: "manual"`) for the Plan For `date` (default today, `effective_from`). Every rider of the session is in `unassigned`: riders at a stop by stop (`NOT_ROUTED`, `label` = stop code), riders with no stop / more than one on their own (`RIDER_NO_STOP` / `RIDER_IN_CONFLICT`, `label` = name). `summary` (no routes, all riders unassigned) and `params` (engine defaults + the company's + session) are set. `422` "Date must look like 2026-11-02" |
 | `PATCH /plans/:id { plan: { name, effective_from, effective_to } }` | Rename, or change the run dates |
-| `DELETE /plans/:id` | Delete a draft (only drafts; `422` "Only a draft plan can be deleted") |
+| `DELETE /plans/:id` | Delete a draft (only drafts; `422` "Only a draft plan can be deleted"). Answers `200 { data: { id, deleted: true }, meta: { step } }`: the plan is kept so [Undo](#undo-and-redo) can bring it back (removed for good after 7 days) |
 | `POST /plans/:id/comments { body }` / `DELETE /plans/:id/comments/:comment_id` | Comments |
 | `GET /plans/:id/compare?with=:other_id` | Compare Plans: the engine's comparison, with names `a` (this plan) / `b` (`with`) |
 
@@ -264,8 +265,8 @@ cleared, including routes drawn by hand". The best order is the one that costs l
 to 7 stops every order is tried); re-ordered routes are marked edited; via points stay only on legs that still join the
 same stops. On an adopted plan the runs follow (runs already started stay). Reset All needs an engine result (`422` "This
 plan was not made by the routing engine, so there is nothing to reset to"); on an adopted plan a route drawn by hand cannot
-be removed (`422` "… is in an adopted plan and runs on the Scheduler. Make a new plan to remove a route"). Undo is not
-in the API yet.
+be removed (`422` "… is in an adopted plan and runs on the Scheduler. Make a new plan to remove a route"). Every edit
+answers `meta.step` for [Undo and Redo](#undo-and-redo).
 
 **Route Again** plans again every rider not on a locked route (draft plans only). Its routes take the numbers the
 locked routes leave free (R01, R02 …): the unlocked route with that number is **updated in place** (same `id`; its bus
@@ -278,6 +279,73 @@ deleted, and extra routes are added. Locked routes stay as they are and can stil
 - 422 "Every rider is on a locked route. Unlock a route to route again".
 - 422 "Make a new plan to route again" on an adopted plan (scheduled / current / replaced). If the plan is adopted while
   the run is going, the run ends `failed` with that message.
+
+### Undo and Redo
+
+Undo / Redo at the top right of the Route Plans map (prototype `pushHist` / `undo` / `redo`) work on the server, so they
+are safe when colleagues edit the same plan. Every change to a plan is a **step** of that plan; the answer of the change
+carries it in `meta.step`:
+
+```json
+{ "data": { …the plan, or what the call answers… }, "meta": { "step": { "id": 812, "plan_id": 21, "label": "Change bus on AM 1", "undone": false } } }
+```
+
+`step: null` = the call changed nothing (e.g. Optimise on a route already in its best order): push nothing. The FE keeps
+its own Undo and Redo lists of these steps (all plans of the open school, as the prototype: after switching school the
+other school's steps are not used), shows the label in the button tip ("Undo Change bus on AM 1 (Ctrl Z)") and greys
+both buttons out for users without `plans`.
+
+| Call | What it does |
+| --- | --- |
+| `POST /plans/:id/undo { step }` | Undo the step (the last of the plan's Undo list). `:id` = the step's `plan_id` |
+| `POST /plans/:id/redo { step }` | Redo the step (the last one undone) |
+
+Both answer the **plan as it is now** (detail fields, with `deleted: true` when the undo / redo deleted it: Delete Plan
+redone, Run Routing / Draw Routes undone; drop it from the list) and `meta { step: { …, undone: true | false }, message:
+"Undone: Change bus on AM 1" | "Redone: …" }` (the toast). Move the step to the other list. Reload what the plan does
+not carry (Replacement Buses, Route Charges list) when it is open.
+
+**Steps and their labels** (the call that makes them):
+
+| Label | Call |
+| --- | --- |
+| `Run Routing` | `POST /schools/:id/routing_runs`: the step is in `GET /routing_runs/:id` → `step` once `done`; undo deletes the new plan |
+| `Create manual plan` | `POST /schools/:id/plans` (Draw Routes); undo deletes it |
+| `Route Again` | `POST /plans/:plan_id/route_again`: `GET /routing_runs/:id` → `step` once `done` |
+| `Edit AM 1` | `PUT /routes/:id/stops` (send `step_label`, e.g. "Add stops to AM 1", "Remove stops from AM 1") |
+| `New route` | `POST /plans/:plan_id/routes` |
+| `Change bus size on AM 1` / `Lock or unlock AM 1` / `Hide or show AM 1` / `Change attendant on AM 1` | `PATCH /routes/:id` (the first field sent) |
+| `Delete AM 1`, `Reset AM 1`, `Optimise AM 1`, `Optimise all routes`, `Reset all routes` | the route / plan tools of § 4 |
+| `Rename plan` / `Change plan dates` | `PATCH /plans/:id` |
+| `Delete plan` | `DELETE /plans/:id`; undo brings the plan back as it was (comments included) |
+| `Change bus on AM 1` | `POST /routes/:id/vehicle`, `DELETE /routes/:route_id/vehicle_changes/:id` |
+| `Change cover bus on AM 1` | `POST /routes/:id/replacements`, `DELETE /route_replacements/:id` |
+| `Change price of AM 1` | `POST /routes/:id/prices`, `DELETE /routes/:route_id/prices/:id`, `PATCH /routes/:id/pay_setup` |
+| `Change run charges of AM 1` | `POST /routes/:id/charges`, `PATCH /route_charges/:id` (the run it goes to), `DELETE /route_charges/:id` |
+
+Every change call above takes an optional `step_label` (up to 80 characters) to name the step as the FE words it.
+
+**Rules:**
+
+- Undo puts back everything the step changed: routes (same ids), stop order and times, riders, unassigned riders,
+  summary, bus size, lock, hide, attendant, pay set-up, bus history, cover buses, prices, run charges, plan name and
+  dates. The engine is not called again (the times are kept). Runs of an adopted plan follow on the Scheduler.
+- Undo and Redo go in order: undo the latest step first; redo the step undone last. A new change clears Redo.
+- The last **50** steps of a plan are kept.
+- Each undo / redo is saved in the plan's history as a change by the user, named "Undo Change bus on AM 1" /
+  "Redo …".
+- **Not steps, never undone:** comments; Adopt, Cancel Schedule and changes written from bus requests. Those three also
+  clear the plan's steps (an undo after them answers 409, below): to go back, adopt the other plan again.
+- `plans` is needed (`403` otherwise); a step of prices / run charges / BA price needs `finance`, like the change.
+
+**409 `stale`**: the step cannot be applied; drop the FE's lists for this plan and reload it. `details.reason`:
+
+| `reason` | `message` |
+| --- | --- |
+| `newer` | "<Name> changed this plan after this step. Reload to see the latest" (`details.by`, `details.at`), or "Undo or redo the latest change first" |
+| `not_yours` | "Only <Name> can undo it": steps are undone by the person who made them |
+| `changed` | "This plan was changed since, so the change cannot be undone. Reload to see the latest": changed outside Route Plans (the Scheduler, a bus request) |
+| `gone` | "This change can no longer be undone. The plan was adopted, scheduled or changed by a bus request since" |
 
 ## 5. Adopt Plan and rider assignments
 
@@ -320,12 +388,14 @@ for each rider, and `meta.counts.assigned` / `notified`. Riders set by hand keep
 
 ## 6. Route bus and money
 
+Every change below answers `meta.step` ([Undo and Redo](#undo-and-redo)).
+
 | Call | What it does |
 | --- | --- |
 | `POST /routes/:id/vehicle { vehicle_id, from }` | The regular bus from a date (empty `vehicle_id` = no bus). The history is in route `vehicles`. Short-term replacement buses: the drawer's Replacement Buses (below), or drag the run on the Scheduler (`POST /occurrences/:id/move`, `scope: range`, [scheduler § 3.2](scheduler.md#32-confirm-post-occurrencesidmove)) |
 | `GET /routes/:id/replacements` | Replacement Buses: `[{ id, starts_on, ends_on, vehicle { id, plate, seats }, company, arranged_by: operator\|us, daily_rate, deduct_from_operator, reason, school_days, by, created_at }]`, latest first |
 | `POST /routes/:id/replacements { from, to, vehicle_id \| plate + (operator_id \| company), arranged_by: operator\|us, daily_rate, deduct, reason }` | Add Replacement → `201` the list. When the bus is the route's own regular bus nothing is added: the dates are cut out of any replacement there, so those days go back to the regular bus and the list can come back empty (not an error; the prototype says "Back on its regular bus"). "Bus not in our list": `plate` with a Transport Operator (`operator_id`: the bus joins its fleet) or a company typed in (`company`: added as an External Vehicle, within the external vehicle limit); a plate the company already has is that bus. `422`: "Pick the start date", "End date is before the start date", "Enter the replacement bus plate", "Enter the company that owns the bus", "Enter the cost per day" (arranged by us) |
-| `DELETE /route_replacements/:id` | Remove a replacement (`204`); the regular bus comes back on runs not started yet |
+| `DELETE /route_replacements/:id` | Remove a replacement (`200 { data: null, meta: { step } }`); the regular bus comes back on runs not started yet |
 | `PATCH /routes/:id/pay_setup { attendant_required, attendant_provided_by: operator\|us, attendant_price, pay_to: own\|operator\|"", pay_to_operator_id }` | The price card's Bus Attendant Required / BA Provided By / BA Price and, for a route with no bus, Paid To (plans or finance; `attendant_price` needs finance: `422` "Needs the Fares & Billing permission"). Returns `pay_setup` |
 | `DELETE /routes/:route_id/vehicle_changes/:id` | Bus History "Remove this change" (not the first one: `422` "The first bus of the route cannot be removed. Change it instead"); returns `{ vehicles, prices }`, the runs follow |
 | `DELETE /routes/:route_id/prices/:id` | Remove a price from the history (`finance`); returns `{ vehicles, prices }` |
@@ -333,7 +403,7 @@ for each rider, and `meta.counts.assigned` / `notified`. Riders set by hand keep
 | `GET /schools/:id/route_charges?date=` | Route Charges: each AM / PM run of the adopted plans, only when the school is billed per bus on `date` (below) |
 | `POST /routes/:id/charges { starts_on, kind: amt\|pct, value, reason, note }` | A charge change from a date (the 1st of this month or later; it can be mid-month). `value: 0` ends the charge. Answers the route's charges (`201`). `reason`: Long route, Peak timing, ERP cover, Extra stop or Other. Only on a route of an AM / PM plan in use (`422` "Route Charges are for runs of an AM or PM plan in use") and when the school is billed per bus on `starts_on` (`422` "The school is not billed per bus") |
 | `PATCH /route_charges/:id { school_route_id, status: "ok" }` | Confirm a carried charge (`status: "ok"`), or move it to another run: `school_route_id` = the **route `id`** (`runs[].route_id`) of an AM / PM plan in use (`422` "Pick a run of an AM or PM plan in use"), of the same session as the charge's run (`422` "Pick a run of the AM plan"). Both can go in one call. `422` "The school is not billed per bus" when not billed per bus on the charge's date |
-| `DELETE /route_charges/:id` | Remove a change that has not started, or drop a carried charge (`204`; a started change: `422` "Only a change that has not started can be removed. Add a change of 0 to end it") |
+| `DELETE /route_charges/:id` | Remove a change that has not started, or drop a carried charge (`200 { data: null, meta: { step } }`; a started change: `422` "Only a change that has not started can be removed. Add a change of 0 to end it") |
 
 `GET /schools/:id/route_charges` returns:
 

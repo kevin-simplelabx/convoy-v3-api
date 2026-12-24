@@ -409,7 +409,7 @@ module ApiDocs
     # ---- components ---------------------------------------------------------------------------------------------
 
     def components
-      error = ->(code, message) { { error: { code:, message:, details: {} } } }
+      error = ->(code, message) { { error: { code:, message:, details: {}, fields: [] } } }
       response = lambda do |description, code, message|
         { description:, content: { "application/json" => { schema: { "$ref": "#/components/schemas/Error" }, example: error.(code, message) } } }
       end
@@ -428,8 +428,13 @@ module ApiDocs
           Error: {
             type: "object",
             properties: {
-              error: { type: "object", properties: { code: { type: "string" }, message: { type: "string" },
-                                                     details: { type: "object", additionalProperties: true } } }
+              error: { type: "object", required: %w[code message fields],
+                       properties: { code: { type: "string" }, message: { type: "string" },
+                                     details: { type: "object", additionalProperties: true },
+                                     fields: { type: "array", description: "V8-B7: the params to mark red, first problem first",
+                                               items: { type: "object", properties: { field: { type: "string", example: "stops_attributes[1].name" },
+                                                                                      code: { type: "string", example: "required" },
+                                                                                      message: { type: "string" } } } } } }
             }
           }
         },

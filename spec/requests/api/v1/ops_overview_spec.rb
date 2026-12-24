@@ -44,7 +44,7 @@ RSpec.describe "Ops Overview" do
         coming = run.(3, "SBA0003C", at(8, 15), started: now - 10.minutes)
         live.(coming, 10.seconds, pickup[0] + 0.0027, pickup[1], status: "moving")
         standby = run.(4, "SBA0004D", at(8, 20), trip: bay, started: now - 20.minutes)
-        standby.update_columns(standby_arrived_at: now - 5.minutes)
+        OccurrenceLegEvent.create!(occurrence: standby, kind: "standby", trip_leg: standby.trip.standby, arrived_at: now - 5.minutes)
         live.(standby, 20.seconds, 1.3100, 103.8000)
         stopped = run.(5, "SBA0005E", at(7, 30), started: at(7, 20))
         event.(stopped, 0, arrived_at: at(7, 30), departed_at: at(7, 32))

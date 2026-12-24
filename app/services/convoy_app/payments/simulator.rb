@@ -14,8 +14,8 @@ module ConvoyApp
       end
 
       def call
-        raise ApplicationService::Error, "Pick how to pay" unless @option
-        raise ApplicationService::Error, "There is nothing to pay" unless @amount.positive?
+        raise ApplicationService::Error.new("Pick how to pay: PayNow or card", field: :method, code: "required") unless @option
+        raise ApplicationService::Error.new("There is nothing to pay", code: "nothing_to_pay") unless @amount.positive?
 
         fee = @option.fee_for(@amount)
         Charge.new(key: @option.key, label: @option.label, amount: @amount, admin_fee: fee, charged: @amount + fee,

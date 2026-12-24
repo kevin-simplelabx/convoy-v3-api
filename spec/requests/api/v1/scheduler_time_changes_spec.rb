@@ -84,28 +84,29 @@ RSpec.describe "Scheduler time changes for one date" do
     it "keeps Every Run From for Scheduler trips only" do
       change_time(route_run("2026-11-04"), scope: "from_here", start_time: "06:15")
       expect(response).to have_http_status(:unprocessable_content)
-      expect(json.dig(:error, :message)).to eq("School route times are set in School Bus")
+      expect(json.dig(:error, :message)).to eq("School Bus route times are changed in School Bus, not here")
     end
   end
 
   describe "guards" do
-    it "refuses a cancelled run" do
+    it "re-times a cancelled run, which stays cancelled (V8-A3)" do
       occ = route_run("2026-11-04")
       patch cancel_api_v1_occurrence_path(occ[:id]), params: { lock_version: occ[:lock_version] }, as: :json
       change_time(json[:data], scope: "today", start_time: "06:15")
-      expect(json.dig(:error, :message)).to eq("This run is cancelled")
+      expect(response).to have_http_status(:ok)
+      expect(json[:data]).to include(status: "cancelled", start_time: "06:15")
     end
 
     it "refuses a run that has started (by the clock or in the Driver app)" do
       occ = route_run("2026-11-02")
       travel_to Time.zone.local(2026, 11, 2, 6, 31)
       change_time(occ, scope: "today", start_time: "06:45")
-      expect(json.dig(:error, :message)).to eq("This run has started")
+      expect(json.dig(:error, :message)).to eq("This run has started, so its time cannot be changed")
 
       occ = route_run("2026-11-03")
       within_tenant(company) { TripOccurrence.find(occ[:id]).update_columns(started_at: Time.current) }
       change_time(occ, scope: "today", start_time: "06:45")
-      expect(json.dig(:error, :message)).to eq("This run has started")
+      expect(json.dig(:error, :message)).to eq("This run has started, so its time cannot be changed")
     end
 
     it "refuses both parts of a handover" do
@@ -124,7 +125,7 @@ RSpec.describe "Scheduler time changes for one date" do
 
     it "says when a run is already at its usual time" do
       change_time(route_run("2026-11-04"), scope: "reset")
-      expect(json.dig(:error, :message)).to eq("This run is at its usual time")
+      expect(json.dig(:error, :message)).to eq("This run is already at its usual time")
     end
   end
 
@@ -145,12 +146,12 @@ RSpec.describe "Scheduler time changes for one date" do
   end
 
   describe "versions for Undo / Redo" do
-    it "keeps the version when the clock completes a run" do
+    it "keeps the version when the clock marks a run Missed" do
       occ = route_run("2026-11-02")
-      travel_to Time.zone.local(2026, 11, 2, 8, 0)
+      travel_to Time.zone.local(2026, 11, 2, 12, 0) # a School Bus route nobody started: Missed (V8-A2 Q3)
       within_tenant(company) do
         expect(Occurrences::Complete.call).to be_positive
-        expect(TripOccurrence.find(occ[:id])).to have_attributes(status: "completed", lock_version: occ[:lock_version])
+        expect(TripOccurrence.find(occ[:id])).to have_attributes(status: "missed", lock_version: occ[:lock_version])
       end
     end
 

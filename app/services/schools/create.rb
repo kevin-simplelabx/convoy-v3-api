@@ -7,9 +7,9 @@ module Schools
 
     def call
       postal = @params[:postal].to_s.gsub(/\D/, "")
-      raise Error, "Postal code must be 6 digits" unless postal.match?(/\A\d{6}\z/)
+      raise Error.new("#{postal.presence || 'The postal code'} is not a 6-digit postal code. Enter all 6 digits", field: :postal) unless postal.match?(/\A\d{6}\z/)
 
-      point = Geo::OneMap.lookup(postal) or raise Error, "Postal code not found on OneMap"
+      point = Geo::OneMap.lookup(postal) or raise Error.new("Postal code #{postal} was not found on OneMap. Check it", field: :postal)
       School.create!(@params.merge(postal:, address: @params[:address].presence || point[:address], lat: point[:lat], lng: point[:lng]))
     rescue Geo::OneMap::Unavailable
       raise Error, "OneMap cannot be reached. Try again in a moment"

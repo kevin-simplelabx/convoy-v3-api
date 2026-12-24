@@ -24,7 +24,7 @@ RSpec.describe "Finance operator bank file download" do
   it "is refused before the bank file is made, then gives the same CSV as when it was made" do
     download
     expect(response).to have_http_status(:unprocessable_content)
-    expect(json.dig(:error, :message)).to eq("Make the bank file first")
+    expect(json.dig(:error, :message)).to eq("There is no bank file for PB-2026-000001 yet. Make the bank file first, then download it again")
 
     post api_v1_finance_operator_pay_batch_bank_file_path(batch_id), params: { transfer_type: "FAST" }, as: :json
     made = json.dig(:data, :csv)

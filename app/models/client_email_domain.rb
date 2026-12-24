@@ -98,7 +98,7 @@ class ClientEmailDomain < ApplicationRecord
   private
 
   def domain_allowed
-    errors.add(:domain, "Personal email providers cannot be a company domain") if ConvoyApp.free_mail?(domain)
+    errors.add(:domain, "#{domain} is a personal email provider, not a company domain. Enter the company's own domain") if ConvoyApp.free_mail?(domain)
   end
 
   def contact_at_domain

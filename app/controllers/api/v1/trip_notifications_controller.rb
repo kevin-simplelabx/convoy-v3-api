@@ -2,7 +2,8 @@
 # bell). Kinds: trip_started_early (a driver started with Start Trip Early, more than 60 min before Point 1), dry_run_results
 # (a driver sent a dry run to the office, or added a note / photo after sending it), bus_change_pending ("Bus Changes to Tell":
 # every pending Bus Change Notice, with Send and the time left; V4-E1) and bus_change_auto ("Sent automatically": notices Convoy
-# sent by itself). meta.plan_requests_waiting = Plan changes waiting for this user's approval (V4-F3, Plan (n)). Same permission as Ops Control. The office polls it with the bell (Convoy OS has no WebSocket yet).
+# sent by itself), attendant_not_boarded ("Left without the bus attendant", V8-D4: the driver answered Not Here; the line
+# goes when the answer changes to On Board). meta.plan_requests_waiting = Plan changes waiting for this user's approval (V4-F3, Plan (n)). Same permission as Ops Control. The office polls it with the bell (Convoy OS has no WebSocket yet).
 module Api
   module V1
     class TripNotificationsController < BaseController
@@ -20,10 +21,13 @@ module Api
         pending = BusChangeNotice.listed.pending.order(:first_run_at)
         auto = BusChangeNotice.listed.where(status: "auto").where(sent_at: WINDOW.ago..).order(sent_at: :desc)
         seen = @pref.trips_seen_at
-        unseen = (seen ? runs.where("started_at > ?", seen) : runs).count + (seen ? dry.where("#{RESULT_AT} > ?", seen) : dry).count +
+        left = not_boarded
+        unseen = (seen ? left.where("boarded_at > ?", seen) : left).count +
+                 (seen ? runs.where("started_at > ?", seen) : runs).count + (seen ? dry.where("#{RESULT_AT} > ?", seen) : dry).count +
                  (seen ? pending.where("created_at > ?", seen) : pending).count + (seen ? auto.where("sent_at > ?", seen) : auto).count
         list = runs.includes(:client, :vehicle, :driver, :operator_driver, :trip, :school_route).limit(LIMIT).map { item(it) }
         list += dry_run_items(dry.limit(LIMIT))
+        list += not_boarded_items(left.limit(LIMIT))
         list += (pending.limit(LIMIT).to_a + auto.limit(LIMIT).to_a).map { bus_change_item(it.decorate) }
         render json: { data: list.sort_by { it[:occurred_at] }.reverse.first(LIMIT), meta: { unseen_count: unseen, seen_at: seen, bus_changes_pending: pending.count,
                                                                                           plan_requests_waiting: FleetPlanRequest.pending.where(kind: FleetPlan.approver_kinds(current_user)).count } }
@@ -46,6 +50,30 @@ module Api
       def early_runs
         policy_scope(TripOccurrence).where(date: (Date.current - WINDOW.in_days.to_i)..Date.current)
                                     .where("early_min > ?", ::DriverApp::Drive::START_EARLY.in_minutes.to_i).order(started_at: :desc)
+      end
+
+      # Bus attendant pick-ups the driver answered Not Here (boarded false) in the window (V8-D4).
+      def not_boarded
+        OccurrenceLegEvent.where(kind: "attendant_pickup", boarded: false, boarded_at: WINDOW.ago..).order(boarded_at: :desc)
+      end
+
+      def not_boarded_items(scope)
+        events = scope.to_a
+        return [] if events.empty?
+
+        runs = policy_scope(TripOccurrence).where([ :id, :date ] => events.map { [ it.occurrence_id, it.occurrence_date ] })
+                                           .includes(:vehicle, :driver, :operator_driver, :client, :school_route, trip: :attendant_pickup)
+                                           .index_by { [ it.id, it.date ] }
+        events.filter_map do |e|
+          occ = runs[[ e.occurrence_id, e.occurrence_date ]] or next
+          driver = occ.decorate.driver_info&.dig(:name)
+          name = occ.trip&.attendant_pickup&.attendant_name || "The bus attendant"
+          detail = [ driver, occ.vehicle&.plate, "#{name} was not on the bus at #{e.boarded_at.in_time_zone.strftime('%H:%M')}",
+                     "Call the driver or the attendant" ].compact.join(". ")
+          { id: "attendant_not_boarded-#{e.id}", kind: "attendant_not_boarded", message: "Left without the bus attendant | #{occ.decorate.title}",
+            detail:, driver_name: driver, plate: occ.vehicle&.plate, attendant_name: name, occurred_at: e.boarded_at,
+            unseen: @pref.trips_seen_at.nil? || e.boarded_at > @pref.trips_seen_at, occurrence_id: occ.id, date: occ.date }
+        end
       end
 
       # Dry runs the driver has sent in the window (a later note or photo moves it up again).

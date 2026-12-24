@@ -28,7 +28,7 @@ RSpec.describe "Fleet drivers" do
       expect(tenant { DriverInvite.count }).to eq(1)
 
       post api_v1_drivers_path, params: { driver: { name: "Copy", phone: "+65 91234567" } }, as: :json
-      expect(json.dig(:error, :details, :phone)).to include("Phone is already used by Eric Pang")
+      expect(json.dig(:error, :details, :phone)).to include(a_string_ending_with("is already used by Eric Pang. Enter a different mobile number"))
 
       post api_v1_drivers_path, params: { driver: { name: "Bad", phone: "123" } }, as: :json
       expect(response).to have_http_status(:unprocessable_content)
@@ -45,7 +45,7 @@ RSpec.describe "Fleet drivers" do
 
       # mobile is the driver's once accepted
       patch api_v1_driver_path(id), params: { driver: { phone: "+6598887777" } }, as: :json
-      expect(json.dig(:error, :details, :phone)).to include("Phone can only be changed by the driver in the Convoy Driver app")
+      expect(json.dig(:error, :details, :phone)).to include("Only the driver can change this mobile number, in the Convoy Driver app")
 
       delete api_v1_driver_path(id)
       expect(json.dig(:error, :message)).to eq("Remove Tan first. Active drivers move to Past Drivers")
@@ -69,7 +69,7 @@ RSpec.describe "Fleet drivers" do
       end
 
       patch decline_api_v1_driver_path(id)
-      expect(json.dig(:error, :message)).to eq("Tan is past, so this can't be done")
+      expect(json.dig(:error, :message)).to eq("Tan is past, so this can't be done. Reload the list and try again")
 
       patch reinvite_api_v1_driver_path(id)
       expect(json[:data]).to include(status: "pending", responded_at: nil)

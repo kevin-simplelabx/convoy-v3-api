@@ -65,7 +65,7 @@ module Api
         month = params[:month].present? ? Date.strptime(params[:month], "%Y-%m") : Date.current
         Finance::VehicleReport.new(period: params[:period], basis: params[:basis], month:, vehicles:)
       rescue Date::Error
-        raise ApplicationService::Error, "Month must look like 2026-11"
+        raise ApplicationService::Error.new("#{params[:month]} is not a month. Enter it like 2026-11", field: :month)
       end
 
       def find_entry = VehicleFinanceEntry.where(vehicle: Vehicle.kept.own.find(params[:vehicle_id])).find(params[:id])

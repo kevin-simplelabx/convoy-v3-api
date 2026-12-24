@@ -33,13 +33,13 @@ RSpec.describe "Client Portal approval flows" do
     token = portal_token(s[:admin])
     post rules_api_v1_portal_approval_flow_path("organisation"), headers: as(token), as: :json,
          params: { rule: { name: "", steps: [ { who: [ "site" ] } ] } }
-    expect(json.dig(:error, :details, :name)).to eq([ "Name is needed: name the rule, e.g. Large bookings" ])
+    expect(json.dig(:error, :details, :name)).to eq([ "Name the rule, for example Large bookings" ])
     post rules_api_v1_portal_approval_flow_path("organisation"), headers: as(token), as: :json,
          params: { rule: { name: "Named", steps: [ { who: [ "people" ] } ] } }
-    expect(json.dig(:error, :message)).to eq("Pick at least one person for each step with Named People")
+    expect(json.dig(:error, :message)).to eq("Step 1 uses Named People but has nobody. Pick at least one person, or untick Named People")
     post rules_api_v1_portal_approval_flow_path("organisation"), headers: as(token), as: :json,
          params: { rule: { name: "Six", steps: Array.new(6) { { who: [ "admins" ] } } } }
-    expect(json.dig(:error, :message)).to eq("Up to 5 steps")
+    expect(json.dig(:error, :message)).to eq("This flow has 6 steps, and a flow takes up to 5. Remove some steps")
 
     post rules_api_v1_portal_approval_flow_path("organisation"), headers: as(token), as: :json,
          params: { rule: { name: "Large bookings", when: { over: 1000, site_ids: [ s[:tower_a].id ], kinds: [ "airport" ] },
@@ -79,7 +79,7 @@ RSpec.describe "Client Portal approval flows" do
 
     post rules_api_v1_portal_approval_flow_path(s[:tower_a].id), headers: as(token), as: :json,
          params: { rule: { name: "A", when: { site_ids: [ s[:tower_b].id ] }, steps: [ { who: [ "people" ], people_ids: [ s[:bee].id ] } ] } }
-    expect(json.dig(:error, :message)).to eq("Pick people who cover Tower A")
+    expect(json.dig(:error, :message)).to eq("Step 1: pick people who cover Tower A. One of them does not")
     post rules_api_v1_portal_approval_flow_path(s[:tower_a].id), headers: as(token), as: :json,
          params: { rule: { name: "A", when: { site_ids: [ s[:tower_b].id ] }, steps: [ { who: [ "people" ], people_ids: [ s[:sa_a].id ] } ] } }
     expect(json.dig(:data, :rules, 0, :when_text)).to eq([ "Every booking" ]) # Site Is is for the organisation's flow only

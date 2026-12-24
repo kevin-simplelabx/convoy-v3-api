@@ -86,7 +86,7 @@ RSpec.describe "School Bus finance payouts" do
     expect(a).to include(status: "Approved", base: "6400.0", net: "5955.0", can: hash_including(pay: true, reopen: true))
     expect(a[:history].map { it[:text] }).to eq([ "Approved for S$5955.00", "Sent to Finance" ])
     post path(:payments), params: { month: "2026-11", paid_on: "2026-12-03", amount: 6000, method: "Bank Transfer" }, as: :json
-    expect(json.dig(:error, :message)).to eq("Amount is more than the S$5955.00 left to pay")
+    expect(json.dig(:error, :message)).to eq("S$6000.00 is more than the S$5955.00 left to pay. Enter S$5955.00 or less")
     post path(:payments), params: { month: "2026-11", paid_on: "2026-12-03", amount: 5000, method: "Bank Transfer", reference: "FAST 1" }, as: :json
     a = row(json[:data], "Alpha Bus")
     expect(a).to include(status: "Part Paid", paid: "5000.0", balance: "955.0", voucher: { number: "PV-2026-000001", on: "2026-12-03" })
@@ -168,7 +168,7 @@ RSpec.describe "School Bus finance payouts" do
     expect(a).to include(net: "-900.0", can: hash_including(edit: true, send: false, pay: false))
     post path(:send_to_finance), params: { month: "2026-11" }, as: :json
     expect(response).to have_http_status(:unprocessable_content)
-    expect(json[:error][:message]).to eq("Nothing to pay (deductions only)")
+    expect(json[:error][:message]).to eq("There is nothing to pay: the deductions are as big as the pay. Change the lines first")
     expect(row(board, "Alpha Bus")).to include(status: "To Check")
 
     post path(:lines, f[:b]), params: { month: "2026-11", kind: "Taxi claim", adj_on: "2026-11-20", amount: 2300, reason: "Overcharge" }
@@ -203,7 +203,7 @@ RSpec.describe "School Bus finance payouts" do
     at Time.zone.local(2026, 12, 2, 9, 0)
     sign_in_as(create(:user, company:, permissions: %w[plans]))
     patch pay_setup_api_v1_route_path(route), params: { attendant_required: true, attendant_provided_by: "us", attendant_price: 300 }, as: :json
-    expect(json.dig(:error, :message)).to eq("Needs the Fares & Billing permission")
+    expect(json.dig(:error, :message)).to eq("You need the Fares & Billing permission to change the attendant price or who is paid. Ask an Admin")
     patch pay_setup_api_v1_route_path(route), params: { attendant_required: true, attendant_provided_by: "us" }, as: :json
     expect(json[:data]).to include(attendant_required: true, attendant_provided_by: "us", attendant_price: nil) # school: statutory, by the operator
     patch pay_setup_api_v1_route_path(extra), params: { pay_to: "operator", pay_to_operator_id: f[:b].id }, as: :json

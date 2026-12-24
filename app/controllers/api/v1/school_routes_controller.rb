@@ -1,13 +1,16 @@
 # School Bus › Route Plans › route drawer and map tools: a route's stops and riders (re-timed), New Route, bus type,
-# lock / hide, attendant, delete, Reset Route; Route Again on a plan (a background run like Run Routing).
+# lock / hide, attendant, delete, Reset Route; Route Again on a plan (a background run like Run Routing). Every change is
+# an Undo / Redo step (PlanSteps, V8-F1): meta.step.
 module Api
   module V1
     class SchoolRoutesController < BaseController
+      include PlanSteps
+
       # PUT /routes/:id/stops { stops: [{ stop_point_id, riders: [rid] }], vias: [[[lat, lng], …], …] }
       def update_stops
         route = find
         authorize Stop, :update?
-        Plans::Edit.new(route.plan).set_stops(route, stop_entries, vias: params[:vias])
+        plan_step(route.plan, "Edit #{route.label}") { Plans::Edit.new(route.plan).set_stops(route, stop_entries, vias: params[:vias]) }
         render_plan(route.plan)
       end
 
@@ -15,7 +18,8 @@ module Api
       def create
         plan = find_plan
         authorize Stop, :update?
-        Plans::Edit.new(plan).add_route(stop_entries, type: params.require(:bus_type))
+        type = params.require(:bus_type)
+        plan_step(plan, "New route") { Plans::Edit.new(plan).add_route(stop_entries, type:) }
         render_plan(plan, status: :created)
       end
 
@@ -24,15 +28,17 @@ module Api
         route = find
         authorize Stop, :update?
         p = params.expect(route: %i[bus_type locked hidden attendant_id])
-        Plans::Edit.new(route.plan).change_type(route, p[:bus_type]) if p[:bus_type].present? && p[:bus_type] != route.bus_type
-        route.update!(p.slice(:locked, :hidden, :attendant_id))
+        plan_step(route.plan, update_label(route, p)) do
+          Plans::Edit.new(route.plan).change_type(route, p[:bus_type]) if p[:bus_type].present? && p[:bus_type] != route.bus_type
+          route.update!(p.slice(:locked, :hidden, :attendant_id))
+        end
         render_plan(route.plan)
       end
 
       def destroy
         route = find
         authorize Stop, :update?
-        Plans::Edit.new(route.plan).remove_route(route)
+        plan_step(route.plan, "Delete #{route.label}") { Plans::Edit.new(route.plan).remove_route(route) }
         render_plan(route.plan)
       end
 
@@ -40,7 +46,7 @@ module Api
       def reset
         route = find
         authorize Stop, :update?
-        Plans::Edit.new(route.plan).reset(route)
+        plan_step(route.plan, "Reset #{route.label}") { Plans::Edit.new(route.plan).reset(route) }
         render_plan(route.plan)
       end
 
@@ -48,7 +54,7 @@ module Api
       def optimise
         route = find
         authorize Stop, :update?
-        message = Plans::Edit.new(route.plan).optimise([ route ])
+        message = plan_step(route.plan, "Optimise #{route.label}") { Plans::Edit.new(route.plan).optimise([ route ]) }
         render_plan(route.plan, meta: { message: })
       end
 
@@ -56,7 +62,7 @@ module Api
       def optimise_all
         plan = find_plan
         authorize Stop, :update?
-        message = Plans::Edit.new(plan).optimise(plan.routes.to_a)
+        message = plan_step(plan, "Optimise all routes") { Plans::Edit.new(plan).optimise(plan.routes.to_a) }
         render_plan(plan, meta: { message: })
       end
 
@@ -64,7 +70,7 @@ module Api
       def reset_all
         plan = find_plan
         authorize Stop, :update?
-        message = Plans::Edit.new(plan).reset_all
+        message = plan_step(plan, "Reset all routes") { Plans::Edit.new(plan).reset_all }
         render_plan(plan, meta: { message: })
       end
 
@@ -94,7 +100,7 @@ module Api
 
       private
 
-      def plans = SchoolPlan.where(school: policy_scope(School))
+      def plans = SchoolPlan.kept.where(school: policy_scope(School))
       def find = SchoolRoute.where(plan: plans).includes(:plan).find(params[:id])
       def find_plan = plans.find(params[:plan_id])
 
@@ -102,11 +108,18 @@ module Api
         params.permit(stops: [ :stop_point_id, { riders: [] } ]).to_h.deep_symbolize_keys.fetch(:stops, [])
       end
 
-      def render_plan(plan, status: :ok, meta: nil)
+      def render_plan(plan, status: :ok, meta: {})
         full = SchoolPlan.includes(*SchoolPlansController::INCLUDES).find(plan.id)
-        return render_data(full, SchoolPlanBlueprint, view: :detail, status:) unless meta
+        render json: { data: SchoolPlanBlueprint.render_as_hash(present(full), view: :detail), meta: meta.merge(step_meta) }, status:
+      end
 
-        render json: { data: SchoolPlanBlueprint.render_as_hash(present(full), view: :detail), meta: }, status:
+      # The step's name as Convoy OS words it (the first field changed).
+      def update_label(route, p)
+        if p[:bus_type].present? && p[:bus_type] != route.bus_type then "Change bus size on #{route.label}"
+        elsif p.key?(:locked) then "Lock or unlock #{route.label}"
+        elsif p.key?(:hidden) then "Hide or show #{route.label}"
+        else "Change attendant on #{route.label}"
+        end
       end
     end
   end

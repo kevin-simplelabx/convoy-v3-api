@@ -12,7 +12,7 @@ module Portal
 
     def call
       if OtpLimits.on? && @account.sign_in_codes.where(created_at: 1.hour.ago..).count >= PER_HOUR
-        raise Error, "Too many codes asked for. Try again in an hour"
+        raise Error.new("Too many codes were asked for. Wait an hour, then ask for a new code", code: "too_many_codes")
       end
 
       _record, code = PortalSignInCode.issue!(@account, purpose: @purpose, ip: @ip)

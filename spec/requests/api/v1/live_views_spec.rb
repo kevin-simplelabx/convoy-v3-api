@@ -176,7 +176,8 @@ RSpec.describe "Live Ops views" do
       expect(data[:client]).to eq(id: f[:google].id, name: "Google", school: true, archived: false)
       rows = data[:rows].index_by { it[:key] }
       expect(rows.keys).to eq([ f[:sr], f[:r1], f[:r2], f[:r3], f[:r4], f[:r6], f[:s1], f[:r5] ].map { key(it) })
-      expect(rows.transform_values { it[:status] }.values).to eq(%w[ended missed running on_the_way scheduled cancelled scheduled scheduled])
+      # V8-A2: the School Bus route nobody started is Missed (it was Ended by the clock).
+      expect(rows.transform_values { it[:status] }.values).to eq(%w[missed missed running on_the_way scheduled cancelled scheduled scheduled])
 
       expect(rows[key(f[:r3])][:attention]).to eq([ { code: "no_driver", message: "No driver on SG3003C" } ])
       expect(rows[key(f[:r4])][:attention]).to eq([ { code: "no_vehicle", message: "No vehicle assigned" },
@@ -188,7 +189,7 @@ RSpec.describe "Live Ops views" do
       expect(rows[key(f[:sr])]).to include(route: "AM 1", kind_name: "School Route", site: { id: f[:campus].id, name: "SSS campus" })
       expect(rows[key(f[:s1])]).to include(title: "Main Co for Google", route: "Main Co for Google")
 
-      expect(data[:kpis]).to eq(trips_today: 7, running_now: 1, next_2_hours: 3, needs_attention: 3, ended: 1)
+      expect(data[:kpis]).to eq(trips_today: 7, running_now: 1, next_2_hours: 3, needs_attention: 3, ended: 0)
       expect(data[:counts]).to eq(all: 8, attention: 3, running: 2, not_started: 3, ended: 3)
       expect(data[:attention].map { it[:key] }).to eq([ f[:r3], f[:r4], f[:r5] ].map { key(it) })
     end

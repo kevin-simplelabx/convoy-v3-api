@@ -86,7 +86,7 @@ module Pay
     def types = @types ||= VehicleType.enabled_for(@company).to_a
 
     def create_plan(name = PLAN, note = "Added from the Get Started checklist")
-      raise Error, "Add a vehicle type first" if types.empty?
+      raise Error.new("Add a vehicle type first. The sample rate plan needs at least one vehicle type to apply to", code: "no_vehicle_type") if types.empty?
 
       params = { name:, description: "Weekday, peak, night and weekend rates", vehicle_type_ids: types.map(&:id),
                  periods: PERIODS.map do |name, days, ranges, priority, add|

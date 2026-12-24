@@ -6,7 +6,7 @@ module Api
         # POST /portal/password { set_password_token, password, password_confirmation, device_name }
         def create
           account = ::Portal::PasswordToken.account_for(params.require(:set_password_token))
-          raise ApplicationService::Error, "This link has expired. Ask for a new code" unless account
+          raise ApplicationService::Error.new("This link has expired. Ask for a new code, then set your password again", code: "link_expired", field: :set_password_token) unless account
 
           account.password = params.require(:password)
           account.password_confirmation = params[:password_confirmation]

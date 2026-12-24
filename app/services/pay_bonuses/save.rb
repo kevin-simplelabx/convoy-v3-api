@@ -33,18 +33,18 @@ module PayBonuses
     def rows(key) = Array(@params[key]).map { |r| r.to_h.symbolize_keys }
 
     def check!
-      raise Error, "Enter a bonus name" if @bonus.name.blank?
-      raise Error, "Add at least one tier" if @params.key?(:tiers) ? rows(:tiers).empty? : @bonus.tiers.empty?
+      raise Error.new("Enter a bonus name, for example \"Perfect attendance\"", field_code: "required", field: :name) if @bonus.name.blank?
+      raise Error.new("Add at least one tier. A bonus needs a target and an amount to pay", field_code: "required", field: :tiers) if @params.key?(:tiers) ? rows(:tiers).empty? : @bonus.tiers.empty?
       if @bonus.paid_split_trenches? && @params.key?(:payments)
         sum = rows(:payments).sum { |p| p[:percentage].to_i }
-        raise Error, "The split payments add up to #{sum}%. They must add up to 100%" if sum != 100
+        raise Error.new("The split payments add up to #{sum}%. Change the percentages so they add up to 100%", field: :payments) if sum != 100
       end
       if @bonus.requires_sign_up?
-        raise Error, "Set the sign-up dates" if @bonus.sign_up_from.nil? || @bonus.sign_up_to.nil?
-        raise Error, "Sign-up ends before it starts" if @bonus.sign_up_to < @bonus.sign_up_from
+        raise Error.new("Set the sign-up dates. This bonus needs drivers to sign up, so enter when sign-up opens and closes", field_code: "required", field: (@bonus.sign_up_from.nil? ? :sign_up_from : :sign_up_to)) if @bonus.sign_up_from.nil? || @bonus.sign_up_to.nil?
+        raise Error.new("Sign-up ends on #{Company.date_text(@bonus.sign_up_to)}, before it starts on #{Company.date_text(@bonus.sign_up_from)}. Pick a later end date", field: :sign_up_to) if @bonus.sign_up_to < @bonus.sign_up_from
       end
-      raise Error, "The last period is before the first" if @bonus.last_period_on && @bonus.starts_on && @bonus.last_period_on < @bonus.starts_on
-      raise Error, "On-time and attendance bonuses run monthly or longer" if !@bonus.trip_target? && (@bonus.every_daily? || @bonus.every_weekly?)
+      raise Error.new("The last period (#{Company.date_text(@bonus.last_period_on)}) is before the first (#{Company.date_text(@bonus.starts_on)}). Pick a later last period", field: :last_period_on) if @bonus.last_period_on && @bonus.starts_on && @bonus.last_period_on < @bonus.starts_on
+      raise Error.new("On-time and attendance bonuses cannot run daily or weekly. Pick monthly or a longer period", field: :frequency) if !@bonus.trip_target? && (@bonus.every_daily? || @bonus.every_weekly?)
     end
 
     def save_lists

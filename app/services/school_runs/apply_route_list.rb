@@ -15,9 +15,10 @@ module SchoolRuns
       Trip.transaction do
         RouteListVersion.archive!(@trip, @from) if @trip.outbound_stops.any? { |s| s.students.any? }
         keys = @trip.outbound_stops.flat_map(&:students).to_h { |s| [ s.name.downcase, s.key ] }
-        attrs = @review[:trip_attributes].slice(:session, :notes).compact
+        spots = @trip.outbound_stops.select(&:pin).index_by { it.name.downcase }
+        attrs = @review[:trip_attributes].slice(:direction, :notes).compact
         attrs[:stops_attributes] = @trip.stops.map { |s| { id: s.id, _destroy: true } } +
-                                   @review[:trip_attributes][:stops_attributes].map { |s| with_keys(s, keys) }
+                                   @review[:trip_attributes][:stops_attributes].map { |s| with_spot(with_keys(s, keys), spots) }
         attrs[:route_list_name] = @name
         attrs[:route_list_imported_at] = Time.current
         Trips::Save.call(trip: @trip, attributes: attrs, user: @user)
@@ -26,6 +27,14 @@ module SchoolRuns
     end
 
     private
+
+    # V8-C1: a stop already on the trip under the same name keeps its spot (pin, place picked, address, Street View);
+    # it is never looked up again by its name.
+    def with_spot(stop, spots)
+      before = spots[stop[:name].to_s.downcase] or return stop
+
+      stop.merge(before.place_where.symbolize_keys, street_view_url: before.street_view_url)
+    end
 
     def with_keys(stop, keys)
       stop.merge(students_attributes: stop[:students_attributes].map { |st| st.merge(key: keys[st[:name].downcase]).compact })

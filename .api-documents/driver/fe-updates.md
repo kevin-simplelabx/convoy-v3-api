@@ -2,6 +2,68 @@
 
 Things the app does by itself (no server field or call) and changes the app has to act on. Newest first.
 
+## 26/12/2026 — Bus attendant on a School Run (V8-D4)
+
+- Card: + `attendant_line`, `start_opens_at` (Swipe to start opens 60 min before the first leg before Point 1 with a
+  time, e.g. the attendant's pick-up); Trip Details `contacts` start with the attendant (`role: "attendant"`).
+- On Board / Not Here = `leg_board { boarded }`; Go to Attendant Drop-Off needs the last point left (`leave`), They Got
+  Off Here = `leg_skip` on the drop-off. Leaving the last point ends the client's trip (Portal / Convoy App) but not the run.
+  See [driving § 14.1](driving.md#141-legs-before-and-after-the-stops-v8-r1-leg_arrive--leg_leave--leg_skip--leg_board).
+
+## 26/12/2026 — Legs before and after the stops (V8-R1)
+
+- Run card + Trip Details: + `legs_before`, `legs_after` (standby and, from V8-D3, the bus attendant's pick-up / drop-off),
+  in driving order ([driving § 14.1](driving.md#141-legs-before-and-after-the-stops-v8-r1-leg_arrive--leg_leave--leg_skip--leg_board)).
+  `standby` stays as it was.
+- New actions `leg_arrive`, `leg_leave`, `leg_skip` `{ leg }` and `leg_board { boarded }`. Move the standby buttons to
+  `leg_*` with `leg: "standby"`; `standby_arrive` / `standby_leave` / `standby_skip` still work (same code) for older
+  app builds.
+- New error codes `leg_open`, `leg_order`, `leg_too_soon`, `no_leg`, `leg_not_arrived`, `leg_arrived`, `leg_left`,
+  `leg_done`, `board_closed`. Standby keeps its `standby_*` codes.
+
+## 25/12/2026 — Stop times follow the trip's time on that day
+
+Stop / point `planned_time` now moves with the whole run on its date: an Every Run From change and a school calendar's
+Changed Times / Early Dismissal / Late Arrival, not only This Date Only. Before, a stop with its own time kept the old time
+while the trip start moved. Nothing to change.
+
+## 25/12/2026 — Cancelled / back-on trips (V8-A3) — **breaking: notification kinds**
+
+- Bell line + push `kind` renamed (old lines renamed too): `run_cancelled` → **`trip.cancelled`**; the "Trip back on" line
+  was `run_changed` → **`trip.restored`**. Match on the new names (both play `alert_new_trip`). Push `data` of these two adds
+  `trip_id` (= the run id), `at`, `by`; never the reason or a fee ([notifications § 5.3](notifications.md)).
+- Run card + Trip Details: + `cancelled { at, by }` (status `cancelled`) and `back { at, by }` (restored) ([runs](runs.md)).
+- A trip cancelled mid-way keeps what you recorded so far (start, points, passengers); a restore carries on from there (API-ISSUES #54).
+- While a trip is cancelled the office may move it or change its time: no line comes until it is restored, and it comes
+  back on the bus / time it has then (maybe another driver's: that driver gets `trip.restored`).
+- `time_change.from` = the usual start before any school calendar Early / Late too (same as before on other trips).
+
+## 24/12/2026 — Trip status follows the driver, not the clock (V8-A2)
+
+- My Earnings run `status`: new value **`not_started`** (the start time passed and you have not pressed Start; not paid until
+  completed). `running` now only once you pressed Start.
+- Server side: a run on the road past its planned end stays on the road (the server no longer completes it at its end), and a
+  School Bus run you did not start within 2 hours of its start is Missed (`trip_missed`), like other runs. Nothing else to change.
+
+## 24/12/2026 — One table for uploaded files (V8-R7)
+
+Handover photos, dry run photos, stop / standby photos and trip files are kept in the server's one file table now. Same
+JSON, same upload requests, same handover photo ids. Links made before the release stop working (they expire after 1
+hour anyway). Nothing to change.
+
+## 24/12/2026 — Clearer Driver app errors (V8-B7, pass 7)
+
+About 125 errors rewritten in plain words (sign-in, OTP, profile, licence, password / email / mobile change, runs, handover, geofence, shifts, earnings); show `message`, do not match on it. `fields` now names the param (`phone`, `country`, `code`, `vehicle_id`, `from`, `to`, `month`...). Wrong code: `code_expired` / `code_wrong` (field `code`), `too_many_codes`. New codes: `verified`, `wrong_password`, `waypoint`, `already_reached`, `out_of_range`, `no_change`, `expired`, `password_needed`, `email_needed`, `already_verified`, `log_in_again`, `run_open`, `no_run`, `no_ack_needed`. A blank `phone` on the code endpoint is still 400 `bad_request`.
+
+
+## 24/12/2026 — Clearer run errors (V8-B7, passes 2–3)
+
+Start / end / passenger 422 texts are rewritten ("This run has already ended. Refresh your trips"); show `message`, do not match on it. Same `code`s.
+
+## 24/12/2026 — Errors name the field (V8-B7, pass 1)
+
+Every error body adds **`fields: [{ field, code, message }]`** (always there, `[]` when no field is to blame); `code`, `message` and `details` stay. `field` is the param you sent (`name`, `client_id`, `stops_attributes[1].name`); mark it and move to the first. A model's 422 `message` is now the first problem only, as a whole sentence (before: every problem joined in one Rails sentence); the rest are in `fields`. Codes and shape: [../README.md](../README.md) § Errors. Area wording follows in the next passes.
+
 ## 23/12/2026 — Phone numbers (V7-G4)
 
 Run `contacts[].phone` and passenger `phone` / `phone2` / `contact2.phone` are formatted with spaces ("+65 9111 2233"); strip spaces for tel: and WhatsApp links. A driver's own number and sign-in are unchanged.

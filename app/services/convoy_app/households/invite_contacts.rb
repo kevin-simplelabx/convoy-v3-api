@@ -12,14 +12,18 @@ module ConvoyApp
       end
 
       def call
-        raise Error, "Choose at least one contact" if @contacts.empty?
+        raise Error.new("Choose at least one contact", field: :contacts, code: "required") if @contacts.empty?
 
         rows = Contacts.call(household: @household, contacts: @contacts).zip(@contacts)
-        raise Error, "Check the mobile number of #{rows.find { !it[0][:valid] }[0][:name].presence || 'a contact'}" if rows.any? { !it[0][:valid] }
+        bad = rows.index { !it[0][:valid] }
+        raise Error.new("Check the mobile number of #{rows[bad][0][:name].presence || 'a contact'}", field: "contacts[#{bad}].phone") if bad
 
         invitees = rows.select { it[0][:on_convoy] && !it[0][:in_household] }
         missing = invitees.find { HouseholdMember::RELATIONSHIPS.exclude?(it[1][:relationship]) }
-        raise Error.new("Choose how #{missing[0][:name].split.first} is related", details: { relationship: [ "can't be blank" ] }) if missing
+        if missing
+          raise Error.new("Choose how #{missing[0][:name].split.first} is related", field_code: "required", field: "contacts[#{rows.index(missing)}].relationship",
+                          details: { relationship: [ "can't be blank" ] })
+        end
 
         invited = invitees.map { |info, contact| invite(info, contact[:relationship]) }
         { invited:, link_for: rows.reject { it[0][:on_convoy] }.map { it[0].slice(:name, :phone) } }

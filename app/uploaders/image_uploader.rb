@@ -2,15 +2,15 @@
 class ImageUploader < ApplicationUploader
   include CarrierWave::MiniMagick
 
+  EXTENSIONS = %w[jpg jpeg png webp heic].freeze
+
   process :fit
 
   version :thumb do
     process resize_to_fill: [ 320, 320 ]
   end
 
-  def extension_allowlist
-    %w[jpg jpeg png webp heic]
-  end
+  def extension_allowlist = EXTENSIONS
 
   def content_type_allowlist
     [ %r{image/} ]

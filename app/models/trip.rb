@@ -18,8 +18,10 @@
 #  contractor_contact_name  :string
 #  contractor_contact_phone :string
 #  days                     :integer          default([]), not null, is an Array
+#  direction                :string
 #  discarded_at             :datetime
 #  end_mode                 :string           default("none"), not null
+#  end_source               :string
 #  end_time                 :integer          not null
 #  ends_on                  :date
 #  flight_city              :string
@@ -72,13 +74,13 @@
 #  school_time_estimated    :boolean          default(FALSE), not null
 #  seat_reservation         :boolean          default(FALSE), not null
 #  service_for              :string
-#  session                  :string
 #  shuttle_return           :boolean          default(FALSE), not null
 #  shuttle_separate_return  :boolean          default(FALSE), not null
 #  signboard_name           :string
 #  skip_public_holidays     :boolean          default(TRUE), not null
 #  start_time               :integer          not null
 #  starts_on                :date             not null
+#  stop_times_set           :boolean          default(FALSE), not null
 #  students_purged_at       :datetime
 #  subcontracted            :boolean          default(FALSE), not null
 #  terminal                 :string
@@ -153,7 +155,7 @@ class Trip < ApplicationRecord
   MAX_ATTACHMENTS = 10
   # Everything the trip form and drawer show, loaded at once.
   FULL_INCLUDES = [ :client, { parties: :client }, :partner_app, :pair, :standby, :attachments, :run_groups, { dry_run: :source_trip },
-                    { stops: %i[photos students], vehicle_slots: :vehicle, vehicle_requirements: :vehicle_type, standby: :photos,
+                    { stops: %i[photos students], vehicle_slots: :vehicle, vehicle_requirements: :vehicle_type, standby: :photos, attendant_pickup: :photos, attendant_dropoff: :photos,
                       runs: [ :times, { slots: :vehicle }, { trip: :stops } ], price_cells: :trip_run } ].freeze
   WEEKDAYS = (0..6).freeze
 
@@ -180,13 +182,22 @@ class Trip < ApplicationRecord
   # same save (V7-G2).
   has_many :parties, -> { order(:position, :id) }, class_name: "TripParty", dependent: :delete_all, inverse_of: :trip,
                      autosave: true, validate: false
-  has_many :stops, -> { order(:direction, :position) }, class_name: "TripStop", dependent: :destroy, inverse_of: :trip
-  has_many :vehicle_requirements, class_name: "TripVehicleRequirement", dependent: :destroy, inverse_of: :trip
-  has_many :vehicle_slots, -> { order(:slot_no) }, class_name: "TripVehicleSlot", dependent: :destroy, inverse_of: :trip
-  has_one :standby, class_name: "TripStandby", dependent: :destroy, inverse_of: :trip
+  has_many :stops, -> { order(:direction, :position) }, class_name: "TripStop", dependent: :destroy, inverse_of: :trip,
+                   index_errors: :nested_attributes_order
+  has_many :vehicle_requirements, class_name: "TripVehicleRequirement", dependent: :destroy, inverse_of: :trip,
+                                  index_errors: :nested_attributes_order
+  has_many :vehicle_slots, -> { order(:slot_no) }, class_name: "TripVehicleSlot", dependent: :destroy, inverse_of: :trip,
+                           index_errors: :nested_attributes_order
+  # V8-R1: the drives before / after the stops (standby, bus attendant pick-up / drop-off), one per kind.
+  has_many :legs, -> { order(:position, :id) }, class_name: "TripLeg", dependent: :destroy, inverse_of: :trip
+  has_one :standby, class_name: "TripStandby", inverse_of: :trip
+  # V8-D3 School Run: Pick Up / Drop Off Bus Attendant (legs; a pick-up needs a drop-off).
+  has_one :attendant_pickup, class_name: "TripAttendantPickup", inverse_of: :trip
+  has_one :attendant_dropoff, class_name: "TripAttendantDropoff", inverse_of: :trip
   # A Dry Run's own details (purpose, photos asked, deadline, note); nil on every other kind.
   has_one :dry_run, class_name: "TripDryRun", dependent: :destroy, inverse_of: :trip
-  has_many :attachments, class_name: "TripAttachment", dependent: :destroy, inverse_of: :trip
+  has_attachments :attachments, profile: :document, limit: MAX_ATTACHMENTS, index_errors: :nested_attributes_order,
+                                limit_message: "A trip takes up to #{MAX_ATTACHMENTS} files. Remove one, then add this file"
   # validate: false: run errors are added to the trip as plain sentences (timetable_complete)
   has_many :runs, -> { order(:direction, :position) }, class_name: "TripRun", dependent: :destroy, inverse_of: :trip,
                   validate: false
@@ -217,7 +228,7 @@ class Trip < ApplicationRecord
   enum :airport_direction, { arrival: "arrival", departure: "departure" }, validate: { allow_nil: true }
   enum :price_by, { all: "all", direction: "direction", run: "run" }, prefix: :price_by, validate: true
   enum :trip_value_per, { run: "run", day: "day" }, prefix: :trip_value_per, validate: true
-  enum :session, { am: "am", pm: "pm" }, prefix: :session, validate: { allow_nil: true }
+  enum :direction, { to_school: "to_school", home: "home" }, prefix: :heading, validate: { allow_nil: true }
   enum :paid_months_mode, { all: "all", some: "some", part: "part" }, prefix: :paid_months, validate: true
   enum :return_billing, { two_way: "two_way", one_way: "one_way" }, prefix: :billed, validate: { allow_nil: true }
   # V7-G1: commission we pay the transport-company client when its End Customer is billed: an amount (per trip / day /
@@ -233,6 +244,7 @@ class Trip < ApplicationRecord
 
   accepts_nested_attributes_for :stops, :vehicle_requirements, :vehicle_slots, :attachments, :runs, allow_destroy: true
   accepts_nested_attributes_for :standby, allow_destroy: true, update_only: true
+  accepts_nested_attributes_for :attendant_pickup, :attendant_dropoff, allow_destroy: true, update_only: true
   accepts_nested_attributes_for :dry_run, update_only: true
 
   normalizes :days, with: ->(v) { Array(v).compact_blank.map(&:to_i).uniq.sort }
@@ -361,38 +373,48 @@ class Trip < ApplicationRecord
   # End Customer, Bill To and commission belong to every kind except School Run and Dry Run (prototype parties.endOk).
   def end_customer_allowed? = !school_run? && !dry_run?
 
+  # V8-C2: where an Ad Hoc / Charter end time came from: the drop-off time the user set, road time + boarding (the form),
+  # or the rough guess (a stop not on the map). Other kinds end by their hours / timetable / stops: none.
+  END_SOURCES = %w[set road guess].freeze
+
   before_validation :fill_defaults
   before_validation :shuttle_times_from_first_run, if: :corporate_shuttle?
   before_validation :school_run_times, if: :school_run?
   before_validation :ad_hoc_stop_times, if: :ad_hoc?
+  before_validation :clear_end_source, unless: :ad_hoc?
   before_validation :work_out_end_time
   before_validation :work_out_last_date
   before_save :clear_stale_paths
+  before_save :order_legs_before
+  before_save :estimate_attendant_dropoff
   before_save :sync_parties
   before_save :link_stop_schools
   after_save { @schools_input = @payers_input = @schools_synced = nil }
 
-  validates :title, :starts_on, presence: true
-  validates :client, presence: { message: :required }, unless: :dry_run?
-  validates :start_time, presence: true, numericality: { in: 0...1440 }, allow_nil: false
-  validates :end_time, presence: true
-  validates :hours, numericality: { greater_than: 0 }, if: :disposal?
+  validates :title, presence: true
+  validates :starts_on, presence: { message: "Pick the date of the trip" }
+  validates :client, presence: { message: "Pick the client this trip is for, at the top of the form" }, unless: :dry_run?
+  # A shuttle's times come from its runs: with no run (or a run with errors) timetable_complete says what is wrong.
+  validates :start_time, presence: { message: "Enter the start time: when the bus picks up at the first stop" },
+                         numericality: { in: 0...1440, allow_nil: true }, if: :times_expected?
+  validates :end_time, presence: { message: "Enter the end time, or a drop-off time if you set times at each stop" }, if: :times_expected?
+  validates :hours, numericality: { greater_than: 0, message: "Enter the duration: how many hours the bus is needed" }, if: :disposal?
   validates :vehicles_count, numericality: { only_integer: true, in: 1..MAX_VEHICLES }
   validates :pax, numericality: { only_integer: true, greater_than_or_equal_to: 0 }
   validates :price, :meet_and_greet_fee, numericality: { greater_than_or_equal_to: 0 }
   validates :flight_city, length: { maximum: 80 }
   validates :route_label, length: { maximum: 32 }
-  validates :route_color, inclusion: { in: ROUTE_COLORS.values, message: "must be one of the route colours" }, allow_nil: true
+  validates :route_color, inclusion: { in: ROUTE_COLORS.values, message: "Pick the route colour from the list" }, allow_nil: true
   validates :trip_value, numericality: { greater_than_or_equal_to: 0 }
-  validates :wait_minutes, numericality: { greater_than: 0, message: "must be entered for an arrival" }, if: -> { airport_transfer? && arrival? }
+  validates :wait_minutes, numericality: { greater_than: 0, message: "Enter how many minutes the driver waits after the flight lands" }, if: -> { airport_transfer? && arrival? }
   validates :airport_direction, presence: true, if: :airport_transfer?
   normalizes :contractor_app_name, :contractor_app_android, with: ->(v) { v.to_s.strip.presence }
   normalizes :contractor_app_ios, with: ->(v) { v.to_s.strip.delete_prefix("id").presence }
   before_validation :keep_contractor_app_only_when_required
   before_validation :sync_parties
   validates :contractor_app_name, length: { maximum: 80 }
-  validates :contractor_app_android, format: { with: PartnerApp::PACKAGE_FORMAT, message: "looks wrong, e.g. com.grab.driver" }, allow_nil: true
-  validates :contractor_app_ios, format: { with: /\A\d{6,}\z/, message: "is the number in the App Store link, e.g. 1234567890" }, allow_nil: true
+  validates :contractor_app_android, format: { with: PartnerApp::PACKAGE_FORMAT, message: "%{value} is not an Android package name. Enter it like com.grab.driver" }, allow_nil: true
+  validates :contractor_app_ios, format: { with: /\A\d{6,}\z/, message: "%{value} is not an iOS app ID. Enter the number in the App Store link, for example 1234567890" }, allow_nil: true
   validate :partner_app_active, if: -> { partner_app_id_changed? && partner_app }
   validate :end_differs_from_start
   validate :recurrence_complete
@@ -409,13 +431,16 @@ class Trip < ApplicationRecord
   validate :dry_run_complete, if: :dry_run?
   validate :kind_kept_for_dry_run, on: :update
   validate :stop_times_in_order, if: :ad_hoc?
+  validate :attendant_legs_valid
+  validates :end_source, inclusion: { in: END_SOURCES, message: "Pick where the end time comes from: set, road or guess" }, allow_nil: true
+  validate :end_set_needs_drop_off_time, if: :ad_hoc?
   validates :operator_cost, numericality: { greater_than_or_equal_to: 0 }, allow_nil: true
-  validates :operator_cost_basis, inclusion: { in: SHUTTLE_BUDGET_BASES, message: "for a shuttle is per run, per day or per month" },
+  validates :operator_cost_basis, inclusion: { in: SHUTTLE_BUDGET_BASES, message: "Pick how the shuttle budget counts: per run, per day or per month" },
                                   if: :corporate_shuttle?
-  validates :session, presence: true, if: :school_run?
+  validates :direction, presence: true, if: :school_run?
   validates :unpaid_month_share, numericality: { only_integer: true, in: 0..100 }
-  validate { errors.add(:unpaid_months, "must be months 1 to 12") if unpaid_months.any? { |m| !m.to_i.between?(1, 12) } }
-  validate { errors.add(:attachments, "can be up to #{MAX_ATTACHMENTS} files per trip") if attachments.to_a.count { !it.marked_for_destruction? } > MAX_ATTACHMENTS }
+  validate { errors.add(:unpaid_months, "An unpaid month is not a month of the year. Pick the months from the list") if unpaid_months.any? { |m| !m.to_i.between?(1, 12) } }
+  validate { errors.add(:attachments, "A trip takes up to #{MAX_ATTACHMENTS} files. Remove one and save again") if attachments.to_a.count { !it.marked_for_destruction? } > MAX_ATTACHMENTS }
 
   TRIP_NO_START = 100_001
 
@@ -449,6 +474,21 @@ class Trip < ApplicationRecord
   def kind_name = KIND_NAMES[kind]
   def recurring? = days.any?
   # Stops of a direction in travel order: Direction 2 has its own stops when they differ, else the outbound reversed.
+  BEFORE_ORDERS = %w[attendant_first standby_first].freeze
+
+  # V8-D3: which comes first before the stops when both the attendant's pick-up and the standby are away from the first
+  # stop (the order is the legs' `position`; on a tie the attendant first). Asked only then; otherwise attendant_first.
+  def before_order
+    return @before_order if @before_order
+
+    pickup = attendant_pickup
+    pickup && standby && standby.position < pickup.position ? "standby_first" : "attendant_first"
+  end
+
+  def before_order=(value)
+    @before_order = value.presence
+  end
+
   def stops_in(direction)
     kept = stops.reject(&:marked_for_destruction?).sort_by(&:position)
     return kept.select { |s| s.direction == 1 } if direction == 1
@@ -507,6 +547,22 @@ class Trip < ApplicationRecord
 
   # V5-F2: the main contractor's own app was typed on the trip (not a listed Partner App).
   def own_contractor_app? = [ contractor_app_name, contractor_app_android, contractor_app_ios ].any?(&:present?)
+
+  # V8-C2: whether the request sent these (ad_hoc_stop_times / end_set_needs_drop_off_time tell an old form apart).
+  def stop_times_set=(value)
+    @stop_times_set_given = true
+    super
+  end
+
+  def end_source=(value)
+    @end_source_given = true
+    super
+  end
+
+  def changes_applied
+    super
+    @stop_times_set_given = @end_source_given = nil
+  end
 
   private
 
@@ -626,12 +682,12 @@ class Trip < ApplicationRecord
   end
 
   def timetable_complete
-    errors.add(:base, "Add at least one shuttle trip time") if kept_runs.empty?
-    errors.add(:base, "Direction 2 runs need the return direction turned on") if !shuttle_return? && kept_runs.any? { |r| r.direction == 2 }
+    errors.add(:runs, "Add at least one shuttle trip time") if kept_runs.empty?
+    errors.add(:shuttle_return, "Turn on the return direction, or remove the Direction 2 runs") if !shuttle_return? && kept_runs.any? { |r| r.direction == 2 }
     if shuttle_separate_return? && stops_in(2).size < 2
-      errors.add(:base, "Return stops: enter the first and last stop")
+      errors.add(:stops, "Return stops: enter the first and last stop")
     end
-    kept_runs.reject(&:valid?).each { |r| r.errors.full_messages.each { |m| errors.add(:base, m) } }
+    kept_runs.reject(&:valid?).each { |r| r.errors.each { |e| errors.add(:runs, e.message) } }
   end
 
   # School Run: the first stop with a time starts the trip; the school's time ends it (AM), else the last time given;
@@ -650,37 +706,76 @@ class Trip < ApplicationRecord
         self.school_time_estimated = false
       else
         self.end_time = known.last + SCHOOL_ARRIVAL_MINUTES if end_time.nil? || end_time <= known.last
-        self.school_time_estimated = session_am?
+        self.school_time_estimated = heading_to_school?
       end
     end
     count = out.sum { |s| s.students.reject(&:marked_for_destruction?).size }
     self.pax = [ count, pax.to_i ].max if count.positive?
   end
 
-  # Ad Hoc / Charter "Set times at each stop": the pick-up's time is the start and the drop-off's time (when it has one)
-  # the end; without a drop-off time the end stays as sent in end_time. Without stop times nothing changes. Checked in
-  # stop_times_in_order.
+  # Ad Hoc / Charter "Set times at each stop" (V8-C2). Stop 1's time and Start are one value: each fills the other (a
+  # changed Start moves stop 1, else stop 1's time is the start). A drop-off time is the end (end_source set) and wins
+  # over any end_time sent. A form that sends stop times without stop_times_set turns it on; stop_times_set false clears
+  # them. Middle stops may have no time. Checked in stop_times_in_order.
   def ad_hoc_stop_times
-    timed = timed_stops
-    return if timed.empty? || timed.first[0] != outbound_in_order.first
-
-    self.start_time = timed.first[1]
-    self.end_time = timed.last[1] if timed.last[0] == outbound_in_order.last && timed.size > 1
+    out = outbound_in_order
+    self[:stop_times_set] = true if !@stop_times_set_given && !stop_times_set? && out.any?(&:scheduled_time)
+    out.each { it.scheduled_time = nil } unless stop_times_set?
+    first = out.first
+    if stop_times_set? && first
+      if first.scheduled_time.nil? || (first.persisted? && !first.scheduled_time_changed? && start_time_changed?)
+        first.scheduled_time = start_time && start_time % 1440
+      else
+        self.start_time = first.scheduled_time
+      end
+    end
+    if drop_off_time_set?
+      self.end_time = timed_stops.last[1]
+      self[:end_source] = "set"
+    elsif end_source == "set" && !@end_source_given
+      self[:end_source] = nil # the drop-off time was cleared: the form works the end out again
+    end
   end
 
+  def drop_off_time_set?
+    out = outbound_in_order
+    stop_times_set? && out.size > 1 && !out.last.scheduled_time.nil?
+  end
+
+  # Only Ad Hoc / Charter has Set times at each stop and an end source.
+  def clear_end_source
+    self[:stop_times_set] = false
+    self[:end_source] = nil
+  end
+
+  def end_set_needs_drop_off_time
+    return unless end_source == "set" && !drop_off_time_set?
+
+    errors.add(:end_source, :drop_off_time_needed, message: "Set the time at the drop-off, or let the end time be worked out")
+  end
+
+  # Prototype schSaveTrip: each time must be after the one before it (the start for stop 2); a time 12 h or more back is
+  # the next day. One error per stop, on that stop's time (stops_attributes[n].scheduled_time).
   def stop_times_in_order
+    return unless stop_times_set?
+
     timed = timed_stops
     return if timed.empty?
 
-    errors.add(:base, "Enter the time at the pick-up point, or clear the stop times") if timed.first[0] != outbound_in_order.first
+    out = outbound_in_order
     timed.each_cons(2) do |(a, at), (b, bt)|
-      next if bt >= at
+      next if bt > at
 
-      errors.add(:base, "The time at #{b.name} (#{Clock.hm(b.scheduled_time)}) is before the time at #{a.name} " \
-                        "(#{Clock.hm(a.scheduled_time)}). Stop times must not go back")
+      text = "Stop #{out.index(b) + 1} is at #{Clock.hm(b.scheduled_time)}, not after stop #{out.index(a) + 1} at #{Clock.hm(a.scheduled_time)}. " \
+             "Change one of the times"
+      errors.import(ActiveModel::Error.new(b, :scheduled_time, :stop_time_order, message: text),
+                    attribute: :"stops[#{stop_error_index(b)}].scheduled_time")
     end
-    errors.add(:base, "Stop times must be within 24 hours of the pick-up") if timed.last[1] - timed.first[1] >= 1440
+    errors.add(:stops, "The stop times run over 24 hours from the pick-up. Check the times") if timed.last[1] - timed.first[1] >= 1440
   end
+
+  # The stop's index as the form sent the stops (index_errors: :nested_attributes_order).
+  def stop_error_index(stop) = (association(:stops).nested_attributes_target || stops.to_a).index(stop) || stops.to_a.index(stop)
 
   def outbound_in_order = outbound_stops.reject(&:marked_for_destruction?).sort_by(&:position)
 
@@ -697,15 +792,19 @@ class Trip < ApplicationRecord
   end
 
   def end_differs_from_start
-    errors.add(:end_time, "must be different from the start time") if start_time && end_time && end_time == start_time
+    return unless start_time && end_time && end_time == start_time
+
+    errors.add(:end_time, "The trip starts and ends at #{Clock.hm(start_time % 1440)}. Set a different end time")
   end
 
   def recurrence_complete
     return unless recurring?
 
-    errors.add(:days, "has a weekday that does not exist") if days.any? { |d| WEEKDAYS.exclude?(d) }
-    errors.add(:ends_on, "must be on or after the first date") if ends_date? && (ends_on.nil? || ends_on < starts_on)
-    errors.add(:occurrence_count, "must be at least 1") if ends_count? && occurrence_count.to_i < 1
+    errors.add(:days, "The repeat has a day that does not exist. Pick the days from Monday to Sunday") if days.any? { |d| WEEKDAYS.exclude?(d) }
+    if ends_date? && (ends_on.nil? || (starts_on && ends_on < starts_on))
+      errors.add(:ends_on, "Pick the last date of the series. It must be on or after #{starts_on ? Company.date_text(starts_on) : 'the first date'}")
+    end
+    errors.add(:occurrence_count, "Enter how many times the trip runs, 1 or more") if ends_count? && occurrence_count.to_i < 1
   end
 
   # V6-D2: Main Contractor = us means the customer is the client; the contractor's contact and app belong to a
@@ -723,7 +822,7 @@ class Trip < ApplicationRecord
   def subcontracted_needs_main_contractor
     return if client&.main_contractor?
 
-    errors.add(:subcontracted, "is only for a trip whose client is a transport company")
+    errors.add(:subcontracted, "Only a trip whose client is a transport company is sub-contracted. Turn it off, or pick another client")
   end
 
   # V5-F2: the listed Partner App needs Require Main Contractor App; the typed own app also needs a sub-contracted trip.
@@ -735,43 +834,47 @@ class Trip < ApplicationRecord
   end
 
   def partner_app_active
-    errors.add(:partner_app, "is switched off") unless partner_app.active?
+    errors.add(:partner_app, "#{partner_app.name} is switched off. Pick another app, or turn it on in Partner Apps") unless partner_app.active?
   end
 
   def route_complete
     kept = stops.reject(&:marked_for_destruction?)
-    errors.add(:stops, "have two points in the same place in the order") if kept.map { |s| [ s.direction, s.position ] }.uniq.size < kept.size
+    errors.add(:stops, "Two stops have the same place in the order. Move one and save again") if kept.map { |s| [ s.direction, s.position ] }.uniq.size < kept.size
     out = kept.select { |s| s.direction == 1 }
-    errors.add(:base, "Enter the pick-up point") if out.empty?
-    errors.add(:base, "Enter the drop-off point") if !disposal? && !dry_run? && out.size < 2
+    errors.add(:stops, :required, message: "Enter the pick-up: stop 1 on the route is empty") if out.empty?
+    errors.add(:stops, :required, message: "Enter the drop-off: the last stop on the route is empty") if !disposal? && !dry_run? && out.size < 2
   end
 
   def vehicles_complete
     reqs = vehicle_requirements.reject(&:marked_for_destruction?)
-    errors.add(:base, "Enter how many vehicles are needed") if reqs.empty?
+    errors.add(:vehicle_requirements, :required, message: "Enter how many vehicles are needed, 1 or more") if reqs.empty?
     slots = vehicle_slots.reject(&:marked_for_destruction?)
-    errors.add(:vehicle_slots, "can't be more than the vehicles required") if slots.any? { |s| s.slot_no > vehicles_count }
-    errors.add(:vehicle_slots, "have the same slot twice") if slots.map(&:slot_no).uniq.size < slots.size
+    if (over = slots.find { |s| s.slot_no > vehicles_count })
+      errors.add(:vehicle_slots, "Vehicle #{over.slot_no} is more than the #{vehicles_count} needed. Remove it, or raise the number of vehicles")
+    end
+    errors.add(:vehicle_slots, "The same vehicle row is on the list twice. Remove one") if slots.map(&:slot_no).uniq.size < slots.size
   end
 
   # A dry run is a one-off trip on our own or a managed bus, with nobody on board.
   def dry_run_complete
-    errors.add(:base, "A dry run is a one-off trip: it has no repeat days") if recurring?
+    errors.add(:days, "A dry run is a one-off trip: clear the repeat days") if recurring?
     if vehicle_slots.reject(&:marked_for_destruction?).any? { it.vehicle&.ownership == "external" }
-      errors.add(:base, "A dry run goes on our own bus or a managed bus")
+      errors.add(:vehicle_slots, "A dry run goes on our own bus or a managed bus. Pick one of those")
     end
-    errors.add(:base, "A dry run has no passengers") if stops.reject(&:marked_for_destruction?).any? { |s| s.students.reject(&:marked_for_destruction?).any? }
+    errors.add(:stops, "A dry run has no passengers. Remove the students from the stops") if stops.reject(&:marked_for_destruction?).any? { |s| s.students.reject(&:marked_for_destruction?).any? }
   end
+
+  def times_expected? = !corporate_shuttle? || (kept_runs.any? && kept_runs.all?(&:valid?))
 
   # Runs, pay and invoices read the kind, so a trip can't turn into a dry run or back.
   def kind_kept_for_dry_run
     return unless kind_changed? && kind_was.present? && [ kind, kind_was ].include?("dry_run")
 
-    errors.add(:kind, dry_run? ? "can't change to Dry Run: create a dry run from the trip instead" : "can't change: a dry run stays a dry run")
+    errors.add(:kind, dry_run? ? "A trip cannot change to Dry Run. Create a dry run from the trip instead" : "A dry run stays a dry run. Create a new trip instead")
   end
 
   def belongs_to_client
-    errors.add(:client_site, "is not a site of this client") if client_site && client_site.client_id != client_id
+    errors.add(:client_site, "#{client_site.name} is not a site of this client. Pick a site of this client") if client_site && client_site.client_id != client_id
   end
 
   # V7-R1: the party rows' checks (V7-R2: a main client must be managed; the End Customer must be on the client's list),
@@ -790,19 +893,19 @@ class Trip < ApplicationRecord
 
   # V7-G1: Bill To End Customer needs an End Customer and a kind that has one; the managed check is on the row.
   def bill_to_valid
-    return errors.add(:bill_to, "must be client or end_customer") unless BILL_TO.include?(@bill_to)
+    return errors.add(:bill_to, "Pick who is billed: the client or the End Customer") unless BILL_TO.include?(@bill_to)
     return if @bill_to == "client"
-    return errors.add(:bill_to, "can't be the End Customer on a #{kind_name}") unless end_customer_allowed?
+    return errors.add(:bill_to, "A #{kind_name} cannot be billed to an End Customer. Bill the client") unless end_customer_allowed?
 
-    errors.add(:bill_to, "needs an End Customer: pick one first") if client_end_customer_id.blank?
+    errors.add(:bill_to, "Pick the End Customer first, or bill the client") if client_end_customer_id.blank?
   end
 
   # V7-G2 Who Do You Bill?: schools listed once, payers among the trip's parties, and with 2+ payers each has an amount
   # and they add up to the Client Price (or 100%) (prototype party.js ptErr, parties.checkSplit).
   def schools_valid
-    errors.add(:schools, "Pick every school, or remove the empty one") if @school_blank
-    errors.add(:schools, "The same school is on the list twice") if @school_twice
-    errors.add(:payers, "can only be the main contractor or a school of this trip") if @payer_unknown
+    errors.add(:schools, "Pick a school in every row, or remove the empty row") if @school_blank
+    errors.add(:schools, "The same school is picked twice. Remove one") if @school_twice
+    errors.add(:payers, "Only the main contractor or a school of this trip can be billed. Pick the payers again") if @payer_unknown
     payers = billed_parties
     return if payers.size < 2
 
@@ -984,5 +1087,39 @@ class Trip < ApplicationRecord
     self.trip_no = CompanySequence.next_block!(:trip_no, count, start: TRIP_NO_START)
     self.trip_no_from = starts_on
     self.trip_no_count = count
+  end
+
+  # V8-D3: legs before the stops in the order picked (positions 0 and 1).
+  def order_legs_before
+    return unless @before_order && BEFORE_ORDERS.include?(@before_order)
+
+    first, second = @before_order == "standby_first" ? [ standby, attendant_pickup ] : [ attendant_pickup, standby ]
+    first.position = 0 if first
+    second.position = 1 if second
+  end
+
+  # The drop-off's "about" time when none is entered: end + the drive from the last stop (never judges the driver late).
+  def estimate_attendant_dropoff
+    drop = attendant_dropoff
+    return if drop.nil? || drop.marked_for_destruction?
+
+    last = stops.reject(&:marked_for_destruction?).select { it.lat && it.lng }.max_by(&:position)
+    drop.time_estimated = drop.estimate(last && [ last.lat.to_f, last.lng.to_f ], end_time)
+  end
+
+  def attendant_legs_valid
+    pickup = attendant_pickup unless attendant_pickup&.marked_for_destruction?
+    drop = attendant_dropoff unless attendant_dropoff&.marked_for_destruction?
+    if @before_order && BEFORE_ORDERS.exclude?(@before_order)
+      errors.add(:before_order, :inclusion, message: "Pick Attendant, Then Standby or Standby, Then Attendant")
+    end
+    return unless pickup || drop
+
+    unless school_run?
+      return errors.add(:attendant_pickup, :school_run_only, message: "Only a School Run picks up or drops off a bus attendant. Turn it off")
+    end
+    return unless pickup && !drop
+
+    errors.add(:attendant_dropoff, :required, message: "Pick Up Bus Attendant is on, so the drop-off is needed too. Turn on Drop Off Bus Attendant")
   end
 end

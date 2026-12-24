@@ -15,8 +15,8 @@ module ParkingPlace
     validates :address, :starts_on, presence: true
     validates :lat, numericality: { greater_than_or_equal_to: -90, less_than_or_equal_to: 90 }, allow_nil: true
     validates :lng, numericality: { greater_than_or_equal_to: -180, less_than_or_equal_to: 180 }, allow_nil: true
-    validate { errors.add(:base, "A map pin needs both a latitude and a longitude") if lat.nil? != lng.nil? }
-    validate { errors.add(:starts_on, "is more than a year in the past") if starts_on && will_save_change_to_starts_on? && starts_on < Date.current - 365 }
+    validate { errors.add(:lat, "Drop the map pin again: it needs both a latitude and a longitude") if lat.nil? != lng.nil? }
+    validate { errors.add(:starts_on, "The start date is more than a year in the past. Pick a later date") if starts_on && will_save_change_to_starts_on? && starts_on < Date.current - 365 }
 
     scope :in_order, -> { order(:starts_on) }
     # The entry in use on a date (the latest that has started).

@@ -15,8 +15,8 @@ module BusRequests
     def call
       raise Error, "Only a change of address or service is confirmed here" unless %w[adr svc].include?(@req.kind)
       raise Error, "This request is not waiting for a decision" unless OPEN.include?(@req.live_status)
-      raise Error, @req.kind == "adr" ? "Enter the new monthly fare" : "Enter the monthly fare" unless @amount.positive?
-      raise Error, "Enter the new pick-up point" if @req.kind == "adr" && @stop.empty?
+      raise Error.new(@req.kind == "adr" ? "Enter the new monthly fare, more than 0" : "Enter the monthly fare, more than 0", field: :amount) unless @amount.positive?
+      raise Error.new("Enter the new pick-up point", field: :stop) if @req.kind == "adr" && @stop.empty?
 
       up = @amount > @req.current_fare.to_d
       when_txt = "from #{Company.date_text(@req.effective_on)}"

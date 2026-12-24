@@ -50,7 +50,7 @@ class ClientApprovalRule < ApplicationRecord
 
   normalizes :name, with: ->(v) { v.to_s.squish.presence }
 
-  validates :name, presence: { message: "is needed: name the rule, e.g. Large bookings" }, unless: :otherwise?
+  validates :name, presence: { message: "Name the rule, for example Large bookings" }, unless: :otherwise?
   validates :same_person, inclusion: { in: SAME_PERSON }
   validates :over_amount, numericality: { greater_than: 0 }, allow_nil: true
   validates :lead_days, numericality: { only_integer: true, greater_than: 0 }, allow_nil: true
@@ -79,6 +79,6 @@ class ClientApprovalRule < ApplicationRecord
   end
 
   def known_trip_kinds
-    errors.add(:trip_kinds, "has a trip type that does not exist") unless (trip_kinds - BookingTrip.kinds.keys).empty?
+    errors.add(:trip_kinds, "The rule has a trip type that does not exist. Pick the trip types from the list") unless (trip_kinds - BookingTrip.kinds.keys).empty?
   end
 end

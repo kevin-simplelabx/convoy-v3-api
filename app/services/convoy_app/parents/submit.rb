@@ -28,20 +28,20 @@ module ConvoyApp
         raise Error, closed_text(school, win) unless win&.state == "open"
 
         kids = Array(@params[:children]).map { it.to_h.symbolize_keys }
-        raise Error, "Choose at least one child" if kids.empty?
+        raise Error.new("Choose at least one child", field: :children, code: "required") if kids.empty?
 
         policy = SchoolPolicyVersion.current_for(school.policy_versions, today)
-        rows = kids.map { child(school, win, today, it) }
+        rows = kids.each_with_index.map { |k, index| child(school, win, today, k, index) }
         dupes = rows.map { it[:dependant].id }
-        raise Error, "Each child can be picked once" if dupes.uniq.size != dupes.size
+        raise Error.new("Each child can be picked once", field: :children) if dupes.uniq.size != dupes.size
         return review(school, win, policy, rows) if @preview
-        raise Error, "Agree to the Transport Procedures and Safety Rules to continue" unless ActiveModel::Type::Boolean.new.cast(@params[:agree])
+        raise Error.new("Agree to the Transport Procedures and Safety Rules to continue", field: :agree, code: "must_accept") unless ActiveModel::Type::Boolean.new.cast(@params[:agree])
 
         now = Time.current
         ApplicationRecord.transaction do
           # One submission at a time per Family: a double tap (or two adults at once) finds the first one's requests.
           @household.lock!
-          rows.each { |r| raise Error, "#{r[:dependant].first_name} already has a bus request for #{win.year.key}" if open_request?(r[:dependant], win.year) }
+          rows.each_with_index { |r, i| raise Error.new("#{r[:dependant].first_name} already has a bus request for #{win.year.key}. Open Application Status to see it", field_code: "exists", field: "children[#{i}].dependant_id") if open_request?(r[:dependant], win.year) }
           reqs = rows.map { create(school, win, policy, now, it) }
           bill = registration_bill(school, win, policy, reqs, now) if policy&.registration_fee.to_d.positive?
           reqs.each do |req|
@@ -78,33 +78,33 @@ module ConvoyApp
       end
 
       # One child's step 2, checked as the HTML does (appNext), with the fare estimate.
-      def child(school, win, today, k)
-        dep = @household.dependants.find { it.id == k[:dependant_id].to_i } or raise Error, "Choose a child from your Family"
-        raise Error, "#{dep.first_name} goes to #{dep.school_name}, not #{school.name}" unless dep.school_name.to_s.casecmp?(school.name)
-        raise Error, "#{dep.first_name} already has a bus request for #{win.year.key}" if open_request?(dep, win.year)
-        raise Error, "#{dep.first_name} already rides the bus at #{school.name}" if riding?(dep, school, today)
+      def child(school, win, today, k, index)
+        dep = @household.dependants.find { it.id == k[:dependant_id].to_i } or raise Error.new("Choose a child from your Family", field: "children[#{index}].dependant_id")
+        raise Error.new("#{dep.first_name} goes to #{dep.school_name}, not #{school.name}. Pick a child of this school", field: "children[#{index}].dependant_id") unless dep.school_name.to_s.casecmp?(school.name)
+        raise Error.new("#{dep.first_name} already has a bus request for #{win.year.key}", field: "children[#{index}].dependant_id", code: "exists") if open_request?(dep, win.year)
+        raise Error.new("#{dep.first_name} already rides the bus at #{school.name}", field: "children[#{index}].dependant_id", code: "exists") if riding?(dep, school, today)
 
         level = k[:level].to_s.squish
-        raise Error, "Choose the level" if level.empty?
+        raise Error.new("Choose the level", field: "children[#{index}].level", code: "required") if level.empty?
 
         service = SERVICES.key?(k[:service].to_s) ? k[:service].to_s : "both"
         sessions = win.registration.sessions
         am = service != "pm"
         pm = service != "am"
-        raise Error, "#{school.name} has no morning bus to ask for" if am && !sessions.include?("AM")
-        raise Error, "#{school.name} has no afternoon bus to ask for" if pm && !sessions.include?("PM")
+        raise Error.new("#{school.name} has no morning bus to ask for", field: "children[#{index}].service") if am && !sessions.include?("AM")
+        raise Error.new("#{school.name} has no afternoon bus to ask for", field: "children[#{index}].service") if pm && !sessions.include?("PM")
 
-        pickup = Parents.point(@household, k[:pickup], label: "pick-up") if am
-        dropoff = Parents.point(@household, k[:dropoff], label: "drop-off") if pm
-        start = Parents.start_for(win, today, **k.slice(:start_when, :start_on, :fix_why, :fix_note))
+        pickup = Parents.point(@household, k[:pickup], label: "pick-up", at: "children[#{index}].pickup") if am
+        dropoff = Parents.point(@household, k[:dropoff], label: "drop-off", at: "children[#{index}].dropoff") if pm
+        start = Parents.start_for(win, today, at: "children[#{index}]", **k.slice(:start_when, :start_on, :fix_why, :fix_note))
         cca = ActiveModel::Type::Boolean.new.cast(k[:cca]) || false
-        raise Error, "#{school.name} has no CCA bus to ask for" if cca && !sessions.include?("CCA")
+        raise Error.new("#{school.name} has no CCA bus to ask for", field: "children[#{index}].cca") if cca && !sessions.include?("CCA")
 
         main = pickup || dropoff
         est = Estimate.call(school:, year: win.year, point: main, am:, pm:, cca:, start_on: start[:start_on], registration: win.registration)
         { dependant: dep, level:, student_no: k[:student_id].to_s.squish.presence || dep.student_id, am:, pm:, main:,
           dropoff: (dropoff if am && pm && dropoff[:address] != pickup[:address]), start:, cca:,
-          cca_from: cca ? cca_from(win.year, start[:start_on], k[:cca_from]) : nil, est: }
+          cca_from: cca ? cca_from(win.year, start[:start_on], k[:cca_from], index) : nil, est: }
       end
 
       def open_request?(dep, year)
@@ -117,17 +117,17 @@ module ConvoyApp
       end
 
       # CCA Bus From: the start of the CCA term (the first CCA / ASA period from the bus start) or a date in the year.
-      def cca_from(year, start, value)
+      def cca_from(year, start, value, index)
         if value.present? && value.to_s != "cca"
           date = Date.parse(value.to_s)
-          raise Error, "Pick a CCA bus start from #{Parents.long(start)}" if date < start || date > year.ends_on
+          raise Error.new("Pick a CCA bus start from #{Parents.long(start)}", field: "children[#{index}].cca_from", code: "out_of_range") if date < start || date > year.ends_on
 
           return date
         end
         starts = year.terms.map { year.cca_same_as_terms ? it.starts_on : it.cca_starts_on }.compact.sort
         starts.find { it >= start } || start
       rescue Date::Error
-        raise Error, "Pick the CCA bus start date"
+        raise Error.new("Pick the CCA bus start date", field: "children[#{index}].cca_from")
       end
 
       def create(school, win, policy, now, row)

@@ -4,7 +4,8 @@
 # that plan is taken out of use, as if it never ran. An AM plan gives its riders their PUDO points (Plans::AssignRiders)
 # when it starts: at once from today or earlier, else the daily job on its start day (Convoy OS: promotePlan writes
 # them, schedAdopt does not). Route Charges of the plan it replaces move to the best-matching new routes (status
-# check). Cancel: a scheduled plan goes back to draft and the plan it would replace runs on (nothing to undo).
+# check). Cancel: a scheduled plan goes back to draft and the plan it would replace runs on (nothing to undo). Both clear
+# the plans' Undo / Redo steps (Plans::Steps).
 module Plans
   class Adopt < ApplicationService
     def initialize(plan, from:, user:)
@@ -14,15 +15,15 @@ module Plans
     end
 
     def call
-      raise Error, "Pick the date the plan starts" unless @from
-      raise Error, "The plan has no routes" if @plan.routes.empty?
+      raise Error.new("Pick the date the plan starts", field: :from) unless @from
+      raise Error, "The plan has no routes. Add a route, then adopt it" if @plan.routes.empty?
       raise Error, "This plan is already adopted" if @plan.in_use
-      raise Error, "Pick a date from the 1st of this month" if @from < Date.current.beginning_of_month
+      raise Error.new("#{Company.date_text(@from)} is before this month. Pick a date from the 1st of this month", field: :from) if @from < Date.current.beginning_of_month
 
       siblings = @plan.school.plans.where(session: @plan.session, in_use: true).where.not(id: @plan.id).to_a
       running = siblings.find { it.state == "current" }
       if running && @from < running.effective_from
-        raise Error, "#{running.name} was only adopted on #{Company.date_text(running.effective_from)}. Pick that day or later"
+        raise Error.new("#{running.name} was only adopted on #{Company.date_text(running.effective_from)}. Pick that day or later", field: :from)
       end
       current = siblings.find { it.effective_from < @from && (it.effective_to.nil? || it.effective_to >= @from) }
       replaced = running if running&.effective_from == @from
@@ -46,6 +47,7 @@ module Plans
         AssignRiders.call(@plan) if @from <= Date.current
       end
       Plans.resync(@plan, *touched)
+      Steps.clear(@plan, *touched) # adopting is not undone in Route Plans: the steps start again (V8-F1)
       @plan
     end
 
@@ -58,6 +60,7 @@ module Plans
         before&.update!(effective_to: nil)
       end
       Plans.resync(plan, before)
+      Steps.clear(plan, before)
       plan
     end
   end

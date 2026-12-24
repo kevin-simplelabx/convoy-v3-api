@@ -12,10 +12,10 @@ module ConvoyApp
         account = @identity.app_account
         AppAccount.transaction do
           account.lock!
-          raise Error, "Used to sign in. Add another first, then switch" if AppIdentity.sign_in?(@identity, account.identities.reload)
+          raise Error.new("This is how you sign in. Add another one first, then switch to it", code: "in_use") if AppIdentity.sign_in?(@identity, account.identities.reload)
 
           uses = Uses.call(account:)[@identity.id]
-          raise Error, "Used by #{uses.to_sentence}. Add another first, then switch" if uses.present?
+          raise Error.new("This is used by #{uses.to_sentence}. Add another one first, then switch to it", code: "in_use") if uses.present?
 
           @identity.destroy!
           Links::Release.call(identity: @identity)

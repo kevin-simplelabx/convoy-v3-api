@@ -2,7 +2,8 @@
 # (Runs). Buses: plates and drivers from the day before the trip (HTML "shared the day before"), the bus state on the day.
 # Money: a prepaid booking shows what is paid less refunds (card fee included); a school / company booking the estimate,
 # or the confirmed price (the runs' client price) once every trip left is confirmed, plus accepted cancellation charges.
-# Inside `within`.
+# Added by its Booking ID (V8-B3, linked: true): another person's booking in the Personal list; Share View-Only Link, no
+# Book Again, never the client's approval steps or approvers (it may have no client: a public request). Inside `within`.
 module ConvoyApp
   module Bookings
     class Present
@@ -18,7 +19,8 @@ module ConvoyApp
         @now = now
         @today = now.to_date
         @status = Status.booking(booking, runs, @today)
-        @me = @b.paid_by_self?
+        @linked = Bookings.added?(account, booking)
+        @me = !@linked && @b.paid_by_self?
       end
 
       attr_reader :status
@@ -26,7 +28,7 @@ module ConvoyApp
       def card
         first = @b.days.first
         trip = first&.trips&.first
-        { id: @b.id, number: @b.number, title: title, first_date: first&.date, days_count: @b.days.size, trips_count: @b.trips.size,
+        { id: @b.id, number: @b.number, code: @b.code, view_url: @b.view_url, linked: @linked, title: title, first_date: first&.date, days_count: @b.days.size, trips_count: @b.trips.size,
           buses_count: buses_count, pax: trip&.pax, start_time: trip&.start_time_hm, return_time: trip&.return_time_hm,
           status: @status, status_label: LABELS[@status], tone: TONES[@status], tab: Status.tab(@status) || "pending",
           payer: @b.payer, amount: amount, note: note, warm: warm? }
@@ -59,6 +61,10 @@ module ConvoyApp
       def charges = done_cancellations.sum(0.to_d) { it.fee.to_d }
       def done_cancellations = @b.cancellations.select(&:is_cancellation?)
       def gst_text(row) = row&.gst_on ? " incl. GST" : ""
+      # Who is invoiced (a public request may have no client yet: its booker).
+      def client_name = @b.client&.name || ::Bookings::Cancel.bill_to(@b)
+      # The client's approval, shown only to its own people (never on a booking added by its Booking ID).
+      def approval_waiting? = !@linked && @b.approval&.waiting?
 
       def amount
         return ::Bookings::Prepaid.net_charged(@b) if @me
@@ -80,7 +86,7 @@ module ConvoyApp
 
       def approver_names
         a = @b.approval
-        return nil unless a && a.status != "none"
+        return nil if @linked || a.nil? || a.status == "none"
 
         view = ::Portal::ApprovalView.call(a)
         names = a.waiting? ? view[:waiting_for].pluck(:name) : view[:steps].flat_map { |s| s[:acts].select { it[:act] == "approve" }.map { it[:by][:name] } }
@@ -104,7 +110,7 @@ module ConvoyApp
         when "changed" then replied? ? "You replied. #{tc} is sending another option" : "Changes from #{tc} waiting for your acceptance"
         when "pending"
           if @me && payment then "#{Bookings.money(payment.charged)} paid by #{payment.method_label} | #{tc} to confirm"
-          elsif (names = approver_names) && @b.approval&.waiting? then "With #{names} for approval"
+          elsif (names = approver_names) && approval_waiting? then "With #{names} for approval"
           else "Sent to #{tc} | waiting for confirmation"
           end
         when "approved" then "Approved | #{tc} to confirm"
@@ -114,6 +120,7 @@ module ConvoyApp
           past = %w[completed cancelled rejected].include?(@status)
           if gone.positive? && !past then "#{gone} #{'trip'.pluralize(gone)} cancelled"
           elsif @me && !past then "Paid personally"
+          elsif @linked && !past then "Added with Booking ID #{@b.code}"
           end
         end
       end
@@ -128,11 +135,11 @@ module ConvoyApp
         when "pending", "approved"
           base = if @me && payment
             "#{Bookings.money(payment.charged)} paid by #{payment.method_label}. Refunded in full if #{tc} can't take the booking."
-          elsif @b.approval&.waiting? then "Waiting for #{approver_names} to approve. #{tc} confirms the buses after that."
+          elsif approval_waiting? then "Waiting for #{approver_names} to approve. #{tc} confirms the buses after that."
           else "Waiting for #{tc} to confirm the buses."
           end
           [ "#{base}#{" Short notice: #{tc} first checks it has buses and drivers free." if short_notice?}",
-            @me || !@b.approval&.waiting? ? "Waiting for confirmation" : "Pending approval", "hourglass_top" ]
+            @me || !approval_waiting? ? "Waiting for confirmation" : "Pending approval", "hourglass_top" ]
         when "cxreq"
           open = @b.cancellations.select(&:open?)
           fee = open.sum(0.to_d, &:policy_fee)
@@ -143,13 +150,13 @@ module ConvoyApp
           inc = gst_text(done_cancellations.last)
           refunded = @b.payments.select(&:refund?).sum(0.to_d, &:charged)
           text = if fee.positive? && @me then "Cancellation fee #{Bookings.money(fee)}#{inc}. #{Bookings.money(refunded)} refunded."
-          elsif fee.positive? then "Cancellation fee #{Bookings.money(fee)}#{inc}, on #{@b.client.name}'s next invoice."
+          elsif fee.positive? then "Cancellation fee #{Bookings.money(fee)}#{inc}, on #{client_name}'s next invoice."
           elsif @me then "No cancellation fee. What you paid is refunded in full."
           else "No cancellation fee."
           end
           [ text, "Cancelled", "event_busy" ]
         when "completed"
-          [ @me ? "Paid #{Bookings.money(amount)}. The receipt is in #{tc}'s name." : "#{tc} invoices #{@b.client.name} after the trip.", "Completed", "receipt_long" ]
+          [ @me ? "Paid #{Bookings.money(amount)}. The receipt is in #{tc}'s name." : "#{tc} invoices #{client_name} after the trip.", "Completed", "receipt_long" ]
         when "rejected"
           reason = @b.trips.filter_map(&:rejection_reason).first
           [ "#{tc} could not take this booking#{": #{reason}" if reason}.#{' What you paid is refunded in full.' if @me}", "Not taken", "event_busy" ]
@@ -207,6 +214,9 @@ module ConvoyApp
                  { key: "contact", label: "Contact on the day", value: [ first&.contact_name, PhoneNormalizer.display(first&.contact_phone) ].compact_blank.join(" | ").presence || booker } ]
         if @me
           list << { key: "payment", label: "Payment", value: payment ? "#{Bookings.money(payment.charged)} paid by #{payment.method_label}" : nil }
+        elsif @linked
+          list << { key: "bill_to", label: "Bill to", value: client_name }
+          list << { key: "payment", label: "Payment", value: @b.paid_by_self? ? "Paid when booked" : "Invoiced after the trip" }
         else
           list << { key: "approver", label: "Approver", value: approver_names || "No approval needed" }
           list << { key: "bill_to", label: "Bill to", value: @b.bill_fund ? "#{@b.client.name} | #{@b.bill_fund.name}" : @b.client.bill_name }
@@ -232,7 +242,7 @@ module ConvoyApp
           fee = r.open? ? r.policy_fee : r.fee.to_d
           inc = gst_text(r)
           fee_text = if r.open? then fee.positive? ? "#{Bookings.money(fee)}#{inc} cancellation fee if confirmed" : "no cancellation fee"
-          elsif fee.positive? && r.billing_next_invoice? then "#{Bookings.money(fee)}#{inc} cancellation fee, on #{@b.client.name}'s next invoice"
+          elsif fee.positive? && r.billing_next_invoice? then "#{Bookings.money(fee)}#{inc} cancellation fee, on #{client_name}'s next invoice"
           elsif fee.positive? then "#{Bookings.money(fee)}#{inc} cancellation fee#{", #{Bookings.money(r.refund_amount)} refunded" if r.refund_amount.positive?}"
           else "no cancellation fee#{", #{Bookings.money(r.refund_amount)} refunded" if r.refund_amount.positive?}"
           end
@@ -253,11 +263,11 @@ module ConvoyApp
         end
         sent = "Sent #{@b.created_at.strftime('%a %-d %b')} by #{@me ? 'you' : (@b.created_by_client_user&.name || @b.coordinator_name)}"
         day = "Plates and drivers shared the day before | live tracking"
-        names = [ "Requested", @me ? "Paid" : "School approval", "Provider confirmation", "On the day", @me ? "Receipt" : "Invoiced" ]
+        names = [ "Requested", @me ? "Paid" : (@linked ? "Approval" : "School approval"), "Provider confirmation", "On the day", @me ? "Receipt" : "Invoiced" ]
         metas = [ sent,
                   @me ? (payment ? "#{Bookings.money(payment.charged)} by #{payment.method_label}" : "When you book") : approval_meta(stage),
                   "#{tc}#{stage > 2 ? ' confirmed the buses' : ' confirms within 1 working day'}", day,
-                  @me ? "In #{tc}'s name after the trip" : "After the trip, to the school's finance office" ]
+                  @me ? "In #{tc}'s name after the trip" : (@linked ? "After the trip, from #{tc}" : "After the trip, to the school's finance office") ]
         names.each_with_index.map { |n, i| { name: n, meta: metas[i], state: i < stage ? "done" : (i == stage ? "current" : "todo") } }
       end
 
@@ -272,7 +282,7 @@ module ConvoyApp
         can_cancel = scopes.any? && %w[completed cancelled rejected cxreq].exclude?(@status)
         live = @b.trips.any? { it.date == @today && @runs.live?(it) }
         { cancel: can_cancel, cancel_label: can_cancel ? (@b.trips.any?(&:approved?) ? "Request Cancellation" : "Cancel Booking") : nil,
-          book_again: true, call_ops: live, track: live }
+          book_again: !@linked, call_ops: live, track: live }
       end
 
       def here?(o) = Track.state(o, @now)[:state] == "here"

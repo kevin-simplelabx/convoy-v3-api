@@ -1,0 +1,10 @@
+<mj-section>
+  <mj-column>
+    <mj-text padding="0 0 4px 0"><strong>Edit Link</strong></mj-text>
+    <mj-text mj-class="muted" padding="0 0 4px 0">Anyone with this link can change or cancel the booking. Share it only with people you trust.</mj-text>
+    <mj-text padding="0 0 16px 0"><a href="{{booking_url}}">{{booking_url}}</a></mj-text>
+    <mj-text padding="0 0 4px 0"><strong>View-Only Link</strong></mj-text>
+    <mj-text mj-class="muted" padding="0 0 4px 0">For passengers</mj-text>
+    <mj-text padding="0 0 24px 0"><a href="{{view_url}}">{{view_url}}</a></mj-text>
+  </mj-column>
+</mj-section>

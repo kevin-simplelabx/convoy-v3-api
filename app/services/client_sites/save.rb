@@ -1,5 +1,6 @@
 # Managed Clients > Add Site / Edit Site: name, address and pin; the site's own School Bus school; billing as its own
-# legal entity with the people who get its invoices (billing_contacts: the whole list, in order). A site billed to the
+# legal entity with the people who get its invoices (billing_contacts: the whole list, in order; none sent = the client's
+# contact while nobody is saved). A site billed to the
 # client keeps no billing details.
 module ClientSites
   class Save < ApplicationService
@@ -15,7 +16,11 @@ module ClientSites
         @site.created_by ||= @user if @site.new_record?
         clear_billing unless @site.own_billing?
         @site.save!
-        save_contacts if @params.key?(:billing_contacts) || !@site.own_billing?
+        if @params.key?(:billing_contacts) || !@site.own_billing?
+          save_contacts
+        else
+          ClientBillingContact.start_with_contact!(@site, @site.client) # own billing, nobody listed yet (V8-B6)
+        end
       end
       @site
     end

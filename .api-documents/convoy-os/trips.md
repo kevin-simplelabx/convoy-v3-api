@@ -32,7 +32,7 @@ Every run between two dates (one row per run, as on the Scheduler), with search,
 | `q` | no | Search: Trip ID, trip name, Service For, client, stop names, plate, driver, operator, school / route label |
 | `kind` | no | Trip type (`corporate_shuttle` needs the Corporate Shuttle add-on to create: `422` when off, see `company.addons.corporate_shuttle`): `ad_hoc`, `corporate_shuttle`, `airport_transfer`, `disposal`, `school_run`, `school_route` (School Bus route runs) |
 | `operator` | no | `own` (own fleet), `none` (no vehicle) or an operator `id` |
-| `status_group` | no | Status chip: `unassigned`, `assigned`, `live`, `completed`, `missed`, `after`, `cancelled` (omit for All) |
+| `status_group` | no | Status chip: `unassigned`, `assigned`, `not_started`, `live`, `completed`, `missed`, `after`, `cancelled` (omit for All) |
 | `sort` | no | `date` (oldest first, default) or `date_desc` |
 | `page`, `limit` | no | Paging (the page uses 50) |
 
@@ -53,7 +53,7 @@ Past 30 Days (−30 … −1).
   ],
   "meta": {
     "page": 1, "limit": 50, "count": 5, "pages": 1,
-    "counts": { "all": 5, "unassigned": 1, "assigned": 2, "live": 1, "completed": 1, "missed": 0, "after": 0, "cancelled": 0 },
+    "counts": { "all": 5, "unassigned": 1, "assigned": 2, "not_started": 0, "live": 1, "completed": 1, "missed": 0, "after": 0, "cancelled": 0 },
     "kinds": ["ad_hoc", "corporate_shuttle"],
     "operators": [ { "id": 2, "name": "Hup Seng", "kind": "managed" } ]
   }
@@ -71,7 +71,7 @@ Each row also carries every field of a Scheduler run (see [scheduler.md § Load 
 | Driver | `driver.name`, else "N/A" |
 | Operator | `operator.name`; a vehicle with no operator is "Own fleet"; no vehicle is "N/A" |
 | Pax / Price | `pax`, `price` (0 → "N/A") |
-| Status | `status_group` — `unassigned` No Vehicle (danger), `assigned` Assigned (info; `grid_status = replacement` → "Replacement"), `live` On the Road (warning), `completed` Completed (success; includes runs the office marked Completed, [scheduler § 5.2](scheduler.md)), `missed` Missed (danger; the driver did not start it within 2 hours of its start, [scheduler § 5.1](scheduler.md)), `after` Assigned After Start (neutral; got its bus after the start and nobody started or completed it, [scheduler § 5.1](scheduler.md)), `cancelled` Cancelled (neutral) |
+| Status | `status_group` (V8-A2: follows the driver, never the clock) — `unassigned` No Vehicle (danger; also in the past), `assigned` Assigned (info; `grid_status = replacement` → "Replacement"), `not_started` Not Started (warning, orange: has a bus, start time passed, the driver has not pressed Start; Missed 2 hours after the start), `live` On the Road (warning; the driver pressed Start, also past the planned end), `completed` Completed (success; ended by the driver, or marked Completed / Force Ended by the office, [scheduler § 5.2](scheduler.md)), `missed` Missed (danger; shown as Missed, not Assigned; the driver did not start it within 2 hours of its start, [scheduler § 5.1](scheduler.md)), `after` Assigned After Start (neutral; got its bus after the start and nobody started or completed it, [scheduler § 5.1](scheduler.md)), `cancelled` Cancelled (neutral) |
 
 - `meta.counts` are the chip numbers: every filter applied except `status_group`.
 - `meta.kinds` / `meta.operators`: what the Type and Operator menus offer for these dates (add "All" and "No vehicle" yourself).
@@ -317,12 +317,13 @@ Each trip is approved, edited or rejected **on its own** (see [Approve, reject a
 | --- | --- |
 | `tab` | `all` (first tab, V3 F4), `pending` (default), `approved`, `rejected`, `cancelled`, `completed`. With a `payment` filter and no `tab`, `all` |
 | `payment` | V3 F4: `not_paid`, `overdue`, `follow_up_due`, `paid` (omit for All). Filtered in SQL; picking one switches the screen to the **All** tab |
-| `q` | Search Booking ID, coordinator name / email / phone / organisation, client name |
+| `q` | Search Booking No. (`number`), coordinator name / email / phone / organisation, client name; a Booking ID / view-only ID (or a pasted booking link) matches exactly (V8-B1) |
 | `page`, `limit` | Paging. Newest first |
 
 ```json
 { "data": [
-  { "id": 1, "number": "SD26000001", "source": "console", "created_at": "2026-10-30T09:12:00.000+08:00",
+  { "id": 1, "number": "SD26000001", "code": "K7MP3XQT", "booking_url": "https://convoy.sg/booking/K7MP3XQT",
+    "view_url": "https://convoy.sg/view/V9HD4RWN", "source": "console", "created_at": "2026-10-30T09:12:00.000+08:00",
     "client": { "id": 1, "name": "Google Asia Pacific", "code": "CL00001", "kind": "company" }, "client_site": null,
     "coordinator_name": "Jason Lee", "coordinator_org": "Google Asia Pacific", "coordinator_email": "jason.lee@google.example",
     "coordinator_phone": "+65 8789 1011", "tab": "pending", "status_label": "Ready for Approval",
@@ -333,6 +334,11 @@ Each trip is approved, edited or rejected **on its own** (see [Approve, reject a
             "counts": { "all": 4, "pending": 3, "approved": 0, "rejected": 1, "cancelled": 0, "completed": 0 },
             "payment_counts": { "not_paid": 2, "overdue": 1, "follow_up_due": 1, "paid": 1 } } }
 ```
+
+`code` = the **Booking ID**, `booking_url` = the Edit link (change / cancel with the last 4 digits; for clients who book by
+phone: Copy Link, Open), `view_url` = the View Only link for passengers (V8-B1, list row and detail). See
+[public-booking-link.md](../public-booking-link.md). `number` stays the Booking No. A cancellation asked on the link has
+`source: "link"`, `source_label: "booking link"` ("on the booking link").
 
 - `client` is **`null`** on a Public Booking Form request (`source: "public"`) until the office picks its client;
   `client_name` is always filled: the client's name, else `"<organisation or coordinator name> (public form)"`. Show
@@ -473,6 +479,7 @@ with their `id`; their fields are ignored) and can't be removed.
   vehicle rows on such a booking.
 - `back_points`: send only when the way back was changed (at least 2 points; the first is replaced by the last point of the way there). Empty = the way there reversed.
 - Waypoints (V7-F1): `points[]` and `back_points[]` take and return `vias` on each point. `vias` = the waypoints of the dragged route path between this point and the next one of the same way: `[{ "lat": 1.31, "lng": 103.81 }]` (up to 25; `[]` or missing = Reset Path, the road the router picks; the last point has none). Send every point with its `vias` on each save: the points are rebuilt, and a point that moved (or was added, removed, reordered) drops the `vias` of its own leg and of the point before it unless the same save sends new ones for that leg. A way back without its own points (the way there reversed) has no `vias`. Approving the trip copies them to the Scheduler trip's stops (`stops[].vias`; a Two Way's way back to the return trip) and so to the Driver app route. Note under the map: "The path may change with actual traffic on the day. Drag the path to add a waypoint if you require the driver to follow a specific path."
+- Place fields (V8-R3 / C1), as on Scheduler stops ([scheduler.md § 7.3](scheduler.md#73-trip-fields-trip)): each point and standby area takes and returns `place { name, lat, lng, address }` (the place picked, for Reset Pin; `null` = none) and `address_by_hand`; `lat` / `lng` are the exact spot. Standby areas now also keep `address`. A point's `note` is the driver's only (approval copies it as the stop's driver note, split from riders). A form that sends only names (Client Portal, Convoy App, the public form) keeps the spot the office set on a point that keeps its name at the same place in the list. Approval copies the spot, place, address and `address_by_hand` to the Scheduler stops and standby (never looked up again by name); the trip starts with `end_source: guess`.
 - `standby` / `return_standby`: `null` when the switch is off. Where Does the Bus Wait?: `same: true` = At the First Pick-up
   Point (send only `minutes`; place fields are cleared), `same: false` (default) = Somewhere Else (`location` required).
   The same rule on the way back (the HTML's way-back check asked for a place even when `same`: a prototype bug, R20).
@@ -497,14 +504,17 @@ with their `id`; their fields are ignored) and can't be removed.
 ### Estimate while editing — `POST /bookings/estimate`
 
 `{ "client_id": 1, "date": "2026-11-05", "trip": { ...one trip as in the save body } }` →
-`{ "data": { "amount": "318.0", "lines": [...], "without_rate": 0, "card": { "id": 1, "name": "Standard Rates" } } }`.
-Nothing is saved. `without_rate` = vehicles with no rate (show "N without a rate"). The booking total in the form is the sum
+`{ "data": { "amount": "318.0", "lines": [...], "without_rate": 0, "distance_note": null, "card": { "id": 1, "name": "Standard Rates" } } }`.
+Nothing is saved. `without_rate` = vehicles with no rate (show "N without a rate"). `distance_note` = `"plus distance"` when
+the card charges by distance and the trip has no `distance_km` yet (show it after the price). The booking total in the form is the sum
 of the trips' amounts.
 
 Pricing rules: One Way / Airport = the period's trip rate at the pick-up time; Two Way = out (pick-up time) + back
 (return time); Disposal = hourly rate × hours (+ per km after the free km on an Hourly + Distance card). Distance and
 extra stops are charged on each one-way leg; a Two Way whose way back goes more than 200 m from every point of the way
 there is priced as two one-way trips (`"Return, priced as a one-way trip"`, each way its own km and stops).
+A public holiday (Company Settings > Calendars) uses the Weekend and PH period. The Client Portal, the Convoy App, the
+public Booking Form and the booking link give the same price as this call for the same trip (V8-B5).
 
 ### Approve, reject and the client's steps
 
@@ -874,6 +884,10 @@ only.
 - Show `message` as the title, `detail` as the line and `client_name` after a `|`, with the time ago from `occurred_at`. `id` is a string.
 - Add `meta.unseen_count` to the bell number. Opening the bell: `PATCH /trip_notifications/seen` (as well as `/booking_notifications/seen`;
   seen is stored per user). Click opens Ops Control.
+- **Left without the bus attendant** (V8-D4): `kind: "attendant_not_boarded"`, `message` "Left without the bus attendant |
+  Red Swastika AM 13", `detail` "Kumar. PD3318K. Mdm Siti was not on the bus at 06:58. Call the driver or the attendant", plus
+  `driver_name`, `plate`, `attendant_name`, `occurrence_id`, `date`, `occurred_at` (the driver's answer). It shows as soon as
+  the driver answers Not Here and goes when the answer changes to On Board. No Ops Control alert, no email.
 - Convoy OS has no WebSocket: poll it with the bell (the same interval as `GET /booking_notifications`).
 - **Dry run results (V4-D3):** the same list also has items with `kind: "dry_run_results"` (a driver sent a dry run to the office, or
   added a note / photo after sending). They are not tied to a run: no `occurrence_id`, but `dry_run_id` and `trip_id`; click opens
@@ -892,7 +906,7 @@ files and sends them once the booking has an id).
 
 ## 5. Trip History
 
-Every run that has **run, was cancelled or was skipped by the calendar**, up to today (one row per run, as on the Scheduler,
+Every run that has **run, was missed, was cancelled, was skipped by the calendar, or did not run for want of a bus** (V8-A2: a past run with no bus stays unassigned, listed once its planned end passed, outcome `not_run`), up to today (one row per run, as on the Scheduler,
 School Bus route runs included). Opens on the past 30 days.
 
 ### List — `GET /trip_history`
@@ -905,7 +919,7 @@ School Bus route runs included). Opens on the past 30 days.
 | `driver[]` | Driver names as listed in the facets |
 | `operator[]` | `own`, `none` (no vehicle) or operator ids |
 | `kind[]` | `ad_hoc`, `corporate_shuttle`, `airport_transfer`, `disposal`, `school_run`, `school_route` |
-| `outcome[]` | `completed`, `missed` (V7-A1: the driver never started it), `after` (V7-A2 Assigned After Start, instead of `missed`), `incomplete`, `cancelled_by_client`, `cancelled_by_us`, `skipped`, `skipped_by_driver` (Skip Trip in the Convoy Driver app) |
+| `outcome[]` | `completed`, `missed` (V7-A1: the driver never started it), `after` (V7-A2 Assigned After Start, instead of `missed`), `not_run` (V8-A2: no bus; label "Not Run (No Vehicle)", tone `danger`), `incomplete`, `cancelled_by_client`, `cancelled_by_us`, `skipped`, `skipped_by_driver` (Skip Trip in the Convoy Driver app) |
 | `on_time[]` | `on_time`, `late`, `na` |
 | `needs_look` | `true` = Needs a Look: a note, a correction, a replacement, an issue, an Incomplete run, or time above the speed limit |
 | `sort` | `new` (date, newest first; default), `old`, `id` (Trip ID), `client` |
@@ -996,7 +1010,7 @@ School Bus route runs included). Opens on the past 30 days.
 | Section | Field |
 | --- | --- |
 | Summary strip | `trip_label`, `date`, `start_time` (first pick-up), `outcome_label`, `on_time` |
-| Why the trip did not run | `not_run`: `{ kind: "skipped", reason }` (e.g. "Public holiday: Deepavali", a calendar day off) `{ kind: "missed", at }` ("The driver did not start the run within 2 hours"), `{ kind: "after", at }` (Assigned After Start: when the run got its bus) or `{ kind: "cancelled", by_client, by, at }`. A missed run has no Correct Record (`can_correct: false`) |
+| Why the trip did not run | `not_run`: `{ kind: "skipped", reason }` (e.g. "Public holiday: Deepavali", a calendar day off) `{ kind: "missed", at }` ("The driver did not start the run within 2 hours"), `{ kind: "after", at }` (Assigned After Start: when the run got its bus), `{ kind: "no_vehicle", at }` (V8-A2 `not_run`: no bus; `at` = the planned start) or `{ kind: "cancelled", by_client, by, at }`. A missed run has no Correct Record (`can_correct: false`) |
 | Vehicle and crew | `vehicle` (`photo` = `{ url, name, size, content_type, thumb_url }`, else the `default_picture` illustration; `id: null` when a corrected plate is not in the fleet), `original_vehicle` (the bus a replacement took over from), `operator`, `crew.driver`, `crew.attendant` (School Bus) |
 | On Time | `on_time` also for runs driven in the Convoy Driver app (from the arrivals the driver recorded) |
 | Stop record | `stop_summary` (header: Distance, Duration `started_at`–`ended_at`, Stops "`stops_served` of `stops_total` served, `stops_skipped` skipped", Late Stops "stop 2, stop 4", Passengers boarded) and `stops` in travel order (`position` from 0): `planned_time` (the run's timetable; ad hoc trips: the first pick-up only), what happened — `arrived_at`, `departed_at`, `boarded`, `alighted` (corrected first, else recorded; null = N/A), `served` (false → "Not served", or "Not served, trip ended before this stop" when Incomplete), `skipped` ("Passed at `arrived_at`, no passenger to pick up"), `delay_minutes` ("+3 min"), `late` (Late badge), `on_board`; from the Convoy Driver app also `skip_reason` (why the driver skipped it, "Trip force ended", "Skipped by the driver before the trip") and `left_early_missing` (left the pick-up with that many children not there) |
@@ -1008,12 +1022,13 @@ School Bus route runs included). Opens on the past 30 days.
 | Driving summary | `driving_summary` (null without GPS): Distance, Actual Duration (`vs_plan_minutes` "+5 vs plan"), Odometer, Idling Away From Stops, Harsh Braking or Acceleration, GPS Pings ("241 every 10 s"), Fuel or Charge Used ("(est.)" when `fuel_estimated`) |
 | Corrected badges | `was` holds the recorded value of each corrected field (record: `outcome_label`, `plate`, `driver_name`; each stop: its fields) — show "Corrected" with `was` as the tooltip |
 | Trip information | `trip_info` (`run` = "Direction 1, run 2" for shuttles; `recurrence` "Mon to Fri" / "One-off") |
-| Standby Area and Reporting Time | `standby`: null = no standby for this run (none on the trip, a shuttle run not ticked, School Run / School Bus). `report_time` = this run's first planned pick-up (`pickup_time`) − `minutes`. **At the first pick-up point** (`at_first_point`: `same`, or the standby pin within 20 m of Point 1): Standby Area "At the first pick-up point, `location`" (= Point 1), Reporting Time "05:57 (15 min before the pick-up)", Arrived At `arrived_at` (Point 1, corrected first; null = "N/A"), Reporting `reporting` ("Late by 4 min" orange / "On time, n min early" green), Pick-up Time `pickup_time`, Pick-up `pickup` ("On time, 11 min before" green / "Late by n min" red; late = the stop's Late, the company's on-time minutes). On Time still follows the pick-up. **Separate standby**: `location`, `address`, `note`, `arrived_at` / `left_at` / `skipped_at` (ISO times from the Driver app), Reported At = `arrived_at`, Status `reporting`: `on_time` ("On time, n min early"), `late` ("Late by n min"), `skipped` ("Skipped", not late), null = no record |
+| Standby Area and Reporting Time | `standby`: null = no standby for this run (none on the trip, a shuttle run not ticked, School Bus; School Runs have standby since V8-D3). `report_time` = this run's first planned pick-up (`pickup_time`) − `minutes`. **At the first pick-up point** (`at_first_point`: `same`, or the standby pin within 20 m of Point 1): Standby Area "At the first pick-up point, `location`" (= Point 1), Reporting Time "05:57 (15 min before the pick-up)", Arrived At `arrived_at` (Point 1, corrected first; null = "N/A"), Reporting `reporting` ("Late by 4 min" orange / "On time, n min early" green), Pick-up Time `pickup_time`, Pick-up `pickup` ("On time, 11 min before" green / "Late by n min" red; late = the stop's Late, the company's on-time minutes). On Time still follows the pick-up. **Separate standby**: `location`, `address`, `note`, `arrived_at` / `left_at` / `skipped_at` (ISO times from the Driver app), Reported At = `arrived_at`, Status `reporting`: `on_time` ("On time, n min early"), `late` ("Late by n min"), `skipped` ("Skipped", not late), null = no record |
+| Bus Attendant (V8-D4, School Run) | `bus_attendant`: null = no attendant on the trip (or a dry run). `pickup` / `dropoff` = `{ name, phone, at: stop \| else, place, address, planned_time, time_estimated (drop-off "about"), arrived_at, left_at, skipped_at }` (planned vs actual); `pickup.boarded` true = On board (`boarded_at`), false = Not on board (then `dropoff.not_needed: true`), null = Not answered; `dropoff.skipped_at` = They Got Off Here (at the last point). `last_point_left_at` = when the client's trip ended (Q17) |
 | Point of contact | `point_of_contact.requestor`, `.guest` (null when the guest is the requestor) |
 | Passenger list | `passengers`: School Run and School Bus runs, the shape of `GET /occurrences/:id/passengers` (`{ list, stops: [{ name, time, students }] }`; null for other runs). School Bus: `list` = the route plan, each child under their own stop (pick-up in the morning, drop-off in the afternoon), `status` adds `bus_not_required` (the parent, with `reason`), and `board_method` / `alight_method` (`tick`, `qr`, `card`, `palm`), `by` = who marked (the driver in the Convoy Driver app), `off_point` = `{ board: { at, usual }, alight: { at, usual } }` (only the off ones; null when none) when the child got on / off at a point that is not their own, e.g. `{ "board": { "at": "Point 1 · Blk 11 Chai Chee", "usual": "Point 3 · Blk 412 Bedok North" } }` → flag the row ("Boarded at Point 1, usually Point 3") |
 | Driver's report | `driver_report` (note, photos) or null ("No photos taken on this trip") |
 | Replacements, changes and corrections | `replacement`, `issue`, `changes` (edits to this run), `corrections` (each Correct Record save: who, when, reason, change lines) |
-| Notes / Trip log | `notes` oldest first; `log` newest first (standby lines: "PD997M reported at Kallang MRT, 4 min after the reporting time", "… reported at the standby area, <place>", "… skipped the standby area") |
+| Notes / Trip log | `notes` oldest first; `log` newest first (standby lines: "PD997M reported at Kallang MRT, 4 min after the reporting time", "… reported at the standby area, <place>", "… skipped the standby area"; bus attendant lines: "PD997M arrived at the bus attendant's pick-up, <place>", "<name> got on the bus", "PD997M left without the bus attendant, <name>", "PD997M dropped off <name> at <place>", "<name> got off at the last point") |
 
 Not built: Conditions During the Trip (weather / traffic), and in the driving summary Ops on Duty, Linked Incident Report,
 Client Feedback.
@@ -1214,6 +1229,36 @@ Rules (422 field in brackets):
 - Each payer gets **its own invoice** (one line per trip per payer, Client Invoices); see [finance.md § 2.1](finance.md#21-which-runs-are-billed).
 - Next 12 Months (`GET /trips/:trip_id/school_run_bill`) with 2+ payers: each month adds `payers [{ client_id, name, amount }]` and `amount` is their total for the month's runs.
 - Settings > Calendars: `trips_count` and Trips Using This Calendar include School Runs whose schools follow the calendar; such a calendar can't be deleted.
+
+## Road time and road line from the server (V8-C3)
+
+`POST /api/v1/roads/estimate` gives the line on the map and the drive time of the same stops in one call, so the form never shows a
+line with a rough guess. Any signed-in user. Send it again when a stop, the date or the start time changes (after typing stops);
+the road legs are cached on the server (30 days), so the same stops are not paid for twice. Limit: 30 calls a minute per user (`429`).
+
+```json
+{ "points": [ { "lat": 1.3521, "lng": 103.8198 }, null, { "lat": 1.3644, "lng": 103.9915 } ], "depart_at": "2026-12-30T08:00:00+08:00" }
+```
+
+- `points`: the stops in order. **`null`** (or `{ "lat": null, "lng": null }`) = a stop with no pin yet. Max 50 (`422` `too_many_points`).
+  Send the body as JSON: a `null` in a form-encoded array is lost. `depart_at` (ISO 8601) is optional; clear-road time does not use it yet.
+
+```json
+{ "data": { "polyline": "_p~iF~ps|U_ulLnnqC", "minutes": 41, "minutes_road": 26, "extra_minutes": 15, "missing": [ 1 ],
+            "legs": [ { "from": 0, "to": 2, "minutes": 26.0, "km": 18.4 } ], "source": "osrm", "traffic": false } }
+```
+
+| Field | Meaning |
+| --- | --- |
+| `polyline` | Encoded road line (precision 5) through the pinned stops, `null` when there is none to draw (under 2 pins, no road service) |
+| `minutes_road` | Drive time of the legs between pinned stops, whole minutes (rounded up) |
+| `extra_minutes`, `missing` | 15 minutes for each stop without a pin; `missing` = their indexes in `points`. Text: "+ 15 min for stop 2, not on the map yet" for `missing: [1]` (index + 1) |
+| `minutes` | `minutes_road + extra_minutes`: the number to show and use for the end time |
+| `legs` | One per pair of consecutive pinned stops: `from` / `to` are indexes in `points` |
+| `source` | `osrm` = road time; `straight_line` = at least one leg is the straight line at 30 km/h (road service down or no road): show it as a rough time, no `polyline` |
+| `traffic` | Always `false` for now (clear roads). **Show "usual traffic" text only when `true`**; a traffic provider will also send `minutes_clear` and the same fields, so no FE change is needed then |
+
+A time typed by the user always wins over this one.
 
 ## Trip form fixes (V4-B4)
 

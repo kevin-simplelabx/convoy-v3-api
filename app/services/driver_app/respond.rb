@@ -13,7 +13,7 @@ module DriverApp
     end
 
     def call
-      raise Error, "Unknown action" unless ACTIONS.key?(@action)
+      raise Error.new("Pick Accept, Decline or Leave for this request", field_code: "not_in_list", field: :action) unless ACTIONS.key?(@action)
 
       check_status!
       ActsAsTenant.with_tenant(@member.company) do

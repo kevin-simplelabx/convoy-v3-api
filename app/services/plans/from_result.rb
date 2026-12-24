@@ -18,6 +18,7 @@ module Plans
         Array(res["routes"]).each.with_index(1) do |er, n|
           Plans.write_route(plan.routes.build(number: n, label: Plans.label(school, @run.session, n)), er)
         end
+        Steps.created(plan, "Run Routing", user: @run.created_by, routing_run: @run) # Undo deletes the new plan (V8-F1)
         plan
       end
     end
