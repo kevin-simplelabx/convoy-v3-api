@@ -42169,6 +42169,7 @@ ALTER TABLE public.trip_occurrences
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261226000300'),
 ('20261226000200'),
 ('20261226000100'),
 ('20261226000000'),

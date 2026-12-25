@@ -1,4 +1,4 @@
-# One-off (V8-R6, migration 20261225100000): writes trip_occurrences.usual_start_time on the stored runs of the current
+# One-off (V8-R6, migration 20261226000300): writes trip_occurrences.usual_start_time on the stored runs of the current
 # company, past and future, from what the generators say for each run (matched by identity). A future run whose digest
 # matched the generator before the new column gets the new digest, so occurrences:verify still says all match and nothing
 # else changes (no lock_version, no bell). Runs the generators no longer make (removed, a day the trip no longer runs)
