@@ -25,7 +25,7 @@ gem "carrierwave", "~> 3.1"
 gem "fog-aws", "~> 3.30", require: false
 
 # Pagination and filtering
-gem "pagy", "~> 9.3"
+gem "pagy", "~> 43.8"
 gem "ransack"
 
 # Change history (Changes to This Trip, who changed what)
