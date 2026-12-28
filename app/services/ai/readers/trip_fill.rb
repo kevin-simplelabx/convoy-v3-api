@@ -1,13 +1,17 @@
 # V8-E1 Fill with Convoy AI (New Trip, New Booking, Update From a New Route List): one read of pasted text and / or a file
-# that is either a trip request or a school bus route list. One Claude call: the reply says which one it is (`kind`) and
-# carries the matching answer in the TripMessage or RouteList shape, so both keep their own cleaning and their old kinds.
+# that is either a trip request or a school bus route list.
+#
+# Two calls (2026-12-28): Claude refuses one reply that holds both full schemas ("The compiled grammar is too large"). So
+# the first call only says the `kind` (a tiny schema), and the second reads it with the existing TripMessage or RouteList
+# reader, so both keep their own cleaning and their old kinds. The first call is refused for a route list this company or
+# context cannot use, before the second call reads any rows.
 #
 # Options (columns on the read):
 # - prefer: "route_list" (the form is a School Run: a list is tried first, and a trip request read on a School Run stays a
 #   School Run) or "trip_request" (any other type, the default).
 # - context: "trip" (New Trip, the default) or "booking" (New Booking: a route list is not filled).
-# A route list is only read when the company has Route List Import and the context is a trip; otherwise Claude only says
-# it is one (route_list null, no paid rows) and the read fails with what to do.
+# A route list is only read when the company has Route List Import and the context is a trip; otherwise the read fails
+# with what to do.
 module Ai
   module Readers
     class TripFill < Base
@@ -19,7 +23,22 @@ module Ai
       IN_BOOKING = "This is a school bus route list. Open Scheduler, New Trip, and add it there"
 
       S = Ai::Schema
-      NULLABLE = ->(schema) { { anyOf: [ schema, { type: "null" } ] } }
+
+      # Reads the file or text in two calls and returns [answer, Ai::Extract::Result] like Base.read.
+      def self.read(attachment: nil, text: nil, options: {}, watch: nil)
+        reader = new(**options)
+        watch&.reader = reader
+        first = Ai::Extract.call(instructions: reader.instructions, schema: reader.schema, attachment:, text: reader.input(text),
+                                 effort: :low, watch:)
+        kind = first.data["kind"]
+        reader.check!(kind)
+
+        sub = kind == "route_list" ? RouteList : TripMessage
+        data, second = sub.read(attachment:, text:, watch:)
+        total = Ai::Extract::Result.new(nil, second.model, first.input_tokens.to_i + second.input_tokens.to_i,
+                                        first.output_tokens.to_i + second.output_tokens.to_i)
+        [ reader.assemble(kind, data), total ]
+      end
 
       def initialize(prefer: nil, context: nil, **)
         super()
@@ -27,68 +46,51 @@ module Ai
         @context = CONTEXTS.include?(context) ? context : "trip"
       end
 
-      def schema
-        S.object(kind: S.enum(*KINDS, "neither"), trip_request: NULLABLE.(TripMessage.schema), route_list: NULLABLE.(RouteList.schema))
-      end
+      def schema = S.object(kind: S.enum(*KINDS, "neither"))
 
       def instructions
         <<~TEXT
           You get a pasted message and / or a file sent to a private bus company in Singapore. It is one of two things:
           a trip request (someone asking for one or more trips: when, from where to where, how many people or vehicles), or a school bus route list (a list of students with where and when each one is picked up or dropped off, usually from a transport contractor).
-          Work out which it is and fill every key: kind ("trip_request", "route_list", or "neither" when it is not one of them), trip_request (only when kind is trip_request, else null), route_list (#{list_rule}).
+          Work out which it is and fill kind: "trip_request", "route_list", or "neither" when it is not one of them.
           When it could be read either way, take it as #{@prefer == 'route_list' ? 'a route list' : 'a trip request'}.
-
-          How to read a trip request (the trip_request object):
-          #{trip_reader.instructions}
-
-          How to read a route list (the route_list object):
-          #{RouteList.fixed_instructions}
         TEXT
       end
 
       # The text sent with the file (a line of explanation) or alone (a message or a pasted list).
       def input(text) = text.present? ? "Pasted text:\n#{text.to_s[0, DocumentRead::MAX_TEXT]}" : nil
 
+      # Only the kind comes back in the first call; the second reader reports its own progress.
       def progress(partial)
         return {} unless partial.is_a?(Hash) && KINDS.include?(partial["kind"])
 
-        found = partial["kind"] == "route_list" ? RouteList.new.progress(partial["route_list"]) : trip_reader.progress(partial["trip_request"])
-        { kind: partial["kind"], **found }
+        { kind: partial["kind"] }
       end
 
-      def clean(r)
-        case r[:kind]
-        when "route_list" then { kind: "route_list", route_list: route_list(r[:route_list]) }
-        when "trip_request" then { kind: "trip_request", trip_request: trip_request(r[:trip_request]) }
+      # Refuses a kind this company or context cannot use, before the second call.
+      def check!(kind)
+        case kind
+        when "trip_request" then nil
+        when "route_list"
+          raise ApplicationService::Error, IN_BOOKING if @context == "booking"
+          raise ApplicationService::Error, NOT_ON unless lists?
         else raise ApplicationService::Error, "This does not look like a trip request#{' or a route list' if lists?}"
         end
       end
 
-      private
+      # The answer in the shape the form reads: kind plus the trip_request or route_list of the second call.
+      def assemble(kind, data)
+        return { kind:, route_list: data } if kind == "route_list"
 
-      def trip_reader = @trip_reader ||= TripMessage.new
+        { kind:, trip_request: school_run_if_preferred(data) }
+      end
+
+      private
 
       def lists? = @context == "trip" && ActsAsTenant.current_tenant&.route_list_import_enabled?
 
-      def list_rule
-        return "only when kind is route_list, else null" if lists?
-
-        "always null: when it is a route list, set kind to route_list and route_list to null"
-      end
-
-      def route_list(data)
-        raise ApplicationService::Error, IN_BOOKING if @context == "booking"
-        raise ApplicationService::Error, NOT_ON unless lists?
-        raise ApplicationService::Error, "This does not look like a route list" if data.blank?
-
-        RouteList.new.clean(data.with_indifferent_access)
-      end
-
       # A trip request read on a School Run stays a School Run (one way: no return trip).
-      def trip_request(data)
-        raise ApplicationService::Error, "This does not look like a trip request" if data.blank?
-
-        result = trip_reader.clean(data.with_indifferent_access)
+      def school_run_if_preferred(result)
         return result unless @prefer == "route_list" && @context == "trip"
 
         result.merge(forms: result[:forms].map do |f|

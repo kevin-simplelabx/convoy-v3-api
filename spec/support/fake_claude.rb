@@ -54,6 +54,9 @@ class FakeClaude
 
   def count_tokens(**) = Count.new(input_tokens)
 
+  # One reply per call: an Array of replies is answered in order (a read that makes two calls, e.g. trip_fill).
+  def next_reply = reply.is_a?(Array) ? reply.shift : reply
+
   def beta = self
   def messages = self
 
@@ -61,14 +64,14 @@ class FakeClaude
     @requests << params
     raise error if error
 
-    Reply.new([ Block.new(:text, reply.to_json) ], stop_reason, Ai::MODEL.to_sym, Usage.new(1200, 80))
+    Reply.new([ Block.new(:text, next_reply.to_json) ], stop_reason, Ai::MODEL.to_sym, Usage.new(1200, 80))
   end
 
   def stream(**params)
     @requests << params
     raise error if error
 
-    json = reply.to_json
+    json = next_reply.to_json
     size = (json.size / chunks.to_f).ceil
     deltas = json.chars.each_slice([ size, 1 ].max).map { |c| Event.new(type: :content_block_delta, delta: Delta.new(type: :text_delta, text: c.join)) }
     events = [ Event.new(type: :message_start, message: StartMessage.new(Ai::MODEL.to_sym, Usage.new(1200, 0))), *deltas,

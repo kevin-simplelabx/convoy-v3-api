@@ -124,7 +124,7 @@ RSpec.describe "School Runs" do
       post api_v1_trips_path, params: { trip: school_run }, as: :json
       trip_id = json.dig(:data, :id)
 
-      fake_claude.reply = { kind: "route_list", trip_request: nil, route_list: list }
+      fake_claude.reply = [ { kind: "route_list" }, list ]
       perform_enqueued_jobs do
         post api_v1_document_reads_path, params: { kind: "trip_fill", prefer: "route_list", input_text: "AM 13\nLim Jia Hui P3 ..." }
       end

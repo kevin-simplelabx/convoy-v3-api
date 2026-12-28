@@ -1,6 +1,6 @@
 require "rails_helper"
 
-# V8-E1 Fill with Convoy AI: one read, a trip request or a route list.
+# V8-E1 Fill with Convoy AI: one read, a trip request or a route list. Two calls: kind first, then the matching reader.
 RSpec.describe Ai::Readers::TripFill, :tenant do
   let!(:van) { create(:vehicle_type, key: "van", name: "Minibus", seats: 13) }
 
@@ -19,70 +19,73 @@ RSpec.describe Ai::Readers::TripFill, :tenant do
                 parent_name: "", phone: "91234567", phone2: "", note: "" } ] }
   end
 
-  def read(reply, **options)
-    fake_claude.reply = reply
+  # kind is the first answer; the second answer is the matching reader's own reply.
+  def read(kind, answer = nil, **options)
+    fake_claude.reply = [ { kind: }, answer ].compact
     described_class.read(text: "msg", options:).first
   end
 
-  def prompt = fake_claude.requests.last[:messages].first[:content].last[:text]
+  def prompt(index = -1) = fake_claude.requests[index][:messages].first[:content].last[:text]
 
-  it "asks once with one schema holding both answers (the old schemas reused)" do
-    read({ kind: "trip_request", trip_request:, route_list: nil })
-    schema = fake_claude.requests.last.dig(:output_config, :format, :schema)
-    expect(schema[:required]).to eq(%w[kind trip_request route_list])
-    expect(schema.dig(:properties, :trip_request, :anyOf).first).to eq(Ai::Readers::TripMessage.schema)
-    expect(schema.dig(:properties, :route_list, :anyOf).first).to eq(Ai::Readers::RouteList.schema)
-    expect(prompt).to include("take it as a trip request", "Vehicle Types", "school bus route list", "Pasted text:\nmsg")
+  it "asks for the kind alone first, with a tiny schema" do
+    read("trip_request", trip_request)
+    schema = fake_claude.requests.first.dig(:output_config, :format, :schema)
+    expect(schema).to eq(Ai::Schema.object(kind: Ai::Schema.enum("trip_request", "route_list", "neither")))
+    expect(prompt(0)).to include("take it as a trip request", "Pasted text:\nmsg")
+    expect(prompt(0)).not_to include("Vehicle Types")
   end
 
-  it "fills a trip request as Fill from Message did" do
-    data = read({ kind: "trip_request", trip_request:, route_list: nil })
+  it "reads a trip request with the Fill from Message reader" do
+    data = read("trip_request", trip_request)
+    expect(fake_claude.requests.size).to eq(2)
+    expect(prompt(1)).to include("Vehicle Types", "Message:\nmsg")
     expect(data[:kind]).to eq("trip_request")
     expect(data.dig(:trip_request, :client_raw)).to eq("Apex Events")
     expect(data.dig(:trip_request, :forms, 0, :trip, :kind)).to eq("ad_hoc")
   end
 
   it "tries a route list first on a School Run, and a trip request read there stays a School Run" do
-    read({ kind: "trip_request", trip_request:, route_list: nil }, prefer: "route_list")
-    expect(prompt).to include("take it as a route list")
+    read("trip_request", trip_request, prefer: "route_list")
+    expect(prompt(0)).to include("take it as a route list")
 
     twoway = trip_request.merge(trips: [ trip_request[:trips].first.merge(type: "twoway", return_time: "17:00") ])
-    data = read({ kind: "trip_request", trip_request: twoway, route_list: nil }, prefer: "route_list")
+    data = read("trip_request", twoway, prefer: "route_list")
     expect(data.dig(:trip_request, :forms, 0)).to include(return_trip: nil)
     expect(data.dig(:trip_request, :forms, 0, :trip, :kind)).to eq("school_run")
   end
 
-  it "reads a route list with the Import Route List cleaning" do
-    data = read({ kind: "route_list", trip_request: nil, route_list: })
+  it "reads a route list with the Import Route List reader" do
+    data = read("route_list", route_list)
+    expect(fake_claude.requests.size).to eq(2)
     expect(data[:kind]).to eq("route_list")
     expect(data[:route_list]).to include(label: "AM 13", session: "am", school: "Red Swastika School")
     expect(data.dig(:route_list, :rows, 0)).to include(name: "Lim Jia Hui", postal: "461443", time: "06:40")
   end
 
-  it "does not read a list without Route List Import, nor in New Booking" do
+  it "refuses a list without Route List Import, before any rows are read" do
     ActsAsTenant.current_tenant.update!(route_list_import_enabled: false)
-    expect { read({ kind: "route_list", trip_request: nil, route_list: nil }) }
-      .to raise_error(ApplicationService::Error, /Route List Import is not turned on for your company/)
-    expect(prompt).to include("set kind to route_list and route_list to null")
+    expect { read("route_list") }.to raise_error(ApplicationService::Error, /Route List Import is not turned on for your company/)
+    expect(fake_claude.requests.size).to eq(1)
+  end
 
-    ActsAsTenant.current_tenant.update!(route_list_import_enabled: true)
-    expect { read({ kind: "route_list", trip_request: nil, route_list: }, context: "booking") }
+  it "refuses a list in New Booking, before any rows are read" do
+    expect { read("route_list", context: "booking") }
       .to raise_error(ApplicationService::Error, "This is a school bus route list. Open Scheduler, New Trip, and add it there")
-    expect(prompt).to include("route_list to null")
+    expect(fake_claude.requests.size).to eq(1)
   end
 
   it "says when it is neither" do
-    expect { read({ kind: "neither", trip_request: nil, route_list: nil }) }
-      .to raise_error(ApplicationService::Error, "This does not look like a trip request or a route list")
+    expect { read("neither") }.to raise_error(ApplicationService::Error, "This does not look like a trip request or a route list")
   end
 
-  it "shows progress from the part of the answer that is in" do
-    reader = described_class.new(prefer: "trip_request")
-    partial = Ai::PartialJson.parse({ kind: "trip_request", trip_request: trip_request }.to_json[0..-60])
-    expect(reader.progress(partial)).to eq(kind: "trip_request", trips: 1, route: { from: "Marina Bay Sands", to: "Changi Airport T3" },
-                                           client: "Apex Events")
-    list = Ai::PartialJson.parse({ kind: "route_list", route_list: }.to_json)
-    expect(reader.progress(list)).to eq(kind: "route_list", label: "AM 13", session: "am", school: "Red Swastika School", students: 1)
-    expect(Ai::Readers::LogCard.new.progress("is_log_card" => true, "plate" => "PD3318K", "make" => "")).to eq(plate: "PD3318K")
+  it "sums the tokens of both calls for the read" do
+    fake_claude.reply = [ { kind: "trip_request" }, trip_request ]
+    _data, reply = described_class.read(text: "msg")
+    expect(reply).to have_attributes(input_tokens: 2400, output_tokens: 160)
+  end
+
+  it "shows the kind while it reads" do
+    expect(described_class.new.progress("kind" => "route_list", "other" => 1)).to eq(kind: "route_list")
+    expect(described_class.new.progress("kind" => "neither")).to eq({})
   end
 end

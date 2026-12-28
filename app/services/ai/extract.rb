@@ -58,6 +58,8 @@ module Ai
     rescue Anthropic::Errors::AuthenticationError, Anthropic::Errors::PermissionDeniedError
       raise Error, "Reading with Claude is not set up (API key missing or not allowed)"
     rescue Anthropic::Errors::APIStatusError => e
+      # The full reason (the API's own message) goes to the log; the user sees a short one.
+      Rails.logger.error("[ai] Claude read failed: #{e.class}: #{e.message}")
       raise Error, "Claude could not read this (#{e.message.truncate(120)})"
     end
 

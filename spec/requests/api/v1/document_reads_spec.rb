@@ -28,7 +28,7 @@ RSpec.describe "Document reads" do
   end
 
   it "reads pasted text as a route list, keeps it as a Pasted list and fills a new School Run from it" do
-    data = fill({ kind: "route_list", trip_request: nil, route_list: list }, prefer: "route_list", context: "trip")
+    data = fill([ { kind: "route_list" }, list ], prefer: "route_list", context: "trip")
     expect(data).to include(kind: "trip_fill", status: "done", prefer: "route_list", context: "trip", source_name: "Pasted list 23/12/2026")
     expect(data[:result]).to include(kind: "route_list")
     expect(data[:progress]).to include(stage: "done")
@@ -82,7 +82,7 @@ RSpec.describe "Document reads" do
     end
 
     it "closes the stream of a read in progress and writes nothing after it" do
-      fake_claude.reply = { kind: "route_list", trip_request: nil, route_list: list }
+      fake_claude.reply = [ { kind: "route_list" }, list ]
       fake_claude.hold_after = 1
       stopper = Thread.new do
         sleep 0.2
@@ -93,7 +93,7 @@ RSpec.describe "Document reads" do
 
       expect(fake_claude.closed).to be(true)
       expect(read.reload).to have_attributes(status: "cancelled", result: nil, error: nil)
-      expect(read.progress).to include("stage" => "answering", "found" => a_hash_including("kind" => "route_list", "label" => "AM 13"))
+      expect(read.progress).to include("stage" => "answering")
     end
   end
 
