@@ -20,14 +20,12 @@ with_company("SD") do
   parents = ConvoyApp::Child.parents(ethan)
   Push.pausing do
     ConvoyApp::Alerts.write(ConvoyApp::Alerts.rows_for(parents.map(&:app_account_id),
-                                                       kind: "child_skip_request", title: "Ethan asked to skip the afternoon bus today",
-                                                       body: "Reason: Not feeling well. To confirm, set Bus Not Required for Ethan this afternoon.",
+                                                       kind: "child_skip_request", text_key: "child_skip_request",
+                                                       params: { child: "Ethan", reason: req.reason_label, leaves_at: Clock.minutes("13:45") },
                                                        company_id: school.company_id, dependant_id: ethan.id, target: "bus_not_required", target_id: ethan.id,
                                                        dedupe_key: "child_skip:#{req.id}",
                                                        created_at: at, read_at: at + 5.minutes))
-    title = "Rachel said OK"
-    body = "No afternoon bus for you today. Rachel told the bus."
-    ConvoyApp::Alerts::Children.write([ { dependant_id: ethan.id, company_id: school.company_id, kind: "parent_ok", title:, body:, target: "home",
+    ConvoyApp::Alerts::Children.write([ { dependant_id: ethan.id, company_id: school.company_id, kind: "parent_ok", text_key: "parent_ok", params: { parent: "Rachel" }, target: "home",
                                           dedupe_key: "parent_ok:#{req.id}", created_at: at + 25.minutes, read_at: at + 30.minutes } ])
   end
 

@@ -1,20 +1,24 @@
 # Puts a whole rate card from the Rate Cards edit page onto a card in memory: settings, vehicle types (columns), periods
-# with time ranges and rates, distance bands, stop and disposal amounts. Children are rebuilt from the params each time.
+# with time ranges and rates, distance bands, stop and disposal amounts. Children are rebuilt from the params each time; a
+# period sent with its `id` stays the same one. The order of the periods is their priority.
 # #errors lists the rules the page checks before saving (first one is shown); Save persists, Check only reads.
 module RateCards
   class Form
     SCALARS = %i[name description wait_free_minutes wait_fee wait_block_minutes meet_and_greet meet_and_greet_fee
                  distance_pricing stop_fees disposal_mode disposal_free_km].freeze
     PERMIT = [ *SCALARS, { vehicle_type_ids: [] },
-               { periods: [ :name, :override, { days: [] }, { ranges: %i[starts_at ends_at] }, { rates: %i[vehicle_type_id trip_rate hourly_rate] } ] },
+               { checked_overlaps: %i[used_position other_position] },
+               { periods: [ :id, :name, :col, { days: [] }, { ranges: %i[starts_at ends_at] }, { rates: %i[vehicle_type_id trip_rate hourly_rate] } ] },
                { distance_bands: [ :up_to_km, :per_km, { amounts: %i[vehicle_type_id amount] } ] },
                { stop_fee_amounts: %i[vehicle_type_id amount] }, { disposal_km_amounts: %i[vehicle_type_id amount] } ].freeze
 
-    attr_reader :card, :errors
+    # periods: the ones sent, in order; dropped: the card's own that were not sent.
+    attr_reader :card, :errors, :periods, :dropped
 
     # editing: the saved card a Check is for (Check works on a fresh card), so its own name is not "another card".
     def initialize(card, params, editing: nil)
       @card = card
+      @editing = editing
       @own_id = editing&.id || card.id
       @params = params.to_h.deep_symbolize_keys
       @errors = []
@@ -35,6 +39,10 @@ module RateCards
     end
 
     def valid? = errors.empty?
+    def checked_overlaps = @params[:checked_overlaps]
+
+    # Priority and Coverage of the card as it is being edited.
+    def priority = RatePeriods::Summary.call(owner: @card, checks_of: @editing, pairs: checked_overlaps)
 
     private
 
@@ -46,16 +54,25 @@ module RateCards
     end
 
     def build_periods
-      Array(@params[:periods]).each_with_index do |p, i|
-        period = @card.periods.build(name: p[:name].to_s.strip, days: Array(p[:days]).uniq, override: ActiveModel::Type::Boolean.new.cast(p[:override]) || false, position: i)
+      list = Array(@params[:periods])
+      known = (@editing || @card).periods.index_by(&:id)
+      cols = RatePeriods.colours(list, known)
+      @periods = list.each_with_index.map do |p, i|
+        period = period_for(known.delete(p[:id].to_i))
+        period.assign_attributes(name: p[:name].to_s.strip, days: Array(p[:days]).uniq, position: i, col: cols[i])
         Array(p[:ranges]).each { |r| period.ranges.build(starts_at: r[:starts_at], ends_at: r[:ends_at]) }
         given = Array(p[:rates]).index_by { |r| r[:vehicle_type_id].to_i }
         @types.each do |t|
           r = given[t.id] || {}
           period.rates.build(vehicle_type: t, trip_rate: r[:trip_rate].presence || 0, hourly_rate: r[:hourly_rate].presence || 0)
         end
+        period
       end
+      @dropped = known.values
     end
+
+    # The saved period itself on a save; while editing (Check), a copy with its id.
+    def period_for(known) = known && @card.persisted? ? known : @card.periods.build(id: known&.id)
 
     def build_bands
       Array(@params[:distance_bands]).each_with_index do |b, i|
@@ -76,7 +93,6 @@ module RateCards
       @errors << "Enter the card name" if @card.name.blank?
       @errors << "Another card has this name" if @card.name.present? && name_taken?
       @errors << "Keep at least one vehicle type" if @types.empty?
-      periods = @card.periods
       @errors << "Add at least one period" if periods.empty?
       @errors << "Name every period" if periods.any? { |p| p.name.blank? }
       @errors << "Every period needs at least one day" if periods.any? { |p| p.days.empty? }

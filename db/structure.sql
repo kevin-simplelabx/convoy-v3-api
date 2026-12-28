@@ -188,8 +188,10 @@ CREATE TABLE public.app_accounts (
     encrypted_password character varying DEFAULT ''::character varying NOT NULL,
     password_set_at timestamp with time zone,
     joined_via character varying,
+    time_format character varying DEFAULT '12'::character varying NOT NULL,
     CONSTRAINT app_accounts_joined_via CHECK (((joined_via)::text = ANY (ARRAY[('mobile'::character varying)::text, ('email'::character varying)::text, ('work'::character varying)::text]))),
-    CONSTRAINT app_accounts_name_order CHECK (((name_order)::text = ANY (ARRAY[('first'::character varying)::text, ('last'::character varying)::text])))
+    CONSTRAINT app_accounts_name_order CHECK (((name_order)::text = ANY (ARRAY[('first'::character varying)::text, ('last'::character varying)::text]))),
+    CONSTRAINT app_accounts_time_format CHECK (((time_format)::text = ANY ((ARRAY['12'::character varying, '24'::character varying])::text[])))
 );
 
 
@@ -446,8 +448,8 @@ CREATE TABLE public.app_notifications (
     app_account_id bigint NOT NULL,
     company_id bigint,
     kind character varying NOT NULL,
-    title character varying NOT NULL,
-    body text NOT NULL,
+    title character varying,
+    body text,
     trip_id bigint,
     occurrence_id bigint,
     occurrence_date date,
@@ -461,7 +463,10 @@ CREATE TABLE public.app_notifications (
     target character varying,
     target_id bigint,
     banner_until timestamp(6) without time zone,
-    dismissed_at timestamp(6) without time zone
+    dismissed_at timestamp(6) without time zone,
+    text_key character varying,
+    params jsonb DEFAULT '{}'::jsonb NOT NULL,
+    CONSTRAINT app_notifications_text CHECK (((text_key IS NOT NULL) OR (title IS NOT NULL)))
 );
 
 
@@ -2554,16 +2559,19 @@ CREATE TABLE public.child_notifications (
     occurrence_id bigint,
     occurrence_date date,
     kind character varying NOT NULL,
-    title character varying NOT NULL,
-    body character varying NOT NULL,
+    title character varying,
+    body character varying,
     target character varying,
     dedupe_key character varying NOT NULL,
     read_at timestamp(6) without time zone,
     pushed_at timestamp(6) without time zone,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
+    text_key character varying,
+    params jsonb DEFAULT '{}'::jsonb NOT NULL,
     CONSTRAINT child_notifications_kind CHECK (((kind)::text = ANY (ARRAY[('near'::character varying)::text, ('at_stop'::character varying)::text, ('late'::character varying)::text, ('change_today'::character varying)::text, ('coming_up'::character varying)::text, ('notice'::character varying)::text, ('parent_ok'::character varying)::text]))),
-    CONSTRAINT child_notifications_target CHECK (((target IS NULL) OR ((target)::text = ANY (ARRAY[('watch_live'::character varying)::text, ('home'::character varying)::text, ('stops'::character varying)::text]))))
+    CONSTRAINT child_notifications_target CHECK (((target IS NULL) OR ((target)::text = ANY (ARRAY[('watch_live'::character varying)::text, ('home'::character varying)::text, ('stops'::character varying)::text])))),
+    CONSTRAINT child_notifications_text CHECK (((text_key IS NOT NULL) OR (title IS NOT NULL)))
 );
 
 
@@ -3663,7 +3671,7 @@ CREATE TABLE public.companies (
     theme_color character varying,
     logo character varying,
     date_format character varying DEFAULT 'dmy'::character varying NOT NULL,
-    time_format character varying DEFAULT '24'::character varying NOT NULL,
+    time_format character varying DEFAULT '12'::character varying NOT NULL,
     observed_holidays character varying DEFAULT 'off'::character varying NOT NULL,
     business_units_enabled boolean DEFAULT false NOT NULL,
     school_run_enabled boolean DEFAULT true NOT NULL,
@@ -4301,7 +4309,9 @@ CREATE TABLE public.driver_accounts (
     suspended_at timestamp with time zone,
     suspended_reason character varying(300),
     suspended_by_id bigint,
-    CONSTRAINT driver_accounts_suspended_reason CHECK (((suspended_at IS NULL) = (suspended_reason IS NULL)))
+    time_format character varying DEFAULT '12'::character varying NOT NULL,
+    CONSTRAINT driver_accounts_suspended_reason CHECK (((suspended_at IS NULL) = (suspended_reason IS NULL))),
+    CONSTRAINT driver_accounts_time_format CHECK (((time_format)::text = ANY ((ARRAY['12'::character varying, '24'::character varying])::text[])))
 );
 
 
@@ -4818,7 +4828,7 @@ CREATE TABLE public.driver_notifications (
     driver_id bigint,
     operator_driver_id bigint,
     kind character varying NOT NULL,
-    title character varying NOT NULL,
+    title character varying,
     body character varying,
     occurrence_id bigint,
     occurrence_date date,
@@ -4830,7 +4840,10 @@ CREATE TABLE public.driver_notifications (
     updated_at timestamp(6) without time zone NOT NULL,
     driver_account_id bigint,
     first_vehicle boolean DEFAULT false NOT NULL,
-    CONSTRAINT driver_notifications_one_driver CHECK ((num_nonnulls(driver_id, operator_driver_id, driver_account_id) = 1))
+    text_key character varying,
+    params jsonb DEFAULT '{}'::jsonb NOT NULL,
+    CONSTRAINT driver_notifications_one_driver CHECK ((num_nonnulls(driver_id, operator_driver_id, driver_account_id) = 1)),
+    CONSTRAINT driver_notifications_text CHECK (((text_key IS NOT NULL) OR (title IS NOT NULL)))
 );
 
 
@@ -9414,7 +9427,8 @@ CREATE TABLE public.pay_rate_periods (
     days character varying[] DEFAULT '{}'::character varying[] NOT NULL,
     "position" integer DEFAULT 0 NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    col smallint DEFAULT 0 NOT NULL
 );
 
 
@@ -9482,8 +9496,7 @@ CREATE TABLE public.pay_rate_plans (
     locked_by_id bigint,
     discarded_at timestamp(6) without time zone,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL,
-    priority_period_id bigint
+    updated_at timestamp(6) without time zone NOT NULL
 );
 
 
@@ -10251,10 +10264,10 @@ CREATE TABLE public.rate_card_periods (
     rate_card_id bigint NOT NULL,
     name character varying NOT NULL,
     days character varying[] DEFAULT '{}'::character varying[] NOT NULL,
-    override boolean DEFAULT false NOT NULL,
     "position" integer DEFAULT 0 NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    col smallint DEFAULT 0 NOT NULL
 );
 
 
@@ -10423,6 +10436,44 @@ CREATE SEQUENCE public.rate_cards_id_seq
 --
 
 ALTER SEQUENCE public.rate_cards_id_seq OWNED BY public.rate_cards.id;
+
+
+--
+-- Name: rate_period_checks; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.rate_period_checks (
+    id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    owner_type character varying NOT NULL,
+    owner_id bigint NOT NULL,
+    used_period_id bigint NOT NULL,
+    other_period_id bigint NOT NULL,
+    signature character varying NOT NULL,
+    checked_by_id bigint,
+    checked_at timestamp(6) without time zone NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
+-- Name: rate_period_checks_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.rate_period_checks_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: rate_period_checks_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.rate_period_checks_id_seq OWNED BY public.rate_period_checks.id;
 
 
 --
@@ -18289,6 +18340,13 @@ ALTER TABLE ONLY public.rate_cards ALTER COLUMN id SET DEFAULT nextval('public.r
 
 
 --
+-- Name: rate_period_checks id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.rate_period_checks ALTER COLUMN id SET DEFAULT nextval('public.rate_period_checks_id_seq'::regclass);
+
+
+--
 -- Name: registration_messages id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -21154,6 +21212,14 @@ ALTER TABLE ONLY public.rate_card_vehicle_types
 
 ALTER TABLE ONLY public.rate_cards
     ADD CONSTRAINT rate_cards_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: rate_period_checks rate_period_checks_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.rate_period_checks
+    ADD CONSTRAINT rate_period_checks_pkey PRIMARY KEY (id);
 
 
 --
@@ -27137,13 +27203,6 @@ CREATE INDEX index_pay_rate_plans_on_locked_by_id ON public.pay_rate_plans USING
 
 
 --
--- Name: index_pay_rate_plans_on_priority_period_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_pay_rate_plans_on_priority_period_id ON public.pay_rate_plans USING btree (priority_period_id);
-
-
---
 -- Name: index_pay_rates_on_pay_rate_period_id_and_vehicle_type_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -27512,6 +27571,27 @@ CREATE INDEX index_rate_cards_on_company_id ON public.rate_cards USING btree (co
 --
 
 CREATE UNIQUE INDEX index_rate_cards_one_default ON public.rate_cards USING btree (company_id) WHERE (default_card AND (archived_at IS NULL));
+
+
+--
+-- Name: index_rate_period_checks_on_checked_by_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_rate_period_checks_on_checked_by_id ON public.rate_period_checks USING btree (checked_by_id);
+
+
+--
+-- Name: index_rate_period_checks_on_company_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_rate_period_checks_on_company_id ON public.rate_period_checks USING btree (company_id);
+
+
+--
+-- Name: index_rate_period_checks_unique; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_rate_period_checks_unique ON public.rate_period_checks USING btree (owner_type, owner_id, used_period_id, other_period_id);
 
 
 --
@@ -36227,6 +36307,14 @@ ALTER TABLE ONLY public.maintenance_visits
 
 
 --
+-- Name: rate_period_checks fk_rails_3f941b5008; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.rate_period_checks
+    ADD CONSTRAINT fk_rails_3f941b5008 FOREIGN KEY (checked_by_id) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
 -- Name: fleet_plan_drafts fk_rails_3fdc470fa3; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -37195,14 +37283,6 @@ ALTER TABLE ONLY public.pickup_points
 
 
 --
--- Name: pay_rate_plans fk_rails_5f11cfa384; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.pay_rate_plans
-    ADD CONSTRAINT fk_rails_5f11cfa384 FOREIGN KEY (priority_period_id) REFERENCES public.pay_rate_periods(id) ON DELETE SET NULL;
-
-
---
 -- Name: school_riders fk_rails_5f549d3cd7; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -37712,6 +37792,14 @@ ALTER TABLE ONLY public.shuttle_usuals
 
 ALTER TABLE ONLY public.cca_ride_settings
     ADD CONSTRAINT fk_rails_6feced6f4f FOREIGN KEY (school_id) REFERENCES public.schools(id);
+
+
+--
+-- Name: rate_period_checks fk_rails_700e9179a5; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.rate_period_checks
+    ADD CONSTRAINT fk_rails_700e9179a5 FOREIGN KEY (company_id) REFERENCES public.companies(id);
 
 
 --
@@ -42169,6 +42257,13 @@ ALTER TABLE public.trip_occurrences
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261228100300'),
+('20261228100200'),
+('20261228100100'),
+('20261228100000'),
+('20261228090200'),
+('20261228090100'),
+('20261228090000'),
 ('20261226000300'),
 ('20261226000200'),
 ('20261226000100'),

@@ -148,7 +148,7 @@ RSpec.describe "Bill To and commission" do
         { ref: "commission:#{runs[0].id}:2026-10-06", source: "commission", amount: "20.0", ready: true, why: nil },
         { ref: "commission:#{runs[3].id}:2026-11-20", source: "commission", amount: "20.0", ready: false, why: "Not run yet" }
       ])
-      expect(group.dig(:items, 0)).to include(description: "Commission | F&N Plant Visit", details: "T-6 | 08:00 | Billed to F&N Foods | 10% of S$200.00 | GST included")
+      expect(group.dig(:items, 0)).to include(description: "Commission | F&N Plant Visit", details: "T-6 | 8:00\u00a0AM | Billed to F&N Foods | 10% of S$200.00 | GST included")
 
       post api_v1_finance_operator_pay_approve_path, params: { refs: [ group.dig(:items, 0, :ref) ], pay_date: "2026-11-10" }, as: :json
       expect(response).to have_http_status(:created)

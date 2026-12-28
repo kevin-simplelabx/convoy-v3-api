@@ -46,7 +46,7 @@ RSpec.describe "Convoy App with no bus" do
 
     expect(school_card).to include(title: "Ethan has no morning route yet")
     expect(rider_card).to include(can_track: false, today: true)
-    expect(rider_card[:legs].pluck(:main)).to eq([ "Not on a route yet", "Drop-off | 14:30" ])
+    expect(rider_card[:legs].pluck(:main)).to eq([ "Not on a route yet", "Drop-off | 2:30\u00a0PM" ])
     expect(live).to include(state: "none", bus: nil)
     expect_every_screen_ok
   end

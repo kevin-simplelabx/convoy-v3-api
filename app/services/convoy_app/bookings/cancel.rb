@@ -26,7 +26,7 @@ module ConvoyApp
           items.each do |t|
             next unless t.day.trips.size > 1 || booking.days.size == 1
 
-            out << Scope.new(key: "trip-#{t.id}", label: "#{t.kind_name} | #{t.date.strftime('%a %-d %b')} #{t.start_time_hm}", trips: [ t ])
+            out << Scope.new(key: "trip-#{t.id}", label: "#{t.kind_name} | #{t.date.strftime('%a %-d %b')} #{TimeText.hm(t.start_time)}", trips: [ t ])
           end
         end
         out
@@ -52,7 +52,7 @@ module ConvoyApp
         end
         { fee:, fee_text: "#{::Cancellations.money(fee)}#{' incl. GST' if gst.on?}", confirmed: confirmed.any?, note:,
           policy_text: policy.text(gst: gst.on?), policy_copied: policy.copied,
-          rows: items.map { { trip_id: it.trip.id, label: "#{it.trip.kind_name} | #{it.trip.date.strftime('%a %-d %b')} #{it.trip.start_time_hm}",
+          rows: items.map { { trip_id: it.trip.id, label: "#{it.trip.kind_name} | #{it.trip.date.strftime('%a %-d %b')} #{TimeText.hm(it.trip.start_time)}",
                               tier: it.confirmed ? it.text : "Free, not confirmed yet", fee: it.fee } } }
       end
 

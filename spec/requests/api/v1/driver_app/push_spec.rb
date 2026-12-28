@@ -102,7 +102,7 @@ RSpec.describe "Driver app push" do
       runs = within_tenant(company) { TripOccurrence.where(trip_id: json.dig(:data, :id)).where(date: [ Date.new(2026, 11, 3), Date.new(2026, 11, 4) ]).order(:date).to_a }
       # one push for the whole recurring series, not one per date
       expect(fake_push.sent.map { [ it[:body], it[:data].values_at(:kind, :run_id, :run_date) ] }).to eq([
-        [ "Google Shuttle. First trip Tue 03/11/2026, 08:00. Every weekday | no end date.", [ "run_assigned", runs[0].id.to_s, "2026-11-03" ] ]
+        [ "Google Shuttle. First trip Tue 03/11/2026, 8:00\u00a0AM. Every weekday | no end date.", [ "run_assigned", runs[0].id.to_s, "2026-11-03" ] ]
       ])
     end
 

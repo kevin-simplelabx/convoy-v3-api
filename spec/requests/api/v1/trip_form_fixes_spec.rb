@@ -107,13 +107,13 @@ RSpec.describe "Trip form fixes (V4-B4)" do
 
       save(ad_hoc(end_time: "08:15", stops_attributes: stops("08:15", nil, nil)))
       expect(response).to have_http_status(:unprocessable_content)
-      expect(json.dig(:error, :message)).to include("The trip starts and ends at 08:15")
+      expect(json.dig(:error, :message)).to include("The trip starts and ends at 8:15\u00a0AM")
     end
 
     it "refuses times that go back in plain words; a pick-up with no time takes the start (V8-C2)" do
       save(ad_hoc(stops_attributes: stops("08:00", "08:30", "08:10")))
       expect(response).to have_http_status(:unprocessable_content)
-      expect(json.dig(:error, :message)).to eq("Stop 3 is at 08:10, not after stop 2 at 08:30. Change one of the times")
+      expect(json.dig(:error, :message)).to eq("Stop 3 is at 8:10\u00a0AM, not after stop 2 at 8:30\u00a0AM. Change one of the times")
 
       save(ad_hoc(stops_attributes: stops(nil, "08:30", "09:00")))
       expect(response).to have_http_status(:created), json.inspect

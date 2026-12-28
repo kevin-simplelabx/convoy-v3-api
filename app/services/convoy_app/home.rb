@@ -107,7 +107,7 @@ module ConvoyApp
         { kind: "booking", icon: "directions_bus", label: "Booking | #{acc.tc} | #{booking.number}", badge:, tone: card[:tone],
           depart: { time: trip.start_time_hm, text: "#{today ? 'Depart today' : "Depart #{trip.date.strftime('%a %-d %b')}"} | #{trip.out_points.first&.name}" },
           arrive: { time: nil, text: "Arrive | #{trip.out_points.last&.name}" },
-          foot: [ card[:title], "#{n} #{n == 1 ? 'bus' : 'buses'}", "#{trip.pax.to_i + trip.adults.to_i} pax", (trip.return_time_hm && "return #{trip.return_time_hm}") ].compact.join(" | "),
+          foot: [ card[:title], "#{n} #{n == 1 ? 'bus' : 'buses'}", "#{trip.pax.to_i + trip.adults.to_i} pax", (trip.return_time_hm && "return #{TimeText.hm(trip.return_time)}") ].compact.join(" | "),
           open: { kind: st == "live" ? "track" : "booking", booking_id: booking.id }, occurrence_ids: runs.for(trip).map(&:id) }
       end
     end

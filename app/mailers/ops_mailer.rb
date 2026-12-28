@@ -13,7 +13,7 @@ class OpsMailer < ApplicationMailer
     @run_date = MailFormat.date(alert.occurrence_date)
     @driver = run.driver_info&.dig(:name)
     @vehicle = run.vehicle&.plate
-    @raised_at = MailFormat.time(alert.raised_at.in_time_zone)
+    @raised_at = MailFormat.time(alert.raised_at, alert.company)
     @minutes_open = ((Time.current - alert.raised_at) / 60).floor
     @alert_url = WebLinks.url(:os, "/ops-control")
     designed_mail to: user.email

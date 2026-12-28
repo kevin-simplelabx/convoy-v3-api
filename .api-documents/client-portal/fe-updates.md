@@ -4,6 +4,12 @@ Answers to the front-end's findings (API-ISSUES.md) about the Client Portal, and
 make. Newest first. Each row: the claim, the class, the answer and, for a BE bug, what changed.
 Class: **BE bug** (fixed), **Doc gap** (documented now), **FE answer** (works as designed), **Not valid**. **B** = breaking.
 
+## 28/12/2026 — Times with AM / PM (V9-A1)
+
+The transport company's `time_format` is `"12"` by default ("5:35 PM"). Texts from the server (cancel choices `label`, booking
+`changes`, errors) follow it, and so do the public booking page's; show them as they are. Fields that are only a time stay `HH:MM`:
+format them with the company's `time_format`.
+
 ## 26/12/2026 — A trip ends when the bus leaves the last point (V8-D4)
 
 Run `state` (Home Today's Shuttles, Map, Bookings) turns `ended` once the bus leaves the trip's last point, even while the

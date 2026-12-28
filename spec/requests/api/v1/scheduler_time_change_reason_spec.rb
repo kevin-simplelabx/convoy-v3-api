@@ -176,8 +176,8 @@ RSpec.describe "Scheduler one-date time change: why and attachments" do
       get api_v1_driver_app_notifications_path, headers: as(kumar)
       lines = json[:data].select { it[:kind] == "time_changed" }
       expect(lines.map { it.values_at(:title, :body) }).to eq([
-        [ "Time changed: Wed 4 Nov", "SSS PM 1 now starts at 12:30 instead of 13:00. Why: Early dismissal for Sports Day" ],
-        [ "Time changed: Wed 4 Nov", "SSS PM 1 now starts at 12:15 instead of 13:00. Why: Early dismissal for Sports Day" ]
+        [ "Time changed: Wed 4 Nov", "SSS PM 1 now starts at 12:30\u00a0PM instead of 1:00\u00a0PM. Why: Early dismissal for Sports Day" ],
+        [ "Time changed: Wed 4 Nov", "SSS PM 1 now starts at 12:15\u00a0PM instead of 1:00\u00a0PM. Why: Early dismissal for Sports Day" ]
       ])
       expect(lines.first[:run]).to include(id: occ[:id], date: "2026-11-04", open: true)
 
@@ -195,8 +195,8 @@ RSpec.describe "Scheduler one-date time change: why and attachments" do
       kumar = driver_token("91234567")
       get api_v1_driver_app_notifications_path, headers: as(kumar)
       expect(json[:data].filter_map { [ it[:kind], it[:body] ] unless it[:kind] == "welcome" }.first(2)).to eq([
-        [ "run_changed", "SSS PM 1 on today, 13:00 now starts at 13:00." ],
-        [ "time_changed", "SSS PM 1 now starts at 12:15 instead of 13:00." ]
+        [ "run_changed", "SSS PM 1 on today, 1:00\u00a0PM now starts at 1:00\u00a0PM." ],
+        [ "time_changed", "SSS PM 1 now starts at 12:15\u00a0PM instead of 1:00\u00a0PM." ]
       ])
     end
   end

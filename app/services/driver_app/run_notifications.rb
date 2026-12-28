@@ -76,14 +76,14 @@ module DriverApp
 
     # The office cancelled a run (trip.cancelled), or brought it back (trip.restored, to the driver it has now). Never the
     # reason or a fee.
-    def self.cancelled(occ) = cancel_line(occ, "trip.cancelled", "Trip cancelled", "was cancelled")
-    def self.restored(occ) = cancel_line(occ, "trip.restored", "Trip back on", "is back on")
+    def self.cancelled(occ) = cancel_line(occ, "trip.cancelled")
+    def self.restored(occ) = cancel_line(occ, "trip.restored")
 
-    def self.cancel_line(occ, kind, title, text)
+    def self.cancel_line(occ, kind)
       return unless window?(occ.date, occ.starts_at) && (occ.driver_id || occ.operator_driver_id)
 
       DriverNotification.create!(company_id: occ.company_id, driver_id: occ.driver_id, operator_driver_id: occ.operator_driver_id,
-                                 kind:, title:, body: "#{title_of(occ)} #{when_text(occ)} #{text}.", occurrence_id: occ.id, occurrence_date: occ.date)
+                                 kind:, text_key: kind.tr(".", "_"), params: run_params(occ), occurrence_id: occ.id, occurrence_date: occ.date)
     end
 
     # This Date Only (V5-A2): "Time changed: Thu 24 Dec" for any run in the horizon that has a driver, opening the run.
@@ -91,10 +91,9 @@ module DriverApp
     def self.time_changed(occ, change)
       return if occ.cancelled? || !(occ.driver_id || occ.operator_driver_id)
 
-      why = change.note.present? ? " Why: #{change.note}" : ""
       DriverNotification.create!(company_id: occ.company_id, driver_id: occ.driver_id, operator_driver_id: occ.operator_driver_id,
-                                 kind: "time_changed", title: "Time changed: #{occ.date.strftime('%a %-d %b')}",
-                                 body: "#{title_of(occ)} now starts at #{occ.start_time_hm} instead of #{occ.usual_start_time_hm}.#{why}",
+                                 kind: "time_changed", text_key: "time_changed",
+                                 params: { trip: title_of(occ), date: occ.date, at: occ.start_time, was: occ.usual_start_time, why: change.note.presence },
                                  occurrence_id: occ.id, occurrence_date: occ.date)
     end
 
@@ -104,23 +103,15 @@ module DriverApp
       return unless entry.driver_id && entry.starts_on >= now.to_date
 
       held = VehicleDriverSchedule.current_at(now.to_date, (now.hour * 60) + now.min).where(driver_id: entry.driver_id).where.not(id: entry.id)
-      plate = entry.vehicle.plate
-      DriverNotification.create!(company_id: entry.company_id, driver_id: entry.driver_id, kind: "vehicle_assigned", title: "Vehicle assigned: #{plate}",
-                                 body: "From #{vehicle_from_text(entry, now)}. Take it over before your first trip: walk around it, check it and take the photos the app asks for.",
+      DriverNotification.create!(company_id: entry.company_id, driver_id: entry.driver_id, kind: "vehicle_assigned", text_key: "vehicle_assigned",
+                                 params: { plate: entry.vehicle.plate, day: NotificationTexts.day(entry.starts_on, now.to_date), at: (entry.start_time if entry.start_time.positive?) },
                                  vehicle_id: entry.vehicle_id, first_vehicle: held.none?)
-    end
-
-    def self.vehicle_from_text(entry, now)
-      day = case entry.starts_on when now.to_date then "today" when now.to_date + 1 then "tomorrow" else entry.starts_on.strftime("%a %-d %b") end
-      entry.start_time.positive? ? "#{entry.start_time_hm} #{day}" : day
     end
 
     def self.title_of(occ) = occ.school_route&.title || occ.trip&.title || occ.trip_label
 
-    def self.when_text(occ)
-      day = if occ.date == Date.current then "today" elsif occ.date == Date.current + 1 then "tomorrow" else occ.date.strftime("%a %-d %b") end
-      "#{day}, #{occ.start_time_hm}"
-    end
+    # { trip, day, at } of a run, for NotificationTexts::Driver.
+    def self.run_params(occ) = { trip: title_of(occ), day: NotificationTexts.day(occ.date), at: occ.start_time }
 
     private
 
@@ -152,14 +143,11 @@ module DriverApp
     end
 
     def series_lines(series, runs)
-      companies = Company.where(id: series.values.map { it.first[:company_id] }).index_by(&:id)
       series.map do |_, changes|
         first = changes.first
         occ = runs.fetch(first[:id])
-        company = companies.fetch(first[:company_id])
-        body = "#{self.class.title_of(occ)}. First trip #{Runs.date_text(occ.date, company)}, #{occ.start_time_hm}. " \
-               "#{Runs.repeat_text(Runs.repeat(occ.trip), company)}."
-        line(first[:after], "run_assigned", "New recurring trip", body, first)
+        params = { trip: self.class.title_of(occ), date: occ.date, at: occ.start_time, **Runs.repeat(occ.trip).slice(:days, :until) }
+        line(first[:after], "run_assigned", "series_assigned", params, first)
       end
     end
 
@@ -174,30 +162,29 @@ module DriverApp
     def lines(change, occ)
       before = change[:before] || {}
       after = change[:after] || {}
-      title = change[:title] || self.class.title_of(occ)
-      at = occ ? self.class.when_text(occ) : nil
+      run = occ && self.class.run_params(occ)
       was = before.slice(*DRIVER).compact
       now = after.slice(*DRIVER).compact
       out = []
       if change[:gone]
-        out << line(was, "run_removed", "Trip removed", "#{title} on #{at_text(change, before)} is no longer planned.", change)
+        gone = { trip: change[:title], day: NotificationTexts.day(change[:date], @now.to_date), at: NotificationTexts.minutes(before[:starts_at]) }
+        out << line(was, "run_removed", "run_removed", gone, change)
       elsif was != now
-        out << line(now, "run_assigned", "New trip assigned", "#{title} on #{at}. Open it to see the stops.", change) if now.any? && !change[:in_series]
-        out << line(was, "run_unassigned", "Trip given to another driver", "#{title} on #{at} is now driven by another driver.", change) if was.any?
-      elsif now.any? && (before[:starts_at] != after[:starts_at] || before[:vehicle_id] != after[:vehicle_id])
-        what = before[:starts_at] == after[:starts_at] ? "is now on #{occ.vehicle&.plate}" : "now starts at #{occ.start_time_hm}"
-        out << line(now, "run_changed", "Trip changed", "#{title} on #{at} #{what}.", change)
+        out << line(now, "run_assigned", "run_assigned", run, change) if now.any? && !change[:in_series]
+        out << line(was, "run_unassigned", "run_unassigned", run, change) if was.any?
+      elsif now.any? && before[:starts_at] != after[:starts_at]
+        out << line(now, "run_changed", "run_new_time", run, change)
+      elsif now.any? && before[:vehicle_id] != after[:vehicle_id]
+        out << line(now, "run_changed", "run_new_bus", run.merge(plate: occ.vehicle&.plate), change)
       end
       out.compact
     end
 
-    def at_text(change, before) = "#{change[:date] == @now.to_date ? 'today' : 'tomorrow'}, #{before[:starts_at]&.in_time_zone&.strftime('%H:%M')}"
-
-    def line(member, kind, title, body, change)
+    def line(member, kind, text_key, params, change)
       return if member.empty?
 
       { company_id: change[:company_id], driver_id: member[:driver_id],
-        operator_driver_id: member[:operator_driver_id], kind:, title:, body:, occurrence_id: change[:id], occurrence_date: change[:date],
+        operator_driver_id: member[:operator_driver_id], kind:, text_key:, params:, occurrence_id: change[:id], occurrence_date: change[:date],
         created_at: @now, updated_at: @now }
     end
   end

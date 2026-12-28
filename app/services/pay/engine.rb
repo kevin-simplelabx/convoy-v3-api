@@ -163,7 +163,7 @@ module Pay
       @job_pay[job.ref] += amt if job.ref
       note_rate_from(job, r[:from]) unless c >= tv
       detail = trip_detail(r[:name], tv, c, vol, pg, on_top)
-      [ amt, line(Clock.hm(job.start), "#{job.route ? 'School route | ' : ''}#{detail}", amt, c >= tv ? nil : "#{num(pay)} x #{money(price)}",
+      [ amt, line(TimeText.hm(job.start), "#{job.route ? 'School route | ' : ''}#{detail}", amt, c >= tv ? nil : "#{num(pay)} x #{money(price)}",
                   ref: job.ref, rate_from: c >= tv ? nil : r[:from]), tv ]
     end
 
@@ -182,7 +182,7 @@ module Pay
       @day_count += 1
       count_trips(1)
       @job_pay[job.ref] += 0 if job.ref
-      [ 0.to_d, line(Clock.hm(job.start), "School route | paid by the route retainer", 0, ref: job.ref), 1 ]
+      [ 0.to_d, line(TimeText.hm(job.start), "School route | paid by the route retainer", 0, ref: job.ref), 1 ]
     end
 
     def hour_step(d, ev, on_top)
@@ -217,7 +217,7 @@ module Pay
     def flush(b, on_top)
       detail = [ "By the hour", b[:period], (b[:covered].positive? ? "#{num(b[:covered])} h included" : nil),
                  (b[:pg].positive? ? "+#{money(b[:pg])} after guarantee" : nil), (on_top ? "on top" : nil) ].compact.join(" | ")
-      line("#{Clock.hm(b[:start])} to #{Clock.hm(b[:finish])}", detail, b[:amount], "#{num(b[:hours] - b[:covered])} h x #{money(b[:rate])}", ref: b[:ref],
+      line("#{TimeText.hm(b[:start])} to #{TimeText.hm(b[:finish])}", detail, b[:amount], "#{num(b[:hours] - b[:covered])} h x #{money(b[:rate])}", ref: b[:ref],
            rate_from: b[:rate_from])
     end
 

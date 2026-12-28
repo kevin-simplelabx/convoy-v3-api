@@ -120,7 +120,7 @@ module ConvoyApp
           next_index = @run ? (@run.next_stop&.dig(:index) || @stops.size) : 0
           away = [ @index - next_index, 0 ].max
           late = @run&.running? ? @run.late_minutes : 0
-          text = [ (scheduled && "Scheduled #{Alerts.hm(scheduled)}"), "#{away} #{away == 1 ? 'stop' : 'stops'} away", (late.positive? ? "running #{late} min late" : nil) ].compact.join(" | ")
+          text = [ (scheduled && "Scheduled #{TimeText.at(scheduled)}"), "#{away} #{away == 1 ? 'stop' : 'stops'} away", (late.positive? ? "running #{late} min late" : nil) ].compact.join(" | ")
           { label: "ETA at #{stop.name}", at: Alerts.hm(at), scheduled: Alerts.hm(scheduled), stops_away: away, minutes: at && [ ((at - @now) / 60.0).ceil, 0 ].max,
             text:, picked_up: false }
         end

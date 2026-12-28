@@ -40,7 +40,7 @@ RSpec.describe "Driver app notifications" do
     trip_id = json.dig(:data, :id)
     run = ->(date) { within_tenant(company) { TripOccurrence.find_by!(trip_id:, date:) } }
     kumar = driver_token("91234567")
-    expect(lines(kumar)).to eq([ [ "run_assigned", "Google Shuttle. First trip Tue 03/11/2026, 08:00. Every weekday | no end date." ] ])
+    expect(lines(kumar)).to eq([ [ "run_assigned", "Google Shuttle. First trip Tue 03/11/2026, 8:00\u00a0AM. Every weekday | no end date." ] ])
     expect(bell(kumar)[:data].sole).to include(title: "New recurring trip", run: include(id: run.(Date.new(2026, 11, 3)).id, open: true))
     expect(bell(kumar)[:meta]).to include(unread: 2) # the Welcome line is unread too
 
@@ -54,20 +54,20 @@ RSpec.describe "Driver app notifications" do
 
     kumar = driver_token("91234567")
     expect(lines(kumar).first(4)).to eq([
-      [ "vehicle_assigned", "From 06:30 tomorrow. Take it over before your first trip: walk around it, check it and take the photos the app asks for." ],
-      [ "trip.restored", "Google Shuttle today, 08:30 is back on." ],
-      [ "trip.cancelled", "Google Shuttle today, 08:30 was cancelled." ],
-      [ "time_changed", "Google Shuttle now starts at 08:30 instead of 08:00." ] # This Date Only (V5-A2)
+      [ "vehicle_assigned", "From 6:30\u00a0AM tomorrow. Take it over before your first trip: walk around it, check it and take the photos the app asks for." ],
+      [ "trip.restored", "Google Shuttle today, 8:30\u00a0AM is back on." ],
+      [ "trip.cancelled", "Google Shuttle today, 8:30\u00a0AM was cancelled." ],
+      [ "time_changed", "Google Shuttle now starts at 8:30\u00a0AM instead of 8:00\u00a0AM." ] # This Date Only (V5-A2)
     ])
-    expect(lines(kumar)).to include([ "run_unassigned", "Google Shuttle on tomorrow, 08:00 is now driven by another driver." ])
+    expect(lines(kumar)).to include([ "run_unassigned", "Google Shuttle on tomorrow, 8:00\u00a0AM is now driven by another driver." ])
     siti = driver_token("98765432")
-    expect(lines(siti)).to eq([ [ "run_assigned", "Google Shuttle on tomorrow, 08:00. Open it to see the stops." ] ])
+    expect(lines(siti)).to eq([ [ "run_assigned", "Google Shuttle on tomorrow, 8:00\u00a0AM. Open it to see the stops." ] ])
 
     integration_session.bearer_token = nil
     sign_in_as(create(:user, :admin, company:))
     delete api_v1_trip_path(trip_id)
     siti = driver_token("98765432")
-    expect(lines(siti).first).to eq([ "run_removed", "Google Shuttle on tomorrow, 08:00 is no longer planned." ])
+    expect(lines(siti).first).to eq([ "run_removed", "Google Shuttle on tomorrow, 8:00\u00a0AM is no longer planned." ])
   end
 
   # API-ISSUES #13: run.open = Trip Details would open now (worked out per request; the lines are never changed).
@@ -142,7 +142,7 @@ RSpec.describe "Driver app notifications" do
   it "gives one line for a new recurring series that starts after tomorrow, to whoever gains it" do
     trip = create_recurring
     kumar = driver_token("91234567")
-    expect(lines(kumar)).to eq([ [ "run_assigned", "Hotel Staff Transport. First trip Mon 09/11/2026, 06:15. Mon, Wed | until Mon 30/11/2026." ] ])
+    expect(lines(kumar)).to eq([ [ "run_assigned", "Hotel Staff Transport. First trip Mon 09/11/2026, 6:15\u00a0AM. Mon, Wed | until Mon 30/11/2026." ] ])
     expect(bell(kumar)[:data].sole.dig(:run, :id)).to eq(run_on(trip, Date.new(2026, 11, 9)).id)
 
     # From a later date on the series goes to Siti: she gets one line, from her first date.
@@ -152,7 +152,7 @@ RSpec.describe "Driver app notifications" do
     post api_v1_trip_assignments_path(trip), params: { effective_from: "2026-11-16", slots: [ json.dig(:data, :slots, 0, :key) ],
                                                        assignee: "own", vehicle_id: f[:b].id }, as: :json
     expect(response).to have_http_status(:created)
-    expect(lines(driver_token("98765432"))).to eq([ [ "run_assigned", "Hotel Staff Transport. First trip Mon 16/11/2026, 06:15. Mon, Wed | until Mon 30/11/2026." ] ])
+    expect(lines(driver_token("98765432"))).to eq([ [ "run_assigned", "Hotel Staff Transport. First trip Mon 16/11/2026, 6:15\u00a0AM. Mon, Wed | until Mon 30/11/2026." ] ])
   end
 
   it "gives no series line for one date of a recurring trip, or for a one-off" do
@@ -161,7 +161,7 @@ RSpec.describe "Driver app notifications" do
     post move_api_v1_occurrence_path(kumar_run.id), params: { vehicle_id: f[:b].id, scope: "one", date: "2026-11-04" }, as: :json
     expect(response).to have_http_status(:ok), json.inspect
     create_recurring(title: "Dinner", starts_on: "2026-11-09", days: [], end_mode: "none", ends_on: nil)
-    expect(lines(driver_token("98765432"))).to eq([ [ "run_assigned", "Hotel Staff Transport on tomorrow, 06:15. Open it to see the stops." ] ])
+    expect(lines(driver_token("98765432"))).to eq([ [ "run_assigned", "Hotel Staff Transport on tomorrow, 6:15\u00a0AM. Open it to see the stops." ] ])
   end
 
   it "sends notices: Open ones read when opened, Acknowledge ones until acknowledged" do

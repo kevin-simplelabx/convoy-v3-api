@@ -94,7 +94,7 @@ module Bookings
       points = trip.out_points
       route = [ points.first&.name, (points.last&.name if points.size > 1 && !trip.disposal?) ].compact.join(" to ")
       line = invoice.lines.create!(position:, source: "booking_trip", ref: booking.number, quantity: 1, unit_price: trip.estimate_amount, amount: trip.estimate_amount,
-                                   description: "#{trip.kind_name}, #{Company.date_text(trip.date)} #{Clock.hm(trip.start_time)}",
+                                   description: "#{trip.kind_name}, #{Company.date_text(trip.date)} #{Company.time_text(trip.start_time)}",
                                    details: route.presence, period_text: Company.date_text(trip.date))
       line.runs.create!(booking_trip: trip, start_time: trip.start_time, trip_label: trip.label, amount: trip.estimate_amount)
     end

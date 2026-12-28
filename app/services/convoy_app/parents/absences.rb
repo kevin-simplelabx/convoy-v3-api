@@ -16,7 +16,6 @@ module ConvoyApp
 
       AHEAD = Occurrences::Sync::HORIZON_DAYS
       CUTOFF_HOUR = 20
-      CUTOFF_TEXT = "Changes close at 20:00 the day before. For today, call the bus attendant.".freeze
       MAX_DAYS = 31
       MAX_NOTE = 200
 
@@ -108,10 +107,10 @@ module ConvoyApp
           company: Parents.company_json(kid.company),
           month: m.strftime("%Y-%m"), months: { first: first.strftime("%Y-%m"), last: last.strftime("%Y-%m") },
           days: range.map { cell(kid, cal, it, month_rows[it], today, now, answer) },
-          cutoff: { time: "20:00", text: CUTOFF_TEXT },
+          cutoff: { time: "20:00", text: "Changes close at #{TimeText.hm('20:00')} the day before. For today, call the bus attendant." },
           today_open: answer && { date: today, trips: [ "pm" ], until: answer.hm(answer.planned_leave),
                                   text: "#{kid.dependant.first_name} asked to skip this afternoon's bus. You can set Bus Not Required for this " \
-                                        "afternoon until #{answer.hm(answer.planned_leave)}, when the bus leaves school." },
+                                        "afternoon until #{TimeText.at(answer.planned_leave)}, when the bus leaves school." },
           upcoming: mine.where(date: today..).order(:date).map { entry(it, today, now) },
           options: { trips: [ %w[both Both], %w[am Pick-up], %w[pm Drop-off] ].map { |v, l| { value: v, label: l } },
                      reasons: SchoolRiderAbsence::APP_REASONS.map { |v, l| { value: v, label: l } } } }
@@ -186,9 +185,8 @@ module ConvoyApp
         occ = leg.occ or return
         if occ.driver_id || occ.operator_driver_id
           note = DriverNotification.create!(company_id: occ.company_id, driver_id: occ.driver_id, operator_driver_id: occ.operator_driver_id,
-                                            kind: "run_changed", title: "Passenger change",
-                                            body: "#{kid.dependant.name} does not need the bus on #{DriverApp::RunNotifications.title_of(occ)} today, " \
-                                                  "#{occ.start_time_hm} (Bus Not Required from the parent).",
+                                            kind: "run_changed", text_key: "bus_not_required",
+                                            params: { child: kid.dependant.name, trip: DriverApp::RunNotifications.title_of(occ), at: occ.start_time },
                                             occurrence_id: occ.id, occurrence_date: occ.date)
           Realtime.notifications_changed([ { driver_id: occ.driver_id, operator_driver_id: occ.operator_driver_id } ])
           Push.later("driver", [ note.id ])
@@ -201,13 +199,13 @@ module ConvoyApp
 
         raise Error.new("For today, call the bus attendant", code: "call_attendant") if date <= Date.current
 
-        raise Error.new("Changes for #{self.class.label(date)} closed at 20:00 on #{self.class.label(date - 1)}. Call the bus attendant", field: :dates, code: "closed")
+        raise Error.new("Changes for #{self.class.label(date)} closed at #{TimeText.hm('20:00')} on #{self.class.label(date - 1)}. Call the bus attendant", field: :dates, code: "closed")
       end
 
       # The HTML's "Bus not required recorded" line, for the adult who saved it (already read; not pushed).
       def recorded!(kid, days, reason)
-        AppNotification.create!(app_account: @account, company_id: kid.company.id, kind: "absence_recorded", title: "Bus not required recorded",
-                                body: "#{kid.dependant.name}, #{self.class.join(days)}. #{SchoolRiderAbsence::APP_REASONS[reason]}.",
+        AppNotification.create!(app_account: @account, company_id: kid.company.id, kind: "absence_recorded", text_key: "absence_recorded",
+                                params: { child: kid.dependant.name, dates: days, reason: SchoolRiderAbsence::APP_REASONS[reason] },
                                 dependant_id: kid.dependant.id, target: "bus_not_required", target_id: kid.dependant.id,
                                 dedupe_key: "absence:#{SecureRandom.uuid}", read_at: Time.current)
         Realtime.alerts_changed([ @account.id ])

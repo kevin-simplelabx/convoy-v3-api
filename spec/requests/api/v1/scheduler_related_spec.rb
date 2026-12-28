@@ -48,7 +48,7 @@ RSpec.describe "Maintenance, notices, tracking links and stop photos" do
       expect(json.dig(:data, :maintenance).pluck(:plate)).to eq(%w[PD3318K])
 
       get move_preview_api_v1_occurrence_path(run_on("2026-11-04")[:id]), params: { vehicle_id: f[:bus].id }
-      expect(json.dig(:data, :warnings)).to include("PD3318K is at Ah Huat Motor 08:30–10:30")
+      expect(json.dig(:data, :warnings)).to include("PD3318K is at Ah Huat Motor 8:30–10:30\u00a0AM")
 
       get api_v1_workshops_path
       delete api_v1_workshop_path(json[:data].first[:id])

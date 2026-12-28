@@ -87,7 +87,7 @@ module LiveViews
     def reasons
       list = []
       if status == "not_started" && occ.vehicle_id
-        list << { code: "not_started", message: "Not started. Due at #{occ.start_time_hm}" }
+        list << { code: "not_started", message: "Not started. Due at #{TimeText.hm(occ.start_time)}" }
       end
       if occ.vehicle_id.nil? then list << { code: "no_vehicle", message: "No vehicle assigned" }
       elsif driver.nil? then list << { code: "no_driver", message: "No driver on #{occ.vehicle.plate}" }

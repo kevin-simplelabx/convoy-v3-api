@@ -133,7 +133,7 @@ One inbox per account across Family, staff and bookings. Every new alert is also
 
 ```json
 { "data": [ { "id": 41, "kind": "school_late", "icon": "schedule", "tone": "warning", "filter": "delays", "chip": "track_bus",
-              "title": "Bus SBA3546K running 6 min late", "body": "New pick-up ETA 07:26 at Blk 412 Bedok North.", "at": "…",
+              "title": "Bus SBA3546K running 6 min late", "body": "New pick-up ETA 7:26 AM at Blk 412 Bedok North.", "at": "…",
               "group": "today", "read": false, "read_at": null, "company": "SimpleDrive", "dependant_id": 5,
               "target": { "kind": "live", "id": 5, "trip_id": null } } ],
   "meta": { "page": 1, "limit": 30, "count": 9, "pages": 1, "filter": "all", "unread": 4 } }
@@ -197,7 +197,7 @@ in the app (withdrew a request, cancelled a booking) is not told about it. Each 
 | --- | --- | --- |
 | `school_started` | Morning trip started · "Bus SBA3546K left on SSS AM 1." | the driver starts the morning run |
 | `school_near` | Bus SBA3546K is 9 min from Blk 412 Bedok North | the morning bus is 10 min or less from the child's stop (the Live map opens) |
-| `school_late` | Bus SBA3546K running 6 min late · "New pick-up ETA 07:26 at …" | 5+ min late before the child's stop, again at each 5 more minutes (10, 15 …); morning and afternoon. Home banner until the run ends |
+| `school_late` | Bus SBA3546K running 6 min late · "New pick-up ETA 7:26 AM at …" | 5+ min late before the child's stop, again at each 5 more minutes (10, 15 …); morning and afternoon. Home banner until the run ends |
 | `school_bus_change` | Different bus for Ethan today · "Today PC7475L instead of SBA3546K. Pick-up time is the same." | not the route's regular bus that day, from 1 hour before the child's stop. Home banner |
 | `school_boarded` / `school_alighted` | Ethan Tan boarded / alighted | the driver or attendant ticks the child (morning: boarded at the stop, arrived at school; afternoon: boarded at school, dropped off at the stop) |
 | `school_notice` | Notice from SimpleDrive | a School Bus notice to **Parents** comes into force (school, or the routes picked). Home banner until it ends |
@@ -216,7 +216,7 @@ in the app (withdrew a request, cancelled a booking) is not told about it. Each 
 | `absence_recorded` | Bus not required recorded · "Ethan Tan, Wed 4 Nov and Thu 5 Nov. Sick." | the adult who saved Bus Not Required (only them, already read; not pushed) |
 | `issue_reported` | Issue reported \| IS-0001 · "Bus was late \| Ethan Tan \| Pick-up. SimpleDrive replies within 1 working day." | the adult who sent Report an Issue (only them, already read; not pushed) |
 | `child_signed_in` / `child_signed_out` | "Ethan signed in" · "Child Login on an iPhone 13, by scanning your code…" ([household § 10.5](household.md#105-alerts)); `target: child_login` | every adult with rights on the child |
-| `child_skip_request` | "Ethan asked to skip the afternoon bus today" · "Reason: Not feeling well. To confirm, set Bus Not Required for Ethan this afternoon (before the bus leaves school at 13:50)."; `target: bus_not_required`, `target_id` = the child ([child § 13](child.md#13-ask-my-parent-post-appchildskip_request)) | every adult in the child's Your Family |
+| `child_skip_request` | "Ethan asked to skip the afternoon bus today" · "Reason: Not feeling well. To confirm, set Bus Not Required for Ethan this afternoon (before the bus leaves school at 1:50 PM)."; `target: bus_not_required`, `target_id` = the child ([child § 13](child.md#13-ask-my-parent-post-appchildskip_request)) | every adult in the child's Your Family |
 
 The **child's own phone** (child mode) has its own bell with child wording (`near`, `at_stop`, `late`, `change_today`,
 `coming_up`, `notice`), written by the same job: [child § 12](child.md#12-notifications-and-push). The child Home (next leg,
@@ -242,7 +242,7 @@ The **morning** bus of the Family's children on their next bus day (afternoon tr
     "vehicle": { "plate": "SBA3546K", "seats": 40, "model": "Yutong ZK6107", "size": "LARGE_40" },
     "riders": [ { "dependant_id": 5, "name": "Ethan Tan", "first_name": "Ethan" } ], "not_required": [],
     "eta": { "label": "ETA at Blk 412 Bedok North", "at": "07:20", "scheduled": "07:20", "stops_away": 0, "minutes": 9,
-             "text": "Scheduled 07:20 | 0 stops away", "picked_up": false },
+             "text": "Scheduled 7:20 AM | 0 stops away", "picked_up": false },
     "stops": [ { "name": "Stop 1", "meta": null, "time": "07:00", "state": "departed", "mine": false, "school": false },
                { "name": "Stop 2", "meta": null, "time": "07:08", "state": "departed", "mine": false, "school": false },
                { "name": "Blk 412 Bedok North", "meta": "Ethan boards here", "time": "07:20", "state": "next", "mine": true, "school": false },
@@ -267,7 +267,7 @@ The **morning** bus of the Family's children on their next bus day (afternoon tr
   `names`; other children never appear.
 - `buses` = the chips (show when more than one); `warn` = orange dot (not the usual bus or driver). `status`: the date when
   the next bus day is not today, else Scheduled / On the way / Started / Ended.
-- `eta`: `at` (big number), `text` ("Scheduled 07:20 | 2 stops away | running 6 min late"), `minutes` to the stop;
+- `eta`: `at` (big number), `text` ("Scheduled 7:20 AM | 2 stops away | running 6 min late"), `minutes` to the stop;
   `text` leaves out "Scheduled …" while the stop has no time ("2 stops away"). A route with fewer than
   four stops gives fewer `stops` rows (never assume four); `vehicle: null` while the route has no bus. `picked_up: true` once the bus reached the child's stop (`label` "Picked up at <stop>"); `null` in `ended`.
 - `change` = `{ title: "Not the usual bus or crew", text: "Today a different bus, PC7475L instead of SBA3546K, and a relief driver, … covering for …. Pick-up time is the same." }` or `null`.

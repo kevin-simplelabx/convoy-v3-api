@@ -26,16 +26,10 @@ module ConvoyApp
           kid = kids[[ school.id, rid ]] or next []
           index = stops.index { |s| s.riders.any? { it.rid == rid } }
           stop = index && stops[index].name
-          name = kid.dependant.name
           other = other_point(state, index, position)
-          title, body = if state == "boarded"
-                          [ "#{name} boarded", "Boarded #{"Bus #{plate} " if plate}at #{other || (@am ? stop : school.name)}." ]
-          elsif other
-                          [ "#{name} alighted", "Got off at #{other}." ]
-          else
-                          [ "#{name} alighted", @am ? "Arrived at #{school.name}." : "Dropped off at #{stop}." ]
-          end
-          Alerts.rows_for(kid.account_ids, kind: "school_#{state}", title:, body:, company_id: @occ.company_id, occurrence_id: @occ.id,
+          place = (state == "boarded") == @am ? stop : school.name
+          params = { child: kid.dependant.name, plate:, session: route.plan.session, place:, not_usual: nil }.merge(other.to_h)
+          Alerts.rows_for(kid.account_ids, kind: "school_#{state}", text_key: "school_#{state}", params:, company_id: @occ.company_id, occurrence_id: @occ.id,
                                            occurrence_date: @occ.date, dependant_id: kid.dependant.id, target: (@am && state == "boarded" ? "live" : nil),
                                            target_id: (@am && state == "boarded" ? kid.dependant.id : nil), dedupe_key: "school:#{state}:#{@occ.id}:#{@occ.date}:#{rid}")
         end)
@@ -43,7 +37,7 @@ module ConvoyApp
 
       private
 
-      # "Blk 210 Bedok (not the usual stop)" when the child was ticked at a point that is not their own, else nil.
+      # { place: "Blk 210 Bedok", not_usual: "stop" } when the child was ticked at a point that is not their own, else nil.
       def other_point(state, index, position)
         return if position.nil? || index.nil?
 
@@ -52,7 +46,7 @@ module ConvoyApp
         return if position == usual
 
         name = @names[position] or return
-        "#{name} (not the usual #{position == school ? 'point' : 'stop'})"
+        { place: name, not_usual: position == school ? "point" : "stop" }
       end
     end
   end

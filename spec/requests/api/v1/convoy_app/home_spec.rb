@@ -154,7 +154,7 @@ RSpec.describe "Convoy App home, alerts and live tracking" do
         Occurrences::MarkPassengers.call(occ:, marks: [ { key: "E-1", state: "alighted" } ], by: "Driver", source: "driver_app")
       end
       [ rachel[0], david[0] ].each do |acc|
-        expect(alerts(acc).pluck(:kind, :title, :body)).to eq([
+        expect(alerts(acc).map { [ it.kind, it.title, it.body ] }).to eq([
           [ "school_boarded", "Ethan Tan boarded", "Boarded Bus SBA3546K at Blk 412 Bedok North." ],
           [ "school_alighted", "Ethan Tan alighted", "Arrived at St. Stephen's School." ]
         ])
@@ -167,11 +167,11 @@ RSpec.describe "Convoy App home, alerts and live tracking" do
       drive!(late: 6)
       travel_to Time.zone.local(2026, 11, 3, 7, 10)
       sweep
-      expect(alerts(rachel[0]).pluck(:kind, :title)).to contain_exactly(
+      expect(alerts(rachel[0]).map { [ it.kind, it.title ] }).to contain_exactly(
         [ "school_started", "Morning trip started" ], [ "school_late", "Bus SBA3546K running 6 min late" ]
       )
       late = alerts(rachel[0]).find_by(kind: "school_late")
-      expect(late.body).to eq("New pick-up ETA 07:26 at Blk 412 Bedok North.")
+      expect(late.body).to eq("New pick-up ETA 7:26\u00a0AM at Blk 412 Bedok North.")
       expect(late.banner_until).to eq(occ.ends_at)
       expect { sweep }.not_to change(AppNotification, :count)
 

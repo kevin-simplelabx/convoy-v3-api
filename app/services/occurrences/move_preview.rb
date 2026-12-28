@@ -42,11 +42,11 @@ module Occurrences
 
       c = @occ.company
       list = clashes.map do |o|
-        "#{@vehicle.plate} already has #{o.decorate.title} at #{c.format_time(o.start_time)}–#{c.format_time(o.end_time)} on #{c.format_date(o.date)}"
+        "#{@vehicle.plate} already has #{o.decorate.title} at #{c.format_time_range(o.start_time, o.end_time)} on #{c.format_date(o.date)}"
       end
       list << "#{@vehicle.plate} has #{@vehicle.seats} seats. This trip has #{@occ.pax} #{@occ.school_route_id ? 'riders' : 'passengers'}" if @vehicle.seats && @occ.pax > @vehicle.seats
       visits = MaintenanceVisit.on_grid.where(vehicle: @vehicle, date: @occ.date).select { |v| v.starts_at < @occ.ends_at && v.ends_at > @occ.starts_at }
-      visits.each { |v| list << "#{@vehicle.plate} is at #{v.workshop&.name || 'the workshop'} #{c.format_time(v.start_time)}–#{c.format_time(v.end_time)}" }
+      visits.each { |v| list << "#{@vehicle.plate} is at #{v.workshop&.name || 'the workshop'} #{c.format_time_range(v.start_time, v.end_time)}" }
       op = @vehicle.operator
       list << "#{op.name} is set as valid until #{c.format_date(op.valid_until)}" if op && !op.valid_on?(@occ.date)
       list

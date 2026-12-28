@@ -149,7 +149,7 @@ module OpsControl
           list << Hit.new("start", to_go <= START[1] ? 2 : 1, text)
         end
         if started? && (late = eta_late_minutes) && late > ETA[0]
-          list << Hit.new("eta", level(late, [ ETA[0], ETA[1] + 1 ]), "ETA #{eta_at.strftime('%H:%M')}, #{late} min late for first pick-up")
+          list << Hit.new("eta", level(late, [ ETA[0], ETA[1] + 1 ]), "ETA #{Company.time_text_at(eta_at)}, #{late} min late for first pick-up")
         end
         list << Hit.new("miss", 2, "Not at first pick-up. #{mins(-to_go * 60)} min late") if to_go <= -MISS_AFTER
       end
@@ -159,7 +159,7 @@ module OpsControl
     def gps_hits
       list = []
       if started? && @occ.gps_off_at
-        list << Hit.new("gps_off", 2, "Started without GPS at #{@occ.gps_off_at.in_time_zone.strftime('%H:%M')}")
+        list << Hit.new("gps_off", 2, "Started without GPS at #{Company.time_text_at(@occ.gps_off_at)}")
       end
       if started? && ping_minutes && ping_minutes >= GPS[0]
         list << Hit.new("gps", ping_minutes >= GPS[1] ? 2 : 1, "No GPS for #{ping_minutes} min")

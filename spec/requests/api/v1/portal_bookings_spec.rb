@@ -153,7 +153,7 @@ RSpec.describe "Client Portal bookings" do
     get api_v1_portal_booking_path(id), headers: as(token), as: :json
     first, second = json.dig(:data, :trips)
     expect(first).to include(status: "confirmed", buses: [ "PD1A" ])
-    expect(second).to include(status: "changed", status_label: "Changes to Review", changes: [ "Pick-up time: 15:00 to 16:00" ], can_accept_changes: true)
+    expect(second).to include(status: "changed", status_label: "Changes to Review", changes: [ "Pick-up time: 3:00\u00a0PM to 4:00\u00a0PM" ], can_accept_changes: true)
     expect(json.dig(:data, :status)).to eq("changed")
 
     patch api_v1_portal_accept_changes_booking_trip_path(two), headers: as(token), as: :json

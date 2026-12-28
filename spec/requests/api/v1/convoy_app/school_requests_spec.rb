@@ -255,7 +255,7 @@ RSpec.describe "Convoy App school bus requests" do
       api(:get, api_v1_convoy_app_school_path)
       card = json.dig(:data, :riders).sole
       expect(card).to include(name: "Ethan Tan", rid:, next_bus_date: "2027-01-04", today: true, can_track: true)
-      expect(card[:legs].first).to include(session: "am", main: "Pick-up | 06:55", status: "Scheduled", route: "SSS AM 1", school_time: "07:30")
+      expect(card[:legs].first).to include(session: "am", main: "Pick-up | 6:55\u00a0AM", status: "Scheduled", route: "SSS AM 1", school_time: "07:30")
       expect(card[:legs].second).to include(session: "pm", main: "Not on a route yet")
       expect(json.dig(:data, :children).map { it[:name] }).to eq([ "Lucas Tan" ])
       expect(json.dig(:data, :actions)).to include(bus_not_required: true, change_service: true, stop: true)
@@ -264,7 +264,7 @@ RSpec.describe "Convoy App school bus requests" do
       b = json[:data]
       expect(b[:bus]).to include(plate: "PC7475L", seats: 40, model: "Yutong ZK6107")
       expect(b[:rows]).to eq([ { key: "Route", value: "SSS AM 1" }, { key: "Pick-up Point", value: "Blk 412 Bedok North Ave 2" },
-                               { key: "Pick-up Time", value: "06:55" }, { key: "Arrive at School", value: "07:30" }, { key: "Days", value: "Mon to Fri" } ])
+                               { key: "Pick-up Time", value: "6:55\u00a0AM" }, { key: "Arrive at School", value: "7:30\u00a0AM" }, { key: "Days", value: "Mon to Fri" } ])
       expect(b[:crew]).to eq([ { role: "Driver", name: "Ahmad", phone: "+65 9123 4567", relief: false } ])
       expect(b[:guardians]).to eq(count: 2, text: "2 people can receive Ethan")
 

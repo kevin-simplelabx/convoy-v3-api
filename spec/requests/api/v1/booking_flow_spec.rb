@@ -81,7 +81,7 @@ RSpec.describe "Booking approval flow and notifications" do
     expect(trip[:status]).to eq("pending") # nothing changed
     trip = edit.("10:30")
     expect(trip).to include(status: "awaiting_ack", status_label: "Pending Client Acknowledgement")
-    expect(trip[:changes].first).to include(by: user.name, items: [ "Pick-up time: 09:00 to 10:30" ])
+    expect(trip[:changes].first).to include(by: user.name, items: [ "Pick-up time: 9:00\u00a0AM to 10:30\u00a0AM" ])
     expect(json[:data][:status_label]).to eq("Pending Client Acknowledgement")
 
     patch acknowledge_api_v1_booking_trip_path(trip[:id]), params: { how: "Email", by_name: "Alex" }, as: :json

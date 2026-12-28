@@ -57,8 +57,8 @@ RSpec.describe "Default driver schedule" do
         data[:other] = create(:vehicle)
       end
       post api_v1_vehicle_driver_schedules_path(data[:other]), params: { vehicle_driver_schedule: { driver_id: data[:a].id, starts_on: Date.current, start_time: "23:30" } }, as: :json
-      expect(lines.where(driver_id: data[:a].id).pluck(:first_vehicle, :body))
-        .to eq([ [ false, "From 23:30 today. Take it over before your first trip: walk around it, check it and take the photos the app asks for." ] ])
+      expect(lines.where(driver_id: data[:a].id).map { [ it.first_vehicle, it.body ] })
+        .to eq([ [ false, "From 11:30\u00a0PM today. Take it over before your first trip: walk around it, check it and take the photos the app asks for." ] ])
     end
 
     it "writes nothing for a past entry or a removal" do

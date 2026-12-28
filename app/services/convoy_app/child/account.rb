@@ -29,11 +29,10 @@ module ConvoyApp
 
       # 21:00 to 45 minutes before the next morning pick-up: { from, to, text }.
       def quiet_time
-        pickup = Child.with_ride(@child) { |ride, _| ride.place("am")&.dig(:stop)&.scheduled_time }
+        pickup, format = Child.with_ride(@child) { |ride, company| [ ride.place("am")&.dig(:stop)&.scheduled_time, company.time_format ] }
         w = Child.quiet_window(pickup)
-        from = Child.hm(w[:from])
-        to = Child.hm(w[:to])
-        { from:, to:, text: "Quiet time #{from} to #{to} | Pop-ups still show, with no sound." }
+        from, to = w.values_at(:from, :to).map { TimeText.hm(it, format || TimeText::DEFAULT) }
+        { from: Child.hm(w[:from]), to: Child.hm(w[:to]), text: "Quiet time #{from} to #{to} | Pop-ups still show, with no sound." }
       end
 
       private

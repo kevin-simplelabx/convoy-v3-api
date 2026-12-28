@@ -107,7 +107,7 @@ RSpec.describe "Driver app shift" do
     get api_v1_ops_control_path
     row = json.dig(:data, :rows).find { it[:plate] == "PD3318K" }
     gps_off = row[:alerts].find { it[:kind] == "gps_off" }
-    expect(gps_off).to include(severity: 2, message: "Started without GPS at 07:48")
+    expect(gps_off).to include(severity: 2, message: "Started without GPS at 7:48\u00a0AM")
     post api_v1_ops_control_acknowledge_path(occ)
     expect(json[:data]).to include(by: "Nur Aisyah")
     expect(within_tenant(company) { OpsAlert.where(kind: "gps_off").count }).to eq(1)
@@ -117,7 +117,7 @@ RSpec.describe "Driver app shift" do
     OccurrenceCompleteJob.perform_now
     get api_v1_trip_history_run_path(occ.id)
     expect(json.dig(:data, :gps_off_at)).to be_present
-    expect(json.dig(:data, :log).map { it[:text] }).to include("Started without GPS at 07:48")
+    expect(json.dig(:data, :log).map { it[:text] }).to include("Started without GPS at 7:48\u00a0AM")
   end
 
   it "does not mark a run that started with GPS on" do

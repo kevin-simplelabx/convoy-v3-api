@@ -24,6 +24,7 @@
 #  photo                       :string
 #  shuttle_alerts_paused_until :date
 #  terms_accepted_at           :datetime
+#  time_format                 :string           default("12"), not null
 #  created_at                  :datetime         not null
 #  updated_at                  :datetime         not null
 #
@@ -38,8 +39,8 @@ class AppAccount < ApplicationRecord
 
   devise :database_authenticatable, :jwt_authenticatable, jwt_revocation_strategy: Devise::JWT::RevocationStrategies::Null
 
-  audited only: %i[first_name last_name name_order photo notify_push notify_sms notify_email terms_accepted_at delete_requested_at
-                   password_set_at]
+  audited only: %i[first_name last_name name_order photo notify_push notify_sms notify_email time_format terms_accepted_at
+                   delete_requested_at password_set_at]
 
   mount_uploader :photo, ImageUploader
 
@@ -56,6 +57,7 @@ class AppAccount < ApplicationRecord
   normalizes :first_name, :last_name, with: ->(v) { v.to_s.squish.presence }
 
   validates :name_order, inclusion: { in: %w[first last] }
+  validates :time_format, inclusion: { in: TimeText::FORMATS }
   validates :first_name, :last_name, length: { maximum: 60 }
   validates :password, length: { within: Devise.password_length, message: "needs at least 8 characters" }, confirmation: true, allow_nil: true
   validate :password_rules

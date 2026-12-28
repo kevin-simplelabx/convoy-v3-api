@@ -84,7 +84,7 @@ RSpec.describe "Run status follows the driver" do
     within_tenant(company) do
       run = LiveViews::Run.new(occ.reload, now: Time.current, sites: [], site_of_school: {})
       expect([ run.status, run.open? ]).to eq([ "not_started", true ])
-      expect(run.attention).to include({ code: "not_started", message: "Not started. Due at 09:00" })
+      expect(run.attention).to include({ code: "not_started", message: "Not started. Due at 9:00\u00a0AM" })
       expect(run.bus).to be_nil
       expect(Pay::DriverMonth.status(occ, Time.current)).to eq("not_started")
     end

@@ -1,24 +1,24 @@
-# HR (driver pay) for SimpleDrive. Rate plan "Standard" (as the prototype seeds it): Off Peak, Peak, Night and a
-# Weekend and PH period that takes priority; rates by seats (≤6 S$12 / 8 an hour, ≤13 14 / 10, ≤23 16 / 12,
+# HR (driver pay) for SimpleDrive. Rate plan "Standard" (as the prototype seeds it): a Weekend and PH period first in the
+# order, then Off Peak, Peak and Night; rates by seats (≤6 S$12 / 8 an hour, ≤13 14 / 10, ≤23 16 / 12,
 # ≤29 18 / 14, bigger 22 / 16) plus S$2 Peak, S$3 Night, S$4 Weekend and PH.
 with_company("SD") do
   owner = User.find_by!(email: "ops@simpledrive.sg")
   types = SeedFiles.vehicle_types(Company.find_by!(code: "SD")).order(:seats).to_a
   base = ->(seats) { seats <= 6 ? [ 12, 8 ] : seats <= 13 ? [ 14, 10 ] : seats <= 23 ? [ 16, 12 ] : seats <= 29 ? [ 18, 14 ] : [ 22, 16 ] }
+  # In order of priority: Weekend and PH is used where Night runs into it.
   weekdays = %w[mon tue wed thu fri]
   periods = [
-    [ "Off Peak", weekdays, [ %w[07:00 19:00] ], false, 0 ],
-    [ "Peak", weekdays, [ %w[05:00 07:00], %w[19:00 21:00] ], false, 2 ],
-    [ "Night", weekdays, [ %w[21:00 05:00] ], false, 3 ],
-    [ "Weekend and PH", %w[sat sun ph], [ %w[00:00 23:59] ], true, 4 ]
+    [ "Weekend and PH", %w[sat sun ph], [ %w[00:00 23:59] ], 3, 4 ],
+    [ "Off Peak", weekdays, [ %w[07:00 19:00] ], 0, 0 ],
+    [ "Peak", weekdays, [ %w[05:00 07:00], %w[19:00 21:00] ], 1, 2 ],
+    [ "Night", weekdays + [ "sun" ], [ %w[21:00 05:00] ], 2, 3 ]
   ]
 
   plan = PayRatePlan.kept.find_or_create_by!(name: "Standard") { |p| p.description = "Weekday, peak, night and weekend rates" }
   if plan.periods.empty?
     types.each { |t| plan.plan_vehicle_types.find_or_create_by!(vehicle_type: t) }
-    periods.each_with_index do |(name, days, ranges, priority, add), i|
-      period = plan.periods.create!(name:, days:, position: i)
-      plan.update!(priority_period: period) if priority
+    periods.each_with_index do |(name, days, ranges, col, add), i|
+      period = plan.periods.create!(name:, days:, position: i, col:)
       ranges.each { |from, to| period.ranges.create!(start_time: from, end_time: to) }
       types.each do |t|
         trip, hour = base.(t.seats)
@@ -26,6 +26,12 @@ with_company("SD") do
       end
     end
     plan.lock!(owner)
+  end
+  # V9-B1: Night includes Sunday, so Monday 12:00 AM to 5:00 AM has a rate (also on a plan seeded before).
+  top, *, night = plan.periods.reload.to_a
+  if night&.name == "Night" && (night.days == weekdays || plan.period_checks.none?)
+    night.update!(days: weekdays + [ "sun" ])
+    RatePeriods.check!(plan, top, night, owner)
   end
   # Types added to the platform later (V6-A3: MPV VIP, Minibus 9–11, Premium Coach) get the sample rates on a plan
   # seeded before them, by seats as above.

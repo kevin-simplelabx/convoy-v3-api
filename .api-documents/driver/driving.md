@@ -55,7 +55,7 @@ Swipe to start (On the Way). `{ client_id, at }`.
 
 - Allowed from 60 minutes before the start, or before the first leg before Point 1 with a time (V8-D4: the bus
   attendant's pick-up, the standby report time) when that is earlier: the card's `start_opens_at`. `422` code
-  `too_early` "You can start this trip from 07:00" (show the countdown until then). Starting more than 30 minutes late is allowed, up to 120 minutes after `starts_at` (the app shows its warning from `starts_at`; the
+  `too_early` "You can start this trip from 7:00 AM" (show the countdown until then). Starting more than 30 minutes late is allowed, up to 120 minutes after `starts_at` (the app shows its warning from `starts_at`; the
   "more than 30 min late, confirm" dialog is the app's own, the server does not ask).
 - **More than 120 minutes after `starts_at`** (V7-A1): `422` code `trip_missed` "This trip can no longer be started here. If it was
   driven, tell your office", `details.start_closed_at`. Judged by `at` (the swipe on the phone), not by when the server gets it: a
@@ -73,7 +73,7 @@ Swipe to start (On the Way). `{ client_id, at }`.
 - `422` code `started` if it was started already.
 - Starting puts the driver **On Shift** at once (if they were off; [gps § 5](gps.md#5-on-shift--off-shift-put-drivershift)). The app shows its "You'll go On Shift" dialog first.
 - `gps_off: true` = the driver chose **Continue Without GPS** in the "GPS is off" dialog (once per trip; send it with the start). The run keeps the time
-  (`gps_off_at` in the run list and Trip Details), Ops Control raises "Started without GPS" and Trip History shows "Started without GPS at 07:48".
+  (`gps_off_at` in the run list and Trip Details), Ops Control raises "Started without GPS" and Trip History shows "Started without GPS at 7:48 AM".
 - After it: `status: "on_the_way"`; `"started"` once the first point is left.
 
 ## 3. Arrive at a point: `POST /driver/runs/:id/arrive`

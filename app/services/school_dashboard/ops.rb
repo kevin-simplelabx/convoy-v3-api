@@ -39,7 +39,7 @@ module SchoolDashboard
       elsif !term then { kind: "between_terms", title: "School holidays", detail: "Between terms", runs: false }
       elsif sp
         { kind: "special_day", title: "Special day", runs: true,
-          detail: [ "#{SPECIAL[sp.kind]}#{" at #{sp.time_hm}" if sp.time}", sp.description.presence ].compact.join(" | ") }
+          detail: [ "#{SPECIAL[sp.kind]}#{" at #{TimeText.hm(sp.time)}" if sp.time}", sp.description.presence ].compact.join(" | ") }
       else
         { kind: "school_day", title: "School day", detail: "#{@year.period_label} #{term.position}, AY #{@year.key}", runs: true }
       end

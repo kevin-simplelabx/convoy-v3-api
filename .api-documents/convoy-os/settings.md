@@ -140,7 +140,7 @@ Open: `GET /companies/:id`. Save: `PATCH /companies/:id`. Use the company id fro
 | `theme_color` | `#RRGGBB` or `null` (the default theme) |
 | `timezone` | IANA name, for example `Asia/Singapore` |
 | `date_format` | `dmy` (16/10/2026), `mdy` (10/16/2026), `ymd` (2026-10-16), `dmon` (16 Oct 2026) |
-| `time_format` | `24` or `12` |
+| `time_format` | `12` (5:35 PM, the default since V9-A1) or `24` (17:35). Used for every time inside a text the server writes: Convoy OS, Client Portal, booking pages, emails |
 | `business_units_enabled` | Business Units and Projects switch |
 | `country`, `country_locked`, `country_set_at`, `country_set_by { id, name }` | Country card: "Set on <date> by <name>" |
 | `country_request` | The pending Request a Country Change (§ 3.3) or `null` |

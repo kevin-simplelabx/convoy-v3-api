@@ -95,7 +95,7 @@ The card fields plus:
 
 ```json
 { "company": { "name": "SimpleDrive", "ops_phone": "+65 6123 4567" }, "account": "link-10", "short_notice": false,
-  "banner": { "title": "Changes from SimpleDrive", "text": "SimpleDrive changed the booking. Wed 25 Nov: Pick-up time: 07:15 to 07:45.",
+  "banner": { "title": "Changes from SimpleDrive", "text": "SimpleDrive changed the booking. Wed 25 Nov: Pick-up time: 7:15 AM to 7:45 AM.",
               "icon": "edit_note", "tone": "warning", "accept_changes": true, "reply": true, "reply_label": "Can't Accept" },
   "days": [ { "id": 31, "date": "2026-11-25", "cancelled": false } ],
   "trips": [ { "id": 40, "day_id": 31, "date": "2026-11-25", "kind": "two_way", "kind_label": "Ad Hoc / Charter, Two Way", "icon": "sync_alt",
@@ -105,9 +105,9 @@ The card fields plus:
                "status": "confirmed", "status_label": "Confirmed", "tone": "success",
                "points": [ { "name": "St. Stephen's School", "address": "20 Siglap View", "lat": 1.3156, "lng": 103.9262, "note": "Bus bay", "vias": [], "time": "08:00" },
                            { "name": "Singapore Zoo", "address": null, "lat": 1.4043, "lng": 103.793, "note": null, "time": null } ],
-               "back_points": null, "return_text": "Return leaves Singapore Zoo at 12:30", "estimate": "276.0",
+               "back_points": null, "return_text": "Return leaves Singapore Zoo at 12:30 PM", "estimate": "276.0",
                "buses": [ { "n": 1, "occurrence_id": 900, "plate": "PC7475L", "desc": "Scania | 40 seats",
-                            "driver": { "name": "Eric Pang", "photo": null }, "state": "here", "state_text": "At pick-up since 07:44",
+                            "driver": { "name": "Eric Pang", "photo": null }, "state": "here", "state_text": "At pick-up since 7:44 AM",
                             "since": "…", "eta_at": null, "km": null } ],
                "no_bus_text": null, "track": false } ],
   "rows": [ { "key": "requested_by", "label": "Requested by", "value": "Priya Nair" },
@@ -289,8 +289,8 @@ gone). The word is always "cancellation fee".
     { "key": "booking", "label": "Whole Booking", "trip_ids": [40, 41], "fee": "340.0", "fee_text": "S$340.00 incl. GST", "confirmed": true,
       "policy_text": "Free if cancelled 48 hours or more before pick-up; 50% of the trip price if less than 48 hours before; the full price on the day of the trip. Fees include GST.",
       "policy_copied": true,
-      "rows": [ { "trip_id": 40, "label": "Ad Hoc / Charter | Tue 17 Nov 08:00", "tier": "50%, less than 48 hours before", "fee": "340.0" },
-                { "trip_id": 41, "label": "Ad Hoc / Charter | Wed 25 Nov 09:00", "tier": "Free, 48 hours or more before", "fee": "0.0" } ],
+      "rows": [ { "trip_id": 40, "label": "Ad Hoc / Charter | Tue 17 Nov 8:00 AM", "tier": "50%, less than 48 hours before", "fee": "340.0" },
+                { "trip_id": 41, "label": "Ad Hoc / Charter | Wed 25 Nov 9:00 AM", "tier": "Free, 48 hours or more before", "fee": "0.0" } ],
       "note": "SimpleDrive confirms the cancellation and the cancellation fee. The buses stay booked until then." },
     { "key": "day-31", "label": "Day 1 | Tue 17 Nov", "trip_ids": [40], "fee": "340.0", "fee_text": "S$340.00 incl. GST", "…": "…" } ] } }
 ```
@@ -342,11 +342,11 @@ new dates are `null`).
 { "data": { "id": 12, "number": "SD26000012", "title": "P5 Zoo Excursion", "company": { "name": "SimpleDrive", "ops_phone": "+65 6123 4567" },
   "trips": [ { "booking_trip_id": 40, "kind_label": "Ad Hoc / Charter, Two Way", "live": true,
                "depart": { "time": "08:00", "name": "St. Stephen's School" }, "arrive": { "name": "Singapore Zoo" },
-               "return_text": "Return leaves Singapore Zoo at 12:30", "badge": "1 of 2 here",
+               "return_text": "Return leaves Singapore Zoo at 12:30 PM", "badge": "1 of 2 here",
                "route": [ [1.3156, 103.9262], [1.4043, 103.793] ],
                "buses": [ { "n": 1, "occurrence_id": 900, "way": "there", "plate": "PC7475L", "desc": "Scania",
                             "driver": { "name": "Eric Pang", "photo": null, "phone": "+6592104100" },
-                            "state": "on_the_way", "state_text": "On the way | 1.8 km | about 07:56", "eta_at": "…", "km": 1.8, "since": null,
+                            "state": "on_the_way", "state_text": "On the way | 1.8 km | about 7:56 AM", "eta_at": "…", "km": 1.8, "since": null,
                             "position": { "lat": 1.32, "lng": 103.92, "heading": 90, "recorded_at": "…" } } ] } ] } }
 ```
 

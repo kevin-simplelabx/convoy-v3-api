@@ -100,7 +100,7 @@ module ConvoyApp
           "#{(kid&.dependant&.first_name || b.child_name.split.first)} #{b.date.strftime('%a')}"
         end
         { title: "CCA Bus | Next Week#{" | #{list.size} schools" if list.size > 1}", booked: names.any?, school_id: first.school.id,
-          sub: names.any? ? "Booked: #{names.join(', ')}" : "Book and pay by #{CcaRides.label(cut)}, 23:59 | #{money(s.price)} a ride" }
+          sub: names.any? ? "Booked: #{names.join(', ')}" : "Book and pay by #{CcaRides.cutoff_text(cut)} | #{money(s.price)} a ride" }
       end
     end
   end

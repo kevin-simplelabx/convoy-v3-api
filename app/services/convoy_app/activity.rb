@@ -74,7 +74,7 @@ module ConvoyApp
         live = Portal::RunState.on_road?(state) && !absent && !occ.cancelled?
         plate = occ.vehicle&.plate
         title = am ? "Pick-up | #{dep.first_name}" : "Drop-off | #{dep.first_name}"
-        sub = am ? [ stop.name, plate ] : [ "Leaves school #{occ.school_route.start_time_hm}", plate ]
+        sub = am ? [ stop.name, plate ] : [ "Leaves school #{TimeText.hm(occ.school_route.start_time)}", plate ]
         open = if am && live && occ.vehicle then { kind: "live", bus: "#{occ.school_route_id}-#{occ.date}" }
         else { kind: "bus_info", dependant_id: dep.id, session: }
         end

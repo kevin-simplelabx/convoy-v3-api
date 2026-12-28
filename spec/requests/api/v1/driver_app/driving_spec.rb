@@ -48,7 +48,7 @@ RSpec.describe "Driver app driving" do
 
     travel_to Time.zone.local(2026, 11, 3, 6, 30)
     act(token, occ, :start)
-    expect([ error, json.dig(:error, :message) ]).to eq([ "too_early", "You can start this trip from 07:00" ])
+    expect([ error, json.dig(:error, :message) ]).to eq([ "too_early", "You can start this trip from 7:00\u00a0AM" ])
     act(token, occ, :arrive, position: 0)
     expect(error).to eq("not_started")
     act(token, occ, :count, position: 0, boarded: 7, alighted: 0)

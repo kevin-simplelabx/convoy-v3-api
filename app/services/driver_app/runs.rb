@@ -60,14 +60,14 @@ module DriverApp
       occ.starts_at - (leads.max || 0).minutes - DriverApp::Drive::START_EARLY
     end
 
-    # The Drive card line for the bus attendant's pick-up (V8-D4): "Pick up Mdm Siti 06:20 | Blk 139 Tampines St 11"
+    # The Drive card line for the bus attendant's pick-up (V8-D4): "Pick up Mdm Siti 6:20 AM | Blk 139 Tampines St 11"
     # ("--:--" with no time), or "Mdm Siti gets on at Point 1"; nil when there is none.
     def attendant_line(occ, points: nil)
       leg = Occurrences::Legs.for(occ, points:)[:before].find { it.kind == "attendant_pickup" } or return nil
       r = leg.record
       return "#{r.attendant_name} gets on at Point 1" unless leg.drive
 
-      "Pick up #{r.attendant_name} #{leg.time || '--:--'} | #{r.name}"
+      "Pick up #{r.attendant_name} #{TimeText.hm(leg.time_minute) || '--:--'} | #{r.name}"
     end
 
     def legs(occ, points: nil, detail: false)

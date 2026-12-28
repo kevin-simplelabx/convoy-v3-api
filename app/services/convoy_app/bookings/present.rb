@@ -128,7 +128,7 @@ module ConvoyApp
       def banner
         text, head, icon = case @status
         when "changed"
-          items = @b.trips.select(&:awaiting_ack?).flat_map { |t| t.changes_made.last&.items.to_a.map { "#{t.date.strftime('%a %-d %b')}: #{it}" } }
+          items = @b.trips.select(&:awaiting_ack?).flat_map { |t| ::Bookings::TripSummary.shown(t.changes_made.last&.items).map { "#{t.date.strftime('%a %-d %b')}: #{it}" } }
           reply = @b.change_replies.last
           [ "#{tc} changed the booking. #{items.join('. ')}.#{" You replied: #{reply.reason.downcase}#{" (“#{reply.message}”)" if reply.message.present?}. #{tc} is sending another option." if replied?}",
             "Changes from #{tc}", "edit_note" ]
@@ -183,7 +183,7 @@ module ConvoyApp
           status: st, status_label: Status::TRIP_LABELS[st], tone: Status::TRIP_TONES[st],
           points: out.each_with_index.map { |p, i| { name: p.name, address: p.address, lat: p.lat&.to_f, lng: p.lng&.to_f, note: p.note, vias: p.vias, time: (t.start_time_hm if i.zero?) } },
           back_points: (t.two_way? && t.own_way_back? ? t.back_points.map { { name: it.name, address: it.address, lat: it.lat&.to_f, lng: it.lng&.to_f, note: it.note, vias: it.vias } } : nil),
-          return_text: t.two_way? ? "Return leaves #{out.last&.name} at #{t.return_time_hm}" : nil,
+          return_text: t.two_way? ? "Return leaves #{out.last&.name} at #{TimeText.hm(t.return_time)}" : nil,
           estimate: t.estimate_amount, buses: buses(t, st), no_bus_text: no_bus_text(t, st), track: st == "live" }
       end
 

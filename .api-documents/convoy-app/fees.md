@@ -134,12 +134,12 @@ bus **per ride** (OS CCA Rides on, price above 0) and the Family has a child rid
   "schools": [ { "id": 1, "name": "St. Stephen's School", "company": { "id": 1, "name": "SimpleDrive", "mark": "SD" } } ],
   "school": { "id": 1, "name": "St. Stephen's School" }, "company": { "id": 1, "name": "SimpleDrive", "mark": "SD" },
   "price": "8.0", "days": [2, 4], "days_text": "Tue and Thu", "seats": 40,
-  "rule": "Tue and Thu. Book next week by Saturday 23:59 and pay to confirm. After that, a ride can be added if the bus has a seat.",
+  "rule": "Tue and Thu. Book next week by Saturday 11:59 PM and pay to confirm. After that, a ride can be added if the bus has a seat.",
   "credit": { "amount": "8.0", "text": "S$8.00 credit", "sub": "From rides the bus did not run. Used first when you pay." },
   "tab": "next", "week_of": "2026-11-23", "week_text": "Week of Mon 23 Nov",
   "deadline": { "open": true, "closes_at": "2026-11-21T23:59:59.000+08:00", "urgent": false, "text": "Book and pay by Sat 21 Nov, 23:59 | closes in 5 days" },
   "kids": [ { "dependant_id": 1, "school_rider_id": 67, "name": "Ethan Tan", "class": "P4",
-    "same_days": { "shown": true, "on": true, "days": [2, 4], "text": "Tue and Thu are picked for Ethan each week. Still pay by Saturday 23:59 to confirm" },
+    "same_days": { "shown": true, "on": true, "days": [2, 4], "text": "Tue and Thu are picked for Ethan each week. Still pay by Saturday 11:59 PM to confirm" },
     "days": [ { "date": "2026-11-24", "label": "Tue 24 Nov", "phase": "open", "seats_left": 40, "can_pick": true, "picked_by_same_days": true,
                 "tag": null, "tone": "neutral", "sub": "S$8.00 | picked by Same Days Every Week", "booking": null,
                 "can_not_riding": false, "not_riding_label": null } ] } ],
@@ -230,7 +230,7 @@ school's `days` when none is.
 ## 8. Home card and badges
 
 `GET /app/school` → `cca` is `null` or `{ "title": "CCA Bus | Next Week", "booked": true, "school_id": 1, "sub": "Booked: Ethan Tue, Ethan Thu" }`
-(or `sub` "Book and pay by Sat 21 Nov, 23:59 | S$8.00 a ride" when nothing is booked; green when `booked`, orange when not;
+(or `sub` "Book and pay by Sat 21 Nov, 11:59 PM | S$8.00 a ride" when nothing is booked; green when `booked`, orange when not;
 tap opens CCA Bus on `school_id`). The Pay Registration Fee / View First Invoice / **Pay S$x** buttons of
 [school.md](school.md) open the Invoice with the `bill_id` they carry (Billing Contact only).
 

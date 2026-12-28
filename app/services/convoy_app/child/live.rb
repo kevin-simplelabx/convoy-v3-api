@@ -47,7 +47,7 @@ module ConvoyApp
         here = mins <= 1
         { minutes: mins, minutes_text: here ? "Now" : "#{mins} min", minutes_sub: here ? "The bus is at your stop" : "until the bus reaches your stop",
           stops_before: before, arrives_at: leg.hm(at),
-          stops_text: here ? "Get on when the attendant waves you in." : "#{stops_word(before)} | arrives about #{leg.hm(at)}",
+          stops_text: here ? "Get on when the attendant waves you in." : "#{stops_word(before)} | arrives about #{TimeText.at(at)}",
           go_now: mins <= GO_NOW }
       end
 

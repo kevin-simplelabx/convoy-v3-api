@@ -199,7 +199,7 @@ page always opens the School Dashboard, so Route Costs live on the School Dashbo
 
 Keys are `snake_case`; the value formats (strings for money, "HH:MM", dates, timestamps, tags, run `key`) are in
 [README § Base URL and format](README.md#base-url-and-format) and section 4 row 9. Display dates and times in the company's
-`date_format` / `time_format`; the only server-formatted text is human sentences (warnings, summaries).
+`date_format` / `time_format`; the only server-formatted text is human sentences (warnings, summaries), with their times already in the reader's Time Format.
 
 ---
 

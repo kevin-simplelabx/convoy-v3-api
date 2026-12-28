@@ -29,6 +29,4 @@ class PayRatePeriodRange < ApplicationRecord
   validates :start_time, :end_time, presence: true
 
   def overnight? = end_time <= start_time
-  # 23:59 counts as 24:00.
-  def end_minute = end_time == 1439 ? 1440 : end_time
 end

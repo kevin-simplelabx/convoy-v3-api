@@ -25,7 +25,7 @@ RSpec.describe "HR salary simulator" do
     expect(json[:data]).to include(total: "834.0")
     expect(json.dig(:data, :parts, 0, :rows).map { |r| r[:label] }).to include("School Route Pay")
     expect(json.dig(:data, :days, :"2026-11-09")).to include(holiday: "Deepavali", lines: [])
-    expect(json.dig(:data, :days, :"2026-11-03", :lines).map { |l| l[:time] }).to eq([ "Routes", "07:00", "17:00 to 19:00" ])
+    expect(json.dig(:data, :days, :"2026-11-03", :lines).map { |l| l[:time] }).to eq([ "Routes", "7:00\u00a0AM", "5:00\u00a0PM to 7:00\u00a0PM" ])
   end
 
   it "fills a sample month and keeps templates" do

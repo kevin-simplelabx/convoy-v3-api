@@ -45,7 +45,7 @@ RSpec.describe "Convoy App child actions and the boarding pass scan" do
       expect(alerts.pluck(:app_account_id)).to contain_exactly(rachel[0].id, david[0].id) # not Grandma
       expect(alerts.first).to have_attributes(title: "Ethan asked to skip the afternoon bus today", target: "bus_not_required", target_id: ethan.id,
                                               body: "Reason: Something else. To confirm, set Bus Not Required for Ethan this afternoon " \
-                                                    "(before the bus leaves school at 13:50).")
+                                                    "(before the bus leaves school at 1:50\u00a0PM).")
 
       bus_not_required # the office, after the parent's call
       expect(bell.last).to have_attributes(kind: "parent_ok", title: "Your parent said OK", target: "home",
@@ -140,7 +140,7 @@ RSpec.describe "Convoy App child actions and the boarding pass scan" do
       expect(d).to include(state: "near", label: "Morning bus | Route AM 1", title: "Your Bus Is Coming", occurrence_id: occ.id,
                            stop: { name: "Blk 412 Bedok North", lat: 1.3236, lng: 103.93 }, look_for: hash_including(route_label: "AM 1", plate: "SBA3546K"))
       expect(d[:eta]).to eq(minutes: 8, minutes_text: "8 min", minutes_sub: "until the bus reaches your stop", stops_before: 0, arrives_at: "07:20",
-                            stops_text: "Your stop is next | arrives about 07:20", go_now: false) # Go to your stop now from 5 min
+                            stops_text: "Your stop is next | arrives about 7:20\u00a0AM", go_now: false) # Go to your stop now from 5 min
       expect(d[:position]).to include(lat: 1.329, lng: 103.926)
       expect(d[:path]).to eq([ [ 1.329, 103.926 ], [ 1.3236, 103.93 ] ])
       expect(response.body).not_to include("Chai Chee", "Blk 22", "Tampines", "Kara", "K-9")

@@ -270,7 +270,7 @@ These are the same as the prototype. They are fixed values returned in `meta.rul
 | `late` | Reached the first pick-up more than 2 min late (shown for 10 min after arriving) | always | — |
 | `gps` | Started, and no GPS for | 3 min | 6 min |
 | `early` | The driver used **Start Trip Early** (more than 60 min before the first pick-up; no approval). **Info, severity `0`** (teal fast-forward icon): message "Started early: 75 min before first pick-up (Start Trip Early). No action needed". No alarm, no escalation, **not** in At Risk / Action Now, the tab `needs_action`, the red banner or `kpis`. Raised at the start (within a minute, even when the first pick-up is over 2 hours away), shown until 10 min after the first pick-up (`meta.rules.early_shown_minutes`); acknowledge it like the others | — | — |
-| `gps_off` | The driver started with **Continue Without GPS** (Convoy Driver app: "If you continue without GPS, your company will be notified."). Message "Started without GPS at 07:48". Raised at start (within a minute), stays until the run ends, acknowledge it like the others | — | always |
+| `gps_off` | The driver started with **Continue Without GPS** (Convoy Driver app: "If you continue without GPS, your company will be notified."). Message "Started without GPS at 7:48 AM". Raised at start (within a minute), stays until the run ends, acknowledge it like the others | — | always |
 
 - Severity is `0` for Info (only `early`: a trip with just that alert has row `severity: 0`, so it is not on the Needs Action tab), `1` for Warning (At Risk) and `2` for Action.
 - An alert **clears** by itself when its condition stops. For example, the driver logs in, or the warning becomes an

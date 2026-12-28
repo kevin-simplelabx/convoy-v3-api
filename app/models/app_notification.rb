@@ -5,15 +5,17 @@
 #
 #  id              :bigint           not null, primary key
 #  banner_until    :datetime
-#  body            :text             not null
+#  body            :text
 #  dedupe_key      :string           not null
 #  dismissed_at    :datetime
 #  kind            :string           not null
 #  occurrence_date :date
+#  params          :jsonb            not null
 #  pushed_at       :datetime
 #  read_at         :datetime
 #  target          :string
-#  title           :string           not null
+#  text_key        :string
+#  title           :string
 #  created_at      :datetime         not null
 #  updated_at      :datetime         not null
 #  app_account_id  :bigint           not null
@@ -52,6 +54,9 @@
 # what a tap opens; `banner_until` keeps it on Home as a banner until then (unless dismissed). `pushed_at`: when it
 # reached a phone as a push (Push::AppAlerts).
 class AppNotification < ApplicationRecord
+  include RenderedText
+
+  TEXTS = NotificationTexts::App
   # kind => [icon, tone, filter group (delays / notices / nil), chip]. Tone: info (teal), warning (orange), success, danger.
   CATALOGUE = {
     "shuttle_bus_change" => [ "swap_horiz", "warning", nil, nil ],
@@ -100,7 +105,7 @@ class AppNotification < ApplicationRecord
 
   validates :kind, inclusion: { in: KINDS }
   validates :target, inclusion: { in: TARGETS }, allow_nil: true
-  validates :title, :body, :dedupe_key, presence: true
+  validates :dedupe_key, presence: true
 
   scope :unread, -> { where(read_at: nil) }
   scope :newest, -> { order(created_at: :desc, id: :desc) }

@@ -293,7 +293,7 @@ module TripHistory
       items << { at: @occ.vehicle_assigned_at, text: "Assigned after start: the run got its bus after its start time", by: nil } if @occ.after_start?
       items << { at: @occ.starts_at, text: "Planned start", by: nil } if @occ.completed? || @occ.missed?
       items << { at: @occ.ended_at || @occ.ends_at, text: "Run completed#{VIA_TEXT[@occ.completed_via]}", by: @occ.ended_by&.name } if @occ.completed?
-      items << { at: @occ.gps_off_at, text: "Started without GPS at #{@occ.gps_off_at.in_time_zone.strftime('%H:%M')}", by: nil } if @occ.gps_off_at
+      items << { at: @occ.gps_off_at, text: "Started without GPS at #{TimeText.at(@occ.gps_off_at)}", by: nil } if @occ.gps_off_at
       items.concat(stop_log)
       items << { at: @occ.driver_report.submitted_at, text: "Driver's report sent", by: @occ.driver_report.driver_name } if @occ.driver_report
       @occ.history_notes.each { |n| items << { at: n.created_at, text: "Note added", by: n.author&.name } }

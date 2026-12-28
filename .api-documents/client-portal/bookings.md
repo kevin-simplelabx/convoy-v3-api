@@ -201,7 +201,7 @@ Booking detail `cancellation` (the **Cancellation Policy** box):
                  "action": "Send Cancellation Request",
                  "rows": [ { "booking_trip_id": 7, "date": "2026-11-03", "start_time": "09:00", "label": "Ad Hoc / Charter", "tier": "50%, less than 48 hours before", "fee": "32.7" },
                            { "booking_trip_id": 8, "date": "2026-11-03", "start_time": "15:00", "label": "Ad Hoc / Charter", "tier": "Not confirmed yet: cancels now, free", "fee": "0.0" } ] },
-               { "key": "trip-7", "scope": "trip", "label": "Tue 3 Nov 09:00 | Ad Hoc / Charter", "…": "…" } ] } }
+               { "key": "trip-7", "scope": "trip", "label": "Tue 3 Nov 9:00 AM | Ad Hoc / Charter", "…": "…" } ] } }
 ```
 
 - **Whole Booking / One Day / One Trip** from `kinds` (One Day only when 2+ days can be cancelled, One Trip when 2+ trips);

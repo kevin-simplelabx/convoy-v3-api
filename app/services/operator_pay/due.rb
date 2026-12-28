@@ -58,7 +58,7 @@ module OperatorPay
         cost = overrides[[ o.id, o.date ]] || o.operator_cost || o.operator&.cost_per_trip
         why = ("Set the cost" if cost.nil?) || ("Not run yet" unless o.billable_done?(@now))
         Item.new(ref: "run:#{o.id}:#{o.date}", source: "trip", operator: o.operator, description: o.trip&.title || o.trip_label,
-                 details: [ o.trip_label, Clock.hm(o.start_time), (o.cancelled? ? "cancelled, paid in full" : nil) ].compact.join(" | "),
+                 details: [ o.trip_label, Company.time_text(o.start_time), (o.cancelled? ? "cancelled, paid in full" : nil) ].compact.join(" | "),
                  item_on: o.date, amount: cost&.to_d, ready: why.nil?, why:, editable: true)
       end
     end
@@ -80,7 +80,7 @@ module OperatorPay
         why = (payee.why if payee.is_a?(Unlinked)) || ("Not run yet" unless o.billable_done?(@now))
         bus = " (bus #{o.slot_no} of #{trip.vehicles_count})" if trip.vehicles_count > 1
         Item.new(ref: "commission:#{o.id}:#{o.date}", source: "commission", operator: payee, description: "Commission | #{trip.title}#{bus}",
-                 details: [ o.trip_label, Clock.hm(o.start_time), "Billed to #{trip.client_end_customer.name}", commission[trip].basis_text(o),
+                 details: [ o.trip_label, Company.time_text(o.start_time), "Billed to #{trip.client_end_customer.name}", commission[trip].basis_text(o),
                             "GST included" ].join(" | "),
                  item_on: o.date, amount:, ready: why.nil?, why:, editable: false)
       end

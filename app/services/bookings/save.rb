@@ -123,7 +123,7 @@ module Bookings
 
       trip.mark_changed
       (@changed ||= []) << trip
-      (@was_times ||= {})[trip.id.to_s] = before["Pick-up time"] # E9 "08:15 (was 08:30)"
+      (@was_times ||= {})[trip.id.to_s] = before["Pick-up time"] # E9 "8:15 AM (was 8:30 AM)"
       trip.assign_attributes(acknowledged_at: nil, acknowledged_by_name: nil, acknowledged_how: nil)
       trip.changes_made.build(items:, changed_by: @actor)
     end

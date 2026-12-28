@@ -67,6 +67,11 @@ changed, or `bin/rails api_docs:openapi` to rebuild from the last recorded examp
 - Keys are **snake_case**: `start_time`, `vehicle_id`, `trip_label`.
 - **PATCH vs PUT**: updates are documented as `PATCH` (Rails also accepts `PUT` on the same path). A call documented as
   `PUT` (whole-list saves such as `PUT /academic_years/:id/calendar`, `PUT /vehicle_teams/bulk`) takes **only** `PUT`.
+- **Time Format (V9-A1).** A field that is only a time stays `"HH:MM"`: format it on the screen. A time **inside a sentence** the
+  server writes (messages, labels, bell lines, warnings, errors) is already in the reader's Time Format: "Not started. Due at
+  5:35 PM", "8:00–8:45 AM", "1:00 AM +1". Show it as is; never read a time back out of a text. The space before AM / PM is a
+  non-breaking one (U+00A0). Whose format: Convoy OS, Client Portal, booking pages, emails = the company's `time_format`;
+  Driver app = the driver account's; Convoy App = the app account's; child mode = the company's. CSV / Excel files keep `17:35`.
 - Dates are ISO `YYYY-MM-DD`. Times of day are `"HH:MM"` (24-hour) in requests and responses. A trip that ends after
   midnight still returns its end as `"HH:MM"` and sets `ends_next_day: true`.
 - Timestamps (`starts_at`, `created_at`...) are ISO 8601 with the company's offset, for example `2026-11-02T07:45:00+08:00`.
@@ -116,7 +121,7 @@ Authorization: Bearer eyJhbGciOiJIUzI1NiJ9...
               "mobile": null, "mobile_display": null, "role": "admin", "role_label": "Super Admin", "owner": true,
               "permissions": ["users", "vehicles", "finance", "..."], "initials": "SO", "avatar": null, "status": "active", "company_id": 1 },
     "company": { "id": 1, "name": "SimpleDrive", "display_name": "SimpleDrive", "code": "SD", "country": "SG", "timezone": "Asia/Singapore",
-                 "date_format": "dmy", "time_format": "24", "theme_color": "#0B6E6E", "logo": null, "observed_holidays": "off",
+                 "date_format": "dmy", "time_format": "12", "theme_color": "#0B6E6E", "logo": null, "observed_holidays": "off",
                  "business_units_enabled": false, "status": "active" }
   }
 }
@@ -221,7 +226,7 @@ rack-attack and service errors. Model errors become `fields` in `ErrorFields` (`
 templates in `config/locales/en.yml` `errors.fields.*`, field names in `activerecord.attributes`). How to write a new error,
 or convert an old one (V8-B7 passes 2–7):
 
-1. **A model validation** that names a field: `errors.add(:start_time, :stop_time_order, message: "Stop 2 is at 07:50, not after stop 1 at 08:00. Change one of the times")`.
+1. **A model validation** that names a field: `errors.add(:start_time, :stop_time_order, message: "Stop 2 is at 7:50 AM, not after stop 1 at 8:00 AM. Change one of the times")`.
    A named symbol = the field code; a message starting with a capital is used as it is (otherwise Rails puts the field name in front).
    A plain `validates :x, presence: true` needs nothing: the template writes "Enter the x" (add a better name to `activerecord.attributes` when the column name reads badly).
    Move `errors.add(:base, ...)` to the field the user must change when there is one; keep `:base` only for a rule on the whole record.

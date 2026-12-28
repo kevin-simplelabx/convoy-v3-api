@@ -86,7 +86,7 @@ module Occurrences
     def shift_today!(start_time, note: nil)
       time_editable!
       delta = Clock.minutes(start_time) - @occ.start_time
-      raise ApplicationService::Error.new("The run already starts at #{Clock.hm(@occ.start_time)}. Pick a different time", field: :start_time) if delta.zero?
+      raise ApplicationService::Error.new("The run already starts at #{TimeText.hm(@occ.start_time)}. Pick a different time", field: :start_time) if delta.zero?
 
       shift = @occ.shift_minutes + delta
       return move!(0) if shift.zero?
@@ -157,7 +157,7 @@ module Occurrences
       raise ActiveRecord::StaleObjectError.new(@occ, "update") if @occ.lock_version_changed?
 
       delta = Clock.minutes(start_time) - @occ.start_time
-      raise ApplicationService::Error.new("The run already starts at #{Clock.hm(@occ.start_time)}. Pick a different time", field: :start_time) if delta.zero?
+      raise ApplicationService::Error.new("The run already starts at #{TimeText.hm(@occ.start_time)}. Pick a different time", field: :start_time) if delta.zero?
       return move_trip!(trip, delta) if whole_trip?(trip)
 
       TripOccurrence.transaction do

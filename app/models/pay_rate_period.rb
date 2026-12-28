@@ -1,11 +1,12 @@
-# A period of a rate plan: the days (mon..sun, ph) and times it covers, and a rate per vehicle type. On a public
-# holiday only "ph" periods match. A range whose end is before its start runs past midnight (it belongs to its start day).
+# A period of a rate plan: the days (mon..sun, ph) and times it covers, and a rate per vehicle type. `position` is its
+# priority: where periods cover the same time, the higher one pays (PeriodPriority). `col`: its colour number.
 # == Schema Information
 #
 # Table name: pay_rate_periods
 # Database name: primary
 #
 #  id               :bigint           not null, primary key
+#  col              :integer          default(0), not null
 #  days             :string           default([]), not null, is an Array
 #  name             :string           not null
 #  position         :integer          default(0), not null
@@ -22,7 +23,7 @@
 #  fk_rails_...  (pay_rate_plan_id => pay_rate_plans.id)
 #
 class PayRatePeriod < ApplicationRecord
-  DAYS = %w[mon tue wed thu fri sat sun ph].freeze
+  DAYS = PeriodPriority::DAYS
 
   belongs_to :plan, class_name: "PayRatePlan", foreign_key: :pay_rate_plan_id, inverse_of: :periods
   has_many :ranges, -> { order(:start_time, :id) }, class_name: "PayRatePeriodRange", dependent: :delete_all, inverse_of: :period
@@ -34,6 +35,6 @@ class PayRatePeriod < ApplicationRecord
   validates :name, presence: true
   validates :days, presence: { message: "Pick the days for this period. It needs at least one day" }
 
-  def takes_priority = id.present? && plan.priority_period_id == id
-  alias_method :takes_priority?, :takes_priority
+  # [[from, to]] in minutes, for PeriodPriority.
+  def time_spans = ranges.map { [ it.start_time, it.end_time ] }.select(&:all?)
 end

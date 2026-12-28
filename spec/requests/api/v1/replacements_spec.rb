@@ -103,7 +103,7 @@ RSpec.describe "Replacements" do
     occ = run_id(id, "2026-11-04")
     replace(occurrence_id: occ, kind: "hand", vehicle_id: f[:b].id, handover_stop: "Clementi", handover_time: "09:30",
             pay_split: "split", original_share: 60)
-    expect(json.dig(:error, :message)).to eq("The handover time must be during the trip, 08:00 to 09:00. Pick a time in between")
+    expect(json.dig(:error, :message)).to eq("The handover time must be during the trip, 8:00\u00a0AM to 9:00\u00a0AM. Pick a time in between")
 
     replace(occurrence_id: occ, kind: "hand", vehicle_id: f[:b].id, handover_stop: "Clementi", handover_time: "08:20",
             pay_split: "split", original_share: 60)
@@ -135,7 +135,7 @@ RSpec.describe "Replacements" do
     mail = ActionMailer::Base.deliveries.sole
     expect(mail.to).to eq([ "priya_nair@moe.edu.sg" ])
     expect(mail.subject).to start_with("Change of driver / vehicle for ").and end_with(" on 4 Nov 2026")
-    expect(mail.text_part.body.to_s).to include("Hi Priya Nair", "on 4 Nov 2026 at 08:00", "New Driver: Siti", "New Vehicle: PD4472H, was PC7475L",
+    expect(mail.text_part.body.to_s).to include("Hi Priya Nair", "on 4 Nov 2026 at 8:00\u00a0AM", "New Driver: Siti", "New Vehicle: PD4472H, was PC7475L",
                                                 "Reason: Vehicle maintenance")
     expect(runs(id, "2026-11-04", "2026-11-04").first).to include(plate: "PD4472H", operator_id: nil)
   end

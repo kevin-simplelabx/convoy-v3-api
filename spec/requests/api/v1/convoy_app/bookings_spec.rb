@@ -446,7 +446,7 @@ RSpec.describe "Convoy App bookings" do
     end
     d = show(t, data[:id])[:data]
     expect(d).to include(status: "changed", note: "Changes from SimpleDrive waiting for your acceptance")
-    expect(d[:banner]).to include(accept_changes: true, reply_label: "Can't Accept", text: a_string_including("Pick-up time: 08:00 to 08:30"))
+    expect(d[:banner]).to include(accept_changes: true, reply_label: "Can't Accept", text: a_string_including("Pick-up time: 8:00\u00a0AM to 8:30\u00a0AM"))
 
     post "/api/v1/app/bookings/#{data[:id]}/reply", params: { reason: "The new time does not work", message: "Gates open at 08:00" }, headers: t[:h], as: :json
     expect(json[:data]).to include(note: "You replied. SimpleDrive is sending another option")

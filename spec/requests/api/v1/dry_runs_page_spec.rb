@@ -242,7 +242,7 @@ RSpec.describe "Dry Runs page (V4-D3)" do
       expect(json[:data][:stops].first).to include(current: "08:00", driven: "08:00", prefill: "08:00")
       post use_times_api_v1_dry_run_path(dry.id), params: { end_time: "08:00" }
       expect(response).to have_http_status(:unprocessable_content)
-      expect(json.dig(:error, :message)).to eq("The end time must be after the start (08:00).")
+      expect(json.dig(:error, :message)).to eq("The end time must be after the start (8:00\u00a0AM).")
       post use_times_api_v1_dry_run_path(dry.id), params: { end_time: "09:15" }
       expect(response).to have_http_status(:ok), json.inspect
       expect(within_tenant(company) { f[:source].reload.end_time_hm }).to eq("09:15")

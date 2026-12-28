@@ -87,8 +87,8 @@ RSpec.describe "Bus change notices" do
       n = preview(run_on(thursday))
       expect(n).to include(window: "ask", no_fixed_bus: false)
       expect(n[:auto_send_at].to_time).to eq(run_on(thursday).starts_at - 1.hour)
-      expect(n[:messages]).to eq(one: "MBC Campus Shuttle on #{company.format_date(thursday)} 07:30: now on PD5126A (was PC8841T). Changed in the Scheduler",
-                                 later: "MBC Campus Shuttle from #{company.format_date(thursday)} 07:30: now on PD5126A (was PC8841T). Changed in the Scheduler")
+      expect(n[:messages]).to eq(one: "MBC Campus Shuttle on #{company.format_date(thursday)} 7:30\u00a0AM: now on PD5126A (was PC8841T). Changed in the Scheduler",
+                                 later: "MBC Campus Shuttle from #{company.format_date(thursday)} 7:30\u00a0AM: now on PD5126A (was PC8841T). Changed in the Scheduler")
     end
 
     it "has no notice for a one-off trip, a drop on the same bus, Unassigned, or a School Run with No Fixed Bus riders" do
@@ -117,11 +117,11 @@ RSpec.describe "Bus change notices" do
       n = move(run_on(thursday), notice: "send_now")
       expect(n).to include(status: "sent", scope: "one", audience: %w[driver riders client], drivers_told: 1, accounts_told: 1, decided_by_name: f[:admin].name)
 
-      line = within_tenant(company) { DriverNotification.find_by!(driver_id: f[:driver].id, kind: "run_changed", title: "Bus change") }
-      expect(line.body).to eq("MBC Campus Shuttle on Thu 19 Nov, 07:30: now on PD5126A (was PC8841T).")
+      line = within_tenant(company) { DriverNotification.find_by!(driver_id: f[:driver].id, kind: "run_changed", text_key: "bus_changes") }
+      expect(line.body).to eq("MBC Campus Shuttle on Thu 19 Nov, 7:30\u00a0AM: now on PD5126A (was PC8841T).")
       alert = AppNotification.find_by!(app_account_id: account.id, kind: "bus_change_notice")
       expect(alert).to have_attributes(title: "Bus change: PD5126A", target: "shuttle_route", trip_id: f[:trip].id,
-                                       body: "On #{company.format_date(thursday)}, the 07:30 MBC Campus Shuttle shuttle runs on PD5126A instead of PC8841T.")
+                                       body: "On #{company.format_date(thursday)}, the 7:30\u00a0AM MBC Campus Shuttle shuttle runs on PD5126A instead of PC8841T.")
     end
 
     it "Keep Pending: nothing is told until the job sends it 1 hour before the first changed run (auto)" do
@@ -214,7 +214,7 @@ RSpec.describe "Bus change notices" do
       expect(n[:send_at].to_time).to eq(at(6))
 
       get "/api/v1/trip_notifications"
-      expect(json[:data].find { it[:kind] == "bus_change_pending" }[:detail]).to include("Goes out #{company.format_date(today)} 06:00")
+      expect(json[:data].find { it[:kind] == "bus_change_pending" }[:detail]).to include("Goes out #{company.format_date(today)} 6:00\u00a0AM")
 
       travel_to at(5, 59)
       expect(BusChangeNoticesJob.perform_now).to eq(0)
@@ -396,7 +396,7 @@ RSpec.describe "Bus change notices" do
       expect(json[:meta]).to include(bus_changes_pending: 1, unseen_count: 2)
       pending = json[:data].find { it[:kind] == "bus_change_pending" }
       expect(pending[:message]).to eq("Bus Changes to Tell | MBC Campus Shuttle")
-      expect(pending[:detail]).to include("Tell: driver, riders and client", "Convoy sends it by itself at 06:30")
+      expect(pending[:detail]).to include("Tell: driver, riders and client", "Convoy sends it by itself at 6:30\u00a0AM")
     end
 
     it "leaves out every notice of a deleted trip (list, counts, badge, bell)" do

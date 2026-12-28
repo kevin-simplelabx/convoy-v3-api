@@ -68,7 +68,7 @@ module Api
           occ = runs[[ e.occurrence_id, e.occurrence_date ]] or next
           driver = occ.decorate.driver_info&.dig(:name)
           name = occ.trip&.attendant_pickup&.attendant_name || "The bus attendant"
-          detail = [ driver, occ.vehicle&.plate, "#{name} was not on the bus at #{e.boarded_at.in_time_zone.strftime('%H:%M')}",
+          detail = [ driver, occ.vehicle&.plate, "#{name} was not on the bus at #{TimeText.at(e.boarded_at)}",
                      "Call the driver or the attendant" ].compact.join(". ")
           { id: "attendant_not_boarded-#{e.id}", kind: "attendant_not_boarded", message: "Left without the bus attendant | #{occ.decorate.title}",
             detail:, driver_name: driver, plate: occ.vehicle&.plate, attendant_name: name, occurred_at: e.boarded_at,
@@ -118,15 +118,15 @@ module Api
       end
 
       def goes_out_text(notice)
-        return "Convoy sends it by itself at #{notice.auto_send_at.in_time_zone.strftime('%H:%M')}" unless notice.send_at
+        return "Convoy sends it by itself at #{TimeText.at(notice.auto_send_at)}" unless notice.send_at
 
         at = notice.send_at.in_time_zone
-        "Goes out #{ActsAsTenant.current_tenant.format_date(at.to_date)} #{at.strftime('%H:%M')}"
+        "Goes out #{ActsAsTenant.current_tenant.format_date(at.to_date)} #{TimeText.at(at)}"
       end
 
       def item(occ)
         driver = occ.decorate.driver_info&.dig(:name)
-        text = [ driver, "Started #{duration(occ.early_min)} early", "First pick-up #{occ.start_time_hm}", "No action needed" ].compact.join(". ")
+        text = [ driver, "Started #{duration(occ.early_min)} early", "First pick-up #{TimeText.hm(occ.start_time)}", "No action needed" ].compact.join(". ")
         { id: "trip_early-#{occ.id}", kind: "trip_started_early", message: "#{occ.vehicle&.plate || occ.trip_label} | #{occ.decorate.title}",
           detail: text, client_name: occ.client&.name, driver_name: driver, early_min: occ.early_min, first_pickup_at: occ.starts_at,
           occurred_at: occ.started_at, unseen: @pref.trips_seen_at.nil? || occ.started_at > @pref.trips_seen_at,

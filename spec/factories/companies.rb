@@ -37,7 +37,7 @@
 #  stop_photo_auto_driver    :boolean          default(FALSE), not null
 #  stop_photo_auto_parent    :boolean          default(FALSE), not null
 #  theme_color               :string
-#  time_format               :string           default("24"), not null
+#  time_format               :string           default("12"), not null
 #  timezone                  :string           default("Asia/Singapore"), not null
 #  tour_done_at              :datetime
 #  uen                       :string(20)

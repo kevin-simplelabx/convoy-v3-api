@@ -1,7 +1,7 @@
 # Base for the Convoy Driver app API (/api/v1/driver, Bearer token of scope driver_account). Convoy OS and Client Portal
 # tokens are refused here, and a Driver app token is refused by them. Work runs in the company (tenant) and timezone of
 # the membership picked for the sign-in; changes are audited as the driver's account. Everything a driver reaches is
-# their own (account, memberships, runs), so access is by scoping, not Pundit.
+# their own (account, memberships, runs), so access is by scoping, not Pundit. Times in texts follow the driver's Time Format.
 module Api
   module V1
     module DriverApp
@@ -41,7 +41,9 @@ module Api
         def in_membership_company(&)
           company = current_membership&.company
           Audited.audit_class.as_user(current_account) do
-            ActsAsTenant.with_tenant(company) { Time.use_zone(company&.timezone || Time.zone, &) }
+            Current.set(time_format: current_account&.time_format) do
+              ActsAsTenant.with_tenant(company) { Time.use_zone(company&.timezone || Time.zone, &) }
+            end
           end
         end
 

@@ -80,7 +80,7 @@ RSpec.describe "Invoice Log" do
                                  amount: invoice.total.to_s, needs_number: true, reference_label: "Invoice Number in Your Software", status: "open",
                                  client: { id: f[:google].id, name: "Google" }, booking: { id: booking.id, number: booking.number },
                                  client_invoice: { id: invoice.id, kind: "invoice", number: nil, status: "todo" })
-    expect(list.sole[:lines].sole).to start_with("#{booking.number} Ad Hoc / Charter, 20/11/2026 09:00 (Changi to Marina): S$")
+    expect(list.sole[:lines].sole).to start_with("#{booking.number} Ad Hoc / Charter, 20/11/2026 9:00\u00a0AM (Changi to Marina): S$")
     expect(items(q: booking.number).size).to eq(1)
     expect(items(q: "nothing like it")).to be_empty
     get api_v1_finance_invoices_path(tab: "in_log")

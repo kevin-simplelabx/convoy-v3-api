@@ -175,7 +175,7 @@ RSpec.describe "Trips" do
   it "refuses a return that starts before the trip ends" do
     post api_v1_trips_path, params: { trip: base, return_trip: { start_time: "09:00", end_time: "10:00", stops_attributes: base[:stops_attributes] } }, as: :json
     expect(response).to have_http_status(:unprocessable_content)
-    expect(json.dig(:error, :message)).to eq("The return starts at 09:00, before the way there ends at 09:15. Pick a later return start, or set the drop-off time yourself")
+    expect(json.dig(:error, :message)).to eq("The return starts at 9:00\u00a0AM, before the way there ends at 9:15\u00a0AM. Pick a later return start, or set the drop-off time yourself")
     expect(json).to have_error_field("return_trip.start_time")
   end
 

@@ -196,7 +196,8 @@ Rail icon `assignment`.
 | Save | `POST /rate_cards` / `PATCH /rate_cards/:id` | [trips § 3](trips.md#save--post-rate_cards--patch-rate_cardsid) |
 | Duplicate | `GET /rate_cards/:id`, then `POST /rate_cards` | [trips § 3](trips.md#list--get-rate_cards) |
 | Make Default / Archive / Unarchive | `PATCH /rate_cards/:id/make_default` / `archive` / `unarchive` | [trips § 3](trips.md#list--get-rate_cards) |
-| Live warnings while editing | `POST /rate_cards/check` | [trips § 3](trips.md#live-warnings-while-editing--post-rate_cardscheck) |
+| Priority and Coverage while editing | `POST /rate_cards/check` | [trips § 3](trips.md#live-warnings-while-editing--post-rate_cardscheck) |
+| Use <other> / Keep <used> | `POST /rate_cards/:id/overlaps/check` | [trips § 3](trips.md#view--edit--get-rate_cardsid) |
 | Client Rate Cards: list / change a client's card | `GET /rate_card_assignments` / `PATCH /rate_card_assignments/:client_id` | [trips § 3](trips.md#client-rate-cards--get-rate_card_assignments) |
 
 ---
@@ -409,7 +410,9 @@ Rail icon `badge`. Needs the `finance` or `finview` permission.
 | Earnings: Export Statement | FE only (print from the driver's month) | [hr § 5](hr.md#5-earnings) |
 | Pay Schemes: list, editor, Save / Save and Lock, Lock / Unlock, Delete | `/pay/schemes` | [hr § 2](hr.md#2-pay-schemes) |
 | Rate Plans: list, editor, Save / Save and Lock, Lock / Unlock, Delete | `/pay/rate_plans` | [hr § 1](hr.md#1-rate-plans) |
-| Rate Plans: Coverage | `GET /pay/rate_plans/:id/coverage` | [hr § 1.2](hr.md#12-coverage) |
+| Rate Plans: Priority and Coverage (order, coverage, overlaps) | `priority` in `GET /pay/rate_plans/:id`; while editing `POST /pay/rate_plans/check` | [hr § 1.2](hr.md#12-priority-and-coverage) |
+| Rate Plans: Use <other> / Keep <used> | `POST /pay/rate_plans/:id/overlaps/check` | [hr § 1.2](hr.md#12-priority-and-coverage) |
+| Rate Plans: Coverage in half hours, empty rates | `GET /pay/rate_plans/:id/coverage` | [hr § 1.2](hr.md#12-priority-and-coverage) |
 | Rate Plans: Use the Sample; Pay Schemes: Use the Sample / Use the Sample Rate Plan | `POST /pay/rate_plans/sample` / `POST /pay/schemes/sample` | [hr § 1](hr.md#1-rate-plans), [§ 2](hr.md#2-pay-schemes) |
 | Bonuses: list, editor, period options, Lock / Unlock, Delete | `/pay/bonuses`, `GET /pay/bonuses/periods` | [hr § 6](hr.md#6-bonuses) |
 | Points: drivers, balance, history, Award / Deduct | `/pay/points`, `/pay/points/:driver_id` | [hr § 7.1](hr.md#71-points) |

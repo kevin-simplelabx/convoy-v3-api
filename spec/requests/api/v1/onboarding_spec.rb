@@ -202,9 +202,9 @@ RSpec.describe "Onboarding" do
 
       within_tenant(company) do
         plan = PayRatePlan.kept.find_by!(name: "Standard")
-        expect(plan.periods.pluck(:name)).to eq([ "Off Peak", "Peak", "Night", "Weekend and PH" ])
+        expect(plan.periods.pluck(:name)).to eq([ "Weekend and PH", "Off Peak", "Peak", "Night" ])
         expect(plan.vehicle_types.count).to eq(VehicleType.enabled_for(company).count)
-        expect(plan.periods.find_by!(name: "Weekend and PH")).to have_attributes(takes_priority: true, days: %w[sat sun ph])
+        expect(plan.periods.find_by!(name: "Weekend and PH")).to have_attributes(position: 0, days: %w[sat sun ph])
         expect(plan.periods.find_by!(name: "Weekend and PH").rates.first.per_trip).to eq(Pay::Samples.base_rate(plan.vehicle_types.first.seats).first + 4)
         expect(plan).not_to be_locked
         scheme = PayScheme.kept.find_by!(name: "Basic + Trips")

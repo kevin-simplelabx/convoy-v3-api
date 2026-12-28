@@ -96,7 +96,7 @@ Rails.application.routes.draw do
           post :number
           post :resend
         end
-        resource :account, only: :destroy, controller: :account do
+        resource :account, only: %i[update destroy], controller: :account do
           post :code
         end
         resource :biometric, only: %i[update destroy], controller: :biometric do
@@ -785,7 +785,9 @@ Rails.application.routes.draw do
       scope "pay", as: "pay" do
         resources :rate_plans, controller: :pay_rate_plans do
           post :sample, on: :collection
+          post :check, on: :collection
           member do
+            post "overlaps/check", action: :check_overlap, as: :check_overlap
             post :lock
             post :unlock
             get :coverage
@@ -1051,6 +1053,7 @@ Rails.application.routes.draw do
       resources :rate_cards, only: %i[index show new create update] do
         post :check, on: :collection
         member do
+          post "overlaps/check", action: :check_overlap, as: :check_overlap
           patch :make_default
           patch :archive
           patch :unarchive

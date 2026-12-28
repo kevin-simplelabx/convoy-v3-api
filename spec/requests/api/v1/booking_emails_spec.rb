@@ -51,7 +51,7 @@ RSpec.describe "Booking emails" do
     e10 = to("tan@google.com").sole
     expect(e10[:from].to_s).to eq("SimpleDrive via Convoy <no-reply@convoy.sg>")
     expect(e10.subject).to eq("Mei Lin Ong needs your approval for booking #{data[:number]}")
-    expect(text(e10)).to include("Hi Jason Tan", "3 Nov 2026", "09:00", "Changi", "Marina",
+    expect(text(e10)).to include("Hi Jason Tan", "3 Nov 2026", "9:00\u00a0AM", "Changi", "Marina",
                                  "https://portal.convoy.sg/bookings/#{data[:id]}?action=approve", "https://portal.convoy.sg/bookings/#{data[:id]}?action=decline")
     expect(to("mo@google.com")).to be_empty
 
@@ -59,7 +59,7 @@ RSpec.describe "Booking emails" do
     received = to("mo@google.com").sole
     expect(received.subject).to eq("Booking #{data[:code]} received")
     expect(text(received)).to include("Hi Mei Lin Ong", "SimpleDrive will confirm it soon.", "Booking ID: #{data[:code]}", "Date: 3 Nov 2026",
-                                      "Pickup Time: 09:00", "From: Changi", "To: Marina", "Vehicle: 13-seater", "Estimate: S$",
+                                      "Pickup Time: 9:00\u00a0AM", "From: Changi", "To: Marina", "Vehicle: 13-seater", "Estimate: S$",
                                       "View Booking: https://convoy.sg/booking/#{data[:code]}", "Edit Link: https://convoy.sg/booking/#{data[:code]}",
                                       "Share it only with people you trust", "View-Only Link (for passengers): https://convoy.sg/view/#{data[:view_code]}",
                                       "add this Booking ID: https://app.convoy.sg/bookings/add?code=#{data[:code]}")
@@ -106,7 +106,7 @@ RSpec.describe "Booking emails" do
       booking = Booking.find(data[:id])
       mail = BookingMailer.update(booking, booking.trips.to_a, "changed", "mo@google.com", "Mei Lin Ong", was: { booking.trips.first.id.to_s => "08:30" })
       expect(mail.subject).to eq("Booking #{data[:code]} changed")
-      expect(text(mail)).to include("Please check and accept.", "Pickup Time: 09:00 (was 08:30)", "Check and Accept: https://convoy.sg/booking/#{data[:code]}", "Edit Link")
+      expect(text(mail)).to include("Please check and accept.", "Pickup Time: 9:00\u00a0AM (was 8:30\u00a0AM)", "Check and Accept: https://convoy.sg/booking/#{data[:code]}", "Edit Link")
       expect(text(mail)).not_to include("Convoy App", "Estimate", "Price")
     end
   end
@@ -139,7 +139,7 @@ RSpec.describe "Booking emails" do
     request_id = json[:meta][:request_id]
     requested = to("mo@google.com").sole
     expect(requested.subject).to eq("Cancellation requested: booking #{data[:number]}")
-    expect(text(requested)).to include("This is the whole booking.", "3 Nov 2026, 09:00, Changi to Marina", "(50%, less than 48 hours before)",
+    expect(text(requested)).to include("This is the whole booking.", "3 Nov 2026, 9:00\u00a0AM, Changi to Marina", "(50%, less than 48 hours before)",
                                        "Expected Fee (incl. GST)")
     notice = to("amy@simpledrive.sg").sole
     expect(notice.subject).to eq("Cancellation to confirm: Google, booking #{data[:number]}")

@@ -86,7 +86,7 @@ The Account header, Show My Name As, Notifications and the banner, in one answer
 
 Account › name, photo, Notifications (push, SMS, email switches). Send only what changed.
 
-`{ profile: { first_name, last_name, name_order, photo, remove_photo, notify_push, notify_sms, notify_email } }` → the
+`{ profile: { first_name, last_name, name_order, photo, remove_photo, notify_push, notify_sms, notify_email, time_format } }` → the
 account (§ 2).
 
 | Screen / control | Field |
@@ -96,6 +96,7 @@ account (§ 2).
 | Photo: choose | `photo` (file; the request is `multipart/form-data`, field `profile[photo]`) |
 | Photo: remove | `remove_photo: true` |
 | Notifications switches | `notify_push`, `notify_sms`, `notify_email` (booleans; defaults on / **off** / on) |
+| Time Format (V9-A1) | `time_format`: `12` (5:35 PM, default) / `24` (17:35). Also in the account (§ 2). Alerts, pushes and every text with a time follow it at once, old alerts too |
 
 - `notify_push` off stops push notifications to every phone of the account ([home § 4.1](home.md#41-push-notifications));
   the inbox still gets every alert. SMS and email are not sent yet, so `notify_sms` / `notify_email` change nothing today.

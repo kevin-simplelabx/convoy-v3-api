@@ -98,7 +98,7 @@ module Trips
       return if ret.start_time >= @trip.end_time
 
       from_stops = @trip.ad_hoc? && @trip.outbound_stops.any?(&:scheduled_time)
-      raise Error.new("The return starts at #{Clock.hm(ret.start_time)}, before the way there ends at #{Clock.hm(@trip.end_time)}. " \
+      raise Error.new("The return starts at #{TimeText.hm(ret.start_time)}, before the way there ends at #{TimeText.hm(@trip.end_time)}. " \
                       "Pick a later return start#{', or set the drop-off time yourself' unless from_stops}", field: "return_trip.start_time")
     end
 

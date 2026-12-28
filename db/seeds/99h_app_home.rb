@@ -38,11 +38,12 @@ with_company("SD") do
     morning = Time.current.beginning_of_day + 7.hours
     plate = route.vehicle_changes.order(:effective_from).last&.vehicle&.plate || "SBA3546K"
     rows = [
-      { kind: "school_boarded", title: "Ethan Tan boarded", body: "Boarded Bus #{plate} at #{am.stop.name}.", created_at: yesterday.in_time_zone + 6.hours + 32.minutes,
+      { kind: "school_boarded", text_key: "school_boarded", params: { child: "Ethan Tan", plate:, session: "am", place: am.stop.name }, created_at: yesterday.in_time_zone + 6.hours + 32.minutes,
         read_at: yesterday.in_time_zone + 7.hours, target: "live", target_id: ethan.id, dedupe_key: "seed:school:boarded:#{yesterday}" },
-      { kind: "school_alighted", title: "Ethan Tan alighted", body: "Arrived at #{school.name}.", created_at: yesterday.in_time_zone + 7.hours + 18.minutes,
+      { kind: "school_alighted", text_key: "school_alighted", params: { child: "Ethan Tan", plate:, session: "am", place: school.name }, created_at: yesterday.in_time_zone + 7.hours + 18.minutes,
         read_at: yesterday.in_time_zone + 8.hours, dedupe_key: "seed:school:alighted:#{yesterday}" },
-      { kind: "school_late", title: "Bus #{plate} running 5 min late", body: "New pick-up ETA #{(morning - 25.minutes).strftime('%H:%M')} at #{am.stop.name}.",
+      { kind: "school_late", text_key: "school_late",
+        params: { plate:, minutes: 5, session: "am", at: NotificationTexts.minutes(morning - 25.minutes), stop: am.stop.name },
         created_at: [ morning - 50.minutes, Time.current ].min, banner_until: Time.current.end_of_day, target: "live", target_id: ethan.id,
         dedupe_key: "seed:school:late:#{Date.current}" }
     ]

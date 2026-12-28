@@ -13,7 +13,7 @@ module Api
         def index
           recent = scope.where(created_at: KEEP.ago..)
           # no tenant: the account's own lines (requests) belong to other companies than the picked one, or to none
-          list = ActsAsTenant.without_tenant { recent.includes(:vehicle, :notice).order(created_at: :desc, id: :desc).limit(LIMIT).to_a }
+          list = ActsAsTenant.without_tenant { recent.includes(:vehicle, :notice, :company).order(created_at: :desc, id: :desc).limit(LIMIT).to_a }
           recipients = notice_recipients(list)
           openable = current_membership ? ::DriverApp::Runs.openable_ids(current_membership, list.filter_map { [ it.occurrence_id, it.occurrence_date ] if it.occurrence_id }.uniq) : []
           requests = requests_of(list)

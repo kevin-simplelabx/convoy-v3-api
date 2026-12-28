@@ -3,6 +3,7 @@
 # refetches the bell and opens the line as the bell does (notifications.md § Push). A new, changed or cancelled trip and an
 # Acknowledge notice play the app's "New trip or notice" sound (API-ISSUES #46). trip.cancelled / trip.restored (V8-A3) also
 # carry trip_id (= the run id), at and by (who: the office user, or "Client"); never the reason or a fee.
+# Times are in the driver's Time Format.
 module Push
   class DriverNotifications < ApplicationService
     ALERT_KINDS = %w[run_assigned run_changed time_changed trip.cancelled trip.restored run_removed].freeze
@@ -14,13 +15,16 @@ module Push
 
     def call
       ActsAsTenant.without_tenant do
-        lines = DriverNotification.where(id: @ids, pushed_at: nil).includes(:notice).to_a
+        lines = DriverNotification.where(id: @ids, pushed_at: nil).includes(:notice, :company).to_a
         @runs = cancel_runs(lines)
         accounts = Realtime.driver_accounts(lines.map { { driver_id: it.driver_id, operator_driver_id: it.operator_driver_id } })
         account_of = ->(line) { line.driver_account_id || accounts[member_of(line)] }
         devices = DriverDevice.where(driver_account_id: lines.filter_map(&account_of).uniq).group_by(&:driver_account_id)
+        formats = DriverAccount.where(id: devices.keys).pluck(:id, :time_format).to_h
         pushed = lines.select do |line|
-          devices.fetch(account_of.(line), []).map { Push.deliver(it, title: line.title, body: line.body, data: data(line, member_of(line)), alert: alert?(line)) }.any?
+          phones = devices[account_of.(line)] or next
+          title, body = line.text(formats.fetch(account_of.(line)))
+          phones.map { Push.deliver(it, title:, body:, data: data(line, member_of(line)), alert: alert?(line)) }.any?
         end
         DriverNotification.where(id: pushed.map(&:id)).update_all(pushed_at: Time.current) if pushed.any? # rubocop:disable Rails/SkipsModelValidations
       end

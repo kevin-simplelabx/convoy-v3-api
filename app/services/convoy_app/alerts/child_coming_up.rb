@@ -43,7 +43,7 @@ module ConvoyApp
 
         card = Child::Home.coming_up(after, now: @now) or return
         { dependant_id: dep.id, company_id: occ.company_id, occurrence_id: occ.id, occurrence_date: occ.date, kind: "coming_up",
-          title: "Coming up: #{card[:when].downcase}", body: "#{card[:title]}: #{card[:big]}. #{card[:sub]}", target: "home",
+          text_key: "coming_up", params: card.slice(:when, :title, :big, :sub), target: "home",
           dedupe_key: "coming:#{occ.id}:#{occ.date}:#{occ.vehicle_id}:#{occ.driver_id || occ.operator_driver_id}" }
       end
     end

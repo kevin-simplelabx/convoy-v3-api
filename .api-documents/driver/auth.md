@@ -220,6 +220,13 @@ stay signed in (only a password change logs them out).
   changed … Transport companies you are connected to see your new number." The companies' records (invitations and
   active drivers) take the new number at once; companies the driver left keep the old one.
 
+### 7.4a Time Format: `PATCH /driver/account`
+
+`PATCH /driver/account { account: { time_format: "12" | "24" } }` → the account (as in the session, with `time_format`).
+Configurations › Time Format (V9-A1): the phone's setting stays the source for the screens; send it on every change (and once
+after an update of the app, if the driver had picked 24-hour) so the bell, the pushes and the errors use it. Default `12`.
+Another value: `422`, field `time_format`.
+
 ### 7.5 Delete Account: `/driver/account`
 
 | Step | Call | Answer |

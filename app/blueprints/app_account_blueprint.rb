@@ -4,7 +4,7 @@
 # switch, how it signed in).
 class AppAccountBlueprint < Blueprinter::Base
   identifier :id
-  fields :first_name, :last_name, :name_order, :display_name, :delete_requested_at
+  fields :first_name, :last_name, :name_order, :display_name, :time_format, :delete_requested_at
 
   field(:profile_complete) { |a| a.profile_complete? }
   field(:needs_identity) { |a| a.needs_identity? }

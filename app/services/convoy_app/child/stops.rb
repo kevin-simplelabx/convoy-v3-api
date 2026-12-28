@@ -39,13 +39,13 @@ module ConvoyApp
       def school(school, am, pm)
         bay = Schools::BusBay.app_card(school)
         times = []
-        times << { label: "Morning | get off", value: about(am[:route].end_time_hm) } if am
-        times << { label: "After school | get on", value: pm[:route].start_time_hm } if pm
+        times << { label: "Morning | get off", value: about(TimeText.hm(am[:route].end_time)) } if am
+        times << { label: "After school | get on", value: TimeText.hm(pm[:route].start_time) } if pm
         { kind: "school", label: "At school", text: "Get off in the morning, get on after school", name: bay[:name], where_to_wait: bay[:where_to_wait],
           photos: bay[:photos], lat: school.lat&.to_f, lng: school.lng&.to_f, street_view_url: bay[:street_view_url], times: }
       end
 
-      def stop_hm(stop) = stop&.scheduled_time_hm
+      def stop_hm(stop) = TimeText.hm(stop&.scheduled_time)
       def about(hm) = hm && "about #{hm}"
     end
   end

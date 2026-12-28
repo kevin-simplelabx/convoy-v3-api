@@ -15,12 +15,12 @@ RSpec.describe "Convoy App child Home, My Stops, Account, notifications" do
       leg = d[:leg]
       expect(leg).to include(session: "am", label: "Morning bus", day: "Today", time: "07:20", time_label: "Pick-up", route_label: "AM 1",
                              where: "At Blk 412 Bedok North, to St. Stephen's School", change: nil, not_required: nil)
-      expect(leg[:status]).to eq(key: "scheduled", text: "Pick-up at 07:20", minutes: 80, late_minutes: 0)
+      expect(leg[:status]).to eq(key: "scheduled", text: "Pick-up at 7:20\u00a0AM", minutes: 80, late_minutes: 0)
       expect(leg[:bus]).to include(plate: "SBA3546K", description: "40-seater | 40 seats | Yutong ZK6107")
       expect(leg[:crew]).to eq([ { role: "Driver", name: nil, photo: nil, covering_today: false },
                                  { role: "Bus Attendant", name: "Mdm Siti", photo: nil, covering_today: false } ])
       expect(leg[:watch_live]).to eq(open: false, text: "The live map opens 10 minutes before the bus reaches your stop.")
-      expect(d[:after_school]).to include(title: "After school: bus leaves at 13:50", sub: "Home around 14:30 | SBA3546K", not_required: false, date: "2026-11-03")
+      expect(d[:after_school]).to include(title: "After school: bus leaves at 1:50\u00a0PM", sub: "Home around 2:30\u00a0PM | SBA3546K", not_required: false, date: "2026-11-03")
       expect(d.dig(:after_school, :ask)).to include(open: true, asked: nil)
       expect(d[:coming_up]).to be_nil
       expect(d[:help]).to eq("Need help? Tell your bus attendant or your teacher. They can call Rachel and David.")
@@ -33,7 +33,7 @@ RSpec.describe "Convoy App child Home, My Stops, Account, notifications" do
       travel_to Time.zone.local(2026, 11, 3, 7, 10)
       leg = home_data[:leg]
       expect(leg[:status]).to eq(key: "on_the_way", text: "Bus on the way | about 16 min | running 6 min late", minutes: 16, late_minutes: 6)
-      expect(leg).to include(time: "07:26", time_label: "Pick-up | usually 07:20")
+      expect(leg).to include(time: "07:26", time_label: "Pick-up | usually 7:20\u00a0AM")
 
       travel_to Time.zone.local(2026, 11, 3, 7, 17)
       leg = home_data[:leg]
@@ -45,7 +45,7 @@ RSpec.describe "Convoy App child Home, My Stops, Account, notifications" do
       token
       travel_to Time.zone.local(2026, 11, 3, 7, 45) # no driver End yet: the morning ends by the clock
       expect(home_data[:leg]).to include(session: "pm", label: "Afternoon bus", time: "13:50", time_label: "Bus leaves school",
-                                         where: "From St. Stephen's School, home to Blk 412 Bedok North around 14:30")
+                                         where: "From St. Stephen's School, home to Blk 412 Bedok North around 2:30\u00a0PM")
       expect(json.dig(:data, :after_school)).to be_nil
 
       travel_to Time.zone.local(2026, 11, 3, 7, 35)
@@ -59,7 +59,7 @@ RSpec.describe "Convoy App child Home, My Stops, Account, notifications" do
       travel_to Time.zone.local(2026, 11, 3, 14, 45)
       leg = home_data[:leg]
       expect(leg).to include(session: "am", day: "Tomorrow", date: "2026-11-04")
-      expect(leg[:status]).to include(key: "scheduled", text: "Tomorrow | pick-up at 07:20", minutes: nil)
+      expect(leg[:status]).to include(key: "scheduled", text: "Tomorrow | pick-up at 7:20\u00a0AM", minutes: nil)
     end
 
     it "says No bus for you when a parent set Bus Not Required, and hides it from After school too" do
@@ -120,9 +120,9 @@ RSpec.describe "Convoy App child Home, My Stops, Account, notifications" do
       stops = json.dig(:data, :stops)
       expect(stops.first).to include(kind: "home", label: "Home stop", name: "Blk 412 Bedok North", where_to_wait: "At the sheltered bay beside the letterboxes",
                                      street_view_url: "https://maps.google.com/?sv=412", photos: [], lat: 1.3236,
-                                     times: [ { label: "Morning | get on", value: "07:20" }, { label: "Afternoon | get off", value: "about 14:30" } ])
+                                     times: [ { label: "Morning | get on", value: "7:20\u00a0AM" }, { label: "Afternoon | get off", value: "about 2:30\u00a0PM" } ])
       expect(stops.last).to include(kind: "school", name: "Gate 2 bus bay", where_to_wait: "Under the canopy by Gate 2", lat: 1.3138,
-                                    times: [ { label: "Morning | get off", value: "about 07:40" }, { label: "After school | get on", value: "13:50" } ])
+                                    times: [ { label: "Morning | get off", value: "about 7:40\u00a0AM" }, { label: "After school | get on", value: "1:50\u00a0PM" } ])
       expect(json.dig(:data, :footer)).to start_with("Stop changed?")
       expect(response.body).not_to include("Chai Chee", "Tampines", "Kara")
     end
@@ -136,7 +136,7 @@ RSpec.describe "Convoy App child Home, My Stops, Account, notifications" do
                                                                                        { name: "David Tan", relationship: "Father", signed_you_in: false } ])
       expect(d[:signed_in]).to include(device: "iPhone 13", text: "Rachel signed you in on this phone. Rachel and David can sign you out, from their Convoy app.")
       expect(d[:notifications]).to eq(notify_near: true, notify_changes: true)
-      expect(d[:quiet_time]).to eq(from: "21:00", to: "06:35", text: "Quiet time 21:00 to 06:35 | Pop-ups still show, with no sound.")
+      expect(d[:quiet_time]).to eq(from: "21:00", to: "06:35", text: "Quiet time 9:00\u00a0PM to 6:35\u00a0AM | Pop-ups still show, with no sound.")
       expect(response.body).not_to include("9188", "9177", "Mei Ling", "Bedok North Ave")
 
       patch api_v1_convoy_app_child_account_path, params: { notify_near: false }, headers: as_child, as: :json
@@ -157,7 +157,7 @@ RSpec.describe "Convoy App child Home, My Stops, Account, notifications" do
       travel_to Time.zone.local(2026, 11, 3, 7, 10)
       sweep
       sweep
-      expect(bell.pluck(:kind, :title, :body)).to eq([ [ "late", "Your bus is running 6 min late", "New pick-up time about 07:26." ] ])
+      expect(bell.map { [ it.kind, it.title, it.body ] }).to eq([ [ "late", "Your bus is running 6 min late", "New pick-up time about 7:26\u00a0AM." ] ])
       travel_to Time.zone.local(2026, 11, 3, 7, 17)
       sweep
       expect(bell.last).to have_attributes(kind: "near", title: "Your bus is 9 min away", target: "watch_live",
@@ -205,7 +205,7 @@ RSpec.describe "Convoy App child Home, My Stops, Account, notifications" do
       end
       sweep
       sweep
-      expect(bell.pluck(:kind, :title)).to contain_exactly([ "coming_up", "Coming up: this afternoon" ], [ "notice", "Notice from SimpleDrive" ])
+      expect(bell.map { [ it.kind, it.title ] }).to contain_exactly([ "coming_up", "Coming up: this afternoon" ], [ "notice", "Notice from SimpleDrive" ])
       expect(bell.find_by(kind: "coming_up").body).to eq("You will take a different bus: PC7475L. Instead of SBA3546K. Same PM 1 and driver.")
 
       within_tenant(company) { ChildSession.where(dependant: ethan).destroy_all }

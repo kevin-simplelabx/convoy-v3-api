@@ -205,7 +205,7 @@ RSpec.describe "Stop place, notes and end time (V8-R3, C1, C2)" do
       create_trip(ad_hoc(stop_times_set: true, stops_attributes: [ stop(0, "Office", scheduled_time: "08:00"), stop(1, "Mid", scheduled_time: "07:50"),
                                                                    stop(2, "Venue", scheduled_time: "09:00") ]))
       expect(json).to have_error_field("stops_attributes[1].scheduled_time", code: "stop_time_order",
-                                                                             message: "Stop 2 is at 07:50, not after stop 1 at 08:00. Change one of the times").first
+                                                                             message: "Stop 2 is at 7:50\u00a0AM, not after stop 1 at 8:00\u00a0AM. Change one of the times").first
 
       create_trip(ad_hoc(stop_times_set: true, stops_attributes: [ stop(0, "Office", scheduled_time: "08:00"), stop(1, "Mid"), stop(2, "Venue", scheduled_time: "08:00") ]))
       expect(json).to have_error_field("stops_attributes[2].scheduled_time", message: "Stop 3 is at 08:00, not after stop 1 at 08:00. Change one of the times")

@@ -51,7 +51,7 @@ show "Set Up Your Family").
     "school": { "id": 1, "name": "St. Stephen's School" }, "company": { "id": 1, "name": "SimpleDrive", "mark": "SD" },
     "next_bus_date": "2026-11-16", "today": true, "can_track": true,
     "legs": [
-      { "session": "am", "label": "Pick-up", "main": "Pick-up | 06:55", "time": "06:55", "status": "Ended", "tone": "neutral",
+      { "session": "am", "label": "Pick-up", "main": "Pick-up | 6:55 AM", "time": "06:55", "status": "Ended", "tone": "neutral",
         "route": "SSS AM 1", "stop": "Blk 32 Siglap", "school_time": "07:30" },
       { "session": "pm", "label": "Drop-off", "main": "Not on a route yet", "time": null, "status": "Not on a route", "tone": "neutral" } ] } ],
   "children": [ {
@@ -419,9 +419,9 @@ Both parameters optional (first riding child; this month). `month` is clamped to
     { "date": "2026-11-04", "state": "not_required", "today": false, "absence_id": 7, "trip": "am" },
     { "date": "2026-11-05", "state": "open", "today": false, "absence_id": null, "trip": null },
     { "date": "2026-11-07", "state": "no_service", "today": false, "absence_id": null, "trip": null } ],
-  "cutoff": { "time": "20:00", "text": "Changes close at 20:00 the day before. For today, call the bus attendant." },
+  "cutoff": { "time": "20:00", "text": "Changes close at 8:00 PM the day before. For today, call the bus attendant." },
   "today_open": { "date": "2026-11-03", "trips": [ "pm" ], "until": "13:50",
-                  "text": "Ethan asked to skip this afternoon's bus. You can set Bus Not Required for this afternoon until 13:50, when the bus leaves school." },
+                  "text": "Ethan asked to skip this afternoon's bus. You can set Bus Not Required for this afternoon until 1:50 PM, when the bus leaves school." },
   "upcoming": [
     { "id": 7, "date": "2026-11-04", "label": "Wed 4 Nov", "trip": "am", "trip_label": "Pick-up only", "reason": "sick",
       "note": "Fever", "meta": "Sick | Fever", "locked": false, "can_remove": true, "closes_at": "2026-11-03T20:00:00.000+08:00",
@@ -500,7 +500,7 @@ holidays. Parameters (optional): `school_id` (from `schools`, when the children 
   "days": [
     { "date": "2026-11-09", "kind": "school_holiday", "label": "Mid-term Break", "sub": "School holiday", "bus": "No bus", "today": false },
     { "date": "2026-11-11", "kind": "public_holiday", "label": "Deepavali", "sub": "Public holiday", "bus": "No bus", "today": false },
-    { "date": "2026-11-13", "kind": "changed", "label": "Early Dismissal", "sub": "School ends 11:30 | Prize Giving Day",
+    { "date": "2026-11-13", "kind": "changed", "label": "Early Dismissal", "sub": "School ends 11:30 AM | Prize Giving Day",
       "bus": "The afternoon bus leaves earlier", "today": false } ],
   "coming_up": [
     { "from": "2026-11-20", "to": "2026-12-24", "kind": "school_holiday", "label": "School Holidays", "sub": "Between terms",

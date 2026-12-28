@@ -31,7 +31,7 @@ Read on sign-in and after Switch Company:
   "shift_reminder": { "after_trip_minutes": 30, "next_trip_hours": 5, "gaps_minutes": [30, 30, 120, 240], "mute_minutes": 120 },
   "start_early_minutes": 60, "late_warning_minutes": 30, "pickup_grace_minutes": 2,
   "reasons": { "skip_stop": ["No Passengers", "..."], "skip_trip": ["Traffic Congestion", "..."], "force_end": ["Vehicle breakdown", "..."] },
-  "date_format": "dmy", "time_format": "24",
+  "date_format": "dmy", "time_format": "12",
   "earnings": { "visible": true, "scope": "live", "own": true }
 } }
 ```
@@ -57,7 +57,8 @@ Read on sign-in and after Switch Company:
   at 07:12 · 2 min after the scheduled time"); after that Leave is allowed (the server still answers `attendance_needed`
   until the children are ticked or Leave is sent with `force: true`). `reasons`: the lists for Skip, Skip Trip and Force End ([driving.md § 13](driving.md#13-errors-and-reasons)).
 - `date_format` (`dmy`, `mdy`, `ymd`, `dmon`) and `time_format` (`24`, `12`): the company's defaults for the Configurations
-  screen (the driver may change them on the phone).
+  screen (the driver may change them on the phone; send Time Format to
+  `PATCH /driver/account` too, [auth § 7.4a](auth.md#74a-time-format-patch-driveraccount)).
 - `earnings`: the My Earnings row (`visible`, `scope` `live` / `confirmed`, `own`), the company's Show Pay to Drivers
   setting ([earnings § 1](earnings.md#1-when-to-show-the-row-get-driverconfig)).
 
@@ -170,7 +171,7 @@ uses (about 3 minutes of silence = Location Off, 10 minutes = Offline). One row 
 
 At Start (and Start Disposal) with the phone's GPS off the app shows "GPS is off": **Turn On GPS**, or **Continue Without GPS**. The second
 one sends `gps_off: true` with the start action ([driving § 2](driving.md#2-start-the-trip-post-driverrunsidstart)); ask once per trip. The
-server stores `gps_off_at` on the run (run list, Trip Details, Trip History), Ops Control raises the alert `gps_off` "Started without GPS at 07:48"
+server stores `gps_off_at` on the run (run list, Trip Details, Trip History), Ops Control raises the alert `gps_off` "Started without GPS at 7:48 AM"
 and Trip History writes the same line. If GPS comes back during the trip, tracking goes on as normal.
 
 ## 8. Shift History: `GET /driver/shifts`

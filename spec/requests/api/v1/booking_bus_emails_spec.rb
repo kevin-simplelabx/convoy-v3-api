@@ -55,9 +55,9 @@ RSpec.describe "Booking bus emails" do
 
     move(run, f[:a])
     bus = mails.sole
-    expect(bus.subject).to eq("Your bus on 3 Nov 2026, 09:00")
+    expect(bus.subject).to eq("Your bus on 3 Nov 2026, 9:00 AM")
     expect(bus[:from].to_s).to eq("SimpleDrive via Convoy <no-reply@convoy.sg>")
-    expect(text(bus)).to include("Hi Mei Lin Ong", "Bus: PD3318K", "Driver: Kumar, +65 9123 4567", "Date: 3 Nov 2026", "Pickup Time: 09:00",
+    expect(text(bus)).to include("Hi Mei Lin Ong", "Bus: PD3318K", "Driver: Kumar, +65 9123 4567", "Date: 3 Nov 2026", "Pickup Time: 9:00\u00a0AM",
                                  "From: Changi", "To: Marina", "Booking ID: #{@booking[:code]}",
                                  "Follow the Bus: https://convoy.sg/booking/#{@booking[:code]}", "https://convoy.sg/view/#{@booking[:view_code]}",
                                  "https://app.convoy.sg/bookings/add?code=#{@booking[:code]}")
@@ -86,7 +86,7 @@ RSpec.describe "Booking bus emails" do
 
     travel_to Time.zone.local(2026, 11, 4, 9, 0)
     job
-    expect(mails.sole.subject).to eq("Your bus on 5 Nov 2026, 09:00")
+    expect(mails.sole.subject).to eq("Your bus on 5 Nov 2026, 9:00 AM")
     expect(text(mails.sole)).to include("Bus: PD4472H", "Driver: Siti, +65 9876 5432")
     job
     expect(mails.size).to eq(1)

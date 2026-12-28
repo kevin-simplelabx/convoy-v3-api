@@ -92,7 +92,7 @@ RSpec.describe "Ops Control" do
     expect(mails.flat_map(&:to).tally).to eq("kevin@simpledrive.sg" => 2, "lead@simpledrive.sg" => 2)
     login = mails.find { it.to == [ "kevin@simpledrive.sg" ] && it.subject.start_with?("Unacknowledged alert: Driver not logged in") }
     expect(login.subject).to eq("Unacknowledged alert: Driver not logged in — WEN Shuttle")
-    expect(login.text_part.body.to_s).to include("Hi Kevin Tan", "for 4 minutes", "(severity: high)", "Vehicle: SBA0001A", "Raised At: 08:00",
+    expect(login.text_part.body.to_s).to include("Hi Kevin Tan", "for 4 minutes", "(severity: high)", "Vehicle: SBA0001A", "Raised At: 8:00\u00a0AM",
                                                  "Driver: Driver SBA0001A", "https://os.convoy.sg/ops-control")
     perform_enqueued_jobs { get api_v1_ops_control_path }
     expect(mails.size).to eq(4)

@@ -37,7 +37,7 @@
 #  stop_photo_auto_driver    :boolean          default(FALSE), not null
 #  stop_photo_auto_parent    :boolean          default(FALSE), not null
 #  theme_color               :string
-#  time_format               :string           default("24"), not null
+#  time_format               :string           default("12"), not null
 #  timezone                  :string           default("Asia/Singapore"), not null
 #  tour_done_at              :datetime
 #  uen                       :string(20)
@@ -61,7 +61,6 @@
 # A transport company: the tenant. Every company-owned record belongs to one.
 class Company < ApplicationRecord
   DATE_FORMATS = %w[dmy mdy ymd dmon].freeze
-  TIME_FORMATS = %w[24 12].freeze
 
   mount_uploader :logo, ImageUploader
 
@@ -109,7 +108,7 @@ class Company < ApplicationRecord
   validates :country, inclusion: { in: ->(_) { Country.codes } }
   validates :country, inclusion: { in: ->(_) { Country.live_codes }, message: "is not open yet" }, if: :will_save_change_to_country?
   validates :date_format, inclusion: { in: DATE_FORMATS }
-  validates :time_format, inclusion: { in: TIME_FORMATS }
+  validates :time_format, inclusion: { in: TimeText::FORMATS }
   # Scheduler window: 30-minute steps, To earlier than From runs past midnight, From = To is refused.
   minute_time :operating_from, :operating_to
   validates :operating_from, :operating_to, inclusion: { in: ->(_) { (0..1410).step(30).to_a }, message: "must be on the hour or half hour" }
@@ -170,14 +169,15 @@ class Company < ApplicationRecord
     company ? company.format_date(date) : date&.strftime(DATE_PATTERNS["dmy"])
   end
 
-  # A time of day (minutes) in the company's Time Format.
-  def format_time(minutes)
-    return nil if minutes.nil?
-    return Clock.hm(minutes) if time_format == "24"
+  # A time of day (minutes), a moment and a from-to in the company's Time Format (TimeText).
+  def format_time(minutes) = TimeText.hm(minutes, time_format)
+  def format_time_at(time) = TimeText.at(time, time_format)
+  def format_time_range(from, to) = TimeText.range(from, to, time_format)
 
-    m = minutes % 1440
-    format("%d:%02d %s", ((m / 60) % 12).nonzero? || 12, m % 60, m < 720 ? "am" : "pm")
-  end
+  # As date_text, for texts that are saved: always the company's format, never the reader's own.
+  def self.time_text(minutes, company = ActsAsTenant.current_tenant) = TimeText.hm(minutes, text_format(company))
+  def self.time_text_at(time, company = ActsAsTenant.current_tenant) = TimeText.at(time, text_format(company))
+  def self.text_format(company) = company&.time_format || TimeText::DEFAULT
 
   private
 

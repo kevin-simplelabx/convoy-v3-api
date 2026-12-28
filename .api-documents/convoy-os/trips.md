@@ -188,7 +188,7 @@ are assigned to (`"<name> is assigned to clients. Assign them another card first
 
 ### View / edit — `GET /rate_cards/:id`
 
-The card in the **same shape the create / update body uses**, plus `clients` and `warnings`:
+The card in the **same shape the create / update body uses**, plus `clients` and `priority`:
 
 ```json
 { "data": {
@@ -207,15 +207,15 @@ The card in the **same shape the create / update body uses**, plus `clients` and
   "disposal_mode": "hourly", "disposal_free_km": "0.0",
   "disposal_km_amounts": [ { "vehicle_type_id": 3, "amount": "1.0" }, { "vehicle_type_id": 5, "amount": "2.28" } ],
   "periods": [
-    { "id": 11, "name": "Off Peak", "days": ["mon", "tue", "wed", "thu", "fri"], "override": false,
+    { "id": 14, "name": "Weekend and PH", "days": ["sat", "sun", "ph"], "position": 0, "col": 3,
+      "ranges": [ { "starts_at": "00:00", "ends_at": "23:59" } ], "rates": [ "..." ] },
+    { "id": 11, "name": "Off Peak", "days": ["mon", "tue", "wed", "thu", "fri"], "position": 1, "col": 0,
       "ranges": [ { "starts_at": "07:00", "ends_at": "19:00" } ],
-      "rates": [ { "vehicle_type_id": 3, "trip_rate": "55.0", "hourly_rate": "45.0" }, { "vehicle_type_id": 5, "trip_rate": "135.0", "hourly_rate": "93.0" } ] },
-    { "id": 14, "name": "Weekend and PH", "days": ["sat", "sun", "ph"], "override": true,
-      "ranges": [ { "starts_at": "00:00", "ends_at": "23:59" } ], "rates": [ "..." ] }
+      "rates": [ { "vehicle_type_id": 3, "trip_rate": "55.0", "hourly_rate": "45.0" }, { "vehicle_type_id": 5, "trip_rate": "135.0", "hourly_rate": "93.0" } ] }
   ],
   "clients": [ { "id": 4, "name": "Ann Tan" } ],
   "clients_count": 12, "periods_count": 4,
-  "warnings": { "overlaps": [], "gaps": [] }
+  "priority": { "order": [], "coverage": [], "gaps": [], "overlaps": [], "unchecked_overlaps": 0 }
 } }
 ```
 
@@ -224,7 +224,8 @@ The card in the **same shape the create / update body uses**, plus `clients` and
 | `vehicle_type_ids` | The card's columns, in order (company vehicle types switched on) |
 | `periods[].days` | `mon` … `sun`, `ph` (public holidays) |
 | `periods[].ranges` | `HH:MM`; an end at or before the start runs past midnight ("Runs past midnight") |
-| `periods[].override` | Wins over normal periods covering the same time (Weekend and PH) |
+| `periods` | In order of priority: where two cover the same time, the higher one is used. `position` 0 = first |
+| `periods[].col` | Colour number (0, 1, 2 …), kept when the period moves |
 | `wait_*` | First `wait_free_minutes` free, then `wait_fee` per `wait_block_minutes` per vehicle (`wait_fee` 0 = "Waiting is not charged") |
 | `distance_bands` | On the route km, each one-way leg: band 1 up to `up_to_km`, the next from there... The last band has `up_to_km: null` ("and above"); with `per_km: true` its amounts are S$ per km beyond the band before |
 | `stop_fee_amounts` | Per stop between the first pick-up and the final drop-off, when `stop_fees` |
@@ -234,19 +235,24 @@ The card in the **same shape the create / update body uses**, plus `clients` and
 View page text the FE builds: days "Mon to Fri, PH" (consecutive days joined with "to"); times "07:00 to 19:00 & ...";
 `clients` names or "No clients yet".
 
-**`warnings`** (shown, never blocking):
-- `overlaps` — e.g. `"Peak and Night overlap on MON"`, `"Times overlap within Peak on TUE"` (only periods of the same kind: both normal or both override).
-- `gaps` — weekday times no period covers, e.g. `"SAT from 00:00"` (first 4); bookings then have no rate.
+**`priority`** is the **Priority and Coverage** card, the same shape and rules as Rate Plans
+([hr § 1.2](hr.md#12-priority-and-coverage)): order, coverage, gaps ("Bookings at these times have no price"), overlaps. It never
+blocks a save. One rule differs, **public holidays**: weekday periods still count, so a card with no PH period prices a holiday as a
+normal day. A PH period must be above them to be used; below, it shows as an overlap and `never_used: true`. No overlap is shown when it is above.
+
+**Use <other> / Keep <used>** on a saved card: `POST /rate_cards/:id/overlaps/check`
+`{ "used_id": 11, "other_id": 14, "keep": "other", "lock_version": 3 }` → the card (`409` when someone saved first, `422`
+`not_overlapping` when the pair is no longer in that order).
 
 ### New Rate Card — `GET /rate_cards/new`
 
-The starting card, not saved: Off Peak, Peak, Night (Mon to Fri + Sun night) and Weekend and PH (override) for every vehicle
+The starting card, not saved: Weekend and PH, Off Peak, Peak and Night (Mon to Fri + Sun night) in that order for every vehicle
 type the company offers, named "New Rate Card", with default bands, stop fees and disposal per km (all switched off).
-Same fields as above without `id`, `clients`, counts.
+Same fields as above without `id`, `clients`, counts, plus `checked_overlaps` (send it back with the save).
 
 ### Save — `POST /rate_cards` · `PATCH /rate_cards/:id`
 
-The whole card every time (periods, bands and amounts are replaced). Send `lock_version` on update (409 if someone saved first).
+The whole card every time (bands and amounts are replaced; a period sent with its `id` stays the same one, without it is new, left out it is deleted). Send `lock_version` on update (409 if someone saved first).
 
 ```json
 { "rate_card": {
@@ -255,12 +261,16 @@ The whole card every time (periods, bands and amounts are replaced). Send `lock_
     "distance_pricing": false, "distance_bands": [ { "up_to_km": 20, "per_km": false, "amounts": [ { "vehicle_type_id": 3, "amount": 0 } ] } ],
     "stop_fees": false, "stop_fee_amounts": [ { "vehicle_type_id": 3, "amount": 10 } ],
     "disposal_mode": "hourly", "disposal_free_km": 0, "disposal_km_amounts": [ { "vehicle_type_id": 3, "amount": 1 } ],
-    "periods": [ { "name": "Off Peak", "days": ["mon"], "override": false, "ranges": [ { "starts_at": "07:00", "ends_at": "19:00" } ],
-                   "rates": [ { "vehicle_type_id": 3, "trip_rate": 55, "hourly_rate": 45 } ] } ] },
+    "periods": [ { "id": 11, "name": "Off Peak", "days": ["mon"], "col": 0, "ranges": [ { "starts_at": "07:00", "ends_at": "19:00" } ],
+                   "rates": [ { "vehicle_type_id": 3, "trip_rate": 55, "hourly_rate": 45 } ] } ],
+    "checked_overlaps": [ { "used_position": 0, "other_position": 3 } ] },
   "lock_version": 3 }
 ```
 
-Response: the card as in `GET /rate_cards/:id` (`201` on create). The first active card becomes the default; otherwise a new
+`checked_overlaps`: pairs the user pressed Use or Keep on while editing (places in `periods`, the higher one first). Duplicate: the copy's
+periods are new, so send the `overlaps` that are `checked` as `checked_overlaps`.
+
+Response: the card as in `GET /rate_cards/:id` (`201` on create), `meta.message` "<name> saved", with ". Check the overlaps shown" when one is not checked. The first active card becomes the default; otherwise a new
 card is not the default (use Make Default). A rate or amount left out for a card vehicle type is saved as 0; types not on
 the card are ignored.
 
@@ -275,8 +285,8 @@ the card are ignored.
 
 Same body as save, plus `id` (top level) when editing an existing card: `{ "id": 2, "rate_card": {...} }`. Leave `id` out
 for a new card. Without `id` the card's own name counts as "Another card has this name". Nothing is saved. Returns
-`{ "data": { "overlaps": [...], "gaps": [...], "errors": [...] } }` (`errors` = the save rules broken so far, in order).
-Call it after edits (debounced) to show the overlap / gap banners.
+`{ "data": { "priority": { … }, "errors": [...] } }` (`errors` = the save rules broken so far, in order).
+Call it after edits (debounced) to redraw Priority and Coverage; new periods have `period_id: null`, so match them by `position`.
 
 ### Client Rate Cards — `GET /rate_card_assignments`
 
@@ -527,7 +537,7 @@ Every call below returns the whole booking (as `GET /bookings/:id`). Trip fields
 | `approval` | `{ at, by, how, note }` → "Approved by X on DD/MM/YYYY. Client approval: Phone, Spoke to Alex" |
 | `acknowledgement` | `{ at, by, by_kind, how }` → "Client acknowledged DD/MM/YYYY (Email)". `by_kind`: `client_user` (the client in the Client Portal, `how` "Client Portal") or `user` (recorded by us; `by` is the client's person) |
 | `rejection` | `{ at, by, by_kind, by_client, reason }` → "Declined by X: reason" or "Declined by X in the client's approval flow: reason" (`by_client`) |
-| `changes` | Newest first `[{ at, by, items: ["Pick-up time: 08:00 to 10:30", ...] }]` — the "What changed" toggle |
+| `changes` | Newest first `[{ at, by, items: ["Pick-up time: 8:00 AM to 10:30 AM", ...] }]` — the "What changed" toggle |
 | `scheduler_trips` | `[{ id, title, is_return }]`: Open in Scheduler goes to the trip's `date`, Day view |
 | `cancelled_at` | When it was cancelled at the client's request |
 
@@ -678,10 +688,10 @@ include GST." when GST is on.
 ```json
 { "data": { "cancellation_id": 13, "title": "Accounting Steps | SD26000101", "sub": "Prepaid S$75.00 | Cancellation fee S$40.88 incl. GST",
   "steps": [ { "n": 1, "text": "Credit note to Rachel Tan for the full value of the cancelled trips: S$81.75 incl. GST." },
-             { "n": 2, "text": "Invoice for the cancellation fee: S$37.50 + GST S$3.38 (standard-rated), total S$40.88. Line: Cancellation fee, 9 Dec 21:00 trip, 50%, less than 48 hours before" },
+             { "n": 2, "text": "Invoice for the cancellation fee: S$37.50 + GST S$3.38 (standard-rated), total S$40.88. Line: Cancellation fee, 9 Dec 9:00 PM trip, 50%, less than 48 hours before" },
              { "n": 3, "text": "Apply the credit note to the fee invoice (S$40.88)." },
              { "n": 4, "text": "Refund what is left of the credit: S$34.12." } ],
-  "billing": "refund", "fee_lines": [ "Cancellation fee, 9 Dec 21:00 trip, 50%, less than 48 hours before" ],
+  "billing": "refund", "fee_lines": [ "Cancellation fee, 9 Dec 9:00 PM trip, 50%, less than 48 hours before" ],
   "documents": [ { "id": 51, "kind": "credit_note", "number": "CN-2026-000004", "total": "81.75", "status": "issued", "in_log": false, "paid": null,
                    "text": "Credit note CN-2026-000004: S$81.75" },
                  { "id": 52, "kind": "fee_invoice", "number": "INV-2026-000031", "total": "40.88", "status": "issued", "in_log": false, "paid": "40.88",
@@ -875,7 +885,7 @@ only.
 
 ```json
 { "data": [ { "id": "trip_early-112", "kind": "trip_started_early", "message": "SBA7754E | Field Trip",
-              "detail": "Ong Chee Keong. Started 1h 15m early. First pick-up 08:05. No action needed", "client_name": "Nanyang Primary School",
+              "detail": "Ong Chee Keong. Started 1h 15m early. First pick-up 8:05 AM. No action needed", "client_name": "Nanyang Primary School",
               "driver_name": "Ong Chee Keong", "early_min": 75, "first_pickup_at": "2026-11-03T08:05:00+08:00",
               "occurred_at": "2026-11-03T06:50:00+08:00", "unseen": true, "occurrence_id": 112, "date": "2026-11-03" } ],
   "meta": { "unseen_count": 1, "seen_at": null } }
@@ -1015,7 +1025,7 @@ School Bus route runs included). Opens on the past 30 days.
 | On Time | `on_time` also for runs driven in the Convoy Driver app (from the arrivals the driver recorded) |
 | Stop record | `stop_summary` (header: Distance, Duration `started_at`–`ended_at`, Stops "`stops_served` of `stops_total` served, `stops_skipped` skipped", Late Stops "stop 2, stop 4", Passengers boarded) and `stops` in travel order (`position` from 0): `planned_time` (the run's timetable; ad hoc trips: the first pick-up only), what happened — `arrived_at`, `departed_at`, `boarded`, `alighted` (corrected first, else recorded; null = N/A), `served` (false → "Not served", or "Not served, trip ended before this stop" when Incomplete), `skipped` ("Passed at `arrived_at`, no passenger to pick up"), `delay_minutes` ("+3 min"), `late` (Late badge), `on_board`; from the Convoy Driver app also `skip_reason` (why the driver skipped it, "Trip force ended", "Skipped by the driver before the trip") and `left_early_missing` (left the pick-up with that many children not there) |
 | Disposal actuals | `disposal`: null, or the Convoy Driver app's record — start / end odometer and photos, `km`, block `clock` (`used_minutes`, `booked_minutes`, `overtime_minutes` billed in 15-minute blocks, `standing_by_minutes`), `runs` (roads, pax), `extensions` (who signed), `released_by` ([driver/disposal.md](../driver/disposal.md#1-the-disposal-block-in-trip-details)) |
-| Started without GPS | `gps_off_at`: null, or when the driver chose Continue Without GPS at Start (a flag next to the start time); the Log has "Started without GPS at 07:48" |
+| Started without GPS | `gps_off_at`: null, or when the driver chose Continue Without GPS at Start (a flag next to the start time); the Log has "Started without GPS at 7:48 AM" |
 | How the driver ended it | `driver_end`: null, or `{ kind: "completed" \| "forced" \| "skipped", reason, on_board }` from the Convoy Driver app — Force End Trip ("Force ended: Vehicle breakdown · 3 still on board") or Skip Trip (outcome `skipped_by_driver`) |
 | Main contractor's app | `contractor_app`: null, or (a sub-contracted trip with Require Main Contractor App) `{ name, choice, chosen_at }`: `choice` null (not picked), `stay` ("Stayed on Convoy Driver App") or `contractor` ("Completed on {name}'s app": stops, counts and GPS were recorded there, so the stop list has no times) |
 | Speed history | `speed` (Max, Average while moving, time above `limit_kmh`; null without GPS). The chart and replay use `GET /trip_history/:id/track` when `has_track` |

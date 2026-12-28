@@ -68,20 +68,17 @@ module ConvoyApp
 
       # [title, body] of the answer: the parent who set Bus Not Required in the app by name, else the office set it after a call.
       def self.ok_texts(absence)
-        name = absence&.app_account&.first_name.presence
-        return [ "#{name} said OK", "No afternoon bus for you today. #{name} told the bus." ] if name
-
-        [ "Your parent said OK", "No afternoon bus for you today. The bus company has been told." ]
+        NotificationTexts::Child.render("parent_ok", ok_params(absence), time_format: TimeText.reader)
       end
+
+      def self.ok_params(absence) = { parent: absence&.app_account&.first_name.presence }
 
       private
 
       # The HTML's wording, plus until when; a tap opens the child's Bus Not Required page.
       def alert(req, leg, parents)
-        first = @child.first_name
-        Alerts.write(Alerts.rows_for(parents.map(&:app_account_id), kind: "child_skip_request", title: "#{first} asked to skip the afternoon bus today",
-                                                                    body: "Reason: #{req.reason_label}. To confirm, set Bus Not Required for #{first} this afternoon " \
-                                                                          "(before the bus leaves school at #{leg.hm(leg.planned_leave)}).",
+        Alerts.write(Alerts.rows_for(parents.map(&:app_account_id), kind: "child_skip_request", text_key: "child_skip_request",
+                                                                    params: { child: @child.first_name, reason: req.reason_label, leaves_at: NotificationTexts.minutes(leg.planned_leave) },
                                                                     company_id: req.company_id, dependant_id: @child.id, occurrence_id: leg.occ&.id,
                                                                     occurrence_date: leg.occ && leg.date, target: "bus_not_required", target_id: @child.id,
                                                                     dedupe_key: "child_skip:#{req.id}"))

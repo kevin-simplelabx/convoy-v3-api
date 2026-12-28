@@ -11,7 +11,7 @@ module ConvoyApp
       end
 
       def call
-        rows = scope.newest.limit(100).to_a
+        rows = scope.includes(:company).newest.limit(100).to_a
         { data: rows.map { json(it) }, meta: { unread: scope.unread.count, empty_text: EMPTY, kept_text: KEPT } }
       end
 

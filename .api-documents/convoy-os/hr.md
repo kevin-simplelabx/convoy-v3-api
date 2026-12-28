@@ -39,7 +39,9 @@ Each has `locked`, `locked_at`, `locked_by { id, name }`; buttons: `POST …/:id
 | Save / Save and Lock | `PATCH /pay/rate_plans/:id` |
 | Lock / Unlock | `POST /pay/rate_plans/:id/lock`, `POST /pay/rate_plans/:id/unlock` |
 | Delete Plan | `DELETE /pay/rate_plans/:id` (confirm "Delete <name>?") |
-| Coverage card | `GET /pay/rate_plans/:id/coverage` |
+| Priority and Coverage while editing (nothing saved) | `POST /pay/rate_plans/check` ([§ 1.2](#12-priority-and-coverage)) |
+| Use <other> / Keep <used> on a saved plan | `POST /pay/rate_plans/:id/overlaps/check` ([§ 1.2](#12-priority-and-coverage)) |
+| Coverage in half hours, empty rates | `GET /pay/rate_plans/:id/coverage` |
 | Use the Sample (empty page banner) | `POST /pay/rate_plans/sample` → **201** `{ data: <plan> }` |
 
 List row: `{ id, name, description, periods_count, used_by: ["Basic + Trips"], locked, locked_at, locked_by }`.
@@ -52,19 +54,25 @@ Sub line: "<n> periods | Used by <n> schemes" or "Not used yet".
   "name": "Standard", "description": "Weekday, peak, night and weekend rates",
   "vehicle_type_ids": [3, 5],
   "periods": [
-    { "name": "Night", "days": ["mon", "tue", "wed", "thu", "fri"], "takes_priority": false,
+    { "id": 14, "name": "Night", "days": ["mon", "tue", "wed", "thu", "fri", "sun"], "col": 2,
       "ranges": [ { "start_time": "21:00", "end_time": "05:00" } ],
       "rates": [ { "vehicle_type_id": 3, "per_trip": 17, "per_hour": 13 } ] }
-  ] },
+  ],
+  "checked_overlaps": [ { "used_position": 0, "other_position": 3 } ] },
   "lock": false }
 ```
 
-- The whole plan is sent each time and replaces what was saved (periods are recreated, so their ids change).
-- `days`: `mon` … `sun`, `ph` (public holiday). `takes_priority` = **Takes Priority**: **one period per plan**. The plan stores it as
-  `priority_period_id` (in the response next to `periods`; each period still shows `takes_priority` true / false). Where periods overlap
-  the priority period wins, else the first in order. The FE turns the others off when one is ticked; sending two → `422` code `one_priority`.
+- The whole plan is sent each time and replaces what was saved. Send each period's `id`: it stays the same period (id, colour, checked
+  overlaps). Without an `id` it is a new period; a period left out is deleted.
+- **The order of `periods` is the priority**: where two cover the same time, the higher one pays. Dragging a row = sending the list in
+  the new order. A new period goes to the bottom (the FE adds it last). The response has each period's `position` (0 first).
+- `days`: `mon` … `sun`, `ph` (public holiday). `col`: the colour number of the period (0, 1, 2 …; the FE maps it to its colours, modulo
+  their number). It stays when the period moves; leave it out for a new one and the server picks the lowest free.
+- `checked_overlaps` (save and check only): the overlaps the user pressed Use or Keep on while editing, as places in the `periods` list
+  sent, the higher one as `used_position`. Pairs already checked before need not be sent.
+- A save is never stopped by an overlap. `meta.message`: "Saved Standard" ("Saved and locked Standard" with `lock`), then ". Check the overlaps shown" when one is not checked.
 - **Use the Sample** (Rate Plans empty page, Pay Schemes "Use the Sample Rate Plan"): `POST /pay/rate_plans/sample` (no body, `hr`) adds the
-  Standard plan (Off Peak / Peak / Night / Weekend and PH on priority, a rate per enabled vehicle type) and returns it (**201**, detail view).
+  Standard plan (Weekend and PH, Off Peak, Peak, Night (Sunday included), a rate per enabled vehicle type) and returns it (**201**, detail view).
   Name is `Standard`, or `Standard (Sample N)` (N = plans + 1) when the name is taken. `422` "Add a vehicle type first".
 - A range whose end is before its start runs past midnight (`ends_next_day: true` in the response: "Ends the next day").
   `23:59` as the end means the end of the day.
@@ -73,7 +81,40 @@ Sub line: "<n> periods | Used by <n> schemes" or "Not used yet".
   "Pick the days for <period>", "Add a time for <period>", "Name is already used by another rate plan".
 - Delete: `422` "Used by <schemes>. Pick another rate plan there first", or the lock message.
 
-### 1.2 Coverage
+### 1.2 Priority and Coverage
+
+Every plan answer (open, save, lock, sample) has `priority`, all of the **Priority and Coverage** card. Rate cards have the same
+([trips § 3](trips.md#3-rate-cards)).
+
+```json
+{ "priority": {
+  "order": [ { "period_id": 21, "position": 0, "name": "Peak", "col": 0, "days_text": "Mon to Sat", "never_used": false },
+             { "period_id": 22, "position": 1, "name": "Sunday", "col": 1, "days_text": "Sun", "never_used": false } ],
+  "coverage": [ { "day": "sun", "spans": [ { "from": "00:00", "to": "06:00", "period_id": 21, "position": 0 },
+                                             { "from": "06:00", "to": "24:00", "period_id": 22, "position": 1 } ] } ],
+  "gaps": [ { "day": "mon", "from": "00:00", "to": "19:00" } ],
+  "overlaps": [ { "used_id": 21, "used_position": 0, "other_id": 22, "other_position": 1, "checked": false,
+                  "text": "Peak and Sunday both cover Sun 12:00 AM to 6:00 AM. Peak is used",
+                  "times": [ { "days": ["sun"], "from": "00:00", "to": "06:00" } ] } ],
+  "unchecked_overlaps": 1 } }
+```
+
+| Field | Use |
+| --- | --- |
+| `order` | The priority list: name, colour, days. `never_used` = higher periods cover all of it: show **Never used** |
+| `coverage` | Mon … Sun, PH: the period used at each time, to the minute; `period_id` and `position` `null` = no rate (orange) |
+| `gaps` | "No rate for Mon 12:00 AM to 7:00 PM …". The No rate key shows only when there is one |
+| `overlaps` | One line per pair. `checked: false` → orange, buttons **Use <other>** and **Keep <used>**; `true` → green tick, no buttons |
+
+- **While editing**: `POST /pay/rate_plans/check { "id": 4, "rate_plan": { … as the save body … } }` → `{ "data": { "priority": { … } } }`,
+  nothing is saved (leave `id` out for a new plan). Use / Keep there are changes to the draft: Use moves the period just above the used one
+  in the list; both add the pair to `checked_overlaps`. A new period has `period_id: null`: use `position`.
+- **On a saved plan**: `POST /pay/rate_plans/:id/overlaps/check { "used_id": 21, "other_id": 22, "keep": "other" }` → the plan. `keep`:
+  `other` = Use Sunday (it moves just above Peak), `used` = Keep Peak. `422` `not_overlapping` when the pair is no longer in that order
+  (load the plan again); a locked plan answers with the lock message.
+- A checked pair is asked again (`checked: false`) when the days or times of either period change.
+
+`GET /pay/rate_plans/:id/coverage` stays, by the same rule:
 
 ```json
 { "rows": [ { "day": "mon", "cells": [null, null, 12, "… 48 period ids or null"] } ],
@@ -82,9 +123,8 @@ Sub line: "<n> periods | Used by <n> schemes" or "Not used yet".
   "empty_rates": [ { "period": "Peak", "vehicle_type": "Coach" } ] }
 ```
 
-8 rows (Mon … Sun, PH) × 48 half hours; a cell holds the period that pays its middle (colour by period order), `null` =
-no rate (orange). Warnings: "No rate for Mon 00:00 to 05:00 … Jobs at these times are paid S$0"; "Rates still empty for
-Peak, Coach …". The rule for which period pays is in [§ 9](#9-how-pay-is-worked-out).
+8 rows (Mon … Sun, PH) × 48 half hours; a cell holds the period that pays its middle, `null` = no rate. `gaps` are to the minute.
+Warnings: "No rate for … Jobs at these times are paid S$0"; "Rates still empty for Peak, Coach …" (`empty_rates`).
 
 ## 2. Pay Schemes
 
@@ -261,7 +301,7 @@ Response:
                          { "label": "Trip Pay", "amount": "14.0", "units": [ { "rate": "14.0", "units": "1.0", "on_top": false } ] } ],
                "weeks": [ { "from": "2026-11-02", "to": "2026-11-08", "trips": "22.0", "target": 20, "first_target": 20, "amount": "50.0" } ] } ],
   "days": { "2026-11-03": { "amount": "34.0", "trips": "2.0", "on_top": false, "holiday": null,
-                            "lines": [ { "time": "07:00", "detail": "All Day", "amount": "14.0", "units": "1 x S$14.00" } ] } },
+                            "lines": [ { "time": "7:00 AM", "detail": "All Day", "amount": "14.0", "units": "1 x S$14.00" } ] } },
   "bonuses": [] }
 ```
 
@@ -482,8 +522,8 @@ leaving mid-month). Each part is worked out on its own scheme; fixed pay (basic,
 the route retainer) and monthly trip targets follow the part's share of the month's days (10 of 30 days → a third).
 
 **Which rate applies.** A date is "PH" when it is a public holiday (then only periods with `ph` match), otherwise its
-weekday. A range past midnight belongs to its start day. Where periods overlap, the first with Takes Priority wins,
-otherwise the first in the list. No period → S$0.
+weekday; a period running on from the night before still counts. A range past midnight belongs to its start day. Where
+periods overlap, the first in the list is used. No period → S$0.
 
 **Which runs are paid (Earnings).** Runs the driver drives on an own bus in the month. Completed (ended, or past their end
 time) and with no issue raised → paid; issue → held; missed (V7-A1), cancelled, skipped, upcoming → nothing. An unstarted Scheduler trip is no longer "completed" at its end time. Hourly runs (disposal, or trips

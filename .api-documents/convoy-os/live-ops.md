@@ -169,7 +169,7 @@ messages joined by " · ". Rows are sorted by start time.
 
 The status follows the driver (V8-A2): the clock never makes a run Running or Ended.
 
-`attention` (only on runs not ended / missed / cancelled), in this order: `not_started` "Not started. Due at 09:00" (V8-A2; a
+`attention` (only on runs not ended / missed / cancelled), in this order: `not_started` "Not started. Due at 9:00 AM" (V8-A2; a
 run with a bus, status `not_started`), `no_vehicle` "No vehicle assigned", or `no_driver` "No driver
 on {plate}"; `time_changed` "Time changed today (+15 min)" (`minutes`); `starts_soon` "Starts in 45 min" (`minutes`; scheduled,
 no vehicle, ≤ 60 min). Show `message`.

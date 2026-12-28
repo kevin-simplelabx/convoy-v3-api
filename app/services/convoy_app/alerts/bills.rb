@@ -14,8 +14,8 @@ module ConvoyApp
         billing = Alerts.adults_of(households.values.uniq, billing: true)
         Alerts.write(@bills.flat_map do |bill|
           ids = billing[households[bill.family_id]] || []
-          what = [ bill.period_label, Parents::Present.money(bill.total), bill.due_on && "due #{bill.due_on.strftime('%-d %b')}" ].compact.join(" | ")
-          Alerts.rows_for(ids, kind: "bill_issued", title: "Invoice #{bill.number} issued", body: "#{what}.", company_id: bill.company_id,
+          params = { number: bill.number, period: bill.period_label, total: bill.total, due: bill.due_on }
+          Alerts.rows_for(ids, kind: "bill_issued", text_key: "bill_issued", params:, company_id: bill.company_id,
                                target: "fee_invoice", target_id: bill.id, dedupe_key: "bill:#{bill.id}")
         end)
       end

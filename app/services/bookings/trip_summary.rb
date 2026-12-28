@@ -8,6 +8,11 @@ module Bookings
       before.filter_map { |label, old| "#{label}: #{old.presence || 'none'} to #{after[label].presence || 'none'}" if old.to_s != after[label].to_s }
     end
 
+    # Saved change lines as shown: their times ("Pick-up time: 08:00 to 09:00") in the reader's Time Format.
+    def self.shown(items)
+      items.to_a.map { |line| line.start_with?("Pick-up time:", "Return time:") ? line.gsub(/\b\d{2}:\d{2}\b/) { TimeText.hm(it) } : line }
+    end
+
     def initialize(trip, date)
       @trip = trip
       @date = date

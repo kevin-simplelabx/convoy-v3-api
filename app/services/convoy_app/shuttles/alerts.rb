@@ -31,20 +31,6 @@ module ConvoyApp
       # A run's part of a cancelled / restored key (trip:date:run:slot:part).
       def self.run_part(key) = key.split(":")[2, 5].join(":")
 
-      # "Evening buses leave 2 hours earlier. The 07:30 bus is cancelled" (a direction whose buses all move the same), else
-      # one line per bus ("The 18:15 bus leaves at 17:30"), or "3 buses have changed times" for more than two.
-      def self.summary(time_changes)
-        whole = time_changes.select { it[:minutes] }.map { "#{it[:name]} buses leave #{duration(it[:minutes].abs)} #{it[:minutes].negative? ? 'earlier' : 'later'}" }
-        single = time_changes.flat_map { |d| (d[:minutes] ? [] : d[:runs].map { "The #{it[:usual_time]} bus leaves at #{it[:time]}" }) + d[:cancelled].map { "The #{it[:usual_time]} bus is cancelled" } }
-        (whole + (single.size > 2 ? [ "#{single.size} buses have changed times" ] : single)).join(". ")
-      end
-
-      # 120 -> "2 hours", 90 -> "1 hour 30 min", 30 -> "30 min".
-      def self.duration(minutes)
-        h, m = minutes.divmod(60)
-        [ (h.positive? ? "#{h} #{h == 1 ? 'hour' : 'hours'}" : nil), (m.positive? ? "#{m} min" : nil) ].compact.join(" ")
-      end
-
       def initialize(now: Time.current)
         @now = now
       end
@@ -116,8 +102,8 @@ module ConvoyApp
             next unless occs.all?(&:cancelled?) && occs.first.ends_at > @now
 
             first = occs.first
-            row(rider, "shuttle_cancelled", "Shuttle cancelled", "#{trip.title} #{first.start_time_hm} on #{day_name(date, today)} was cancelled by #{company.name}.#{next_bus_text(days, trip, run, date)}",
-                key: cancelled_key(rider, first), trip:, occ: first, company:)
+            params = { trip: trip.title, at: first.start_time, day: NotificationTexts.day(date, today), company: company.name, **next_bus(days, trip, run, date) }
+            row(rider, "shuttle_cancelled", "shuttle_cancelled", params, key: cancelled_key(rider, first), trip:, occ: first, company:)
           end
         end
       end
@@ -136,8 +122,9 @@ module ConvoyApp
               next if @now < alert_at
 
               regular = vehicle(change[:regular_vehicle_id])
-              body = "Look for #{occ.vehicle.plate} on the #{occ.start_time_hm} #{trip.title} shuttle #{day_name(date, today)}#{regular ? " instead of #{regular.plate}" : ''}. It reaches #{stop[:name]} at #{Clock.hm(stop[:minute])}."
-              row(rider, "shuttle_bus_change", "Different bus", body, key: self.class.key("bus", occ), trip:, occ:, company:)
+              params = { trip: trip.title, at: occ.start_time, day: NotificationTexts.day(date, today), plate: occ.vehicle.plate, was: regular&.plate,
+                         stop: stop[:name], stop_at: stop[:minute] }
+              row(rider, "shuttle_bus_change", "shuttle_bus_change", params, key: self.class.key("bus", occ), trip:, occ:, company:)
             end
           end
         end
@@ -151,31 +138,30 @@ module ConvoyApp
       end
 
       def service_day(rider, company, trip, usual, days, today, date)
-        word = day_name(date, today)
         day = days.day(date)
+        params = { trip: trip.title, day: NotificationTexts.day(date, today) }
         if day.state == "no_service" && days.occurrences[date]&.any?(&:skipped?)
-          text = "No shuttle on #{trip.title} #{word} (#{day.reason})."
-          text += " Service resumes #{day.resumes_on.strftime('%a %-d %b')}." if day.resumes_on
-          row(rider, "shuttle_service_day", "No service #{word}", text, key: self.class.day_key(trip.id, date, "off"), trip:, occ: nil, company:,
-                                                                         until_at: date.end_of_day)
+          row(rider, "shuttle_service_day", "shuttle_no_service", params.merge(reason: day.reason, resumes_on: day.resumes_on),
+              key: self.class.day_key(trip.id, date, "off"), trip:, occ: nil, company:, until_at: date.end_of_day)
         elsif day.time_changes.any?
           run_ids = day.time_changes.flat_map { |d| (d[:runs] + d[:cancelled]).pluck(:run_id) }
           changed = days.runs_on(date).select { run_ids.include?(it.trip_run_id) }
           return if changed.none? { it.ends_at > @now }
 
-          title, body = changed_text(trip, day, usual, word)
-          row(rider, "shuttle_service_day", title, body, key: self.class.day_key(trip.id, date, "chg-#{Digest::SHA1.hexdigest(day.time_changes.to_json)[0, 12]}"),
-                                                         trip:, occ: changed.min_by(&:starts_at), company:, until_at: date.end_of_day)
+          text_key, change = changed_line(trip, day, usual)
+          row(rider, "shuttle_service_day", text_key, params.merge(change),
+              key: self.class.day_key(trip.id, date, "chg-#{Digest::SHA1.hexdigest(day.time_changes.to_json)[0, 12]}"),
+              trip:, occ: changed.min_by(&:starts_at), company:, until_at: date.end_of_day)
         end
       end
 
-      # The HTML's words (shChgAlerts / shDayOf): the rider's usual bus when it moves, else what changes on the route.
-      def changed_text(trip, day, usual, word)
+      # As the HTML (shChgAlerts / shDayOf): the rider's usual bus when it moves, else what changes on the route.
+      def changed_line(trip, day, usual)
         mine = usual.trip_id == trip.id ? day.time_change_of(usual.run_id) : nil
-        return [ "Your #{mine[:usual_time]} bus is cancelled #{word}", "#{trip.title}. #{word.capitalize} only." ] if mine&.dig(:cancelled)
-        return [ "#{word.capitalize} your #{mine[:usual_time]} bus leaves at #{mine[:time]}", "#{trip.title}. #{word.capitalize} only." ] if mine
+        return [ "shuttle_usual_cancelled", { was: Clock.minutes(mine[:usual_time]) } ] if mine&.dig(:cancelled)
+        return [ "shuttle_usual_moved", { was: Clock.minutes(mine[:usual_time]), at: Clock.minutes(mine[:time]) } ] if mine
 
-        [ "Shuttle times change #{word}", "#{trip.title}. #{self.class.summary(day.time_changes)}." ]
+        [ "shuttle_times_changed", { changes: day.time_changes.map { it.slice(:name, :minutes, :runs, :cancelled) } } ]
       end
 
       # Cancelled / restored alerts already sent for runs from today: { [account_id, run part] => [cancelled count, restored
@@ -210,7 +196,7 @@ module ConvoyApp
           next if occs.empty? || occs.all?(&:cancelled?) || occs.none? { it.ends_at > @now }
 
           lead = occs.reject(&:cancelled?).min_by(&:starts_at)
-          row(rider, "shuttle_restored", "Shuttle back on", "The #{lead.start_time_hm} #{trip.title} shuttle #{day_name(occ.date, today)} is back on.",
+          row(rider, "shuttle_restored", "shuttle_restored", { trip: trip.title, at: lead.start_time, day: NotificationTexts.day(occ.date, today) },
               key: "shuttle:restored:#{part}:#{restores}", trip:, occ: lead, company:)
         end
       end
@@ -245,18 +231,16 @@ module ConvoyApp
         index && planned[index][:planned_minute] && { name: planned[index][:name], minute: planned[index][:planned_minute] }
       end
 
-      def next_bus_text(days, trip, run, date)
+      def next_bus(days, trip, run, date)
         direction_of = ->(o) { trip.runs.find { |r| r.id == o.trip_run_id }.direction }
         later = days.runs_on(date).select { |o| o.trip_run_id != run.id && !o.cancelled? && direction_of.(o) == run.direction && o.start_time > run.start_time }
         nxt = later.min_by(&:start_time)
-        nxt ? " Next bus #{nxt.start_time_hm} from #{trip.stops_in(run.direction).first.name_in(run.direction)}." : " No more buses that #{run.direction == 1 ? 'morning' : 'evening'}."
+        { direction: run.direction, next_at: nxt&.start_time, next_stop: nxt && trip.stops_in(run.direction).first.name_in(run.direction) }
       end
 
-      def day_name(date, today) = date == today ? "today" : (date == today + 1 ? "tomorrow" : date.strftime("%a %-d %b"))
-
       # Tap opens the route; the alert stays on Home until the run ends (a day alert: until the end of that day).
-      def row(rider, kind, title, body, key:, trip:, occ:, company:, until_at: nil)
-        { app_account_id: rider.app_account_id, company_id: company.id, kind:, title:, body:, trip_id: trip.id, occurrence_id: occ&.id,
+      def row(rider, kind, text_key, params, key:, trip:, occ:, company:, until_at: nil)
+        { app_account_id: rider.app_account_id, company_id: company.id, kind:, text_key:, params:, trip_id: trip.id, occurrence_id: occ&.id,
           occurrence_date: occ&.date, dedupe_key: key, target: "shuttle_route", target_id: rider.id, banner_until: until_at || occ&.ends_at }
       end
     end

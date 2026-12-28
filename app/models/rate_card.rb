@@ -36,7 +36,10 @@
 # meet and greet rules. A client uses its assigned card, else the company's default. Edited on Trips > Rate Cards (RateCards::Save).
 class RateCard < ApplicationRecord
   include TenantScoped
+  include PrioritisedPeriods
   audited
+
+  PH_MODE = :also # weekday periods still price a public holiday; a PH period must be above them
 
   has_many :card_vehicle_types, -> { order(:position) }, class_name: "RateCardVehicleType", dependent: :delete_all, inverse_of: :rate_card
   has_many :vehicle_types, through: :card_vehicle_types

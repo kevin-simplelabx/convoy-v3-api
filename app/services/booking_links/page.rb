@@ -189,7 +189,7 @@ module BookingLinks
     # Trips changed by the company, waiting for Accept Changes: the latest change's lines.
     def changes_json
       @changes_json ||= @b.trips.select(&:awaiting_ack?).sort_by { [ it.date, it.start_time ] }.map do |t|
-        { booking_trip_id: t.id, date: t.date, start_time: t.start_time_hm, items: t.changes_made.max_by(&:created_at)&.items.to_a }
+        { booking_trip_id: t.id, date: t.date, start_time: t.start_time_hm, items: Bookings::TripSummary.shown(t.changes_made.max_by(&:created_at)&.items) }
       end
     end
 
@@ -226,7 +226,7 @@ module BookingLinks
     def choice_label(c)
       case c.scope
       when "day" then c.day.date.strftime("%a %-d %b")
-      when "trip" then "#{c.trip.date.strftime('%a %-d %b')} #{c.trip.start_time_hm} | #{c.trip.kind_name}"
+      when "trip" then "#{c.trip.date.strftime('%a %-d %b')} #{TimeText.hm(c.trip.start_time)} | #{c.trip.kind_name}"
       else "All Trips"
       end
     end

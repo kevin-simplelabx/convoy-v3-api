@@ -497,7 +497,7 @@ only on days with requests waiting. It is recorded in notification emails and no
 
 **Each day of the week** has:
 
-- `date`, `label`, `phase` (`past`, `today`, `late` or `open`) and `status`, for example "Open until Sat 7 Nov, 23:59",
+- `date`, `label`, `phase` (`past`, `today`, `late` or `open`) and `status`, for example "Open until Sat 7 Nov, 11:59 PM",
   "Closed · late adds while seats last", "Bus Not Running", "No School", "Today" or "Done".
 - Seats: `riders`, `taken`, `seats`, `full`.
 - Calendar: `off` (`{ reason, by, at, credit }`), `no_school` (the bus cannot run: `{ run: false, kind, label, sub }`, as the prototype's `yearDay` — `kind` `public_holiday`, `no_service` (not an operating day), `school_holiday` (a holiday or between terms) or `no_cca` (outside the CCA / ASA periods); `label` is the holiday name (a public holiday is checked first) or "No Service" / "School Holidays" / "No CCA", `sub` the reason) and `calendar`

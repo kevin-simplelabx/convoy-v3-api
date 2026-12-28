@@ -148,7 +148,7 @@ RSpec.describe "Start Trip Early" do
       get api_v1_trip_notifications_path
       expect(json[:meta]).to include(unseen_count: 1, seen_at: nil)
       expect(json[:data].first).to include(
-        kind: "trip_started_early", message: "SBA7754E | Field Trip", detail: "Ong Chee Keong. Started 1h 15m early. First pick-up 08:05. No action needed",
+        kind: "trip_started_early", message: "SBA7754E | Field Trip", detail: "Ong Chee Keong. Started 1h 15m early. First pick-up 8:05\u00a0AM. No action needed",
         early_min: 75, unseen: true, occurrence_id: f[:run].id
       )
 

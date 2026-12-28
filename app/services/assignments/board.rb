@@ -36,6 +36,6 @@ module Assignments
       rs&.vehicle || @trip.vehicle_slots.find { |s| s.slot_no == n }&.vehicle
     end
 
-    def label(run) = "#{run.direction == 2 ? 'Return ' : ''}#{run.start_time_hm}"
+    def label(run) = "#{run.direction == 2 ? 'Return ' : ''}#{TimeText.hm(run.start_time)}"
   end
 end

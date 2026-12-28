@@ -95,7 +95,7 @@ web page should also set `<meta name="robots" content="noindex, nofollow">` and 
 | `price` (trip) / `price` (booking) | Incl. GST when `gst_on`. The estimate until confirmed (`estimated: true`: "Estimated Price"), then the confirmed price. `price.distance_note` = `"plus distance"` while the price is an estimate, the rate card charges by distance and a trip waiting has no km: show it after the price. `null` when the price is 0, or on a public-form request when the form hides its estimate |
 | `cancellation_fee` | The fees of the cancellations done |
 | `payment` | Payment status of a booking with a client (`null` on a public request) |
-| `changes` | Trips the company changed: date, time and the change lines ("Return: 17:00 to 16:30"). Show with Accept Changes / Contact |
+| `changes` | Trips the company changed: date, time and the change lines ("Return: 5:00 PM to 4:30 PM"). Show with Accept Changes / Contact |
 | `cancellations` | Requests waiting and cancellations done: `summary` is the customer's line (never the office's internal reason) |
 | `cancel` | The cancel dialog, as the Client Portal: `kinds` (All Trips, One Day when there are 2+ days to pick, One Trip when 2+ trips), each choice's trips with tier and fee, `total_fee` (confirmed trips), `request` (true: "Send Cancellation Request" and "<company> will confirm by email"; false: "Cancel Now", free). `can_cancel` false: no Cancel Booking button |
 | `check` | The last-4 step: `contact_company` true = the booking has no mobile, cancel / accept will answer `contact_company` (show the company phone instead of the 4-digit field); `locked` / `locked_until` after 5 wrong tries |

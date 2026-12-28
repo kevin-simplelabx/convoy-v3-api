@@ -48,8 +48,8 @@ module ConvoyApp
       def photo = @params[:photo].respond_to?(:original_filename) ? @params[:photo] : nil
 
       def reported!(report, kid, name)
-        AppNotification.create!(app_account: @account, company_id: kid.company.id, kind: "issue_reported", title: "Issue reported | #{report.code}",
-                                body: "#{report.category_label} | #{report.child_name} | #{report.trip_label}. #{name} replies within 1 working day.",
+        AppNotification.create!(app_account: @account, company_id: kid.company.id, kind: "issue_reported", text_key: "issue_reported",
+                                params: { code: report.code, category: report.category_label, child: report.child_name, trip: report.trip_label, company: name },
                                 dependant_id: kid.dependant.id, target: "contact", dedupe_key: "issue:#{report.company_id}:#{report.code}", read_at: Time.current)
         Realtime.alerts_changed([ @account.id ])
       end

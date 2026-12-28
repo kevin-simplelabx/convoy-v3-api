@@ -9,7 +9,7 @@ RSpec.describe RateCards::Standard do
 
   it "prices each type's periods from its body, VIP x1.4, and keeps the add-on charges stepping by seats" do
     out = described_class.new([ van, coach, premium, mpvv ], 55).params("Standard Rates", "")
-    off_peak = out[:periods].first[:rates].to_h { [ it[:vehicle_type_id], it.values_at(:trip_rate, :hourly_rate) ] }
+    off_peak = out[:periods].find { it[:name] == "Off Peak" }[:rates].to_h { [ it[:vehicle_type_id], it.values_at(:trip_rate, :hourly_rate) ] }
     expect(off_peak).to eq(van.id => [ 55, 45 ], coach.id => [ 135, 93 ], premium.id => [ 189, 130 ], mpvv.id => [ 77, 63 ])
     stops = out[:stop_fee_amounts].to_h { [ it[:vehicle_type_id], it[:amount] ] }
     expect(stops.values_at(coach.id, premium.id)).to eq([ 23, 14 ])

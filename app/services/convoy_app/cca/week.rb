@@ -40,7 +40,7 @@ module ConvoyApp
         credit = CcaRides.credit(offer.family)
         { schools:, school: { id: offer.school.id, name: offer.school.name }, company: Parents.company_json(offer.company),
           price: s.price, days: s.days.sort, days_text: Cca.days_text(s.days), seats: s.seats,
-          rule: "#{Cca.days_text(s.days)}. Book next week by Saturday 23:59 and pay to confirm. After that, a ride can be added if the bus has a seat.",
+          rule: "#{Cca.days_text(s.days)}. Book next week by Saturday #{TimeText.hm(CcaRides::LAST_MINUTE)} and pay to confirm. After that, a ride can be added if the bus has a seat.",
           credit: credit.positive? ? { amount: credit, text: "#{Cca.money(credit)} credit", sub: "From rides the bus did not run. Used first when you pay." } : nil,
           tab: @tab, week_of: mon, week_text: "Week of #{CcaRides.label(mon)}", deadline: deadline(nxt, cut, today),
           kids: offer.kids.map { kid(it, mon, ctx) }, methods: Cca.methods(offer.school).map(&:json),
@@ -52,7 +52,7 @@ module ConvoyApp
 
         left = (cut - today).to_i
         { open: true, closes_at: Time.zone.local(cut.year, cut.month, cut.day, 23, 59, 59), urgent: left <= 1,
-          text: "Book and pay by #{CcaRides.label(cut)}, 23:59 | #{left <= 0 ? 'closes tonight' : left == 1 ? 'closes tomorrow' : "closes in #{left} days"}" }
+          text: "Book and pay by #{CcaRides.cutoff_text(cut)} | #{left <= 0 ? 'closes tonight' : left == 1 ? 'closes tomorrow' : "closes in #{left} days"}" }
       end
 
       # date -> why the bus cannot run (public holiday, no service, school holiday, outside the CCA periods), else nil.
@@ -67,7 +67,7 @@ module ConvoyApp
         first = kid.dependant.first_name
         { dependant_id: kid.dependant.id, school_rider_id: kid.rider.id, name: kid.dependant.name, class: kid.rider.grade || kid.dependant.level,
           same_days: { shown: ctx.upcoming, on: sd.any?, days: sd.sort,
-                       text: sd.any? ? "#{Cca.days_text(sd)} are picked for #{first} each week. Still pay by Saturday 23:59 to confirm" : "Pick the same days for #{first} each week" },
+                       text: sd.any? ? "#{Cca.days_text(sd)} are picked for #{first} each week. Still pay by Saturday #{TimeText.hm(CcaRides::LAST_MINUTE)} to confirm" : "Pick the same days for #{first} each week" },
           days: ctx.setting.days.sort.map { day(kid, mon + (it - 1), sd, ctx) } }
       end
 

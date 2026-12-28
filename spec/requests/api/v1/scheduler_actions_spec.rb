@@ -161,7 +161,7 @@ RSpec.describe "Scheduler drops and assignments" do
     post move_api_v1_occurrence_path(run(id, "2026-11-05")[:id]), params: { vehicle_id: f[:managed].id, scope: "later", cost: 95 }, as: :json
 
     get move_preview_api_v1_occurrence_path(run(id, "2026-11-23")[:id]), params: { vehicle_id: f[:small].id }
-    expect(json.dig(:data, :warnings).first).to start_with("SX1 already has Google at 08:30–09:30")
+    expect(json.dig(:data, :warnings).first).to start_with("SX1 already has Google at 8:30–9:30\u00a0AM")
     expect(json.dig(:data, :warnings).last).to eq("SX1 has 4 seats. This trip has 12 passengers")
     expect(json.dig(:data, :scopes)).to eq(%w[one later])
     get move_preview_api_v1_occurrence_path(run(id, "2026-11-05")[:id]), params: { vehicle_id: f[:small].id }
@@ -257,14 +257,14 @@ RSpec.describe "Scheduler drops and assignments" do
 
     it "gives every Assign page slot its run label and end time, for a way-back run too" do
       get api_v1_trip_assignments_path(shuttle_id)
-      expect(json.dig(:data, :slots).map { |x| x.values_at(:run_label, :end_time) }).to eq([ %w[07:30 08:00], %w[08:30 09:00], %w[17:30 18:00] ])
+      expect(json.dig(:data, :slots).map { |x| x.values_at(:run_label, :end_time) }).to eq([ [ "7:30\u00a0AM", "08:00" ], [ "8:30\u00a0AM", "09:00" ], [ "5:30\u00a0PM", "18:00" ] ])
 
       back = create_trip(
         kind: "corporate_shuttle", route_label: "S2", shuttle_return: true, days: [ 1, 2, 3, 4, 5 ], end_mode: "never", vehicle_slots_attributes: [],
         runs_attributes: [ { direction: 2, position: 0, times: %w[17:30 18:15], slots_attributes: [ { slot_no: 1, vehicle_id: f[:own].id } ] } ]
       )
       get api_v1_trip_assignments_path(back)
-      expect(json.dig(:data, :slots, 0)).to include(run_label: "Return 17:30", end_time: "18:15")
+      expect(json.dig(:data, :slots, 0)).to include(run_label: "Return 5:30\u00a0PM", end_time: "18:15")
     end
 
     it "groups and ungroups runs from the drawer" do

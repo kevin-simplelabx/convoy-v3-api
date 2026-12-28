@@ -3,6 +3,7 @@
 # ride the bus does not run becomes credit, used first at the family's next payment.
 module CcaRides
   WHY = { "school" => "CCA cancelled by the school", "weather" => "Bad weather", "bus" => "Bus problem", "other" => "Other" }.freeze
+  LAST_MINUTE = 1439 # the cut-off day ends at 23:59
 
   module_function
 
@@ -53,9 +54,12 @@ module CcaRides
     sp = y.special_days.find { it.date == date }
     return unless sp
 
-    detail = [ sp.time_hm, sp.description ].compact_blank.join(" ")
+    detail = [ TimeText.hm(sp.time), sp.description ].compact_blank.join(" ")
     { run: true, kind: "special_day", label: sp.kind.humanize, sub: detail, detail: }
   end
+
+  # The cut-off as people read it: "Sat 5 Dec, 11:59 PM" (the end of the day, so the day is clear).
+  def cutoff_text(date) = "#{label(date)}, #{TimeText.hm(LAST_MINUTE)}"
 
   # The week page: settings, the CCA bus days of the week from a Monday with their riders, and the week's figures.
   def week(school, week_of, today = Date.current)
@@ -74,7 +78,7 @@ module CcaRides
       n = rows.count { !it.not_riding }
       status = if o then "Bus Not Running"
       elsif ns then "No School"
-      else { "open" => "Open until #{label(cutoff(date))}, 23:59", "late" => "Closed | late adds while seats last", "today" => "Today" }.fetch(ph, "Done")
+      else { "open" => "Open until #{cutoff_text(cutoff(date))}", "late" => "Closed | late adds while seats last", "today" => "Today" }.fetch(ph, "Done")
       end
       { date:, label: label(date), phase: ph, status:, riders: rows.size, taken: n, seats: s.seats, full: n >= s.seats,
         off: o && { reason: o.reason, by: o.by_name, at: o.created_at, credit: rows.sum(0.to_d, &:price) }, no_school: ns, calendar: (cal if cal&.dig(:run)),

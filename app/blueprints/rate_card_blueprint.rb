@@ -14,7 +14,7 @@ class RateCardBlueprint < ApplicationBlueprint
     field(:vehicle_type_ids) { |c| c.vehicle_types.map(&:id) }
     field(:periods) do |c|
       c.periods.map do |p|
-        { id: p.id, name: p.name, days: p.days, override: p.override,
+        { id: p.id, name: p.name, days: p.days, position: p.position, col: p.col,
           ranges: p.ranges.sort_by(&:starts_at).map { |r| { starts_at: r.starts_at_hm, ends_at: r.ends_at_hm } },
           rates: p.rates.map { |r| { vehicle_type_id: r.vehicle_type_id, trip_rate: r.trip_rate, hourly_rate: r.hourly_rate } } }
       end
@@ -27,7 +27,7 @@ class RateCardBlueprint < ApplicationBlueprint
     field(:stop_fee_amounts) { |c| amounts(c, "stop_fee") }
     field(:disposal_km_amounts) { |c| amounts(c, "disposal_km") }
     field(:clients) { |c| c.clients_using.order(:name).map { |cl| { id: cl.id, name: cl.name } } }
-    field(:warnings) { |c| RateCards::Check.call(c) }
+    field(:priority) { |c| RatePeriods::Summary.call(owner: c) }
   end
 
   def self.amounts(card, kind, band_id = nil)

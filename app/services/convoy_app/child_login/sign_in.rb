@@ -60,13 +60,10 @@ module ConvoyApp
       end
 
       def tell_signed_in(signer, moved_from)
-        first = @child.first_name
         managers = ChildLogin.managers(@child)
-        moved = moved_from ? " #{first} is now signed out on #{ChildLogin.with_article(moved_from)}." : ""
+        params = { child: @child.first_name, device: @session.device_name, by: signer&.first_name, moved_from: }
         rows = managers.map do |m|
-          by = signer && m.id == signer.id ? "your code" : "#{signer&.first_name || 'a parent'}'s code"
-          { app_account_id: m.app_account_id, kind: "child_signed_in", title: "#{first} signed in",
-            body: "Child Login on #{ChildLogin.with_article(@session.device_name)}, by scanning #{by}.#{moved} Sign out from Household any time.",
+          { app_account_id: m.app_account_id, kind: "child_signed_in", text_key: "child_signed_in", params: params.merge(by_you: m.id == signer&.id),
             dedupe_key: "child_signed_in:#{@session.id}", dependant_id: @child.id, target: "child_login", target_id: @child.id }
         end
         Alerts.write(rows)
@@ -76,12 +73,10 @@ module ConvoyApp
       # Another child was signed in on this phone (one child per phone): their adults learn why it ended.
       def tell_replaced(other)
         child = other.dependant
-        first = child.first_name
         managers = ChildLogin.managers(child)
         Alerts.write(Alerts.rows_for(managers.map(&:app_account_id),
-                                     kind: "child_signed_out", title: "#{first} signed out",
-                                     body: "Another Child Login code was used on #{ChildLogin.with_article(other.device_name)}, so #{first} is no " \
-                                           "longer signed in there. Let #{first} sign in again from Household if this was not expected.",
+                                     kind: "child_signed_out", text_key: "child_signed_out",
+                                     params: { child: child.first_name, device: other.device_name },
                                      dedupe_key: "child_signed_out:#{other.id}", dependant_id: child.id, target: "child_login", target_id: child.id))
         Realtime.child_login_changed(managers.map(&:app_account_id), child.id)
       end

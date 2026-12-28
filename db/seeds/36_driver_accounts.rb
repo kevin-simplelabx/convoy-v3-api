@@ -59,13 +59,13 @@ profiles = {
                 { kind: "vl", classes: "BDVL", number: "BD107919", expires_on: Date.current + 60, captured: true } ]
   },
   "+6595807810" => {
-    name: "Tony Tan", date_of_birth: Date.new(1985, 2, 9), nationality: "Malaysian", residential_status: "Permanent Resident",
+    name: "Tony Tan", time_format: "24", date_of_birth: Date.new(1985, 2, 9), nationality: "Malaysian", residential_status: "Permanent Resident",
     licences: [ { kind: "dl", classes: "Class 3", expires_on: Date.current + 20 } ]
   }
 }
 profiles.each do |phone, p|
   account = DriverAccount.for_phone!(phone)
-  account.assign_attributes(p.slice(:name, :preferred_name, :date_of_birth, :nationality, :residential_status, :id_number, :address, :postal_code, :email))
+  account.assign_attributes(p.slice(:name, :preferred_name, :date_of_birth, :nationality, :residential_status, :id_number, :address, :postal_code, :email, :time_format))
   account.phone_verified_at ||= 1.month.ago
   account.country ||= "SG"
   account.email_verified_at ||= 2.weeks.ago if p[:email]

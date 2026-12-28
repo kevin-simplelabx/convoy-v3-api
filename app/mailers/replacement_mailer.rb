@@ -23,7 +23,7 @@ class ReplacementMailer < ApplicationMailer
   def change_fields(run, name, new_driver: nil, old_driver: nil, new_driver_phone: nil, new_vehicle: nil, old_vehicle: nil, reason: nil)
     @name = name.presence || "there"
     @trip_name = run.decorate.title
-    @pickup_time = Clock.hm(run.start_time)
+    @pickup_time = MailFormat.time(run.start_time, run.company)
     @new_driver = new_driver
     @old_driver = old_driver || "the regular driver"
     @new_driver_phone = new_driver_phone

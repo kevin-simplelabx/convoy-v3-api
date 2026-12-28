@@ -8,14 +8,16 @@
 # Database name: primary
 #
 #  id              :bigint           not null, primary key
-#  body            :string           not null
+#  body            :string
 #  dedupe_key      :string           not null
 #  kind            :string           not null
 #  occurrence_date :date
+#  params          :jsonb            not null
 #  pushed_at       :datetime
 #  read_at         :datetime
 #  target          :string
-#  title           :string           not null
+#  text_key        :string
+#  title           :string
 #  created_at      :datetime         not null
 #  updated_at      :datetime         not null
 #  company_id      :bigint
@@ -38,6 +40,9 @@
 #  fk_rails_...  (notice_id => notices.id) ON DELETE => nullify
 #
 class ChildNotification < ApplicationRecord
+  include RenderedText
+
+  TEXTS = NotificationTexts::Child
   # kind => [icon, tone, Account switch that allows the pop-up (nil = always)]. Tone: success (green), warning (orange), neutral.
   CATALOGUE = {
     "near" => [ "directions_bus", "success", :notify_near ],
@@ -59,7 +64,7 @@ class ChildNotification < ApplicationRecord
 
   validates :kind, inclusion: { in: KINDS }
   validates :target, inclusion: { in: TARGETS }, allow_nil: true
-  validates :title, :body, :dedupe_key, presence: true
+  validates :dedupe_key, presence: true
 
   scope :kept, -> { where(created_at: KEEP.ago..) }
   scope :unread, -> { where(read_at: nil) }

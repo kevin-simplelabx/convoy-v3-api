@@ -91,7 +91,7 @@ module DryRuns
 
     # Other kinds, edited: the end must be after the start; a trip with times at its stops moves its last stop too.
     def edited_end_time
-      msg = "The end time must be after the start (#{Clock.hm(@source.start_time)})."
+      msg = "The end time must be after the start (#{TimeText.hm(@source.start_time)})."
       ends = parse_time(@end_time, msg, "end_time")
       raise Error.new(msg, code: "end_time") if ends <= @source.start_time
 

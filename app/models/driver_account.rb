@@ -31,6 +31,7 @@
 #  singpass_verified_at  :datetime
 #  suspended_at          :timestamptz
 #  suspended_reason      :string(300)
+#  time_format           :string           default("12"), not null
 #  created_at            :datetime         not null
 #  updated_at            :datetime         not null
 #  suspended_by_id       :bigint
@@ -93,6 +94,7 @@ class DriverAccount < ApplicationRecord
   validates :password, length: { within: Devise.password_length, message: "Make the password at least 8 characters long" }, confirmation: true, allow_nil: true
   validate :password_rules
   validates :country, inclusion: { in: ->(_) { Country.codes } }, allow_nil: true
+  validates :time_format, inclusion: { in: TimeText::FORMATS }
   validates :suspended_reason, length: { maximum: 300 }
   validates :residential_status, inclusion: { in: RESIDENTIAL_STATUSES }, allow_nil: true
   validates :postal_code, format: { with: /\A\d{6}\z/, message: "Enter the postal code as 6 digits, like 238801" }, allow_blank: true
@@ -106,8 +108,7 @@ class DriverAccount < ApplicationRecord
   # The Welcome line at the top of a new account's bell.
   def add_welcome
     ActsAsTenant.without_tenant do
-      DriverNotification.create!(driver_account: self, kind: "welcome", title: "Welcome to Convoy",
-                                 body: "You are all set. Transport companies connect with you using your mobile number, and their requests show here.")
+      DriverNotification.create!(driver_account: self, kind: "welcome", text_key: "welcome")
     end
   end
 

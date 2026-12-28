@@ -47,7 +47,7 @@ name", `details.email` "is already used by another user".
 
 ```json
 { "data": { "id": 4, "name": "Lion City Coaches Pte Ltd", "short_name": null, "display_name": "Lion City Coaches Pte Ltd", "code": "LCC",
-            "country": "SG", "timezone": "Asia/Singapore", "theme_color": "#0B6E6E", "date_format": "dmy", "time_format": "24",
+            "country": "SG", "timezone": "Asia/Singapore", "theme_color": "#0B6E6E", "date_format": "dmy", "time_format": "12",
             "observed_holidays": "off", "business_units_enabled": false, "status": "active", "logo": null,
             "country_set_at": null, "ops_phone": null, "ops_hours": null, "ops_whatsapp": null, "ops_email": null, "website": null, "depot_address": null,
             "country_locked": false, "country_set_by": null, "country_request": null, "can_edit": true,

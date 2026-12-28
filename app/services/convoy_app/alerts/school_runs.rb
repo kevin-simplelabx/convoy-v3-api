@@ -66,12 +66,11 @@ module ConvoyApp
           target: am && occ.vehicle ? "live" : nil, target_id: am && occ.vehicle ? kid.dependant.id : nil }
       end
 
-      def plate(occ) = occ.vehicle&.plate || "on the route"
-
       def started(occ:, run:, kid:, stop:)
         return unless occ.started_at
 
-        base(occ, kid, true).merge(kind: "school_started", title: "Morning trip started", body: "Bus #{plate(occ)} left on #{occ.school_route.title}.",
+        base(occ, kid, true).merge(kind: "school_started", text_key: "school_started",
+                                   params: { plate: occ.vehicle&.plate, route: occ.school_route.title },
                                    dedupe_key: "school:started:#{occ.id}:#{occ.date}")
       end
 
@@ -80,8 +79,8 @@ module ConvoyApp
         return unless run.running? && !stop[:reached] && eta && eta - @now <= NEAR
 
         mins = [ ((eta - @now) / 60.0).ceil, 1 ].max
-        base(occ, kid, true).merge(kind: "school_near", title: "Bus #{plate(occ)} is #{mins} min from #{stop[:name]}",
-                                   body: "The map is open now. Track the bus until #{kid.dependant.first_name} is on board.",
+        base(occ, kid, true).merge(kind: "school_near", text_key: "school_near",
+                                   params: { plate: occ.vehicle&.plate, minutes: mins, stop: stop[:name], child: kid.dependant.first_name },
                                    dedupe_key: "school:near:#{occ.id}:#{occ.date}:#{stop[:index]}")
       end
 
@@ -90,11 +89,8 @@ module ConvoyApp
         return unless run.running? && !stop[:reached] && late >= LATE_STEP
 
         step = late / LATE_STEP * LATE_STEP
-        what = run.am? ? "pick-up" : "drop-off"
-        eta = Alerts.hm(run.expected_at(stop))
-        base(occ, kid, run.am?).merge(kind: "school_late", title: "Bus #{plate(occ)} running #{late} min late",
-                                      body: eta ? "New #{what} ETA #{eta} at #{stop[:name]}." : "The #{what} at #{stop[:name]} is later than usual.",
-                                      banner_until: occ.ends_at,
+        params = { plate: occ.vehicle&.plate, minutes: late, session: run.am? ? "am" : "pm", at: NotificationTexts.minutes(run.expected_at(stop)), stop: stop[:name] }
+        base(occ, kid, run.am?).merge(kind: "school_late", text_key: "school_late", params:, banner_until: occ.ends_at,
                                       dedupe_key: "school:late:#{occ.id}:#{occ.date}:#{step}")
       end
 
@@ -104,10 +100,9 @@ module ConvoyApp
         return if occ.vehicle.nil? || regular.nil? || occ.vehicle_id == regular.id
         return if stop[:planned_at] && @now < stop[:planned_at] - LEAD
 
-        relief = occ.original_driver_id && occ.driver ? ", with a relief driver, #{occ.driver.customer_name}" : ""
-        same = run.am? ? "Pick-up" : "Drop-off"
-        base(occ, kid, run.am?).merge(kind: "school_bus_change", title: "Different bus for #{kid.dependant.first_name} today",
-                                      body: "Today #{occ.vehicle.plate} instead of #{regular.plate}#{relief}. #{same} time is the same.",
+        params = { child: kid.dependant.first_name, plate: occ.vehicle.plate, was: regular.plate, session: run.am? ? "am" : "pm",
+                   relief: (occ.driver&.customer_name if occ.original_driver_id) }
+        base(occ, kid, run.am?).merge(kind: "school_bus_change", text_key: "school_bus_change", params:,
                                       banner_until: occ.ends_at, dedupe_key: "school:bus:#{occ.id}:#{occ.date}:#{occ.vehicle_id}")
       end
     end

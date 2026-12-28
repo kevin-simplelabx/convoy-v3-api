@@ -67,12 +67,12 @@ module BusSessions
 
     def check_times!(row, label, path, home: row.respond_to?(:to_home?) && row.to_home?)
       raise Error.new("#{label}: set the start and end of the arrival window", field: "#{path}.#{row.arrive_from ? 'arrive_to' : 'arrive_from'}") unless row.arrive_from && row.arrive_to
-      raise Error.new("#{label}: the arrival window ends at #{Clock.hm(row.arrive_to)}, not after it starts at #{Clock.hm(row.arrive_from)}. Change one of the times", field: "#{path}.arrive_to") unless row.arrive_to > row.arrive_from
+      raise Error.new("#{label}: the arrival window ends at #{TimeText.hm(row.arrive_to)}, not after it starts at #{TimeText.hm(row.arrive_from)}. Change one of the times", field: "#{path}.arrive_to") unless row.arrive_to > row.arrive_from
       return unless home
 
       raise Error.new("#{label}: set the dismissal and departure times", field: "#{path}.#{row.dismissal ? 'depart' : 'dismissal'}") unless row.dismissal && row.depart
-      raise Error.new("#{label}: departure #{Clock.hm(row.depart)} is before dismissal #{Clock.hm(row.dismissal)}. Pick a later departure", field: "#{path}.depart") if row.depart < row.dismissal
-      raise Error.new("#{label}: buses arrive from #{Clock.hm(row.arrive_from)}, after they leave at #{Clock.hm(row.depart)}. Make the arrival window earlier", field: "#{path}.arrive_from") if row.arrive_from > row.depart
+      raise Error.new("#{label}: departure #{TimeText.hm(row.depart)} is before dismissal #{TimeText.hm(row.dismissal)}. Pick a later departure", field: "#{path}.depart") if row.depart < row.dismissal
+      raise Error.new("#{label}: buses arrive from #{TimeText.hm(row.arrive_from)}, after they leave at #{TimeText.hm(row.depart)}. Make the arrival window earlier", field: "#{path}.arrive_from") if row.arrive_from > row.depart
     end
   end
 end

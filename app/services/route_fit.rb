@@ -156,7 +156,7 @@ module RouteFit
     out << "#{kids.(x[:later])} #{am ? 'picked up' : 'dropped off'} #{min.(x[:later_by])} later" if x[:later].positive?
     out << "#{kids.(x[:earlier])} picked up #{min.(x[:earlier_by])} earlier" if x[:earlier].positive?
     out << "No other child changes" if out.empty?
-    out << "Arrives at school #{Clock.hm(x[:arr].round)}" if am && x[:arr]
+    out << "Arrives at school #{TimeText.hm(x[:arr].round)}" if am && x[:arr]
     out
   end
 

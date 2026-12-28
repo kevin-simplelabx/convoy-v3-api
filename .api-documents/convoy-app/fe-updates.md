@@ -2,6 +2,18 @@
 
 Changes to calls the app already uses. Newest first.
 
+## 28/12/2026 — Times with AM / PM and the Time Format setting (V9-A1, V9-R6)
+
+| # | What to change | Doc |
+| --- | --- | --- |
+| 1 | New `time_format` (`"12"` / `"24"`, default `"12"`) on the account. Account › Time Format (under Language) saves it with `PATCH /app/profile { profile: { time_format } }`; it follows the person to a new phone | [account § 3](account.md#3-account-changes-patch-appprofile) |
+| 2 | Texts from the server have their times in that format: alerts and pushes, Home and Activity lines, `return_text`, `state_text`, the CCA rule and deadline ("Saturday 11:59 PM"), Bus Not Required cut-off, errors. Show them as they are | [README](../README.md#base-url-and-format) |
+| 3 | Bus Information `rows[].value` and child My Stops `times[].value` are now formatted too ("6:55 AM", was "06:55"): do not parse them | [school](school.md), [child](child.md) |
+| 4 | After a change of format, fetch the screens again: alerts already in the inbox change too (only alerts made before this release keep `07:30`) | [home](home.md) |
+| 5 | Child mode has no setting: it uses the transport company's format | [child](child.md) |
+
+Fields that are only a time (`time`, `start_time`, `usual_time`…) stay `HH:MM`: format them with the account's `time_format`.
+
 ## 26/12/2026 — A trip ends when the bus leaves the last point (V8-D4); shorter school bus start text (V8-G1)
 
 - Run state on Home, Activity, Bookings (runs + Track Buses) and Shuttles turns `ended` once the bus leaves the trip's last

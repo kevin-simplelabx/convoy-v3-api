@@ -7,14 +7,13 @@ RSpec.describe "HR pay samples" do
 
   before { sign_in_as(create(:user, company:, permissions: %w[hr])) }
 
-  it "adds the sample rate plan with its priority period, and a numbered one the next time" do
+  it "adds the sample rate plan in its order of priority, and a numbered one the next time" do
     post sample_api_v1_pay_rate_plans_path
     expect(response).to have_http_status(:created), json.inspect
     plan = json[:data]
     expect(plan).to include(name: "Standard", locked: false)
-    expect(plan[:periods].map { |p| p[:name] }).to eq([ "Off Peak", "Peak", "Night", "Weekend and PH" ])
-    expect(plan[:periods].select { |p| p[:takes_priority] }.map { |p| p[:name] }).to eq([ "Weekend and PH" ])
-    expect(plan[:priority_period_id]).to eq(plan[:periods].last[:id])
+    expect(plan[:periods].map { |p| p[:name] }).to eq([ "Weekend and PH", "Off Peak", "Peak", "Night" ])
+    expect(plan[:priority]).to include(gaps: [], unchecked_overlaps: 0, overlaps: [ hash_including(used_position: 0, other_position: 3, checked: true) ])
 
     post sample_api_v1_pay_rate_plans_path
     expect(json.dig(:data, :name)).to eq("Standard (Sample 2)")

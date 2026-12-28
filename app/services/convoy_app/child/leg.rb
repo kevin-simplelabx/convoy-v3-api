@@ -103,13 +103,13 @@ module ConvoyApp
 
       def time_label
         base = am? ? "Pick-up" : "Bus leaves school"
-        late_minutes.positive? ? "#{base} | usually #{hm(planned_target)}" : base
+        late_minutes.positive? ? "#{base} | usually #{TimeText.at(planned_target)}" : base
       end
 
       def where
         return "At #{stop.name}, to #{school.name}" if am?
 
-        [ "From #{school.name}, home to #{stop.name}", (planned_home && "around #{hm(planned_home)}") ].compact.join(" ")
+        [ "From #{school.name}, home to #{stop.name}", (planned_home && "around #{TimeText.at(planned_home)}") ].compact.join(" ")
       end
 
       def vehicle = @vehicle ||= SchoolLeg.vehicle(occ, route, date)
@@ -164,8 +164,8 @@ module ConvoyApp
 
       private
 
-      # "home about 14:30"; nil while the stop has no time.
-      def about(what, time) = time && "#{what} about #{hm(time)}"
+      # "home about 2:30 PM"; nil while the stop has no time.
+      def about(what, time) = time && "#{what} about #{TimeText.at(time)}"
 
       def at(minutes) = minutes && (date.in_time_zone + minutes.minutes)
 
@@ -174,7 +174,7 @@ module ConvoyApp
       def scheduled_text
         time = planned_target
         what = am? ? "pick-up" : "bus leaves school"
-        what += time ? " at #{hm(time)}" : ", time to be confirmed"
+        what += time ? " at #{TimeText.at(time)}" : ", time to be confirmed"
         today? ? what.upcase_first : "#{day_word} | #{what}"
       end
     end

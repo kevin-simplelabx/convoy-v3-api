@@ -55,14 +55,14 @@ RSpec.describe "Driver app bus attendant" do
     token = driver_token("91234567")
     get api_v1_driver_app_runs_path, params: { date: day.iso8601 }, headers: as(token)
     card = json[:data].first
-    expect(card).to include(attendant_line: "Pick up Mdm Siti 06:20 | Blk 139 Tampines St 11", start_opens_at: at(5, 20).as_json)
+    expect(card).to include(attendant_line: "Pick up Mdm Siti 6:20\u00a0AM | Blk 139 Tampines St 11", start_opens_at: at(5, 20).as_json)
     get api_v1_driver_app_run_path(occ.id), headers: as(token)
     expect(json.dig(:data, :contacts, 0)).to include(role: "attendant", name: "Mdm Siti", phone: "+65 9111 2222")
     expect(json.dig(:data, :legs_before, 0)).to include(note: "Void deck", time: "06:20")
 
     travel_to at(5, 10)
     act(token, occ, :start)
-    expect([ error, json.dig(:error, :message) ]).to eq([ "too_early", "You can start this trip from 05:20" ])
+    expect([ error, json.dig(:error, :message) ]).to eq([ "too_early", "You can start this trip from 5:20\u00a0AM" ])
     travel_to at(5, 25)
     act(token, occ, :start)
     expect(json[:error]).to be_nil
@@ -85,7 +85,7 @@ RSpec.describe "Driver app bus attendant" do
     items = bell
     expect(items.size).to eq(1)
     expect(items.first).to include(message: "Left without the bus attendant | Red Swastika AM 13", plate: "PD3318K", driver_name: "Kumar",
-                                   attendant_name: "Mdm Siti", detail: "Kumar. PD3318K. Mdm Siti was not on the bus at 06:58. Call the driver or the attendant")
+                                   attendant_name: "Mdm Siti", detail: "Kumar. PD3318K. Mdm Siti was not on the bus at 6:58\u00a0AM. Call the driver or the attendant")
 
     act(token, occ, :leg_board, boarded: true)
     expect(bell).to eq([])

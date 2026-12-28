@@ -129,8 +129,8 @@ module Cancellations
     fee <= paid ? Billing.new(billing: "refund", refund: r2(paid - fee), due: 0.to_d) : Billing.new(billing: "due", refund: 0.to_d, due: r2(fee - paid))
   end
 
-  # "Cancellation fee, 15 Jan 08:30 trip, 50%, less than 48 hours before"
-  def fee_line(date, time, text) = "Cancellation fee, #{date.day} #{MONTHS[date.month - 1]} #{Clock.hm(time)} trip, #{text}"
+  # "Cancellation fee, 15 Jan 8:30 AM trip, 50%, less than 48 hours before"
+  def fee_line(date, time, text) = "Cancellation fee, #{date.day} #{MONTHS[date.month - 1]} #{Company.time_text(time)} trip, #{text}"
 
   # Split a final total over items ({ fee, price }) in proportion to their policy fees (or prices when every policy fee
   # is 0); the cents left land on the last one.

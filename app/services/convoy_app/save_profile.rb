@@ -1,5 +1,5 @@
-# Create Your Account (first name, last name, Show My Name As, Terms) and later changes to the name, photo and the
-# notification switches. Terms must be accepted once, on Create Your Account.
+# Create Your Account (first name, last name, Show My Name As, Terms) and later changes to the name, photo, the
+# notification switches and the Time Format. Terms must be accepted once, on Create Your Account.
 module ConvoyApp
   class SaveProfile < ApplicationService
     BOOL = ActiveModel::Type::Boolean.new
@@ -10,7 +10,7 @@ module ConvoyApp
     end
 
     def call
-      attrs = @params.slice(:first_name, :last_name, :name_order, :photo, :remove_photo)
+      attrs = @params.slice(:first_name, :last_name, :name_order, :time_format, :photo, :remove_photo)
       %i[notify_push notify_sms notify_email].each { |k| attrs[k] = BOOL.cast(@params[k]) if @params.key?(k) }
       attrs[:terms_accepted_at] = Time.current if BOOL.cast(@params[:accept_terms]) && @account.terms_accepted_at.nil?
       @account.assign_attributes(attrs)

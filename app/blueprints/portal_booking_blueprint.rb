@@ -43,7 +43,7 @@ class PortalBookingBlueprint < Blueprinter::Base
     { id: t.id, date: t.date, kind: t.kind, kind_name: t.kind_name, label: t.label, start_time: t.start_time_hm, return_time: t.return_time_hm,
       hours: t.hours&.to_f, pax: t.pax, from: t.out_points.first&.name, to: t.out_points.last&.name, stops: [ t.out_points.size - 2, 0 ].max,
       status:, status_label: Portal::BookingStatus::LABELS.fetch(status), estimate_amount: t.estimate_amount,
-      buses: o[:buses].to_h.fetch(t.id, []), changes: status == "changed" ? t.changes_made.last&.items : nil }
+      buses: o[:buses].to_h.fetch(t.id, []), changes: status == "changed" ? t.changes_made.last&.then { Bookings::TripSummary.shown(it.items) } : nil }
   end
 
   # Everything the trip details show, and whether the viewer may Accept Changes.

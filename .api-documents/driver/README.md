@@ -42,8 +42,8 @@ The shared rules (JSON in snake_case, `{ data }` answers, the error format, rate
 - A driver can work for several transport companies. Each is a **membership**, named by a `key` such as `"driver-4"`
   (own driver) or `"operator_driver-2"` (a sub-contractor's driver, "Managed by" the company). Work calls (trips, bus,
   GPS, bell) run in the company picked for the sign-in; without one they answer `422 "Pick a company first"`.
-- **Times**: `HH:MM` strings for planned times (24-hour; the company's `time_format` is in `GET /driver/config` for
-  display), ISO 8601 with the offset for moments (`2026-11-03T07:58:12+08:00`), in the company's timezone (Singapore).
+- **Times**: `HH:MM` strings for planned times (24-hour). Texts from the server (bell, push, errors) use the
+  driver's own Time Format, `time_format` on the account ([auth § 7.4a](auth.md#74a-time-format-patch-driveraccount)), ISO 8601 with the offset for moments (`2026-11-03T07:58:12+08:00`), in the company's timezone (Singapore).
 - **Errors**: `{ "error": { "code", "message", "details" } }`. `message` is written for the driver and can be shown as
   is; `code` tells the app what to do (lists in [driving.md § 13](driving.md#13-errors-and-reasons)); `details.<field>`
   for a field. `401` signed out, `404` not the driver's, `422` a rule, `429` too many tries (`Retry-After`).

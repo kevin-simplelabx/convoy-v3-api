@@ -4,6 +4,32 @@ Changes to existing Convoy OS endpoints made while building other apps (Convoy D
 on (renamed, removed or changed fields and endpoints). New optional fields are not listed here; they are in the menu
 documents. Newest first. Each item: what changed, before → after, and what the front-end has to do.
 
+## 28/12/2026 — Rate Plans and Rate Cards: the order of the periods is the priority (V9-B1)
+
+| # | Endpoint / field | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 **B** | `GET/POST/PATCH /pay/rate_plans` | `periods[].takes_priority`, `priority_period_id`, `422` `one_priority` → removed (a `takes_priority` sent is ignored). The higher period in `periods` pays | Remove the Takes Priority switch; send `periods` in the order of the priority list |
+| 2 **B** | `GET/POST/PATCH /rate_cards`, `/new`, `/check` | `periods[].override` → removed (ignored when sent), same rule. Weekend and PH is now the first period of the sample card and plan | Remove Override; do not rely on Off Peak being first |
+| 3 **B** | Rate cards `warnings { overlaps, gaps }` (texts); `POST /rate_cards/check` `overlaps`, `gaps` | → `priority { order, coverage, gaps, overlaps, unchecked_overlaps }`, on cards and plans alike | Draw Priority and Coverage from it ([hr § 1.2](hr.md#12-priority-and-coverage)); remove the two notes at the top of Edit Rate Card |
+| 4 | `periods[].id` in a save | ignored, every save made new periods → a period sent with its `id` stays | Send `id`, or its checked overlaps are asked again and its colour may change |
+| 5 | `periods[].col`, `position` (new) | — → colour number (kept when moved), place | Colour by `col`, not by index; send `col` back |
+| 6 | `checked_overlaps [{ used_position, other_position }]` in saves and checks (new) | — | Use / Keep while editing: add the pair |
+| 7 | `POST /pay/rate_plans/check`, `POST /pay/rate_plans/:id/overlaps/check`, `POST /rate_cards/:id/overlaps/check` (new) | — | Priority and Coverage while editing a plan; Use / Keep on a saved plan or card |
+| 8 | `meta.message` on saves (new) | — → "Saved Standard" / "Standard Rates saved", + ". Check the overlaps shown" | Show it as the message after a save |
+| 9 | Pay lines `time` (Earnings, Simulator), rate card "no period covers …" | "17:00 to 19:00" → "5:00 PM to 7:00 PM"; "no period covers 9:00 AM" (company format) | Show as they are |
+
+Existing plans and cards were moved once (Takes Priority / Override first, those overlaps checked); pay and prices did not change.
+
+## 28/12/2026 — Times with AM / PM by default (V9-A1)
+
+| # | Endpoint / field | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | company `time_format` (`GET /session`, Company Settings) | default `"24"` → `"12"`; every company on `"24"` was moved to `"12"` once | Show every time in it ("5:35 PM"); 24-hour is still a choice in Company Profile |
+| 2 | Times inside texts from the server: warnings, errors, bell details, Ops Control alerts, Live Views `message`, Assign `run_label`, booking `changes[].items`, cancellation labels, fee and invoice lines, bus change messages | "07:30" → "7:30 AM" (company format; ranges "8:30–9:30 AM") | Show as they are; do not match or cut times out of them ([README](../README.md#base-url-and-format)) |
+
+Fields that are only a time stay `HH:MM`; CSV / Excel files keep `17:35`. The rate card "no period covers 7:30 AM"
+messages and the pay lines came with V9-B1 (above).
+
 ## 26/12/2026 — Delete School, run `started_at`, Shuttle report seats (API-ISSUES #51, #53, #54)
 
 | # | Endpoint / field | Before → after | Front-end |

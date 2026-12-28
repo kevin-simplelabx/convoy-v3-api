@@ -25,7 +25,7 @@ module ConvoyApp
           end
           first = kid.dependant.first_name
           { dependant_id: kid.dependant.id, on: @days.any?, days: @days,
-            text: @days.any? ? "#{Cca.days_text(@days)} are picked for #{first} each week. Still pay by Saturday 23:59 to confirm" : "Pick the same days for #{first} each week" }
+            text: @days.any? ? "#{Cca.days_text(@days)} are picked for #{first} each week. Still pay by Saturday #{TimeText.hm(CcaRides::LAST_MINUTE)} to confirm" : "Pick the same days for #{first} each week" }
         end
       end
     end

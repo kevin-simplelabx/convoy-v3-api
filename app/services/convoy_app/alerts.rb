@@ -17,12 +17,12 @@ module ConvoyApp
     # A School Bus rider linked to a Family: the child, the Family's adults (account ids) and Billing Contacts.
     Kid = Data.define(:school_id, :rid, :dependant, :household_id, :account_ids)
 
-    COLUMNS = { company_id: nil, trip_id: nil, occurrence_id: nil, occurrence_date: nil, dependant_id: nil, notice_id: nil, target: nil,
-                target_id: nil, banner_until: nil }.freeze
+    COLUMNS = { text_key: nil, params: {}, title: nil, body: nil, company_id: nil, trip_id: nil, occurrence_id: nil, occurrence_date: nil, dependant_id: nil,
+                notice_id: nil, target: nil, target_id: nil, banner_until: nil }.freeze
 
     module_function
 
-    # Inserts the rows (hashes with app_account_id, kind, title, body, dedupe_key and any of COLUMNS); returns how many were new.
+    # Inserts the rows (hashes with app_account_id, kind, dedupe_key, text_key + params (NotificationTexts::App) and any of COLUMNS); returns how many were new.
     # push: false keeps them in the inbox only.
     def write(rows, push: true)
       rows = rows.reject { it[:app_account_id].nil? }.uniq { [ it[:app_account_id], it[:dedupe_key] ] }

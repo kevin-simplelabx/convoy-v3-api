@@ -115,7 +115,7 @@ RSpec.describe "Public booking link" do
     expect(json.dig(:error, :message)).to eq("These digits do not match the booking. Check the mobile number used to book: 1 try left")
     cancel(b, last4: "1111")
     expect(json[:error]).to include(code: "link_locked")
-    expect(json.dig(:error, :message)).to eq("Too many wrong tries. Cancelling and accepting are locked until 10:00. To change the booking now, call SimpleDrive on +65 6123 4567")
+    expect(json.dig(:error, :message)).to eq("Too many wrong tries. Cancelling and accepting are locked until 10:00\u00a0AM. To change the booking now, call SimpleDrive on +65 6123 4567")
     cancel(b)
     expect(json.dig(:error, :code)).to eq("link_locked")
     page(b)

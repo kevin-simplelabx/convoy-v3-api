@@ -111,7 +111,7 @@ range); one-off trips can be invoiced any time, before or after the trip (Invoic
   - a trip cancelled **from a booking** carries the fee confirmed then (from the booking's cancellation, not from its runs);
     prepaid bookings carry none (settled in the app);
   - the company cancelling for its own reasons (Cancel Trip not "by the client") is never billed (E9).
-  Each fee is one line ("Cancellation fee, 15 Jan 08:30 trip, 50%, less than 48 hours before (title)") that can be Waived
+  Each fee is one line ("Cancellation fee, 15 Jan 8:30 AM trip, 50%, less than 48 hours before (title)") that can be Waived
   (with a reason) or Billed on the draft. Other cancelled runs are not billed.
 - Runs of a booking **paid in the Convoy App** (`payer: "self"`: Personal / Pay Myself) are never billed here: the person paid
   when booking (refunds and cancellation charges are settled in the app).

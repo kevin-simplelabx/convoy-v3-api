@@ -9,7 +9,7 @@ class BookingMailer < ApplicationMailer
 
   # E9 (V8-B4): status received | confirmed | changed | declined | cancelled, about the trips the action touched, with the
   # Booking ID. Received / Confirmed / Changed carry the booking links and the Convoy App block; Declined only View
-  # Booking; Cancelled neither. was: { "<trip id>" => "08:30" } shows "08:15 (was 08:30)" on a change.
+  # Booking; Cancelled neither. was: { "<trip id>" => "08:30" } shows "8:15 AM (was 8:30 AM)" on a change.
   def update(booking, trips, status, email, name, reason: nil, was: {})
     @name = name
     @company = booking.company.decorate.display_name
@@ -40,7 +40,7 @@ class BookingMailer < ApplicationMailer
     @plate = run.vehicle&.plate
     @driver = [ info&.dig(:name), PhoneNormalizer.display(info&.dig(:phone)) ].compact_blank.join(", ").presence
     @trip_date = MailFormat.date(run.date)
-    @pickup_time = Clock.hm(run.start_time)
+    @pickup_time = MailFormat.time(run.start_time, booking.company)
     @pickup = points.first&.name
     @dropoff = (points.last&.name unless trip.disposal? || points.size < 2)
     @booking_id = booking.code
@@ -123,10 +123,11 @@ class BookingMailer < ApplicationMailer
 
   def booking_trip_row(trip, was:, label:, gst:)
     points = trip.out_points
-    time = Clock.hm(trip.start_time)
-    time = "#{time} (was #{was})" if was.present? && was != time
+    company = trip.booking.company
+    time = MailFormat.time(trip.start_time, company)
+    time = "#{time} (was #{MailFormat.time(Clock.minutes(was), company)})" if was.present? && was != trip.start_time_hm
     to = trip.disposal? ? "#{trip.hours.to_d.to_s('F').delete_suffix('.0')} hours" : (points.last&.name if points.size > 1)
-    { trip_date: MailFormat.date(trip.date), pickup_time: time, return_time: (Clock.hm(trip.return_time) if trip.two_way?),
+    { trip_date: MailFormat.date(trip.date), pickup_time: time, return_time: (MailFormat.time(trip.return_time, company) if trip.two_way?),
       pickup: points.first&.name, dropoff: to, vehicle: trip.vehicles.map { "#{"#{it.count} x " if it.count > 1}#{it.vehicle_type.name}" }.join(", "),
       price_label: (label if label && trip.estimate_amount.to_d.positive?),
       price: (MailFormat.money(Cancellations.incl(trip.estimate_amount, gst)) if label && trip.estimate_amount.to_d.positive?) }
@@ -157,7 +158,7 @@ class BookingMailer < ApplicationMailer
     points = trip.out_points
     route = [ points.first&.name, (points.last&.name unless trip.disposal?) ].compact.join(" to ")
     route = "#{route} (#{trip.hours.to_d.to_s('F').delete_suffix('.0')} hours)" if trip.disposal?
-    { trip_date: MailFormat.date(trip.date), pickup_time: [ Clock.hm(trip.start_time), ("back #{Clock.hm(trip.return_time)}" if trip.two_way?) ].compact.join(", "),
+    { trip_date: MailFormat.date(trip.date), pickup_time: [ MailFormat.time(trip.start_time, trip.booking.company), ("back #{MailFormat.time(trip.return_time, trip.booking.company)}" if trip.two_way?) ].compact.join(", "),
       route:, vehicles: trip.vehicles.map { "#{it.count} x #{it.vehicle_type.name}" }.join(", "),
       price: (MailFormat.money(trip.estimate_amount) if priced).to_s }
   end
@@ -165,7 +166,7 @@ class BookingMailer < ApplicationMailer
   def trip_fields(trip)
     points = trip.out_points
     @trip_date = MailFormat.date(trip.date)
-    @pickup_time = Clock.hm(trip.start_time)
+    @pickup_time = MailFormat.time(trip.start_time, trip.booking.company)
     @pickup = points.first&.name
     @dropoff = (points.last&.name unless trip.disposal?)
   end
@@ -174,7 +175,7 @@ class BookingMailer < ApplicationMailer
     @booking_ref = row.booking.number
     @status = row.kind == "request" ? "requested" : "cancelled"
     @trips = row.items.sort_by { [ it.trip_date, it.start_time ] }.map do |i|
-      { trip_date: MailFormat.date(i.trip_date), pickup_time: Clock.hm(i.start_time), pickup: i.pickup, dropoff: i.dropoff,
+      { trip_date: MailFormat.date(i.trip_date), pickup_time: MailFormat.time(i.start_time, row.booking.company), pickup: i.pickup, dropoff: i.dropoff,
         fee: MailFormat.money(i.policy_fee), rule: i.confirmed ? i.tier_text : "Not confirmed yet" }
     end
     @fee_total = MailFormat.money(row.kind == "request" ? row.policy_fee : row.fee.to_d)

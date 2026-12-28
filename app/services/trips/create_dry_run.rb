@@ -48,7 +48,7 @@ module Trips
 
     def start_time
       value = @params[:start_time].present? ? Clock.minutes(@params[:start_time]) : @source.start_time
-      raise Error.new("Pick a start time on the same day, from 00:00 to 23:59", field: :start_time) unless (0...1440).cover?(value)
+      raise Error.new("Pick a start time on the same day, from #{TimeText.range(0, 1439)}", field: :start_time) unless (0...1440).cover?(value)
 
       value
     rescue ArgumentError

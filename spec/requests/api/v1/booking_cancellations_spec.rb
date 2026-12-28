@@ -153,7 +153,7 @@ RSpec.describe "Booking cancellations" do
 
     get accounting_api_v1_booking_cancellation_path(data[:id], done[:id])
     expect(json.dig(:data, :steps).pluck(:text))
-      .to eq([ "Add the cancellation fee to Google’s next invoice: S$9.17 + GST S$0.83 (standard-rated). Line: Cancellation fee, 3 Nov 09:00 trip, 50%, less than 48 hours before" ])
+      .to eq([ "Add the cancellation fee to Google’s next invoice: S$9.17 + GST S$0.83 (standard-rated). Line: Cancellation fee, 3 Nov 9:00\u00a0AM trip, 50%, less than 48 hours before" ])
 
     # The customer sees the fee and "reduced from", never the office's reason
     get api_v1_portal_booking_path(data[:id]), headers: as(portal_token(f[:mo]))
@@ -169,7 +169,7 @@ RSpec.describe "Booking cancellations" do
     travel_to Time.zone.local(2026, 12, 1, 9, 0)
     post api_v1_finance_invoices_path, params: { client_id: f[:google].id, month: "2026-11" }, as: :json
     line = json.dig(:data, :lines).find { it[:source] == "late_cancel" }
-    expect(line).to include(amount: "9.17", description: a_string_starting_with("Cancellation fee, 3 Nov 09:00 trip, 50%, less than 48 hours before ("))
+    expect(line).to include(amount: "9.17", description: a_string_starting_with("Cancellation fee, 3 Nov 9:00\u00a0AM trip, 50%, less than 48 hours before ("))
     expect(line[:runs].sole).to include(booking_cancellation_item_id: be_present, occurrence_id: nil)
   end
 

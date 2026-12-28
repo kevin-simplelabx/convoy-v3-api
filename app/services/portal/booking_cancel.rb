@@ -68,7 +68,7 @@ module Portal
     def label(c)
       case c.scope
       when "day" then c.day.date.strftime("%a %-d %b")
-      when "trip" then "#{c.trip.date.strftime('%a %-d %b')} #{c.trip.start_time_hm} | #{c.trip.kind_name}"
+      when "trip" then "#{c.trip.date.strftime('%a %-d %b')} #{TimeText.hm(c.trip.start_time)} | #{c.trip.kind_name}"
       else "Whole Booking"
       end
     end

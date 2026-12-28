@@ -68,7 +68,7 @@ module BookingLinks
       call = "call #{company}#{" on #{phone}" if phone}"
       case result
       when :locked
-        raise ApplicationService::Error.new("Too many wrong tries. #{locked_what} locked until #{booking.link_locked_until.in_time_zone.strftime('%H:%M')}. To change the booking now, #{call}",
+        raise ApplicationService::Error.new("Too many wrong tries. #{locked_what} locked until #{booking.company.format_time_at(booking.link_locked_until)}. To change the booking now, #{call}",
                                             code: "link_locked", details: { locked_until: booking.link_locked_until })
       when :no_mobile
         raise ApplicationService::Error.new("This booking has no mobile number to check. To change it, #{call}", code: "contact_company")

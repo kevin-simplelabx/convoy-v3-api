@@ -235,8 +235,8 @@ Trip run:
 
 ```json
 { "data": { "scopes": ["one", "later"], "members": 2,
-            "warnings": ["PD3318K already has Google at 08:30–09:30 on 23/11/2026", "SX1 has 4 seats. This trip has 12 passengers",
-                         "Hup Seng is set as valid until 20/11/2026", "PD3318K is at Ah Huat Motor 08:30–10:30"],
+            "warnings": ["PD3318K already has Google at 8:30–9:30 AM on 23/11/2026", "SX1 has 4 seats. This trip has 12 passengers",
+                         "Hup Seng is set as valid until 20/11/2026", "PD3318K is at Ah Huat Motor 8:30–10:30 AM"],
             "cost": { "amount": "95.0", "basis": "run", "source": "agreed" },
             "notice": { "window": "ask", "hours": 74.5, "audience_text": "Driver, riders and client", "…": "…" } } }
 ```
@@ -1080,7 +1080,7 @@ Opened from Assign Trips (section 2), Save and Assign in the trip form, or Assig
 } }
 ```
 
-- `slots`: every run × vehicle slot with who runs it on `as_of` (`run_label`: "07:45" or "Return 17:30"; `end_time`: "HH:MM" end of the run, `null` for a non-shuttle `trip|n` slot, so the page can show "07:45–08:15"). Non-shuttle trips have one key per vehicle: `trip|1`.
+- `slots`: every run × vehicle slot with who runs it on `as_of` (`run_label`: "7:45 AM" or "Return 5:30 PM"; `end_time`: "HH:MM" end of the run, `null` for a non-shuttle `trip|n` slot, so the page can show "7:45–8:15 AM"). Non-shuttle trips have one key per vehicle: `trip|1`.
 - `assignee`: `own`, `operator` (bus may be empty: operator named, bus not known yet), `none`.
 - `budget` (V4-B4, V7-G3): the trip's Operator Budget as agreed pay is entered (`{ amount, basis }`, `null` when none): half the
   amount on a two-way trip whose budget covers `both` (not a shuttle, not `hour`); double on a shuttle with a return whose day /
@@ -1174,7 +1174,7 @@ Response: the replacement, and with `occurrence_id` the run's new version (`meta
 ```
 
 A new replacement on a run replaces the run's earlier one. Messages: "Pick the replacement driver", "Vehicle must be picked",
-"Vehicle must be another bus", "The handover time must be during the trip, 08:00 to 09:00".
+"Vehicle must be another bus", "The handover time must be during the trip, 8:00 AM to 9:00 AM".
 
 ### 9.3 Replacements list (toolbar) and remove
 

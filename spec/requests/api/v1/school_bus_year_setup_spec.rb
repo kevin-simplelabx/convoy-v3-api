@@ -56,9 +56,9 @@ RSpec.describe "School Bus year setup" do
     put api_v1_academic_year_sessions_path(year), params: { sessions: [ am.merge(days: [ 1, 6 ]) ] }, as: :json
     expect(json.dig(:error, :message)).to eq("AM Arrival: pick operating days of the school only")
     put api_v1_academic_year_sessions_path(year), params: { sessions: [ pm.merge(depart: "13:00") ] }, as: :json
-    expect(json.dig(:error, :message)).to eq("PM Departure: departure 13:00 is before dismissal 13:30. Pick a later departure")
+    expect(json.dig(:error, :message)).to eq("PM Departure: departure 1:00\u00a0PM is before dismissal 1:30\u00a0PM. Pick a later departure")
     put api_v1_academic_year_sessions_path(year), params: { sessions: [ pm.merge(arrive_from: "13:50", arrive_to: "14:10") ] }, as: :json
-    expect(json.dig(:error, :message)).to eq("PM Departure: buses arrive from 13:50, after they leave at 13:45. Make the arrival window earlier")
+    expect(json.dig(:error, :message)).to eq("PM Departure: buses arrive from 1:50\u00a0PM, after they leave at 1:45\u00a0PM. Make the arrival window earlier")
     put api_v1_academic_year_sessions_path(year), params: { sessions: [ am, am ] }, as: :json
     expect(json.dig(:error, :message)).to eq("Two sessions are called AM Arrival. Give each session its own name")
 

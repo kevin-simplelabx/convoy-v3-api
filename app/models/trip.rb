@@ -766,7 +766,7 @@ class Trip < ApplicationRecord
     timed.each_cons(2) do |(a, at), (b, bt)|
       next if bt > at
 
-      text = "Stop #{out.index(b) + 1} is at #{Clock.hm(b.scheduled_time)}, not after stop #{out.index(a) + 1} at #{Clock.hm(a.scheduled_time)}. " \
+      text = "Stop #{out.index(b) + 1} is at #{TimeText.hm(b.scheduled_time)}, not after stop #{out.index(a) + 1} at #{TimeText.hm(a.scheduled_time)}. " \
              "Change one of the times"
       errors.import(ActiveModel::Error.new(b, :scheduled_time, :stop_time_order, message: text),
                     attribute: :"stops[#{stop_error_index(b)}].scheduled_time")
@@ -794,7 +794,7 @@ class Trip < ApplicationRecord
   def end_differs_from_start
     return unless start_time && end_time && end_time == start_time
 
-    errors.add(:end_time, "The trip starts and ends at #{Clock.hm(start_time % 1440)}. Set a different end time")
+    errors.add(:end_time, "The trip starts and ends at #{TimeText.hm(start_time % 1440)}. Set a different end time")
   end
 
   def recurrence_complete

@@ -59,7 +59,7 @@ module Bookings
     def credit_note!(against)
       cn = Money.credit_note!(against, amount: value, reason: "Cancelled trips on booking #{number} (full value)", user: @user, booking: @booking,
                                        booking_cancellation: @row)
-      lines = @conf.map { "#{Company.date_text(it.trip_date)} #{Clock.hm(it.start_time)} | #{it.label}: #{m(it.price)}" }
+      lines = @conf.map { "#{Company.date_text(it.trip_date)} #{Company.time_text(it.start_time)} | #{it.label}: #{m(it.price)}" }
       lines << "Against invoice #{against.number || '(in the Invoice Log, not made yet)'}"
       ClientInvoices::Issue.call(invoice: cn, user: @user, date: @today, settings: @settings, lines:, audit: "Issued for the cancellation on #{number}",
                                  title: "Credit note for the cancelled trips on booking #{number}")

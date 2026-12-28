@@ -9,12 +9,12 @@
 module ConvoyApp
   module Alerts
     module Children
-      COLUMNS = { company_id: nil, notice_id: nil, occurrence_id: nil, occurrence_date: nil, target: nil }.freeze
+      COLUMNS = { text_key: nil, params: {}, company_id: nil, notice_id: nil, occurrence_id: nil, occurrence_date: nil, target: nil }.freeze
       LEAD = 1.hour
 
       module_function
 
-      # Inserts the rows (dependant_id, kind, title, body, dedupe_key + COLUMNS); returns how many were new. push: false = bell only.
+      # Inserts the rows (dependant_id, kind, dedupe_key, text_key + params (NotificationTexts::Child) + COLUMNS); returns how many were new. push: false = bell only.
       def write(rows, push: true)
         rows = rows.uniq { [ it[:dependant_id], it[:dedupe_key] ] }
         return 0 if rows.empty?
@@ -50,8 +50,8 @@ module ConvoyApp
       def notice(notice, kids, company)
         on = signed_in(kids.map { it.dependant.id })
         write(kids.select { on.include?(it.dependant.id) }.map do |kid|
-          { dependant_id: kid.dependant.id, company_id: company.id, notice_id: notice.id, kind: "notice", title: "Notice from #{company.name}",
-            body: notice.message, target: "home", dedupe_key: "notice:#{notice.id}" }
+          { dependant_id: kid.dependant.id, company_id: company.id, notice_id: notice.id, kind: "notice",
+            text_key: "notice", params: { company: company.name, text: notice.message }, target: "home", dedupe_key: "notice:#{notice.id}" }
         end, push: notice.push?)
       end
 
@@ -62,29 +62,30 @@ module ConvoyApp
         reqs = ChildSkipRequest.open.where(school_id: absence.school_id, rid: absence.rid, date: absence.date, session: "pm").to_a
         return 0 if reqs.empty?
 
-        title, body = Child::AskParent.ok_texts(absence)
+        params = Child::AskParent.ok_params(absence)
         ChildSkipRequest.where(id: reqs.map(&:id)).update_all(answered_at: now, school_rider_absence_id: absence.id, updated_at: now)
         write(reqs.map do |req|
-          { dependant_id: req.dependant_id, company_id: req.company_id, kind: "parent_ok", title:, body:, target: "home", dedupe_key: "parent_ok:#{req.id}" }
+          { dependant_id: req.dependant_id, company_id: req.company_id, kind: "parent_ok", text_key: "parent_ok", params:,
+            target: "home", dedupe_key: "parent_ok:#{req.id}" }
         end)
       end
 
       def base(occ, dep) = { dependant_id: dep.id, company_id: occ.company_id, occurrence_id: occ.id, occurrence_date: occ.date }
 
-      def look_for(occ) = [ "Route #{occ.school_route.label}", occ.vehicle&.plate ].compact.join(", ")
+      def bus(occ, stop) = { stop: stop[:name], route: occ.school_route.label, plate: occ.vehicle&.plate }
 
       def near(occ:, run:, dep:, stop:, status:, now:)
         return unless run.am? && status == "waiting" && !stop[:reached] && SchoolLeg.near?(run, stop, now)
 
         mins = [ ((run.expected_at(stop) - now) / 60.0).ceil, 1 ].max
-        base(occ, dep).merge(kind: "near", title: "Your bus is #{mins} min away", body: "Get ready at #{stop[:name]}. Look for #{look_for(occ)}.",
+        base(occ, dep).merge(kind: "near", text_key: "near", params: bus(occ, stop).merge(minutes: mins),
                              target: "watch_live", dedupe_key: "near:#{occ.id}:#{occ.date}")
       end
 
       def at_stop(occ:, run:, dep:, stop:, status:, now:)
         return unless run.am? && status == "waiting" && stop[:reached] && !stop[:left]
 
-        base(occ, dep).merge(kind: "at_stop", title: "Your bus is at your stop", body: "Get on at #{stop[:name]}. Look for #{look_for(occ)}.",
+        base(occ, dep).merge(kind: "at_stop", text_key: "at_stop", params: bus(occ, stop),
                              target: "watch_live", dedupe_key: "at_stop:#{occ.id}:#{occ.date}")
       end
 
@@ -93,8 +94,8 @@ module ConvoyApp
         return unless run.running? && !stop[:reached] && late >= SchoolRuns::LATE_STEP
 
         step = late / SchoolRuns::LATE_STEP * SchoolRuns::LATE_STEP
-        base(occ, dep).merge(kind: "late", title: "Your bus is running #{late} min late",
-                             body: "New #{run.am? ? 'pick-up' : 'drop-off'} time about #{Alerts.hm(run.expected_at(stop))}.", target: "home",
+        base(occ, dep).merge(kind: "late", text_key: "late",
+                             params: { minutes: late, session: run.am? ? "am" : "pm", at: NotificationTexts.minutes(run.expected_at(stop)) }, target: "home",
                              dedupe_key: "late:#{occ.id}:#{occ.date}:#{step}")
       end
 
@@ -106,7 +107,7 @@ module ConvoyApp
                                               original: SchoolLeg.original_driver(occ))
         return unless text
 
-        base(occ, dep).merge(kind: "change_today", title: "Bus change today", body: text, target: "home",
+        base(occ, dep).merge(kind: "change_today", text_key: "change_today", params: { text: }, target: "home",
                              dedupe_key: "change:#{occ.id}:#{occ.date}:#{occ.vehicle_id}:#{occ.driver_id || occ.operator_driver_id}")
       end
     end

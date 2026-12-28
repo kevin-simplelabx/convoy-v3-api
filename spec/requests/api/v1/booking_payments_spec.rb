@@ -87,7 +87,7 @@ RSpec.describe "Booking payments" do
     expect(invoice).to have_attributes(status: "issued", issued_on: Date.new(2026, 11, 2), due_on: Date.new(2026, 11, 9), terms_days: 7, issued_by: staff,
                                        client_site_id: nil, period_from: Date.new(2026, 11, 20))
     expect(invoice.lines.map(&:source)).to eq(%w[booking_trip booking_trip])
-    expect(invoice.lines.first).to have_attributes(ref: booking.number, description: "Ad Hoc / Charter, 20/11/2026 09:00", details: "Changi to Marina",
+    expect(invoice.lines.first).to have_attributes(ref: booking.number, description: "Ad Hoc / Charter, 20/11/2026 9:00\u00a0AM", details: "Changi to Marina",
                                                    amount: first.estimate_amount)
     expect(invoice.total).to eq(((first.estimate_amount + second.estimate_amount) * 1.09).round(2))
     money = ->(x) { Cancellations.money(x) }

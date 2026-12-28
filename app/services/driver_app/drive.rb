@@ -84,7 +84,7 @@ module DriverApp
         raise Error.new("A disposal starts from its own Start sheet", code: "early_not_offered")
       end
       if early && !early_flag?
-        raise Error.new("You can start this trip from #{opens.in_time_zone.strftime('%H:%M')}", code: "too_early")
+        raise Error.new("You can start this trip from #{TimeText.at(opens)}", code: "too_early")
       end
       busy = Runs.on_the_road(@member, on: @occ.date)
       busy = nil if busy&.id == @occ.id

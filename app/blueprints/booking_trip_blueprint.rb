@@ -22,7 +22,7 @@ class BookingTripBlueprint < ApplicationBlueprint
     t.rejected_at && { at: t.rejected_at, by: t.rejected_by_name, by_kind: t.rejected_by_kind, by_client: t.rejected_by_client?, reason: t.rejection_reason }
   end
   field(:cancelled_at) { |t| t.cancelled_at }
-  field(:changes) { |t| t.changes_made.reverse.map { |c| { at: c.created_at, by: c.changed_by&.name, items: c.items } } }
+  field(:changes) { |t| t.changes_made.reverse.map { |c| { at: c.created_at, by: c.changed_by&.name, items: Bookings::TripSummary.shown(c.items) } } }
   # Scheduler trips it became (Open in Scheduler: the trip's date, Day view).
   field(:scheduler_trips) { |t| t.scheduler_trips.map { |x| { id: x.id, title: x.title, is_return: x.is_return } } }
   field(:start_time) { |t| t.start_time_hm }

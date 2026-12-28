@@ -56,7 +56,7 @@ module BusChangeNotices
   def send_at_error(at, now:, first: nil)
     from = send_later(now)
     return "Send Later goes out on the hour" unless at == at.in_time_zone.beginning_of_hour
-    return "Pick #{from.strftime('%H:%M')} or a later hour" if at < from
+    return "Pick #{TimeText.at(from)} or a later hour" if at < from
     return "Pick an hour that is at least 1 hour before the trip" if first && at > first - ASK_FROM
 
     "Pick an hour within #{SEND_LATER_SPAN.in_days.to_i} days" if at > from + SEND_LATER_SPAN
@@ -93,9 +93,9 @@ module BusChangeNotices
     trip.present? && trip.recurring? && !trip.dry_run? && to_vehicle_id.present? && from_vehicle_id != to_vehicle_id
   end
 
-  # "MBC Campus Shuttle on Tue 22 Dec 2026 07:30: now on PD5126A (was PC8841T). Changed in the Scheduler" (Plan: "Changed in Plan")
+  # "MBC Campus Shuttle on Tue 22 Dec 2026 7:30 AM: now on PD5126A (was PC8841T). Changed in the Scheduler" (Plan: "Changed in Plan")
   def message(company:, title:, scope:, date:, start_time:, from_plate:, to_plate:, source: "scheduler")
-    text = "#{title} #{scope == 'later' ? 'from' : 'on'} #{company.format_date(date)} #{Clock.hm(start_time)}: now on #{to_plate} (was #{from_plate || 'no bus'})."
+    text = "#{title} #{scope == 'later' ? 'from' : 'on'} #{company.format_date(date)} #{company.format_time(start_time)}: now on #{to_plate} (was #{from_plate || 'no bus'})."
     "#{text} #{source == 'scheduler' ? 'Changed in the Scheduler' : 'Changed in Plan'}"
   end
 

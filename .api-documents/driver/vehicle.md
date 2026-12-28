@@ -100,7 +100,7 @@ from gets nothing new. It replaces the `vehicle_switch` line for new entries (ol
 
 - Bell `vehicle`: `{ id, plate, make, model, first }`. `first` is true when the driver had no default vehicle when the line
   was written: the sheet reads **Your vehicle is ready** (take-over title "You are taking over vehicle"); otherwise
-  **New vehicle assigned**. The date is in `body` ("From Mon 21 Dec", "From 06:30 tomorrow", "From today"). The rest of the sheet (company, seats,
+  **New vehicle assigned**. The date is in `body` ("From Mon 21 Dec", "From 6:30 AM tomorrow", "From today"). The rest of the sheet (company, seats,
   photo) comes from `GET /driver/vehicle`.
 - **Take Over Now** → [handover](#3-handover-inspection-post-drivervehiclehandovers) with `vehicle_id`. **Later** keeps the
   **Take Over** card on Drive.

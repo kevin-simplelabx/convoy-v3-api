@@ -40,9 +40,9 @@ module ConvoyApp
         stop = place[:stop]
         days = days_text(place[:plan].days)
         if session == "am"
-          [ [ "Route", route.title ], [ "Pick-up Point", stop&.name ], [ "Pick-up Time", stop&.scheduled_time_hm ], [ "Arrive at School", route.end_time_hm ], [ "Days", days ] ]
+          [ [ "Route", route.title ], [ "Pick-up Point", stop&.name ], [ "Pick-up Time", TimeText.hm(stop&.scheduled_time) ], [ "Arrive at School", TimeText.hm(route.end_time) ], [ "Days", days ] ]
         else
-          [ [ "Route", route.title ], [ "Leaves School", route.start_time_hm ], [ "Drop-off Point", stop&.name ], [ "Drop-off Time", stop&.scheduled_time_hm ], [ "Days", days ] ]
+          [ [ "Route", route.title ], [ "Leaves School", TimeText.hm(route.start_time) ], [ "Drop-off Point", stop&.name ], [ "Drop-off Time", TimeText.hm(stop&.scheduled_time) ], [ "Days", days ] ]
         end.map { |k, v| { key: k, value: v } }
       end
 

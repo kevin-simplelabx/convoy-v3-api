@@ -90,7 +90,7 @@ module ConvoyApp
         return base.merge(main: "Not on a route yet", time: nil, status: "Not on a route", tone: "neutral") unless p
 
         time = p[:stop]&.scheduled_time_hm
-        main = [ LABELS[session], time ].compact.join(" | ")
+        main = [ LABELS[session], TimeText.hm(time) ].compact.join(" | ")
         if off&.covers?(session)
           return base.merge(main:, time:, status: "Not Required", tone: "neutral", note: off.app_reason_text, route: p[:route].title, stop: p[:stop]&.name)
         end

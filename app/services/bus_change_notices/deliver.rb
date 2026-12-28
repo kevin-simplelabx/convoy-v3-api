@@ -15,7 +15,6 @@
 module BusChangeNotices
   class Deliver < ApplicationService
     AS = %w[sent auto].freeze
-    MAX_LINES = 5
 
     # One notice and its runs still on the new bus, earliest first.
     Change = Data.define(:notice, :runs) do
@@ -99,22 +98,13 @@ module BusChangeNotices
 
     def notify_driver(member, list)
       notice, first = list.first.notice, list.first.first
-      DriverNotification.create!(company_id: notice.company_id, **member, kind: "run_changed", title: title_for(list, "Bus change"),
-                                 body: lines(list.map { driver_body(it) }), occurrence_id: first.id, occurrence_date: first.date, vehicle_id: notice.to_vehicle_id)
+      DriverNotification.create!(company_id: notice.company_id, **member, kind: "run_changed", text_key: "bus_changes",
+                                 params: { changes: list.map { driver_change(it) } }, occurrence_id: first.id, occurrence_date: first.date, vehicle_id: notice.to_vehicle_id)
     end
 
-    def title_for(list, single) = list.one? ? single : "#{list.size} bus changes"
-
-    def lines(texts)
-      more = texts.size - MAX_LINES
-      (texts.first(MAX_LINES) + [ ("and #{more} more" if more.positive?) ]).compact.join("\n")
-    end
-
-    def driver_body(change)
-      notice = change.notice
-      day = DriverApp::RunNotifications.when_text(change.first)
-      was = notice.from_vehicle ? " (was #{notice.from_vehicle.plate})" : ""
-      "#{notice.title} #{notice.scope == 'later' ? 'from' : 'on'} #{day}: now on #{notice.to_vehicle&.plate}#{was}."
+    def driver_change(change)
+      notice, first = change.notice, change.first
+      { trip: notice.title, scope: notice.scope, day: NotificationTexts.day(first.date), at: first.start_time, plate: notice.to_vehicle&.plate, was: notice.from_vehicle&.plate }
     end
 
     # { notice_id => accounts told }
@@ -163,16 +153,15 @@ module BusChangeNotices
       ids = list.map { |c, _| c.notice.id }
       ends = list.map { |c, _| c.first.ends_at if c.notice.scope == "one" }
       { app_account_id: link.app_account_id, company_id: notice.company_id, kind: "bus_change_notice",
-        title: title_for(list, "Bus change: #{notice.to_vehicle.plate}"), body: lines(list.map { |c, _| rider_body(c) }),
+        text_key: "bus_changes", params: { changes: list.map { |c, _| rider_change(c) } },
         trip_id: notice.trip_id, occurrence_id: first.id, occurrence_date: first.date, target: "shuttle_route", target_id: link.id,
         banner_until: (ends.max if ends.all?),
         dedupe_key: list.one? ? "bus_notice:#{notice.id}" : "bus_notices:#{Digest::SHA1.hexdigest(ids.sort.join(','))}" }
     end
 
-    def rider_body(change)
-      notice, first, trip = change.notice, change.first, change.notice.trip
-      when_text = "#{notice.scope == 'later' ? 'From' : 'On'} #{trip.company.format_date(first.date)}, the #{first.start_time_hm} #{trip.title} shuttle"
-      "#{when_text} runs on #{notice.to_vehicle.plate}#{notice.from_vehicle ? " instead of #{notice.from_vehicle.plate}" : ''}."
+    def rider_change(change)
+      notice, first = change.notice, change.first
+      { trip: notice.trip.title, scope: notice.scope, date: first.date, at: first.start_time, plate: notice.to_vehicle.plate, was: notice.from_vehicle&.plate }
     end
   end
 end

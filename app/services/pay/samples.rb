@@ -8,13 +8,15 @@ module Pay
     PLAN = "Standard".freeze
     SCHEME = "Basic + Trips".freeze
     WEEKDAYS = %w[mon tue wed thu fri].freeze
-    # name, days, time ranges, takes priority, extra on top of the base rate
+    # In order of priority: name, days, time ranges, colour, extra on top of the base rate
     PERIODS = [
-      [ "Off Peak", WEEKDAYS, [ %w[07:00 19:00] ], false, 0 ],
-      [ "Peak", WEEKDAYS, [ %w[05:00 07:00], %w[19:00 21:00] ], false, 2 ],
-      [ "Night", WEEKDAYS, [ %w[21:00 05:00] ], false, 3 ],
-      [ "Weekend and PH", %w[sat sun ph], [ %w[00:00 23:59] ], true, 4 ]
+      [ "Weekend and PH", %w[sat sun ph], [ %w[00:00 23:59] ], 3, 4 ],
+      [ "Off Peak", WEEKDAYS, [ %w[07:00 19:00] ], 0, 0 ],
+      [ "Peak", WEEKDAYS, [ %w[05:00 07:00], %w[19:00 21:00] ], 1, 2 ],
+      [ "Night", WEEKDAYS + [ "sun" ], [ %w[21:00 05:00] ], 2, 3 ]
     ].freeze
+    # Weekend and PH is used where Night runs into it.
+    CHECKED = [ { used_position: 0, other_position: 3 } ].freeze
 
     def initialize(company:, user:)
       @company = company
@@ -89,8 +91,9 @@ module Pay
       raise Error.new("Add a vehicle type first. The sample rate plan needs at least one vehicle type to apply to", code: "no_vehicle_type") if types.empty?
 
       params = { name:, description: "Weekday, peak, night and weekend rates", vehicle_type_ids: types.map(&:id),
-                 periods: PERIODS.map do |name, days, ranges, priority, add|
-                   { name:, days:, takes_priority: priority, ranges: ranges.map { |from, to| { start_time: from, end_time: to } },
+                 checked_overlaps: CHECKED,
+                 periods: PERIODS.map do |name, days, ranges, col, add|
+                   { name:, days:, col:, ranges: ranges.map { |from, to| { start_time: from, end_time: to } },
                      rates: types.map { |t| rate_for(t, add) } }
                  end }
       PayRatePlans::Save.call(plan: PayRatePlan.new, params:, user: @user).tap { |p| p.log_audit!(note) }

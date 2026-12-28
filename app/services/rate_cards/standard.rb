@@ -1,5 +1,5 @@
-# The starting card of the Rate Cards page (New Rate Card, and the seed): Off Peak, Peak, Night (Mon to Fri) and
-# Weekend and PH (override) for the company's vehicle types. Rates grow with the bus: +S$25 a trip and +S$15 an hour
+# The starting card of the Rate Cards page (New Rate Card, and the seed): Weekend and PH (first, so it is used where Night
+# runs into it), Off Peak, Peak and Night for the company's vehicle types. Rates grow with the bus: +S$25 a trip and +S$15 an hour
 # for every 10 seats of its body above 13, and a VIP layout costs 40% more than its body size (prototype rcStd).
 # Distance bands, stop fees and disposal per km are filled in but switched off (they step by seats only, rcVtK).
 module RateCards
@@ -22,11 +22,12 @@ module RateCards
         wait_free_minutes: 10, wait_fee: 15, wait_block_minutes: 15, meet_and_greet: false, meet_and_greet_fee: 0,
         distance_pricing: false, stop_fees: false, disposal_mode: "hourly", disposal_free_km: 0,
         periods: [
-          period("Off Peak", WEEKDAYS, [ %w[07:00 19:00] ], false, 0),
-          period("Peak", WEEKDAYS, [ %w[05:00 07:00], %w[19:00 21:00] ], false, 10),
-          period("Night", WEEKDAYS + [ "sun" ], [ %w[21:00 05:00] ], false, 20),
-          period("Weekend and PH", %w[sat sun ph], [ %w[00:00 23:59] ], true, 15)
+          period("Weekend and PH", %w[sat sun ph], [ %w[00:00 23:59] ], 3, 15),
+          period("Off Peak", WEEKDAYS, [ %w[07:00 19:00] ], 0, 0),
+          period("Peak", WEEKDAYS, [ %w[05:00 07:00], %w[19:00 21:00] ], 1, 10),
+          period("Night", WEEKDAYS + [ "sun" ], [ %w[21:00 05:00] ], 2, 20)
         ],
+        checked_overlaps: [ { used_position: 0, other_position: 3 } ],
         distance_bands: [
           { up_to_km: 20, per_km: false, amounts: by_type { 0 } },
           { up_to_km: 40, per_km: false, amounts: by_type { |k| (25 + (k * 10)).round } },
@@ -39,9 +40,9 @@ module RateCards
 
     private
 
-    def period(name, days, ranges, override, add)
+    def period(name, days, ranges, col, add)
       trip = @base + add
-      { name:, days:, override:, ranges: ranges.map { |a, b| { starts_at: a, ends_at: b } },
+      { name:, days:, col:, ranges: ranges.map { |a, b| { starts_at: a, ends_at: b } },
         rates: @types.map { |t| { vehicle_type_id: t.id, trip_rate: rate(t, trip, 25), hourly_rate: rate(t, trip - 10, 15) } } }
     end
 

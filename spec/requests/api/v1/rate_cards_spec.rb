@@ -15,21 +15,22 @@ RSpec.describe "Rate Cards page" do
   def new_card(name)
     get new_api_v1_rate_card_path
     card = json[:data].merge(name:)
-    post api_v1_rate_cards_path, params: { rate_card: card.except(:warnings) }, as: :json
+    post api_v1_rate_cards_path, params: { rate_card: card.except(:priority) }, as: :json
     expect(response).to have_http_status(:created), response.body
     json[:data]
   end
 
   it "starts from the standard card, saves it (first card is the default) and shows it in the same shape" do
     get new_api_v1_rate_card_path
-    expect(json.dig(:data, :periods).pluck(:name)).to eq([ "Off Peak", "Peak", "Night", "Weekend and PH" ])
-    expect(json.dig(:data, :warnings)).to eq(overlaps: [], gaps: [])
-    rates = json.dig(:data, :periods, 0, :rates)
+    expect(json.dig(:data, :periods).pluck(:name)).to eq([ "Weekend and PH", "Off Peak", "Peak", "Night" ])
+    expect(json.dig(:data, :priority)).to include(gaps: [], unchecked_overlaps: 0, overlaps: [ hash_including(used_position: 0, other_position: 3, checked: true) ])
+    rates = json.dig(:data, :periods, 1, :rates)
     expect(rates).to eq([ { vehicle_type_id: f[:small].id, trip_rate: 55, hourly_rate: 45 }, { vehicle_type_id: f[:big].id, trip_rate: 135, hourly_rate: 93 } ])
 
     card = new_card("Standard Rates")
     expect(card).to include(default_card: true, archived: false, clients_count: 3, vehicle_type_ids: [ f[:small].id, f[:big].id ])
-    expect(card[:periods].first).to include(name: "Off Peak", days: %w[mon tue wed thu fri], ranges: [ { starts_at: "07:00", ends_at: "19:00" } ])
+    expect(card[:priority]).to include(unchecked_overlaps: 0)
+    expect(card[:periods].second).to include(name: "Off Peak", days: %w[mon tue wed thu fri], ranges: [ { starts_at: "07:00", ends_at: "19:00" } ])
     expect(card[:distance_bands].pluck(:up_to_km)).to eq([ "20.0", "40.0", nil ])
     expect(card[:clients].pluck(:name)).to eq([ "Ann Tan", "DBS", "Google" ])
 
@@ -48,8 +49,8 @@ RSpec.describe "Rate Cards page" do
     ]
 
     post check_api_v1_rate_cards_path, params: { id: card[:id], rate_card: body }, as: :json
-    expect(json[:data][:overlaps]).to eq([ "Day and Evening overlap on MON" ])
-    expect(json[:data][:gaps]).to eq([ "MON from 00:00", "TUE from 00:00", "WED from 00:00", "THU from 00:00" ])
+    expect(json.dig(:data, :priority, :overlaps).pluck(:text)).to eq([ "Day and Evening both cover Mon 7:00\u00a0PM to 8:00\u00a0PM. Day is used" ])
+    expect(json.dig(:data, :priority, :gaps).first(3)).to eq([ { day: "mon", from: "00:00", to: "06:00" }, { day: "mon", from: "23:00", to: "24:00" }, { day: "tue", from: "00:00", to: "06:00" } ])
     expect(json[:data][:errors]).to eq([])
     post check_api_v1_rate_cards_path, params: { rate_card: body }, as: :json # as a new card, the name is taken
     expect(json[:data][:errors]).to eq([ "Another card has this name" ])
@@ -58,7 +59,7 @@ RSpec.describe "Rate Cards page" do
     expect(response).to have_http_status(:ok)
     expect(json[:data]).to include(vehicle_type_ids: [ f[:small].id ], periods_count: 2)
     expect(json.dig(:data, :periods, 1, :rates)).to eq([ { vehicle_type_id: f[:small].id, trip_rate: "0.0", hourly_rate: "0.0" } ])
-    expect(json.dig(:data, :warnings, :overlaps)).to eq([ "Day and Evening overlap on MON" ])
+    expect(json[:meta]).to eq(message: "Standard Rates saved. Check the overlaps shown")
 
     patch api_v1_rate_card_path(card[:id]), params: { rate_card: body, lock_version: card[:lock_version] }, as: :json
     expect(response).to have_http_status(:conflict)
@@ -72,6 +73,40 @@ RSpec.describe "Rate Cards page" do
     end
     post api_v1_rate_cards_path, params: { rate_card: body.merge(name: "standard rates") }, as: :json
     expect(json.dig(:error, :message)).to eq("Another card has this name")
+  end
+
+  it "prices a holiday by the period higher in the order: Use moves it up and keeps ids, colours and the lock version" do
+    within_tenant(company) { PublicHoliday.create!(date: "2026-11-09", name: "Deepavali") }
+    period = ->(name, days, trip_rate) { { name:, days:, ranges: [ { starts_at: "00:00", ends_at: "23:59" } ], rates: [ { vehicle_type_id: f[:small].id, trip_rate:, hourly_rate: 1 } ] } }
+    price = lambda do
+      post api_v1_rate_card_quote_path, params: { client_id: f[:google].id, date: "2026-11-09", start_time: "08:00", vehicle_type_id: f[:small].id }, as: :json
+      json.dig(:data, :amount)
+    end
+    post api_v1_rate_cards_path, params: { rate_card: { name: "Flat", vehicle_type_ids: [ f[:small].id ],
+                                                        periods: [ period["All Week", %w[mon tue wed thu fri sat sun], 50], period["Holiday", %w[ph], 80] ] } }, as: :json
+    card = json[:data]
+    week, holiday = card[:periods].pluck(:id)
+    expect(card[:priority][:order].pluck(:never_used)).to eq([ false, true ])
+    expect(card[:priority][:overlaps].pluck(:text)).to eq([ "All Week and Holiday both cover PH all day. All Week is used" ])
+    expect(price.call).to eq("50.0")
+
+    use = { used_id: week, other_id: holiday, keep: "other", lock_version: card[:lock_version] }
+    post check_overlap_api_v1_rate_card_path(card[:id]), params: use, as: :json
+    expect(json[:data][:periods].map { it.values_at(:id, :col) }).to eq([ [ holiday, 1 ], [ week, 0 ] ])
+    expect(json[:data][:priority]).to include(overlaps: [], unchecked_overlaps: 0)
+    expect(price.call).to eq("80.0")
+    post check_overlap_api_v1_rate_card_path(card[:id]), params: use, as: :json
+    expect(response).to have_http_status(:conflict)
+
+    get api_v1_rate_card_path(card[:id])
+    body = json[:data].slice(:name, :vehicle_type_ids, :periods)
+    patch api_v1_rate_card_path(card[:id]), params: { rate_card: body.merge(periods: body[:periods].reverse) }, as: :json
+    expect(json[:data][:periods].map { it.values_at(:id, :position, :col) }).to eq([ [ week, 0, 0 ], [ holiday, 1, 1 ] ])
+    within_tenant(company) { expect(RateCard.find(card[:id]).audits.last.comment).to eq("Priority: All Week, Holiday") }
+
+    patch api_v1_rate_card_path(card[:id]), params: { rate_card: body.merge(periods: body[:periods].first(1)) }, as: :json
+    expect(json[:data][:periods].pluck(:id)).to eq([ holiday ])
+    expect(json[:data][:periods].first[:rates]).to eq([ { vehicle_type_id: f[:small].id, trip_rate: "80.0", hourly_rate: "1.0" } ])
   end
 
   it "makes a card the default, archives and unarchives it, and assigns clients" do

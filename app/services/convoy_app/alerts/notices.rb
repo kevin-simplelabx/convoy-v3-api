@@ -69,7 +69,7 @@ module ConvoyApp
 
       def parents(notice)
         Alerts.write(school_kids(notice).flat_map do |kid|
-          Alerts.rows_for(kid.account_ids, **base(notice), kind: "school_notice", title: "Notice from #{@company.name}", dependant_id: kid.dependant.id)
+          Alerts.rows_for(kid.account_ids, **base(notice, "company_notice", company: @company.name), kind: "school_notice", dependant_id: kid.dependant.id)
         end, push: notice.push?)
       end
 
@@ -86,7 +86,7 @@ module ConvoyApp
           setting = Shuttles::AlertSettings.effective(account, trip, Shuttles::UsualOf.new(usuals[account.id]), saved: saved[account.id])
           next unless setting.enabled && setting.notices && (notice.all_runs? || notice.runs.any? { setting.run_ids.include?(it.trip_run_id) })
 
-          base(notice).merge(app_account_id: account.id, kind: "shuttle_notice", title: "Notice | #{trip.title}", trip_id: trip.id,
+          base(notice, "trip_notice", trip: trip.title).merge(app_account_id: account.id, kind: "shuttle_notice", trip_id: trip.id,
                              target: "shuttle_route", target_id: rider.id)
         end, push: notice.push?)
       end
@@ -97,15 +97,15 @@ module ConvoyApp
         return 0 unless booking
 
         ids = Bookings.new(booking:, kind: "notice").accounts
-        Alerts.write(Alerts.rows_for(ids, **base(notice), kind: "trip_notice", title: "Notice | #{notice.trip.title}", trip_id: notice.trip_id,
+        Alerts.write(Alerts.rows_for(ids, **base(notice, "trip_notice", trip: notice.trip.title), kind: "trip_notice", trip_id: notice.trip_id,
                                           target: "booking", target_id: booking.id), push: notice.push?)
       end
 
       # The rider's work email is verified within 12 months and Pause Alerts is not set.
       def live?(account, rider) = Shuttles.email_live?(account, rider) && Shuttles::AlertSettings.paused_until(account).nil?
 
-      def base(notice)
-        { body: notice.message, company_id: @company.id, notice_id: notice.id, banner_until: notice.banner? ? notice.ends_at : nil,
+      def base(notice, text_key, **params)
+        { text_key:, params: { **params, text: notice.message }, company_id: @company.id, notice_id: notice.id, banner_until: notice.banner? ? notice.ends_at : nil,
           dedupe_key: "notice:#{notice.id}" }
       end
     end

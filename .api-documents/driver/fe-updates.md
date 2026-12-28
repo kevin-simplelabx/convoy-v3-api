@@ -2,6 +2,17 @@
 
 Things the app does by itself (no server field or call) and changes the app has to act on. Newest first.
 
+## 28/12/2026 — Times with AM / PM (V9-A1), bell texts in the driver's format (V9-R6)
+
+| # | What to change | Doc |
+| --- | --- | --- |
+| 1 | Time Format starts on 12-hour (`5:35 PM`, capital AM / PM). `GET /driver/config` `time_format` is now `"12"` for every company | [gps](gps.md) |
+| 2 | New `time_format` (`"12"` / `"24"`, default `"12"`) on the driver account (session, profile). **Send it with `PATCH /driver/account { account: { time_format } }`** when the driver changes Configurations › Time Format | [auth § 7.4a](auth.md#74a-time-format-patch-driveraccount) |
+| 3 | Texts from the server have their times in that format: bell `body`, push, `too_early` "You can start this trip from 7:00 AM", `attendant_line` "Pick up Mdm Siti 6:20 AM \| …". **If the app translates these by matching the English text, update the patterns** (was `07:30`): `h:mm`, a non-breaking space (U+00A0), `AM` / `PM`, or `HH:MM` for 24-hour | [notifications](notifications.md) |
+| 4 | After a change of format, fetch the bell again: lines already there change too (only lines made before this release keep `07:30`). Fields are the same (`title`, `body`) | same |
+
+Fields that are only a time (`start_time`, `planned_time`…) stay `HH:MM`.
+
 ## 26/12/2026 — Bus attendant on a School Run (V8-D4)
 
 - Card: + `attendant_line`, `start_opens_at` (Swipe to start opens 60 min before the first leg before Point 1 with a

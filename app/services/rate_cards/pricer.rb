@@ -1,5 +1,5 @@
 # Prices from one rate card (loaded with periods, ranges, rates, bands and amounts): the period covering a date and
-# time (an override wins), the trip or hourly rate of a vehicle type in it, and the distance, stop and disposal extras.
+# time (the higher one in the card's order), the trip or hourly rate of a vehicle type in it, and the distance, stop and disposal extras.
 # Used by Quote (Price From Rate Card) and Bookings::Estimate.
 module RateCards
   class Pricer
@@ -13,15 +13,14 @@ module RateCards
     end
 
     def period_for(date, minute)
-      holiday = @holidays.fetch(date) { @holidays[date] = PublicHoliday.exists?(date:) }
-      card.periods.select(&:override).find { |p| p.covers?(date, minute, holiday:) } ||
-        card.periods.reject(&:override).find { |p| p.covers?(date, minute, holiday:) }
+      @priority ||= card.period_priority
+      @priority.used(date, minute) { |day| @holidays.fetch(day) { @holidays[day] = PublicHoliday.exists?(date: day) } }
     end
 
     # One priced leg: "Out, Peak" or "Disposal, Off Peak 4 h x S$45.00", or a missing rate (amount 0).
     def leg(label, date, minute, vehicle_type, hours: nil)
       period = period_for(date, minute)
-      return Leg.new("#{label}: no period covers #{Clock.hm(minute)}", 0.to_d, true) if period.nil?
+      return Leg.new("#{label}: no period covers #{Company.time_text(minute)}", 0.to_d, true) if period.nil?
 
       rate = period.rates.find { |r| r.vehicle_type_id == vehicle_type.id }
       return Leg.new("#{label}: #{vehicle_type.name} not on #{card.name}", 0.to_d, true) if rate.nil?

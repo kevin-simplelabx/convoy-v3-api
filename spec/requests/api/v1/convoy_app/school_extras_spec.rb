@@ -80,7 +80,7 @@ RSpec.describe "Convoy App School Bus: Bus Not Required, calendar, contact, stop
       states = d[:days].to_h { [ it[:date], it[:state] ] }
       expect(states.values_at("2026-11-02", "2026-11-03", "2026-11-04", "2026-11-07", "2026-11-09", "2026-11-11", "2026-11-13", "2026-11-20"))
         .to eq(%w[past today open no_service no_service no_service open no_service])
-      expect(d[:cutoff]).to eq(time: "20:00", text: "Changes close at 20:00 the day before. For today, call the bus attendant.")
+      expect(d[:cutoff]).to eq(time: "20:00", text: "Changes close at 8:00\u00a0PM the day before. For today, call the bus attendant.")
       expect(d[:options][:trips].pluck(:label)).to eq(%w[Both Pick-up Drop-off])
       expect(d[:options][:reasons].pluck(:value)).to eq(%w[sick away other])
       expect(d[:upcoming]).to eq([])
@@ -146,7 +146,7 @@ RSpec.describe "Convoy App School Bus: Bus Not Required, calendar, contact, stop
       expect(json[:data][:upcoming].pluck(:locked, :can_remove)).to eq([ [ true, false ], [ false, true ] ])
       expect(json[:data][:days].find { it[:date] == "2026-11-06" }[:state]).to eq("open")
       mark(%w[2026-11-04], token:, reason: "away")
-      expect(json.dig(:error, :message)).to eq("Changes for Wed 4 Nov closed at 20:00 on Tue 3 Nov. Call the bus attendant")
+      expect(json.dig(:error, :message)).to eq("Changes for Wed 4 Nov closed at 8:00\u00a0PM on Tue 3 Nov. Call the bus attendant")
       delete api_v1_convoy_app_school_absence_path(id4), headers: app_as(token)
       expect(response).to have_http_status(:unprocessable_content)
       delete api_v1_convoy_app_school_absence_path(id5), headers: app_as(token)
@@ -178,7 +178,7 @@ RSpec.describe "Convoy App School Bus: Bus Not Required, calendar, contact, stop
       expect(d[:days].pluck(:date, :kind, :label, :sub, :bus)).to include(
         [ "2026-11-09", "school_holiday", "Mid-term Break", "School holiday", "No bus" ],
         [ "2026-11-11", "public_holiday", "Sample Day", "Public holiday", "No bus" ],
-        [ "2026-11-13", "changed", "Early Dismissal", "School ends 11:40", "The afternoon bus leaves earlier" ],
+        [ "2026-11-13", "changed", "Early Dismissal", "School ends 11:40\u00a0AM", "The afternoon bus leaves earlier" ],
         [ "2026-11-20", "school_holiday", "School Holidays", "Between terms", "No bus" ]
       )
       expect(d[:days].pluck(:date)).not_to include("2026-11-07", "2026-11-04")

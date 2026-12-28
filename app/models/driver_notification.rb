@@ -14,9 +14,11 @@
 #  first_vehicle      :boolean          default(FALSE), not null
 #  kind               :string           not null
 #  occurrence_date    :date
+#  params             :jsonb            not null
 #  pushed_at          :datetime
 #  read_at            :datetime
-#  title              :string           not null
+#  text_key           :string
+#  title              :string
 #  created_at         :datetime         not null
 #  updated_at         :datetime         not null
 #  company_id         :bigint
@@ -44,6 +46,9 @@
 #
 class DriverNotification < ApplicationRecord
   include TenantScoped
+  include RenderedText
+
+  TEXTS = NotificationTexts::Driver
 
   KINDS = %w[run_assigned run_changed run_unassigned trip.cancelled trip.restored run_removed time_changed vehicle_switch vehicle_assigned notice connection_request welcome].freeze
   # Shown whichever company is picked (even none): the driver's requests and Welcome.
@@ -62,7 +67,6 @@ class DriverNotification < ApplicationRecord
     Realtime.notifications_changed([ { driver_id:, operator_driver_id:, driver_account_id: } ])
     Push.later("driver", id) unless kind == "welcome" # the driver is in the app when it is made
   end
-  validates :title, presence: true
 
   scope :for_member, ->(m) { where(m.is_a?(OperatorDriver) ? { operator_driver_id: m.id } : { driver_id: m.id }) }
   scope :unread, -> { where(read_at: nil) }

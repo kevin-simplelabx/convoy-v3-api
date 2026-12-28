@@ -2,7 +2,7 @@
 # tokens are refused here, and an app token is refused by them. The account is platform-wide; work on a company's data
 # runs inside that company (tenant) for each link. Changes are audited as the account. Everything a person reaches is their
 # own (account, Family, links), so access is by scoping, not Pundit. Until Create Your Account is done (name and terms)
-# only the session, profile, identities and device calls work.
+# only the session, profile, identities and device calls work. Times in texts follow the account's Time Format.
 module Api
   module V1
     module ConvoyApp
@@ -34,7 +34,7 @@ module Api
         end
 
         def as_account(&)
-          Audited.audit_class.as_user(current_account, &)
+          Audited.audit_class.as_user(current_account) { Current.set(time_format: current_account&.time_format, &) }
         end
 
         def render_data(object, blueprint, status: :ok, **options)

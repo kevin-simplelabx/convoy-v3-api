@@ -500,7 +500,7 @@ RSpec.describe "Convoy App shuttles" do
     def shift(run, date, time) = within_tenant(company) { [ 1, 2 ].each { Occurrences::Edit.new(occurrence(run, date, it), f[:admin]).shift_today!(time) } }
     def cancel(run, date, slots = [ 1, 2 ]) = within_tenant(company) { slots.each { Occurrences::Edit.new(occurrence(run, date, it), f[:admin]).cancel! } }
     def restore(run, date, slot = 1) = within_tenant(company) { Occurrences::Edit.new(occurrence(run, date, slot), f[:admin]).restore! }
-    def alerts_of(who, kinds = %w[shuttle_service_day shuttle_cancelled shuttle_restored]) = AppNotification.where(app_account_id: who[:account].id, kind: kinds).order(:id).pluck(:kind, :title, :body)
+    def alerts_of(who, kinds = %w[shuttle_service_day shuttle_cancelled shuttle_restored]) = AppNotification.where(app_account_id: who[:account].id, kind: kinds).order(:id).map { [ it.kind, it.title, it.body ] }
 
     before { put "#{base(r)}/usual", params: { trip_id: f[:trip].id, run_id: f[:am1].id, stop_id: f[:alexandra].id }, headers: r[:h], as: :json }
 
@@ -539,7 +539,7 @@ RSpec.describe "Convoy App shuttles" do
       expect(alerts_of(r)).to eq([])
       travel_to Time.zone.local(2026, 11, 16, 12, 0)
       ConvoyApp::Shuttles::Alerts.call
-      expect(alerts_of(r)).to eq([ [ "shuttle_service_day", "Tomorrow your 07:30 bus leaves at 06:45", "MBC Campus Shuttle. Tomorrow only." ] ])
+      expect(alerts_of(r)).to eq([ [ "shuttle_service_day", "Tomorrow your 7:30\u00a0AM bus leaves at 6:45\u00a0AM", "MBC Campus Shuttle. Tomorrow only." ] ])
       expect(ConvoyApp::Shuttles::Alerts.call).to eq(0)
 
       travel_to Time.zone.local(2026, 11, 16, 15, 0) # after 12:00: another change for tomorrow goes out at once
@@ -551,7 +551,7 @@ RSpec.describe "Convoy App shuttles" do
       expect(ConvoyApp::Shuttles::Alerts.call).to eq(0)
       shift(f[:am2], tomorrow, "09:00")
       ConvoyApp::Shuttles::Alerts.call
-      expect(alerts_of(r).last).to eq([ "shuttle_service_day", "Today your 07:30 bus leaves at 06:45", "MBC Campus Shuttle. Today only." ])
+      expect(alerts_of(r).last).to eq([ "shuttle_service_day", "Today your 7:30\u00a0AM bus leaves at 6:45\u00a0AM", "MBC Campus Shuttle. Today only." ])
       expect(AppNotification.where(app_account_id: r[:account].id, kind: "shuttle_service_day").last.banner_until).to be_within(1.second).of(tomorrow.end_of_day)
     end
 
@@ -565,7 +565,7 @@ RSpec.describe "Convoy App shuttles" do
       cancel(f[:am2], tomorrow)
       travel_to Time.zone.local(2026, 11, 16, 12, 0)
       ConvoyApp::Shuttles::Alerts.call
-      expect(alerts_of(o)).to eq([ [ "shuttle_service_day", "Shuttle times change tomorrow", "MBC Campus Shuttle. Evening buses leave 2 hours earlier. The 08:30 bus is cancelled." ] ])
+      expect(alerts_of(o)).to eq([ [ "shuttle_service_day", "Shuttle times change tomorrow", "MBC Campus Shuttle. Evening buses leave 2 hours earlier. The 8:30\u00a0AM bus is cancelled." ] ])
 
       put "#{base(o)}/routes/#{f[:trip].id}/alerts", params: { enabled: false }, headers: o[:h], as: :json
       put "#{base(o)}/routes/#{f[:trip].id}/pin", params: { pinned: false }, headers: o[:h], as: :json
@@ -587,7 +587,7 @@ RSpec.describe "Convoy App shuttles" do
       expect(alerts_of(r).map(&:first)).to eq(%w[shuttle_cancelled])
       restore(f[:am1], tomorrow)
       expect(ConvoyApp::Shuttles::Alerts.call).to eq(1)
-      expect(alerts_of(r).last).to eq([ "shuttle_restored", "Shuttle back on", "The 07:30 MBC Campus Shuttle shuttle tomorrow is back on." ])
+      expect(alerts_of(r).last).to eq([ "shuttle_restored", "Shuttle back on", "The 7:30\u00a0AM MBC Campus Shuttle shuttle tomorrow is back on." ])
       expect(ConvoyApp::Shuttles::Alerts.call).to eq(0)
 
       cancel(f[:am1], tomorrow, [ 1 ])
@@ -694,7 +694,7 @@ RSpec.describe "Convoy App shuttles" do
     let(:r) { rider }
     # Shuttle alerts only (the employer invite alert of Phase 8 is in the same inbox).
     let(:shuttle_kinds) { %w[shuttle_bus_change shuttle_cancelled shuttle_service_day] }
-    let(:inbox) { -> { AppNotification.where(app_account_id: r[:account].id, kind: shuttle_kinds).order(:id).pluck(:kind, :title, :body) } }
+    let(:inbox) { -> { AppNotification.where(app_account_id: r[:account].id, kind: shuttle_kinds).order(:id).map { [ it.kind, it.title, it.body ] } } }
 
     before do
       put "#{base(r)}/usual", params: { trip_id: f[:trip].id, run_id: f[:am1].id, stop_id: f[:alexandra].id }, headers: r[:h], as: :json
@@ -706,7 +706,7 @@ RSpec.describe "Convoy App shuttles" do
       expect { ConvoyApp::Shuttles::Alerts.call }.not_to change(AppNotification, :count) # 07:40 − 1 h = 06:40
       travel_to Time.zone.local(2026, 11, 17, 6, 41)
       expect(ConvoyApp::Shuttles::Alerts.call).to eq(1)
-      expect(inbox.call).to eq([ [ "shuttle_bus_change", "Different bus", "Look for PD5126A on the 07:30 MBC Campus Shuttle shuttle today instead of PC8841T. It reaches Alexandra Road at 07:40." ] ])
+      expect(inbox.call).to eq([ [ "shuttle_bus_change", "Different bus", "Look for PD5126A on the 7:30\u00a0AM MBC Campus Shuttle shuttle today instead of PC8841T. It reaches Alexandra Road at 7:40\u00a0AM." ] ])
       expect(ConvoyApp::Shuttles::Alerts.call).to eq(0)
 
       within_tenant(company) { Replacements::Save.call(replacement: Replacement.new, attributes: { kind: "veh", vehicle_id: f[:bus2].id }, user: f[:admin], occurrence: occurrence(f[:am1], tomorrow, 1)) }
@@ -755,7 +755,7 @@ RSpec.describe "Convoy App shuttles" do
     it "tells a cancelled run at once, with the next bus, and nothing about a run that has ended" do
       within_tenant(company) { [ 1, 2 ].each { |slot| Occurrences::Edit.new(occurrence(f[:am1], tomorrow, slot), f[:admin]).cancel! } }
       expect(ConvoyApp::Shuttles::Alerts.call).to eq(1)
-      expect(inbox.call.last).to eq([ "shuttle_cancelled", "Shuttle cancelled", "MBC Campus Shuttle 07:30 on tomorrow was cancelled by SimpleDrive. Next bus 08:30 from Labrador Park MRT." ])
+      expect(inbox.call.last).to eq([ "shuttle_cancelled", "Shuttle cancelled", "MBC Campus Shuttle 7:30\u00a0AM on tomorrow was cancelled by SimpleDrive. Next bus 8:30\u00a0AM from Labrador Park MRT." ])
       travel_to Time.zone.local(2026, 11, 17, 9, 0)
       expect(ConvoyApp::Shuttles::Alerts.call).to eq(0)
     end
@@ -766,7 +766,7 @@ RSpec.describe "Convoy App shuttles" do
       expect { ConvoyApp::Shuttles::Alerts.call }.not_to change(AppNotification, :count)
       travel_to Time.zone.local(2026, 11, 18, 12, 0)
       expect(ConvoyApp::Shuttles::Alerts.call).to be >= 1
-      expect(AppNotification.where(kind: "shuttle_service_day").pluck(:title)).to eq([ "No service tomorrow" ])
+      expect(AppNotification.where(kind: "shuttle_service_day").map(&:title)).to eq([ "No service tomorrow" ])
       expect(ConvoyApp::Shuttles::Alerts.call).to eq(0)
     end
 

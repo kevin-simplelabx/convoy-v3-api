@@ -80,6 +80,6 @@ RSpec.describe Cancellations do
 
   it "writes the fee line" do
     expect(described_class.fee_line(Date.new(2027, 1, 15), 510, "50%, less than 48 hours before"))
-      .to eq("Cancellation fee, 15 Jan 08:30 trip, 50%, less than 48 hours before")
+      .to eq("Cancellation fee, 15 Jan 8:30\u00a0AM trip, 50%, less than 48 hours before")
   end
 end

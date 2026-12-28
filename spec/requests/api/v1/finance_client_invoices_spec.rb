@@ -43,7 +43,7 @@ RSpec.describe "Finance client invoices" do
     expect(inv[:lines].map { |l| [ l[:source], l[:quantity], l[:unit_price], l[:amount] ] })
       .to eq([ [ "trip", "2.0", "120.0", "240.0" ], [ "late_cancel", "1.0", "120.0", "120.0" ] ])
 
-    expect(inv[:lines].second[:description]).to eq("Cancellation fee, 12 Oct 08:00 trip, Full, on the day (Office Shuttle)")
+    expect(inv[:lines].second[:description]).to eq("Cancellation fee, 12 Oct 8:00\u00a0AM trip, Full, on the day (Office Shuttle)")
     late_run = inv[:lines].second[:runs].first[:id]
     expect(inv[:lines].second[:runs].first).to include(cancelled_hours_before: 2, fee_text: "Full, on the day") # 08:00 run cancelled at 06:00
     patch api_v1_finance_invoice_path(inv[:id]), params: { invoice: { waivers: [ { run_id: late_run, reason: "" } ] } }, as: :json
