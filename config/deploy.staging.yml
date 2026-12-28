@@ -17,6 +17,8 @@ env:
     # This host is staging: allows the staging-only settings below (StagingOnlyEnv refuses them anywhere else) and keeps
     # config/credentials.yml.enc (production uses config/credentials/pro.yml.enc).
     APP_ENV: staging
+    # Staging runs Convoy AI on Haiku to save tokens; production keeps the default (Opus, app/services/ai.rb).
+    CLAUDE_MODEL: claude-haiku-5-5
     # FE runs from localhost (any port) and mobile apps while the team tests.
     CORS_ALLOW_LOCALHOST: true
     # Firebase Hosting front ends (Transport Company web app and the other staging web apps)
