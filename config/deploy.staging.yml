@@ -43,7 +43,7 @@ env:
     SAMPLE_DATA: 1
     # Staging only: reads with Claude per company per day (default 200). Staging shares production's Anthropic key, so FE
     # testing is kept small (API-ISSUES #48.11).
-    AI_READS_PER_COMPANY_DAY: 15
+    AI_READS_PER_COMPANY_DAY: 30
 
 accessories:
   db:
