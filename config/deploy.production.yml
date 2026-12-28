@@ -17,6 +17,8 @@ env:
     OS_WEB_URL: https://convoy-v3-pro-transportcompany.web.app
     # Email links open https://os.convoy.sg, portal.convoy.sg, app.convoy.sg (WebLinks defaults); set
     # OS_WEB_URL / PORTAL_WEB_URL / APP_WEB_URL here if the front ends live elsewhere.
+    # Convoy AI reads with Sonnet on production (default Opus in app/services/ai.rb). Staging uses Haiku.
+    CLAUDE_MODEL: claude-sonnet-5-5
 
 accessories:
   db:
