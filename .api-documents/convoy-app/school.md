@@ -64,7 +64,7 @@ show "Set Up Your Family").
   "address_change": {
     "from": "2027-01-04", "address": "Blk 216 Bedok North St 1, #05-22, S460216", "names": [ "Ethan Tan" ], "status": "Accepted",
     "line": "SimpleDrive confirmed the change. The fare goes from S$420.00 to S$460.00 a month (The new stop is on a longer route). Agree to apply it.",
-    "ask": true, "request_ids": [ 25 ],
+    "ask": true, "badge": { "label": "Agree to New Fare", "tone": "warning" }, "request_ids": [ 25 ],
     "fares": [ { "request_id": 25, "name": "Ethan Tan", "from": "420.0", "to": "460.0", "note": "The new stop is on a longer route" } ] },
   "actions": { "renew": { "year": "2027" }, "bus_not_required": true, "school_calendar": true, "guardians": true,
                "change_of_address": true, "change_service": true, "stop": true, "contact": true, "fees": { "due": 1 } }
@@ -94,7 +94,7 @@ show "Set Up Your Family").
   says "… is accepting bus requests for 2027 until 3 Sep 2027. Service by SimpleDrive", "… opens bus requests for 2027 on
   …", "Bus requests for 2027 closed on …. Ask SimpleDrive about a late request" or "… is not on Convoy yet".
 - **`address_change`** — the latest Change of Address (null when none): the orange banner "Address change from <from>" +
-  `line`. When `ask`, show **Agree to New Fare** / **Don't Agree**: call [Agree](#53-agree-to-new-fare--dont-agree-post-appschoolrequestsidagree) for
+  `line`. When `ask`, show **`badge.label`** ("Agree to New Fare" or "Agree to New Date"; `badge` is `null` when not `ask`) / **Don't Agree**: call [Agree](#53-agree-to-new-fare--dont-agree-post-appschoolrequestsidagree) for
   each id in `request_ids`.
 - **`actions`** — the quick actions shown when at least one child rides: `renew` (null = hide "Renew for <year>"),
   `fees` is null for anyone but the Billing Contact (`due` = unpaid bills so far, the badge).

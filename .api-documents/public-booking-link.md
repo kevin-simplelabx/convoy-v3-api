@@ -48,7 +48,7 @@ web page should also set `<meta name="robots" content="noindex, nofollow">` and 
   "state": "confirmed",
   "step": 3,
   "last_day": "2026-11-04",
-  "company": { "name": "SimpleDrive", "initials": "SD", "logo": { "url": "…", "thumb_url": "…" }, "phone": "+65 6123 4567", "email": "ops@simpledrive.sg" },
+  "company": { "name": "SimpleDrive", "initials": "SD", "logo": { "url": "…", "thumb_url": "…" }, "time_format": "12", "phone": "+65 6123 4567", "email": "ops@simpledrive.sg" },
   "days": [ { "date": "2026-11-04", "today": false, "tomorrow": true, "trips": [ {
     "id": 41, "kind": "one_way", "kind_label": "Ad Hoc / Charter", "start_time": "10:00", "return_time": null, "hours": null,
     "pax": 10, "vehicles_text": "1 × 13-seater", "flight_number": null, "terminal": null, "airport_direction": null,
@@ -104,7 +104,7 @@ Never on the page: any phone number but the company's, the client's approval ste
 
 ### GET `/view/:view_code` (view only)
 
-Only `view_only: true`, `state`, `step`, `last_day`, `company` (`name`, `initials`, `logo`), `days` (the trips as above
+Only `view_only: true`, `state`, `step`, `last_day`, `company` (`name`, `initials`, `logo`, `time_format`), `days` (the trips as above
 without `price`, `rejection_reason`, `cancellation`, `note`) and `view_url`. No Booking ID, booker, price, policy, cancel,
 changes or company contact. Show the View Only label.
 

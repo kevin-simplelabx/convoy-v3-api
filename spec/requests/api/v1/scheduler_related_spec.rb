@@ -128,7 +128,7 @@ RSpec.describe "Maintenance, notices, tracking links and stop photos" do
       delete api_v1_session_path
       get api_v1_public_tracking_path(token)
       expect(response).to have_http_status(:ok)
-      expect(json[:data]).to include(state: "upcoming", trip_label: occ[:trip_label], driver: "Kumar", powered_by: "CONVOY")
+      expect(json[:data]).to include(state: "upcoming", trip_label: occ[:trip_label], driver: "Kumar", powered_by: "CONVOY", time_format: "12")
       expect(json.dig(:data, :stops).map { |s| [ s[:name], s[:time] ] }).to eq([ %w[Jurong\ East 08:00], %w[MBC 09:00] ])
 
       travel_to Time.zone.local(2026, 11, 4, 9, 1)

@@ -2,6 +2,13 @@
 
 Things the app does by itself (no server field or call) and changes the app has to act on. Newest first.
 
+## 29/12/2026 — Answers to API-ISSUES #55 and #58
+
+| # | Issue | Class | Answer |
+| --- | --- | --- | --- |
+| 1 | #58 Time Format when the driver has not picked one, company on 24-hour | Doc gap | Confirmed: the screens follow the company's `time_format` (`GET /driver/config`) and the server's texts follow the account's. The app sending the format it shows (also after Switch Company) is right, so a 24-hour company's driver gets `"24"`. The server does not copy the company's format into the account. [auth § 7.4a](auth.md#74a-time-format-patch-driveraccount) |
+| 2 | #55 A sample driver with attendant legs | FE answer | **Lee Kok Wah `+65 9002 3344`** (OTP `123456`) drives Red Swastika AM 13 (SimpleDrive): a pick-up leg for Mdm Rosnah at another place at 6:05 AM before Point 1, a drop-off leg after the school and a standby bay. School holidays until then: the first run is **Mon 4 Jan 2027**. St. Stephen's + Bedok Green PM 13 has attendant legs but no driver in the seed |
+
 ## 29/12/2026 — Route changes: What Changed, Got It, "Next stop moved" (V9-D1)
 
 Nothing was renamed or removed. All in [driving § 16](driving.md#16-route-changes-got-it-post-driverroute_changesidseen).

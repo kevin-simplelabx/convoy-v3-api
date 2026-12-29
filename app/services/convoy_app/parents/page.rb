@@ -109,7 +109,8 @@ module ConvoyApp
                    action: win.state == "open" ? { kind: "request", label: "Request School Bus", school_id: school.id } : nil)
       end
 
-      # The latest Change of Address (not withdrawn) for the Family, grouped by move date and address (HTML addrChg).
+      # The latest Change of Address (not withdrawn) for the Family, grouped by move date and address (HTML addrChg). badge = the
+      # first request waiting for the parent ("Agree to New Fare" / "Agree to New Date"), null otherwise.
       def address_banner
         latest = nil
         Parents.companies(@household).each do |company|
@@ -122,7 +123,7 @@ module ConvoyApp
             if latest.nil? || last.submitted_at > latest[:at]
               latest = { at: last.submitted_at, from: last.effective_on, address: [ last.address, "S#{last.postal}" ].compact.join(", "),
                          names: group.map(&:child_name), status: last.live_status, line: Present.line(last, last.live_status, company.name),
-                         ask: group.any?(&:waiting_for_parent?), request_ids: group.map(&:id),
+                         ask: group.any?(&:waiting_for_parent?), badge: (w = group.find(&:waiting_for_parent?)) && Present.badge(w), request_ids: group.map(&:id),
                          fares: group.select(&:waiting_for_parent?).map { { request_id: it.id, name: it.child_name, from: it.current_fare, to: it.offer&.amount, note: Present.why(it.offer) } } }
             end
           end

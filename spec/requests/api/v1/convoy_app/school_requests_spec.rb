@@ -335,7 +335,7 @@ RSpec.describe "Convoy App school bus requests" do
       tenant { BusRequests::ConfirmChange.call(BusRequest.find(req[:id]), amount: 900, note: "Longer route", user: staff, stop: "Blk 216 Bedok North St 1") }
       api(:get, api_v1_convoy_app_school_path)
       banner = json.dig(:data, :address_change)
-      expect(banner).to include(from: "2027-01-18", ask: true, request_ids: [ req[:id] ])
+      expect(banner).to include(from: "2027-01-18", ask: true, badge: { label: "Agree to New Fare", tone: "warning" }, request_ids: [ req[:id] ])
       expect(banner[:line]).to eq("SimpleDrive confirmed the change. The fare goes from S$840.00 to S$900.00 a semester (Longer route). Agree to apply it.")
       expect(home.reload.postal).to eq("460412")
 

@@ -4,6 +4,15 @@ Answers to the front-end's findings (API-ISSUES.md) about the Client Portal, and
 make. Newest first. Each row: the claim, the class, the answer and, for a BE bug, what changed.
 Class: **BE bug** (fixed), **Doc gap** (documented now), **FE answer** (works as designed), **Not valid**. **B** = breaking.
 
+## 29/12/2026 — API-ISSUES #63: the company's `time_format` on the Portal and the public pages
+
+| # | Endpoint / field | Class | Answer |
+| --- | --- | --- | --- |
+| 1 | Portal session / sign-in / `PATCH /portal/session` / shell: `company.time_format` | BE bug | Added (`"12"` / `"24"`). Format every `HH:MM` field with it ([shell](shell.md), [auth § 2](auth.md)) |
+| 2 | `GET /public/booking_forms/:slug` `company.time_format` | BE bug | Added ([public-booking-form](../convoy-os/public-booking-form.md)) |
+| 3 | `GET /public/bookings/:code`, `GET /public/view/:view_code` `company.time_format` | BE bug | Added, also on the view-only page ([public-booking-link](../public-booking-link.md)) |
+| 4 | `GET /public/tracking/:token` `time_format` (top level, both link types) | BE bug | Added ([scheduler § 16](../convoy-os/scheduler.md#16-public-trip-tracking-page)) |
+
 ## 28/12/2026 — Times with AM / PM (V9-A1)
 
 The transport company's `time_format` is `"12"` by default ("5:35 PM"). Texts from the server (cancel choices `label`, booking

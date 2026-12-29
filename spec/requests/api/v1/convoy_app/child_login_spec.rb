@@ -144,6 +144,7 @@ RSpec.describe "Convoy App Child Login" do
       expect(response).to have_http_status(:ok)
       expect(json[:data]).not_to have_key(:token)
       expect(json[:data][:server_time]).to be_present
+      expect(json[:data][:time_format]).to eq("12") # the transport company's
 
       get api_v1_convoy_app_home_path, headers: app_as(token)
       expect(response).to have_http_status(:unauthorized)

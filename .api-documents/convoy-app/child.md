@@ -61,11 +61,14 @@ Public (no token). Log In › **Child Sign-In** (top right) → camera → send 
                 "server_time": "2026-11-30T07:12:03.418+08:00" },
   "child": { "id": 12, "name": "Ethan Tan", "first_name": "Ethan", "level": "Primary 6", "school_name": "St. Stephen's School", "photo": null },
   "signed_in_by": { "member_id": 1, "name": "Rachel Tan" },
-  "since": "2026-11-30T07:12:03+08:00", "device": "iPhone 13", "server_time": "2026-11-30T07:12:03.418+08:00"
+  "since": "2026-11-30T07:12:03+08:00", "device": "iPhone 13", "server_time": "2026-11-30T07:12:03.418+08:00", "time_format": "12"
 } }
 ```
 
 Success screen: "Signed in as {child.first_name}" + **Show My Bus**.
+
+`time_format` (`"12"` / `"24"`, also in `GET /app/child/session` and `GET /app/child/account`) = the child's transport company's
+(`"12"` when the child rides with none): the server's texts in child mode use it; format every `HH:MM` the app shows with it too.
 
 Refusals (`422`, `error.code` → the HTML screen; `error.message` = its title):
 
@@ -268,7 +271,8 @@ morning / afternoon** (no CCA bus in child mode). The server picks the leg; the 
   "signed_in": { "by": "Rachel Tan", "since": "2026-11-30T07:12:03+08:00", "device": "iPhone 13",
                  "text": "Rachel signed you in on this phone. Rachel and David can sign you out, from their Convoy app." },
   "notifications": { "notify_near": true, "notify_changes": true },
-  "quiet_time": { "from": "21:00", "to": "06:35", "text": "Quiet time 9:00 PM to 6:35 AM | Pop-ups still show, with no sound." }
+  "quiet_time": { "from": "21:00", "to": "06:35", "text": "Quiet time 9:00 PM to 6:35 AM | Pop-ups still show, with no sound." },
+  "time_format": "12"
 } }
 ```
 

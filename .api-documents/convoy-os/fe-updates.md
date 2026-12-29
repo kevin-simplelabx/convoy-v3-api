@@ -4,6 +4,12 @@ Changes to existing Convoy OS endpoints made while building other apps (Convoy D
 on (renamed, removed or changed fields and endpoints). New optional fields are not listed here; they are in the menu
 documents. Newest first. Each item: what changed, before → after, and what the front-end has to do.
 
+## 29/12/2026 — API-ISSUES #63: `time_format` on the public pages
+
+| # | Endpoint / field | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `GET /public/booking_forms/:slug` `company.time_format`, `GET /public/bookings/:code` / `view/:view_code` `company.time_format`, `GET /public/tracking/:token` `time_format` (new) | — → the company's `"12"` / `"24"` | Format the pages' `HH:MM` fields with it. Portal: [client-portal fe-updates](../client-portal/fe-updates.md) |
+
 ## 29/12/2026 — Map zones for all of Singapore (V9-F1): `GET /map_zones` (new)
 
 | # | Endpoint / field | Before → after | Front-end |

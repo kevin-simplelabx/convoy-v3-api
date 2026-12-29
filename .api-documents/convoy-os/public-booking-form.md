@@ -96,7 +96,7 @@ Open form:
 ```json
 { "data": {
   "slug": "simpledrive",
-  "company": { "name": "SimpleDrive", "initials": "SD", "logo": { "url": "/api/v1/downloads/…", "thumb_url": "…", "name": "logo.png", "size": 1234, "content_type": "image/png" } },
+  "company": { "name": "SimpleDrive", "initials": "SD", "logo": { "url": "/api/v1/downloads/…", "thumb_url": "…", "name": "logo.png", "size": 1234, "content_type": "image/png" }, "time_format": "12" },
   "enabled": true, "preview": false, "closed": null, "preview_text": null,
   "show_estimate": true,
   "vehicle_types": [ { "id": 2, "name": "13-seater", "seats": 13, "min_seats": null, "vip": false, "short": "13-seater 13 seats", "priced": true } ],
@@ -107,6 +107,7 @@ Open form:
 ```
 
 - `company.logo`: `null` → show `initials`. The logo link is signed and expires; read it fresh with the page.
+- `company.time_format` (`"12"` / `"24"`): format the page's times with it (the server's texts already follow it).
 - `vehicle_types`: only the types the form offers. `priced` is `null` when the estimate is hidden; `false` = the company
   confirms the price for that type.
 - `luggage_sizes[].key` is the trip field to send (`luggage_cabin` … `luggage_oversized`).

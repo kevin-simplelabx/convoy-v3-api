@@ -24,7 +24,8 @@ module Api
           def current_child = current_child_session.dependant
 
           # The child mode session: who is signed in, by whom, since when; server_time lets the phone correct its clock for
-          # the boarding pass. token / pass_key only right after Child Sign-In.
+          # the boarding pass; time_format = the transport company's (the one the server's texts use). token / pass_key only right
+          # after Child Sign-In.
           def render_child_session(session, token: nil, status: :ok)
             child = session.dependant
             render json: {
@@ -33,7 +34,8 @@ module Api
                 child: { id: child.id, name: child.name, first_name: child.first_name, level: child.level, school_name: child.school_name,
                          photo: child.decorate.photo_info },
                 signed_in_by: { member_id: session.signed_in_by_id, name: session.signed_in_by_name },
-                since: session.created_at.iso8601, device: session.device_name, server_time: Time.current.iso8601(3)
+                since: session.created_at.iso8601, device: session.device_name, server_time: Time.current.iso8601(3),
+                time_format: ::ConvoyApp::Child.rider(child)&.company&.time_format || TimeText::DEFAULT
               }
             }, status:
           end

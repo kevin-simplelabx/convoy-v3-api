@@ -50,7 +50,7 @@ RSpec.describe "Public Booking Form page" do
       expect(response).to have_http_status(:ok), response.body
       data = json[:data]
       expect(data).to include(slug: "simpledrive", enabled: true, preview: false, closed: nil, show_estimate: true,
-                              company: include(name: "SimpleDrive", initials: "SD", logo: nil))
+                              company: include(name: "SimpleDrive", initials: "SD", logo: nil, time_format: "12"))
       expect(data[:vehicle_types].map { it.slice(:name, :priced) }).to eq([ { name: "13-seater", priced: true }, { name: "Coach", priced: false } ])
       expect(data[:limits]).to include(max_days: 10, max_days_after_first: 9, max_trips_a_day: 10, max_stops: 5, max_files: 5, max_file_mb: 5)
       expect(data[:luggage_sizes].first).to eq(key: "luggage_cabin", label: "Cabin", size: "About 20 in")

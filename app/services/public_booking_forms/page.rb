@@ -36,7 +36,7 @@ module PublicBookingForms
 
     def company
       name = @company.display_name
-      { name:, initials: (name.scan(/[A-Z]/).first(2).join.presence || name[0].to_s.upcase), logo: @company.logo_info }
+      { name:, initials: (name.scan(/[A-Z]/).first(2).join.presence || name[0].to_s.upcase), logo: @company.logo_info, time_format: @company.time_format }
     end
 
     def closed = { title: "Online booking is closed", text: "Please contact #{@company.display_name} directly." }

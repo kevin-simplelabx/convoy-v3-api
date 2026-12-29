@@ -14,7 +14,7 @@ Without an organisation picked every call here answers `422` `pick_account` ([au
     "client_user_id": 2, "name": "Kenneth Ong", "title": "Finance", "role": "fin", "role_label": "Finance Admin", "wide": true,
     "client": { "id": 2, "name": "Google Asia Pacific", "kind": "company",
                 "brand": { "logo": { "url": "…", "name": "google-logo.png", "size": 4210, "content_type": "image/png" }, "logo_ratio": 3.2, "color": "#4285F4" } },
-    "company": { "id": 1, "name": "SimpleDrive", "display_name": "SimpleDrive", "theme_color": "#0B6E6E", "logo": null } },
+    "company": { "id": 1, "name": "SimpleDrive", "display_name": "SimpleDrive", "theme_color": "#0B6E6E", "logo": null, "time_format": "12" } },
   "all_sites": true,
   "sites": [ { "id": 2, "name": "Google Asia Pacific (Pasir Panjang)" }, { "id": 1, "name": "Mapletree Business City" } ],
   "can": { "book": false, "see_all": true, "approve": true, "step_in": false, "users": false, "rules": false, "brand": false, "billing": true },
@@ -23,7 +23,7 @@ Without an organisation picked every call here answers `422` `pick_account` ([au
 
 | Field | Use |
 | --- | --- |
-| `client_user` | Same shape as an account in the session. Top bar: `company` (logo, name) \| client name; person name; "`role_label` \| sites" |
+| `client_user` | Same shape as an account in the session. Top bar: `company` (logo, name) \| client name; person name; "`role_label` \| sites". `company.time_format` (`"12"` / `"24"`): format every `HH:MM` field with it |
 | `all_sites` | `true`: the person covers every site (Super Admin, Admin, Finance Admin, or a client with no sites) → "All sites" |
 | `sites` | The sites the person covers, by name (every site when `all_sites`). Empty for a site role whose sites were all removed: they see nothing tied to a site |
 | `can` | What the role may do (below). Hide the buttons it does not allow; the API refuses them anyway (`403`) |

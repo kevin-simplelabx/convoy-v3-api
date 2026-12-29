@@ -17,7 +17,8 @@ module ConvoyApp
         parents = Child.parents(@child)
         signer = parents.find { it.id == @session.signed_in_by_id }
         { child: Home.child_json(@child), family: parents.map { member(it, signer) }, signed_in: signed_in(parents, signer),
-          notifications: { notify_near: @session.notify_near, notify_changes: @session.notify_changes }, quiet_time: quiet_time }
+          notifications: { notify_near: @session.notify_near, notify_changes: @session.notify_changes }, quiet_time: quiet_time,
+          time_format: Child.rider(@child)&.company&.time_format || TimeText::DEFAULT }
       end
 
       def update(params)

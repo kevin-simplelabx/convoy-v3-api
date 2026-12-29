@@ -51,7 +51,7 @@ RSpec.describe "Client Portal sign-in" do
     expect(response).to have_http_status(:ok), json.inspect
     expect(json[:data]).to include(token_type: "Bearer", account: hash_including(email: "priya@google.com"), current: nil)
     expect(json.dig(:data, :accounts).map { |a| a.dig(:client, :name) }).to eq([ "Google", "St. Stephen's School" ])
-    expect(json.dig(:data, :accounts, 0)).to include(role_label: "Super Admin", company: hash_including(name: "SimpleDrive"))
+    expect(json.dig(:data, :accounts, 0)).to include(role_label: "Super Admin", company: hash_including(name: "SimpleDrive", time_format: "12"))
 
     post api_v1_portal_password_path, params: { set_password_token: set_token, password: "Another123!" }, as: :json
     expect(json.dig(:error, :message)).to eq("This link has expired. Ask for a new code, then set your password again")

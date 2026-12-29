@@ -2,6 +2,13 @@
 
 Changes to calls the app already uses. Newest first.
 
+## 29/12/2026 — API-ISSUES #63, #64: child mode `time_format`, the address change `badge`
+
+| # | Endpoint / field | Before → after | App |
+| --- | --- | --- | --- |
+| 1 | `GET /app/school` `address_change.badge` (new) | only `ask` → `{ label, tone }` "Agree to New Fare" or "Agree to New Date" while `ask`, else `null` | The button says `badge.label` ([school § 2](school.md)) |
+| 2 | `/app/child/session` (sign-in and `GET`), `GET /app/child/account`: `time_format` (new) | — → the transport company's `"12"` / `"24"` (`"12"` when the child rides with none); the texts already used it | Format the `HH:MM` fields in child mode with it ([child § 2](child.md)) |
+
 ## 29/12/2026 — School Bus: the CCA fee on top of an agreed fare
 
 | # | Endpoint / field | Before → after | App |

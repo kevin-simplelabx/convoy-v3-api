@@ -1,5 +1,6 @@
 # Trip Tracking page (public, no sign-in): the run a shared link shows, while it is open (link_type run), or a School Run
-# Parent Tracking Link (link_type series, Trips::ParentLinkPage). Closed / turned off = 410; removed 7 days later = 404.
+# Parent Tracking Link (link_type series, Trips::ParentLinkPage); both with the company's time_format. Closed / turned off = 410;
+# removed 7 days later = 404.
 # Rate limited per IP and per token (config/initializers/rack_attack.rb).
 module Api
   module V1
@@ -13,7 +14,8 @@ module Api
             Time.use_zone(link.company.timezone) do
               return render_error(:gone, link.scope_series? ? "This link no longer works" : "This tracking link has closed") unless link.open?
 
-              render json: { data: link.scope_series? ? Trips::ParentLinkPage.call(link) : run_page(link) }
+              page = link.scope_series? ? Trips::ParentLinkPage.call(link) : run_page(link)
+              render json: { data: page.merge("time_format" => link.company.time_format) }
             end
           end
         end

@@ -226,6 +226,8 @@ stay signed in (only a password change logs them out).
 Configurations › Time Format (V9-A1): the phone's setting stays the source for the screens; send it on every change (and once
 after an update of the app, if the driver had picked 24-hour) so the bell, the pushes and the errors use it. Default `12`.
 Another value: `422`, field `time_format`.
+When the driver has not picked a format, the screens follow the company's (`GET /driver/config` `time_format`): send that one, and
+again after Switch Company. The server never copies the company's format into the account (one account, several companies).
 
 ### 7.5 Delete Account: `/driver/account`
 

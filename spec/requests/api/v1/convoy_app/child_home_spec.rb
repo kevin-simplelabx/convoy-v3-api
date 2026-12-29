@@ -137,6 +137,7 @@ RSpec.describe "Convoy App child Home, My Stops, Account, notifications" do
       expect(d[:signed_in]).to include(device: "iPhone 13", text: "Rachel signed you in on this phone. Rachel and David can sign you out, from their Convoy app.")
       expect(d[:notifications]).to eq(notify_near: true, notify_changes: true)
       expect(d[:quiet_time]).to eq(from: "21:00", to: "06:35", text: "Quiet time 9:00\u00a0PM to 6:35\u00a0AM | Pop-ups still show, with no sound.")
+      expect(d[:time_format]).to eq("12")
       expect(response.body).not_to include("9188", "9177", "Mei Ling", "Bedok North Ave")
 
       patch api_v1_convoy_app_child_account_path, params: { notify_near: false }, headers: as_child, as: :json

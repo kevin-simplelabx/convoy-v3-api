@@ -74,7 +74,8 @@ module BookingLinks
 
     def company_json
       name = @company.decorate.display_name
-      out = { name:, initials: name.scan(/[A-Z]/).first(2).join.presence || name[0].to_s.upcase, logo: @company.decorate.logo_info }
+      out = { name:, initials: name.scan(/[A-Z]/).first(2).join.presence || name[0].to_s.upcase, logo: @company.decorate.logo_info,
+              time_format: @company.time_format }
       return out if @view
 
       out.merge(phone: PhoneNormalizer.display(@company.ops_phone).presence, email: @company.ops_email.presence)

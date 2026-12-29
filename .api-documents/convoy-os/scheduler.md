@@ -1590,10 +1590,10 @@ Renew moves the policy to Past Policies and starts a new one with insurer, agent
             "date": "2026-11-02", "start_time": "07:45", "end_time": "08:00", "starts_at": "...", "ends_at": "...",
             "stops": [ { "name": "Labrador Park MRT Exit A", "time": "07:45", "use": "pu", "lat": 1.2722, "lng": 103.8026, "note": "Wait at Exit A" } ],
             "bus": { "plate": "PC8841T", "seats": 23, "picture": "coaster" }, "driver": "Siti",
-            "state": "upcoming", "closes_at": "2026-11-03T08:00:00+08:00", "powered_by": "CONVOY" } }
+            "state": "upcoming", "closes_at": "2026-11-03T08:00:00+08:00", "powered_by": "CONVOY", "time_format": "12" } }
 ```
 
-`link_type` is `"run"` for these links. `stops[].note` is the stop's rider note (V5-F1; the driver note is never on the page). `state`: `upcoming`, `live`, `done`. The link closes 24 hours after the run ends (`410 "This tracking link has closed"`).
+`link_type` is `"run"` for these links. `time_format` (`"12"` / `"24"`, both link types) = the company's: format `start_time`, `end_time`, `stops[].time` with it. `stops[].note` is the stop's rider note (V5-F1; the driver note is never on the page). `state`: `upcoming`, `live`, `done`. The link closes 24 hours after the run ends (`410 "This tracking link has closed"`).
 `picture` is the default illustration key (`assets/fleet/iso/sq/<picture>.png`).
 
 Rate limit (both link types): 30 requests a minute per IP and 120 a minute per token → `429` `too_many_requests` with

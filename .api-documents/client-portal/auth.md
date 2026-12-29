@@ -44,7 +44,7 @@ Errors (`422` unless noted):
   "accounts": [
     { "client_user_id": 11, "name": "Priya Raman", "title": "Transport Lead", "role": "super", "role_label": "Super Admin", "wide": true,
       "client": { "id": 1, "name": "Google Asia Pacific", "kind": "company" },
-      "company": { "id": 1, "name": "SimpleDrive", "display_name": "SimpleDrive", "theme_color": "#0B6E6E", "logo": null } }
+      "company": { "id": 1, "name": "SimpleDrive", "display_name": "SimpleDrive", "theme_color": "#0B6E6E", "logo": null, "time_format": "12" } }
   ],
   "current": { "client_user_id": 11, "...": "same shape" } } }
 ```

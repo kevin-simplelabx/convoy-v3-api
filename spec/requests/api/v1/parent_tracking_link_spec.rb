@@ -131,7 +131,7 @@ RSpec.describe "School Run Parent Tracking Link" do
     it "shows the next run when no run is on the road, never the stops" do
       data = page(token)[:data]
       expect(data).to include(link_type: "series", state: "idle", company: company.name, title: "Red Swastika AM 13", kind: "School Run",
-                              direction: "to_school", next: { date: "2026-11-02", start_time: "06:40", direction: "to_school" }, powered_by: "CONVOY")
+                              direction: "to_school", next: { date: "2026-11-02", start_time: "06:40", direction: "to_school" }, powered_by: "CONVOY", time_format: "12")
       expect(response.body).not_to include("Bedok")
       expect(data).not_to have_key(:line)
     end

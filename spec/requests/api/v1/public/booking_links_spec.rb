@@ -63,7 +63,7 @@ RSpec.describe "Public booking link" do
     expect(response).to have_http_status(:ok)
     view = json[:data]
     expect(view.keys).to contain_exactly(:view_only, :state, :step, :last_day, :company, :days, :view_url)
-    expect(view[:company].keys).to contain_exactly(:name, :initials, :logo)
+    expect(view[:company].keys).to contain_exactly(:name, :initials, :logo, :time_format)
     expect(view.dig(:days, 0, :trips, 0).keys).not_to include(:price, :cancellation, :rejection_reason, :note)
     expect(response.body).not_to include(b.code, "9123", "Rachel", "price")
   end
