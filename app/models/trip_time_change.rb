@@ -26,15 +26,16 @@
 #  fk_rails_...  (company_id => companies.id)
 #  fk_rails_...  (created_by_id => users.id)
 #  fk_rails_...  (trip_id => trips.id)
-#  fk_rails_...  (trip_run_id => trip_runs.id)
+#  fk_rails_...  (trip_run_id => trip_run_lines.id)
 #
 # Every Run From This Date: from effective_from on, the trip (or one shuttle run) runs `minutes` later (or earlier).
 class TripTimeChange < ApplicationRecord
   include TenantScoped
+  include PointsAtTripLine
   audited associated_with: :trip
 
   belongs_to :trip
-  belongs_to :trip_run, optional: true
+  points_at_trip_run optional: true
   belongs_to :created_by, class_name: "User", optional: true
 
   validates :effective_from, presence: true

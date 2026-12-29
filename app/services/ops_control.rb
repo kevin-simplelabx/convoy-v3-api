@@ -36,6 +36,6 @@ module OpsControl
   end
 
   INCLUDES = [ :client, :driver, :operator_driver, :stop_events, :leg_events, :passenger_marks, :passenger_events,
-               { vehicle: { live_position: :tracking_device }, trip: %i[stops standby], trip_run: :times,
+               { vehicle: { live_position: :tracking_device }, trip: [], trip_revision: %i[stops standby], trip_run: :times,
                  school_route: [ { stops: :riders }, { plan: :school } ] } ].freeze
 end

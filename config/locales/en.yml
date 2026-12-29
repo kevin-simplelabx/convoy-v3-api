@@ -114,6 +114,7 @@ en:
     # V8-B7: model names in field messages ("Gate A is already used for another stop").
     models:
       trip_stop: "stop"
+      trip_revision: "trip"
   # V8-B7: the message for each field error code when the model wrote none (ErrorFields). %{attribute} is the field's
   # name from activerecord.attributes (first letter made small), %{model} the record's name, %{value} what was sent.
   # A message has three parts: what is wrong, where, what to do (Convoy Project V8 note os-clear-error-messages).

@@ -1,6 +1,6 @@
 # Makes a trip's stored occurrences match what the generator says, between two dates (rules in .notes/domains/occurrences.md):
 # - a missing row is inserted (past dates too, so a backdated trip has its history);
-# - a row that has started (starts_at <= now) is never changed;
+# - a row that has started (starts_at <= now, or its driver pressed Start before that) is never changed;
 # - a future row is updated when its inputs changed, keeping the fields a person changed (overridden_fields);
 # - a future row the trip no longer makes is deleted, or marked removed when something hangs on it (issue, edits);
 # - a date the calendar skips is a row with status skipped (and why), for Trip History.
@@ -11,7 +11,7 @@ module Occurrences
     HORIZON_DAYS = 120
     BACKFILL_DAYS = 400
     # parties: a School Run with 2+ schools runs by their calendars (V7-G2).
-    TRIP_INCLUDES = [ :vehicle_slots, :time_changes, :price_cells, :parties, { runs: :slots, assignments: :slots } ].freeze
+    TRIP_INCLUDES = [ :parties, { assignments: :slots }, Trip.shape(:vehicle_slots, :price_cells, { runs: :slots }) ].freeze
 
     def self.horizon = Date.current + HORIZON_DAYS
 
@@ -43,7 +43,9 @@ module Occurrences
 
       to = [ @to || self.class.horizon, self.class.horizon ].min
       starts = trips.map(&:starts_on) + routes.map { |r| r.plan.effective_from }
-      from = @from || [ starts.min, Date.current - BACKFILL_DAYS ].max
+      # A trip moved to a later first date still has its runs on the dates before it.
+      starts << TripOccurrence.where(trip_id: trips.map(&:id)).where("starts_at > ?", @now).minimum(:date) if @from.nil? && trips.any?
+      from = @from || [ starts.compact.min, Date.current - BACKFILL_DAYS ].max
       return [] if from > to
 
       Partitions.ensure!(from, to)
@@ -101,7 +103,8 @@ module Occurrences
 
     DRIVER_SEES = %i[driver_id operator_driver_id vehicle_id starts_at].freeze
 
-    def future?(occ) = occ.starts_at > @now
+    # Not started: its start is still to come and its driver has not pressed Start early.
+    def future?(occ) = occ.starts_at > @now && occ.started_at.nil?
 
     def insert(company_id, rows)
       return [] if rows.empty?

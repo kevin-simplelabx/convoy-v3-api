@@ -8,7 +8,7 @@ with_company("SD") do
     next unless trip
 
     runs = TripOccurrence.completed.where(trip:, date: (Date.current << 3)...Date.yesterday).where.not(vehicle_id: nil)
-                         .includes(:vehicle, :stop_events, :school_route, trip_run: :times, trip: :stops)
+                         .includes(:vehicle, :stop_events, :school_route, trip_run: :times, trip: [], trip_revision: :stops)
     runs.each do |occ|
       next if occ.stop_events.any?
 

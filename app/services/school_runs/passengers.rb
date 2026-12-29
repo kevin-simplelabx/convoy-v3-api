@@ -19,7 +19,7 @@ module SchoolRuns
     def call
       marks = @occ.passenger_marks.index_by(&:passenger_key)
       version = @trip.route_list_versions.where(valid_until: @occ.date..).order(:valid_until).first
-      stops = version ? version.stops.includes(:students) : TripStop.where(trip_id: @trip.id, direction: 1).includes(:students).order(:position)
+      stops = version ? version.stops.includes(:students) : @trip.stops.where(direction: 1).includes(:students)
       {
         list: version ? version.name : (@trip.route_list_name || "Current list"),
         stops: stops.map do |s|

@@ -3,7 +3,8 @@
 # its driver pay is confirmed or it is in an operator payment batch.
 # - scope "one": this date only (the run's vehicle is overridden; Sync keeps it).
 # - scope "later": From This Date On, written as an assignment (shown on the Assign page).
-# - a trip that does not repeat, or a drop on the first date of a series, changes the trip's own vehicle.
+# - a trip that does not repeat, or a drop on the first date of a series, changes the trip's own vehicle (with a later
+#   revision, V9-R2, an assignment from that date, which covers them all).
 # A non-own bus may carry the cost agreed with its operator: per run, day, month, or per hour (Disposal).
 # A recurring trip's runs put on another bus carry a Bus Change Notice (V4-E1, BusChangeNotices): `notice` send_now | send_later (`send_at`) |
 # keep_pending | dont_send (see BusChangeNotices::Create) and `notify_now` (over 7 days); `notice` (reader) is the row written,
@@ -42,7 +43,7 @@ module Occurrences
 
         if @scope == "one" && trip.recurring? then members.each { |m| override(m, members.size) }.then { resync(trip) }
         else
-          if !trip.recurring? || @occ.date <= trip.starts_on then change_trip(trip, members)
+          if !trip.recurring? || (@occ.date <= trip.starts_on && trip.trip_revisions.one?) then change_trip(trip, members)
           else assign_from_here(trip, members)
           end
           apply_to_started(members)

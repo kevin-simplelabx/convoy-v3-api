@@ -99,16 +99,17 @@ module Calendars
     end
 
     # Does a trip's pattern run on the date? V7-G2: a School Run with 2+ schools runs when at least one of them is open,
-    # each by its own calendar (prototype runsOn); cals = trip.school_calendar_ids, passed when asked in a loop.
-    def pattern_runs_on?(trip, date, cals = trip.school_calendar_ids)
-      return runs_on?(days: trip.days, skip_public_holidays: trip.skip_public_holidays, calendar_id: trip.calendar_id, date:) unless cals
+    # each by its own calendar (prototype runsOn); cals = trip.school_calendar_ids, passed when asked in a loop. Its weekdays
+    # are those of the revision in force on the date (V9-R2), unless given.
+    def pattern_runs_on?(trip, date, cals = trip.school_calendar_ids, days: trip.days_on(date))
+      return runs_on?(days:, skip_public_holidays: trip.skip_public_holidays, calendar_id: trip.calendar_id, date:) unless cals
 
-      cals.any? { runs_on?(days: trip.days, skip_public_holidays: trip.skip_public_holidays, calendar_id: it, date:) }
+      cals.any? { runs_on?(days:, skip_public_holidays: trip.skip_public_holidays, calendar_id: it, date:) }
     end
 
     # Is a school of a School Run closed on the date by its own calendar (calendar_id)? A one-off trip never is.
     def school_closed?(trip, calendar_id, date)
-      trip.recurring? && !runs_on?(days: trip.days, skip_public_holidays: trip.skip_public_holidays, calendar_id:, date:)
+      trip.recurring? && !runs_on?(days: trip.days_on(date), skip_public_holidays: trip.skip_public_holidays, calendar_id:, date:)
     end
 
     # Dates between from and to (inclusive) on which a trip runs. A one-off trip gives its own date when inside.
@@ -134,7 +135,7 @@ module Calendars
 
       cals = trip.school_calendar_ids || [ trip.calendar_id ]
       (first..last).each_with_object({}) do |d, out|
-        next unless trip.days.include?(d.wday)
+        next unless trip.days_on(d).include?(d.wday)
 
         # V7-G2: with 2+ schools the run is skipped only when every school is off (each school's reason, once).
         why = cals.map { skip_reason(trip.skip_public_holidays, it, d) }
@@ -155,7 +156,7 @@ module Calendars
       last = trip.last_date ? [ to, trip.last_date ].min : to
       return 0 if first > last || trip.calendar_id.nil?
 
-      (first..last).count { |d| trip.days.include?(d.wday) && no_school?(trip.calendar_id, d) }
+      (first..last).count { |d| trip.days_on(d).include?(d.wday) && no_school?(trip.calendar_id, d) }
     end
 
     # Date of the n-th run from start (End: After N occurrences). calendar_ids: a School Run's schools (V7-G2: any open).

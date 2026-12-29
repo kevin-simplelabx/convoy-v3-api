@@ -6,6 +6,9 @@ class BackfillUsualStartTime < ActiveRecord::Migration[8.1]
   disable_ddl_transaction!
 
   def up
+    # V9-R2: the generators read trip_revisions; a database that has none yet does this in 20261228160300.
+    return say("later, in 20261228160300") unless table_exists?(:trip_revisions)
+
     [ Trip, TripOccurrence, SchoolRoute ].each(&:reset_column_information)
 
     Company.find_each do |company|

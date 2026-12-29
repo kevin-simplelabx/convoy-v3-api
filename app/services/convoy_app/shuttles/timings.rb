@@ -5,7 +5,7 @@ module ConvoyApp
   module Shuttles
     class Timings
       # Loaded once for the buses, drivers, stop events and times the page shows.
-      INCLUDES = [ :stop_events, :school_route, :driver, :operator_driver, :replacement, { vehicle: :live_position }, { trip_run: :times }, { trip: [ { stops: %i[client_site photos] } ] } ].freeze
+      INCLUDES = [ :stop_events, :school_route, :driver, :operator_driver, :replacement, { vehicle: :live_position }, { trip_run: :times }, :trip, { trip_revision: { stops: %i[client_site photos] } } ].freeze
       # What a timing says when its buses differ: on the road first, a pending one next, then finished, cancelled last.
       PRIORITY = %w[started on_the_way scheduled ended missed].freeze
 
@@ -19,13 +19,12 @@ module ConvoyApp
       end
 
       def list(direction)
-        ids = @days.runs_on(@date).select { |o| @trip.runs.find { it.id == o.trip_run_id }&.direction == direction }.map(&:id)
+        ids = @days.runs_on(@date).select { it.trip_run&.direction == direction }.map(&:id)
         return [] if ids.empty?
 
-        TripOccurrence.where(id: ids, date: @date).includes(*INCLUDES).order(:starts_at, :slot_no, :part).to_a.group_by(&:trip_run_id).filter_map do |run_id, occs|
-          run = @trip.runs.find { it.id == run_id } or next
+        TripOccurrence.where(id: ids, date: @date).includes(*INCLUDES).order(:starts_at, :slot_no, :part).to_a.group_by(&:trip_run_id).map do |_run_id, occs|
           changes = occs.map { @days.change(it) }
-          Timing.new(run:, occurrences: occs, state: state(occs), change: Change.worst(changes), changes:)
+          Timing.new(run: occs.first.trip_run, occurrences: occs, state: state(occs), change: Change.worst(changes), changes:)
         end.sort_by { [ it.occurrences.first.start_time, it.run.position ] }
       end
 

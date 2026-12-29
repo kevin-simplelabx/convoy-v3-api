@@ -55,7 +55,7 @@ module ConvoyApp
 
         ids = riders.map(&:app_account_id)
         saved = ShuttleAlertSetting.includes(:setting_runs).where(app_account_id: ids).index_by { [ it.app_account_id, it.trip_id ] }
-        usuals = ShuttleUsual.includes(:trip_run).where(app_account_id: ids).index_by { [ it.app_account_id, it.client_id ] }
+        usuals = ShuttleUsual.includes(PointsAtTripLine::RUN).where(app_account_id: ids).index_by { [ it.app_account_id, it.client_id ] }
         @bells = ShuttleStopBell.where(app_account_id: ids, on: true).pluck(:app_account_id, :trip_id, :direction, :trip_stop_id).group_by { it.first(3) }
         trips = Shuttles.trips_of(riders.map(&:client_id).uniq, today).to_a.group_by(&:client_id)
         @told = told(trips.values.flatten.map(&:id), today)
@@ -93,7 +93,7 @@ module ConvoyApp
       def ticked(trip, setting, days, date)
         return [] unless setting.weekdays.include?(date.wday)
 
-        days.runs_on(date).select { setting.run_ids.include?(it.trip_run_id) }.group_by(&:trip_run_id).map { |run_id, occs| [ trip.runs.find { it.id == run_id }, occs ] }
+        days.runs_on(date).select { setting.run_ids.include?(it.trip_run_id) }.group_by(&:trip_run_id).map { |_run_id, occs| [ occs.first.trip_run, occs ] }
       end
 
       def cancelled(rider:, company:, trip:, setting:, usual:, days:, today:)
@@ -218,24 +218,23 @@ module ConvoyApp
 
       # The usual boarding stop on this route and direction, else the first belled stop, else the first boarding stop.
       def rider_stop(rider, trip, run, usual, occ)
-        key = [ rider.app_account_id, trip.id, run.id, occ.date ]
+        key = [ rider.app_account_id, trip.id, run.line_id, occ.date ]
         (@stops ||= {}).fetch(key) { @stops[key] = find_stop(rider, trip, run.direction, usual, occ) }
       end
 
       def find_stop(rider, trip, direction, usual, occ)
         planned = Occurrences::Stops.planned(occ)
-        stops = trip.stops_in(direction)
+        stops = occ.trip.stops_in(direction)
         belled = (@bells[[ rider.app_account_id, trip.id, direction ]] || []).map(&:last)
-        index = stops.index { usual.stop_in?(trip, direction) && it.id == usual.stop_id } || stops.index { belled.include?(it.id) } ||
+        index = stops.index { usual.stop_in?(trip, direction) && it.line_id == usual.stop_id } || stops.index { belled.include?(it.line_id) } ||
                 planned.index { it[:use].in?(%w[pu both]) }
         index && planned[index][:planned_minute] && { name: planned[index][:name], minute: planned[index][:planned_minute] }
       end
 
       def next_bus(days, trip, run, date)
-        direction_of = ->(o) { trip.runs.find { |r| r.id == o.trip_run_id }.direction }
-        later = days.runs_on(date).select { |o| o.trip_run_id != run.id && !o.cancelled? && direction_of.(o) == run.direction && o.start_time > run.start_time }
+        later = days.runs_on(date).select { |o| o.trip_run_id != run.line_id && !o.cancelled? && o.trip_run.direction == run.direction && o.start_time > run.start_time }
         nxt = later.min_by(&:start_time)
-        { direction: run.direction, next_at: nxt&.start_time, next_stop: nxt && trip.stops_in(run.direction).first.name_in(run.direction) }
+        { direction: run.direction, next_at: nxt&.start_time, next_stop: nxt && nxt.trip.stops_in(run.direction).first.name_in(run.direction) }
       end
 
       # Tap opens the route; the alert stays on Home until the run ends (a day alert: until the end of that day).

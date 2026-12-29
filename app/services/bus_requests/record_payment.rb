@@ -26,6 +26,7 @@ module BusRequests
       ApplicationRecord.transaction do
         owed = @amount || SchoolBills::Calc.call(bill, policy: nil).owed
         SchoolBills::RecordPayment.call(@req.school, [ [ bill, owed ] ], paid_on: Date.current, method: @method, user: @user, source: @source, admin_fee: @admin_fee, reference: @reference)
+        @req.offer&.accept!
         @req.update!(status: "Active")
         @req.log!("First invoice paid by #{@method}. Service is active", by: @user || @by)
       end

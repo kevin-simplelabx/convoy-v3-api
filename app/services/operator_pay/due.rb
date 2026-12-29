@@ -67,20 +67,21 @@ module OperatorPay
       scope = TripOccurrence.visible.without_dry_runs.where(part: 1).where.not(status: "cancelled")
                             .where(trip_id: Trip.where.not(commission_kind: nil).select(:id))
                             .between(@today.beginning_of_month << 3, @today.end_of_month)
-                            .includes(:trip_run, trip: [ :price_cells, :vehicle_slots, { parties: :client }, { client: :operator } ]).chronological
+                            .includes(:trip_run, trip_revision: %i[price_cells vehicle_slots runs], trip: [ { parties: :client }, { client: :operator } ]).chronological
       scope = scope.where(trip_id: Trip.joins(:client).where(clients: { operator_id: @operator_id }).select(:id)) if @operator_id
       gst = Cancellations::Gst.current
-      commission = Hash.new { |h, trip| h[trip] = Trips::Commission.new(trip, gst:) }
+      commission = {}
       scope.filter_map do |o|
         trip = o.trip
-        amount = commission[trip].amount(o)
+        rule = commission[o.trip_revision_id] ||= Trips::Commission.new(trip, gst:) # the agreed amount of the run's revision
+        amount = rule.amount(o)
         next unless amount.positive?
 
         payee = trip.client.operator&.then { it.kept? && !it.name_unknown? ? it : nil } || Unlinked.new(trip.client)
         why = (payee.why if payee.is_a?(Unlinked)) || ("Not run yet" unless o.billable_done?(@now))
         bus = " (bus #{o.slot_no} of #{trip.vehicles_count})" if trip.vehicles_count > 1
         Item.new(ref: "commission:#{o.id}:#{o.date}", source: "commission", operator: payee, description: "Commission | #{trip.title}#{bus}",
-                 details: [ o.trip_label, Company.time_text(o.start_time), "Billed to #{trip.client_end_customer.name}", commission[trip].basis_text(o),
+                 details: [ o.trip_label, Company.time_text(o.start_time), "Billed to #{trip.client_end_customer.name}", rule.basis_text(o),
                             "GST included" ].join(" | "),
                  item_on: o.date, amount:, ready: why.nil?, why:, editable: false)
       end

@@ -9,7 +9,8 @@ RSpec.describe "Shuttle report" do
       google = create(:client, name: "Google", on_time_allowance: 3)
       bus = create(:vehicle, plate: "PC7475L", seats: 20)
       trip = create(:trip, client: google, title: "MBC Shuttle", start_time: "08:00", end_time: "08:30")
-      trip.update_columns(kind: "corporate_shuttle", days: [ 1, 2, 3, 4, 5 ]) # rubocop:disable Rails/SkipsModelValidations
+      trip.update_columns(kind: "corporate_shuttle", end_mode: "never")
+      trip.trip_revision.update_columns(days: [ 1, 2, 3, 4, 5 ]) # rubocop:disable Rails/SkipsModelValidations
       trip.stops.each_with_index { |s, i| s.update!(position: i == 0 ? 0 : 2, scheduled_time: i == 0 ? "08:00" : "08:30") }
       trip.stops.create!(position: 1, name: "Labrador MRT", use: "pu", scheduled_time: "08:15")
       make = ->(date, arrive, boarded) do

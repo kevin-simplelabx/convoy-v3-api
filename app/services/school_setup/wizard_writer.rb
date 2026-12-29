@@ -120,7 +120,7 @@ module SchoolSetup
       months = FareTables.periods(year, nil, cycle: "month", months: (1..12).to_a).select { it[:school_days].positive? }.map { it[:starts_on].month }
       reopen!(5, :fares, year:)
       FareTables::Save.call(year, { payer: school ? "school" : "parents", basis: "distance", trip: "both", cycle: "month", months:, distribution: "bill",
-                                    one_way: { type: "custom", value: nil }, tiers:,
+                                    one_way: { type: "custom", value: nil }, different_stops: @a["different_stops"], tiers:,
                                     bill_to: { name: school ? @school.name : nil, contact: @a["contact_name"].to_s.strip.presence,
                                                email: school ? @a["contact_email"].to_s.strip : nil } }, user: @user)
     end

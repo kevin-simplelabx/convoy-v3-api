@@ -62,7 +62,7 @@ module Api
         return [] if events.empty?
 
         runs = policy_scope(TripOccurrence).where([ :id, :date ] => events.map { [ it.occurrence_id, it.occurrence_date ] })
-                                           .includes(:vehicle, :driver, :operator_driver, :client, :school_route, trip: :attendant_pickup)
+                                           .includes(:vehicle, :driver, :operator_driver, :client, :school_route, trip: [], trip_revision: :attendant_pickup)
                                            .index_by { [ it.id, it.date ] }
         events.filter_map do |e|
           occ = runs[[ e.occurrence_id, e.occurrence_date ]] or next
@@ -82,7 +82,7 @@ module Api
       end
 
       def dry_run_items(scope)
-        rows = scope.includes(:driver, :source_trip, trip: [ :stops ]).to_a
+        rows = scope.includes(:driver, :source_trip, trip: Trip.shape(:stops)).to_a
         ids = rows.map(&:id)
         photos = DryRunPhoto.where(trip_dry_run_id: ids).group(:trip_dry_run_id).count
         notes = DryRunStop.where(trip_dry_run_id: ids).where.not(note: nil).group(:trip_dry_run_id).count

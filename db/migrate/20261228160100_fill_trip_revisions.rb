@@ -1,0 +1,12 @@
+# V9-R2 step 1 (2 of 4), data: every trip gets one revision with its values, every timing and stop a line with its own id,
+# every stored trip run points at its trip's revision. Safe to run twice (only what is missing is written).
+class FillTripRevisions < ActiveRecord::Migration[8.1]
+  def up
+    counts = TripRevisions::Fill.call
+    counts.each { |what, n| say "#{what}: #{n}" }
+  end
+
+  def down
+    # Nothing to undo: the tables and columns go with the migration before.
+  end
+end

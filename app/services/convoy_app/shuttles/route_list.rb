@@ -79,9 +79,9 @@ module ConvoyApp
         usual = UsualOf.for(@account, employer.client)
         pins = ShuttlePin.where(app_account_id: @account.id, trip_id: trips.map(&:id)).pluck(:trip_id).to_set
         days = Days.batch(trips, today, today + NEXT_CHANGE_DAYS, resume_days: NEXT_CHANGE_DAYS)
-        today_runs = TripOccurrence.where(trip_id: trips.map(&:id), date: today).visible.includes(:stop_events, :school_route, trip_run: :times, vehicle: :live_position)
+        today_runs = TripOccurrence.where(trip_id: trips.map(&:id), date: today).visible.includes(:stop_events, :school_route, vehicle: :live_position)
                                    .order(:starts_at).to_a
-        today_runs.each { |o| o.association(:trip).inversed_from(trips.find { it.id == o.trip_id }) }
+        today_runs.each { |o| o.read_from(trips.find { it.id == o.trip_id }) }
         today_runs = today_runs.group_by(&:trip_id)
         cards = trips.map do |t|
           Card.new(trip: t, by: employer.company.name, days: days[t.id], today_runs: today_runs[t.id] || [], usual:, pinned: pins.include?(t.id), here:, now: @now)
@@ -138,8 +138,8 @@ module ConvoyApp
         trip = trips.find { it.id == usual.trip_id }
         return unless usual.present? && trip
 
-        run = trip.runs.find { it.id == usual.run_id }
-        stop = trip.stops.find { it.id == usual.stop_id }
+        run = trip.runs.find { it.line_id == usual.run_id }
+        stop = trip.stops.find { it.line_id == usual.stop_id }
         { trip_id: trip.id, route: trip.title, route_label: Shuttles.route_label(trip), direction: usual.direction, run_id: usual.run_id, stop_id: usual.stop_id,
           time: Shuttles.hm(run&.start_time), stop: stop&.name }
       end

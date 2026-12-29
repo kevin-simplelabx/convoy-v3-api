@@ -39,7 +39,7 @@ module Pay
       types = VehicleTypes::ForVehicle.types
       TripOccurrence.in_month(@month).visible.without_dry_runs.where(driver: @driver)
                     .joins("LEFT JOIN vehicles ON vehicles.id = trip_occurrences.vehicle_id").where(vehicles: { operator_id: nil })
-                    .includes(:trip, vehicle: :vehicle_type, school_route: { plan: :school }).chronological.map do |occ|
+                    .includes(:trip, :trip_revision, vehicle: :vehicle_type, school_route: { plan: :school }).chronological.map do |occ|
         hourly = occ.kind == "disposal" || occ.trip&.trip_value_by_hours?
         hours = hourly ? quarter_hours(occ) : nil
         job = Engine::Job.new(date: occ.date, kind: hourly ? :hours : :trip, start: occ.start_time, finish: hourly ? occ.start_time + (hours * 60).to_i : nil,

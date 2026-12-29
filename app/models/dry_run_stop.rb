@@ -25,17 +25,18 @@
 #
 #  fk_rails_...  (company_id => companies.id)
 #  fk_rails_...  (trip_dry_run_id => trip_dry_runs.id)
-#  fk_rails_...  (trip_stop_id => trip_stops.id)
+#  fk_rails_...  (trip_stop_id => trip_stop_lines.id)
 #
 class DryRunStop < ApplicationRecord
   include TenantScoped
+  include PointsAtTripLine
   audited associated_with: :trip_dry_run
 
   MISS_REASONS = %w[nosafe blocked other].freeze
   NOTE_MAX = 1000
 
   belongs_to :trip_dry_run
-  belongs_to :stop, class_name: "TripStop", foreign_key: :trip_stop_id
+  points_at_trip_stop as: :stop
 
   normalizes :note, with: ->(v) { v.to_s.strip.presence }
 

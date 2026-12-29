@@ -80,18 +80,12 @@ module SchoolSetup
       if postal.blank?
         attrs.merge!(lat: nil, lng: nil)
       elsif @school.new_record? || @school.postal != postal || @school.lat.nil?
-        point = lookup(postal)
+        point = Geo.locate(postal)
         warning = NOT_FOUND unless point
         attrs.merge!(lat: point&.dig(:lat), lng: point&.dig(:lng), address: attrs[:address] || point&.dig(:address))
       end
       @school.update!(attrs)
       warning
-    end
-
-    def lookup(postal)
-      Geo::OneMap.lookup(postal)
-    rescue Geo::OneMap::Unavailable
-      nil
     end
   end
 end

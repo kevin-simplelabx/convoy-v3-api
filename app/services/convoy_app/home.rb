@@ -175,14 +175,15 @@ module ConvoyApp
         usual = Shuttles::UsualOf.for(@account, employer.client)
         today = Time.zone.today
         trip = usual.present? && Shuttles.trips(employer, today).find_by(id: usual.trip_id)
-        run = trip && trip.runs.find { it.id == usual.run_id }
+        trip &&= trip.on(today)
+        run = trip && trip.runs.find { it.line_id == usual.run_id }
         unless run
           next { kind: "shuttle_message", icon: "commute", label: "Shuttle | #{co}", title: "Pick your usual shuttle",
                  sub: "Choose your route, timing and stop once. Up Next then shows your next run.", foot: "Choose My Usual Shuttle",
                  open: { kind: "shuttle_usual", employer_id: employer.id } }
         end
 
-        occs = TripOccurrence.where(trip_id: trip.id, trip_run_id: run.id, date: today).visible.includes(:vehicle, :replacement, :stop_events).order(:slot_no).to_a
+        occs = TripOccurrence.where(trip_id: trip.id, trip_run_id: run.line_id, date: today).visible.includes(:vehicle, :replacement, :stop_events).order(:slot_no).to_a.each { it.read_from(trip) }
         changes = occs.map { Shuttles::Change.of(it, trip:, regular_vehicle_id: Occurrences::Regular.vehicle_id(trip, run, it.slot_no, today)) }
         worst = Shuttles::Change.worst(changes)
         states = occs.reject(&:cancelled?).map { Portal::RunState.call(it, @now) }
@@ -191,7 +192,7 @@ module ConvoyApp
                 (live ? "On the way" : ended_badge(states))
         badge = "New time today" if worst == "time" && badge == "Scheduled"
         stops = trip.stops_in(run.direction)
-        board = stops.find { it.id == usual.stop_id } || stops.first
+        board = stops.find { it.line_id == usual.stop_id } || stops.first
         lead = occs.reject(&:cancelled?).first || occs.first
         plate = occs.reject(&:cancelled?).first&.vehicle&.plate
         { kind: "shuttle", icon: "commute", label: "Shuttle | #{co} | #{trip.title}", badge:, tone: worst == "cancelled" ? "danger" : (worst || live ? "warning" : "neutral"),

@@ -67,7 +67,7 @@ module ClientInvoices
       @context = context_for(runs)
       splits = {}
       runs.each do |occ|
-        split = splits[occ.trip_id] ||= Trips::PayerSplit.new(occ.trip, @context)
+        split = splits[occ.trip_revision_id] ||= Trips::PayerSplit.new(occ.trip, @context)
         done = billed[[ occ.id, occ.date ]] || []
         next if done.any? && (!split.split? || whole.include?([ occ.id, occ.date ]))
 
@@ -113,7 +113,7 @@ module ClientInvoices
 
     def scope
       s = TripOccurrence.visible.without_dry_runs.where.not(client_id: nil).where.not(trip_id: nil)
-                        .includes(trip: [ :client_site, :booking_trip, { parties: { client: { cancellation_policy: :tiers } } } ]).chronological
+                        .includes(:trip_revision, trip: [ :client_site, :booking_trip, { parties: { client: { cancellation_policy: :tiers } } } ]).chronological
       s = s.where.not(trip_id: Trip.joins(booking_trip: :booking).where(bookings: { payer: "self" }).select(:id))
       s = s.where(trip_id: TripParty.billed.where(client_id: @client_id).select(:trip_id)) if @client_id
       return s.where(trip_id: Trip.joins(:booking_trip).where(booking_trips: { booking_id: @booking.id }).select(:id)).where(date: ..@today) if @booking

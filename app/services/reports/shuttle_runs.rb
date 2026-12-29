@@ -19,7 +19,7 @@ module Reports
       return [] if @to < @from
 
       TripOccurrence.where(trip: @trip).between(@from, @to).where.not(status: %w[cancelled removed skipped])
-                    .includes(:vehicle, :school_route, :stop_events, trip_run: :times, correction: :stops, trip: :stops).chronological
+                    .includes(:vehicle, :school_route, :stop_events, trip_run: :times, correction: :stops, trip: [], trip_revision: :stops).chronological
                     .filter_map { |occ| build(occ) }
     end
 
@@ -43,10 +43,12 @@ module Reports
       Run.new(occ:, timing: timing(occ), date: occ.date, seats: occ.vehicle&.seats || 23, riders: stops.sum { |s| s[:boarded] }, stops:)
     end
 
-    # One timing = one run of the timetable: { key, direction, position, dep }.
+    # One timing = one run of the timetable over every revision of the trip (V9-R2: its line, so a timing added in front does
+    # not mix two): { key, direction, position, dep }. key: its place in the timetable; two timings that had the same place on
+    # different dates are told apart by `line` (Shuttle#by_timing).
     def timing(occ)
       run = occ.trip_run
-      { key: run ? "#{run.direction}-#{run.position}" : "#{occ.start_time}", direction: run&.direction || 1, position: run&.position || 0,
+      { line: occ.trip_run_id, key: run ? "#{run.direction}-#{run.position}" : "#{occ.start_time}", direction: run&.direction || 1, position: run&.position || 0,
         dep: Clock.hm(run&.start_time || occ.start_time) }
     end
 

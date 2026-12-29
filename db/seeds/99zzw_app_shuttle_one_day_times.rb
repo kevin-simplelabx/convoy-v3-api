@@ -20,7 +20,7 @@ with_company("SD") do
 
     evening = mbc.runs.select { it.direction == 2 }
     cross_run = cross.runs.find { it.direction == 2 && it.start_time == Clock.minutes("12:00") }
-    rows = TripOccurrence.visible.where(trip_run_id: evening.map(&:id) + [ cross_run.id ], date: (Time.zone.today + 1)..(Time.zone.today + 14)).to_a
+    rows = TripOccurrence.visible.where(trip_run_id: evening.map(&:line_id) + [ cross_run.line_id ], date: (Time.zone.today + 1)..(Time.zone.today + 14)).to_a
     date = rows.group_by(&:date).sort.find { |_, list| list.map(&:trip_id).uniq.size == 2 && list.none?(&:cancelled?) && list.none?(&:started_at) }&.first
 
     if date

@@ -46,6 +46,6 @@ module Feasibility
     end
 
     # Straight-line km from the school, as bills count it (+0.05 km, rounded up to 0.1 km).
-    def distance_km(place, g) = ((Geo.metres([ place[:lat], place[:lng] ], [ g.lat, g.lng ]) / 1000.0) + 0.05).ceil(1)
+    def distance_km(place, g) = Geo.fare_km([ place[:lat], place[:lng] ], [ g.lat, g.lng ])
   end
 end

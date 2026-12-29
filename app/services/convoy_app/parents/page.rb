@@ -72,7 +72,7 @@ module ConvoyApp
           b = Present.badge(req)
           line, action = case st
           when "Accepted"
-                           [ "#{tc} accepted at #{Present.money(req.quote_amount)} a month. Pay the first invoice to confirm",
+                           [ "#{tc} accepted at #{Present.money(req.offer&.amount)} a month. Pay the first invoice to confirm",
                              @billing && req.first_bill ? { kind: "first_invoice", label: "View First Invoice", bill_id: req.first_bill.id } : nil ]
           when "Active" then [ "Service confirmed from #{Parents.long(req.start_on)}", nil ]
           when "Requested", "Under Review"
@@ -114,7 +114,7 @@ module ConvoyApp
         latest = nil
         Parents.companies(@household).each do |company|
           Parents.within(company) do
-            reqs = BusRequest.from_household(@household).of_kind("adr").not_withdrawn.includes(school: :company).order(:submitted_at).to_a
+            reqs = BusRequest.from_household(@household).of_kind("adr").not_withdrawn.includes(:offer, :fare_offers, school: :company).order(:submitted_at).to_a
             next if reqs.empty?
 
             last = reqs.last
@@ -123,7 +123,7 @@ module ConvoyApp
               latest = { at: last.submitted_at, from: last.effective_on, address: [ last.address, "S#{last.postal}" ].compact.join(", "),
                          names: group.map(&:child_name), status: last.live_status, line: Present.line(last, last.live_status, company.name),
                          ask: group.any?(&:waiting_for_parent?), request_ids: group.map(&:id),
-                         fares: group.select(&:waiting_for_parent?).map { { request_id: it.id, name: it.child_name, from: it.current_fare, to: it.quote_amount, note: it.quote_note } } }
+                         fares: group.select(&:waiting_for_parent?).map { { request_id: it.id, name: it.child_name, from: it.current_fare, to: it.offer&.amount, note: Present.why(it.offer) } } }
             end
           end
         end

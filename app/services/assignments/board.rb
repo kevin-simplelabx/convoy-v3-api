@@ -6,8 +6,8 @@ module Assignments
                        :operator_name, :pay_amount, :pay_basis, :assignment_id, :from)
 
     def initialize(trip, as_of)
-      @trip = trip
       @date = [ as_of, trip.starts_on ].max
+      @trip = trip.on(@date)
     end
 
     def call
@@ -18,11 +18,11 @@ module Assignments
     private
 
     def slot(run, n)
-      a = @trip.assignments.select { |x| x.effective_from <= @date && x.covers?(run&.id, n) }.max_by { |x| [ x.effective_from, x.id ] }
+      a = @trip.assignments.select { |x| x.effective_from <= @date && x.covers?(run&.line_id, n) }.max_by { |x| [ x.effective_from, x.id ] }
       vehicle = a ? a.vehicle : planned(run, n)
       assignee = a ? a.assignee : (vehicle.nil? ? "none" : (vehicle.own? ? "own" : "operator"))
       operator = a&.operator || vehicle&.operator
-      Slot.new(key: "#{run&.key || 'trip'}|#{n}", trip_run_id: run&.id, run_key: run&.key, run_label: run && label(run),
+      Slot.new(key: "#{run&.key || 'trip'}|#{n}", trip_run_id: run&.line_id, run_key: run&.key, run_label: run && label(run),
                end_time: run&.end_time_hm,
                slot_no: n, assignee:, vehicle_id: vehicle&.id, plate: vehicle&.plate, operator_id: operator&.id,
                operator_name: operator&.name, pay_amount: a&.pay_amount, pay_basis: a&.pay_basis, assignment_id: a&.id,

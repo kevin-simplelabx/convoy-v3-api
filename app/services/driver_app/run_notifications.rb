@@ -60,7 +60,7 @@ module DriverApp
 
       series = new_series
       wanted = @changes.select { it[:window] && !it[:gone] } + series.values.map(&:first)
-      runs = TripOccurrence.where(id: wanted.map { it[:id] }).includes(:trip, :vehicle, school_route: { plan: :school }).index_by(&:id)
+      runs = TripOccurrence.where(id: wanted.map { it[:id] }).includes(:trip, :trip_revision, :vehicle, school_route: { plan: :school }).index_by(&:id)
       titles = removed_titles
       covered = series.values.flatten.to_set(&:object_id)
       rows = series_lines(series, runs) + @changes.select { it[:window] }.flat_map do |c|

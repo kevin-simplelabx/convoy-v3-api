@@ -55,7 +55,7 @@
 #  fk_rails_...  (original_vehicle_id => vehicles.id)
 #  fk_rails_...  (school_route_id => school_routes.id)
 #  fk_rails_...  (trip_id => trips.id)
-#  fk_rails_...  (trip_run_id => trip_runs.id)
+#  fk_rails_...  (trip_run_id => trip_run_lines.id)
 #  fk_rails_...  (vehicle_id => vehicles.id)
 #
 # A replacement on the Scheduler (layer 4, applied on top of a run's bus): Driver Unavailable (drv, the bus is fine),
@@ -64,6 +64,7 @@
 # a date range (Driver Away, Vehicle Down on the vehicle panel).
 class Replacement < ApplicationRecord
   include TenantScoped
+  include PointsAtTripLine
   include MinuteTime
   audited
 
@@ -73,7 +74,7 @@ class Replacement < ApplicationRecord
 
   belongs_to :trip, optional: true
   belongs_to :school_route, optional: true
-  belongs_to :trip_run, optional: true
+  points_at_trip_run optional: true
   belongs_to :original_vehicle, class_name: "Vehicle"
   belongs_to :vehicle, optional: true
   belongs_to :driver, optional: true

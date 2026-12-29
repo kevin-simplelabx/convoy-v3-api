@@ -18,6 +18,7 @@ module Trips
     def call
       raise Error, "This trip is already a dry run. Make the dry run from the original trip" if @source.dry_run?
 
+      @source = @source.on([ date, @source.starts_on ].max) # the route of the dry run's date (V9-R2)
       Save.call(trip: Trip.new, attributes:, user: @user).trip
     end
 
@@ -75,7 +76,7 @@ module Trips
       list = @source.stops_in(1)
       times = first_run ? first_run.stop_minutes : list.map(&:scheduled_time)
       list.each_with_index.map do |s, i|
-        s.slice(*COPIED).merge(direction: 1, position: s.position, source_stop_id: s.id,
+        s.slice(*COPIED).merge(direction: 1, position: s.position, source_stop_id: s.line_id,
                                scheduled_time: times[i] && ((times[i] + offset) % 1440))
       end
     end

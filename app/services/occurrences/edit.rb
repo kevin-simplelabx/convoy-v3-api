@@ -143,8 +143,8 @@ module Occurrences
     end
 
     # Every Run From This Date: Scheduler trips only (a shuttle's timetable is changed in the trip form, a School Bus
-    # route's times in School Bus). When that is the whole trip (a one-off trip, or the first run of a recurring trip not
-    # yet changed), the trip's own times move (Trips::MoveTime); otherwise a time change splits the trip from this date.
+    # route's times in School Bus). A one-off trip's own times move (Trips::MoveTime); a repeating trip gets the new times
+    # from this date on (Trips::SaveFrom, V9-R2: from its first run the whole trip changes, else a new revision).
     # Either way the This Date Only shifts from then on are dropped with their why, so every run takes the new time
     # (as the prototype, `schTmMove`).
     def change_from_here!(start_time)
@@ -158,12 +158,13 @@ module Occurrences
 
       delta = Clock.minutes(start_time) - @occ.start_time
       raise ApplicationService::Error.new("The run already starts at #{TimeText.hm(@occ.start_time)}. Pick a different time", field: :start_time) if delta.zero?
-      return move_trip!(trip, delta) if whole_trip?(trip)
+      minutes = delta + @occ.shift_minutes # the run's start includes its This Date Only shift
+      return move_trip!(trip, minutes) unless trip.recurring?
 
       TripOccurrence.transaction do
-        split_time!(trip, delta)
-        Trips::MoveTime.drop_shifts!(TripOccurrence.where(trip:, date: @occ.date..).where(starts_at: Time.current..))
-        Sync.call(trips: [ trip ], from: @occ.date)
+        move_from_here!(trip, trip.start_time + minutes)
+        Trips::MoveTime.drop_shifts!(TripOccurrence.where(trip_id: trip.id, date: @occ.date..).where(starts_at: Time.current..))
+        Sync.call(trips: [ trip.id ], from: @occ.date)
       end
       @occ.reload
     end
@@ -204,28 +205,23 @@ module Occurrences
       @occ.time_change || @occ.build_time_change(company_id: @occ.company_id, changed_at: @occ.updated_at)
     end
 
-    # The trip's time from this date on: one change per date, so a change made again on the same date (an Undo, a second
-    # try) replaces it, and a change back to the time before it is dropped.
-    def split_time!(trip, delta)
-      changes = trip.time_changes.select { |c| c.effective_from <= @occ.date && c.trip_run_id.nil? } # ordered by date, id
-      same_day = changes.select { it.effective_from == @occ.date }
-      before = (changes - same_day).last&.minutes.to_i
-      same_day = same_day.last
-      minutes = (same_day&.minutes || before) + delta + @occ.shift_minutes # the run's start includes its This Date Only shift
-      if same_day && minutes == before then same_day.destroy!
-      elsif same_day then same_day.update!(minutes:, created_by: @user)
-      else trip.time_changes.create!(effective_from: @occ.date, minutes:, created_by: @user)
+    # The trip's times from this date on (V9-R2): a new revision, or the one in force when none of its runs came before. Moved
+    # back to the time before it (an Undo), the revision goes again. A one-day change of this date takes the new start too.
+    def move_from_here!(trip, start)
+      [ false, *(true if trip.trip_revision.one_day?) ].each do |one_day|
+        now = Trip.includes(*Trip::FULL_INCLUDES).find(trip.id)
+        now = now.on_revision(one_day ? now.revision_on(@occ.date) : now.revision_in_force(@occ.date))
+        next if now.start_time == start
+
+        Trips::SaveFrom.call(trip: now, from: @occ.date, one_day:, user: @user, attributes: Trips::MoveTime.attributes(now, start - now.start_time))
       end
-      trip.time_changes.reset
     end
 
-    def whole_trip?(trip) = !trip.recurring? || (@occ.date <= trip.starts_on && trip.time_changes.none?)
-
-    def move_trip!(trip, delta)
+    def move_trip!(trip, minutes)
       raise ApplicationService::Error, "This run has started, so its time cannot be changed" if @occ.starts_at <= Time.current
 
       trip = Trip.includes(*Trip::FULL_INCLUDES).find(trip.id) # as the trip form saves it
-      Trips::MoveTime.call(trip:, minutes: delta + @occ.shift_minutes, user: @user, trip_run: trip.runs.find { it.id == @occ.trip_run_id })
+      Trips::MoveTime.call(trip:, minutes:, user: @user)
       @occ.reload
     end
 

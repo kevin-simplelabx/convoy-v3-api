@@ -96,12 +96,14 @@ module ConvoyApp
 
       today = Time.zone.today
       trip = Shuttles.trips(employer, today).find_by(id: usual.trip_id) or return []
-      run = trip.runs.find { it.id == usual.run_id } or return []
-      stop = trip.stops_in(run.direction).find { it.id == usual.stop_id }
-      occs = TripOccurrence.where(trip_id: trip.id, trip_run_id: run.id, date: (today - DAYS_BACK)..(today + DAYS_AHEAD)).visible
-                           .includes(:vehicle, :replacement, :stop_events).order(:date, :slot_no).to_a
+      return [] if usual.run_id.nil?
+
+      occs = TripOccurrence.where(trip_id: trip.id, trip_run_id: usual.run_id, date: (today - DAYS_BACK)..(today + DAYS_AHEAD)).visible
+                           .includes(:vehicle, :replacement, :stop_events).order(:date, :slot_no).to_a.each { it.read_from(trip) }
       occs.group_by(&:date).map do |date, list|
-        changes = list.map { Shuttles::Change.of(it, trip:, regular_vehicle_id: Occurrences::Regular.vehicle_id(trip, run, it.slot_no, date)) }
+        run = list.first.trip_run # that day's timing and stops (V9-R2)
+        stop = list.first.trip.stops_in(run.direction).find { it.line_id == usual.stop_id }
+        changes = list.map { Shuttles::Change.of(it, trip: it.trip, regular_vehicle_id: Occurrences::Regular.vehicle_id(it.trip, run, it.slot_no, date)) }
         worst = Shuttles::Change.worst(changes)
         states = list.reject(&:cancelled?).map { Portal::RunState.call(it, @now) }
         live = states.any? { Portal::RunState.on_road?(it) }

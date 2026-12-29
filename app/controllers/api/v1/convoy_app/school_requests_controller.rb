@@ -19,7 +19,7 @@ module Api
         def agree
           yes = ActiveModel::Type::Boolean.new.cast(params.require(:yes))
           data = with_request(params[:id]) do |req|
-            ::BusRequests::Agree.call(req, yes:)
+            ::BusRequests::Agree.call(req, yes:, account: current_account)
             present(req.reload)
           end
           render json: { data: }

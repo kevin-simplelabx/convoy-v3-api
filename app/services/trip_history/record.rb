@@ -7,7 +7,7 @@ module TripHistory
     INCLUDES = [ :vehicle, :original_vehicle, :driver, :operator_driver, :operator, :client, :issue_raised_by, { status_changes: :by_user },
                  { history_notes: :author, driver_report: :photos, correction: [ :vehicle, :driver, :stops, { logs: :user } ],
                    stop_events: [], leg_events: [], trip_summary: [], company: [], replacement: %i[vehicle driver operator_driver], disposal: %i[runs extensions],
-                   trip: [ :standby, :attendant_pickup, :attendant_dropoff, :created_by, { stops: [], runs: :times } ], trip_run: :times,
+                   trip: :created_by, trip_revision: %i[standby attendant_pickup attendant_dropoff stops], trip_run: :times,
                    passenger_marks: [], school_route: [ :attendant, { stops: [ :riders, :stop_point, { stop: :points } ], plan: :school } ] } ].freeze
 
     def self.call(occ) = new(occ).call

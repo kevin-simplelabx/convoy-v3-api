@@ -64,7 +64,7 @@ module ConvoyApp
 
     def trips_of(client_ids, today)
       Trip.kept.where(client_id: client_ids, kind: "corporate_shuttle").where("ends_on IS NULL OR ends_on >= ?", today)
-          .includes(:client_site, stops: :client_site, runs: %i[times slots], vehicle_slots: [], assignments: :slots).order(:title, :id)
+          .includes(:client_site, Trip.shape(:vehicle_slots, { stops: :client_site, runs: %i[times slots] }), assignments: :slots).order(:title, :id)
     end
 
     # The route (trip) of an employer by id, else 404. Inside `within`.

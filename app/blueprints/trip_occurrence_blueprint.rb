@@ -57,7 +57,7 @@ class TripOccurrenceBlueprint < ApplicationBlueprint
             Notice.active_at(Time.current).for_school.banners.where(school_id: o.school&.id).includes(:route_targets, :created_by)
                   .order(:starts_at).find { |x| x.covers_route?(o.school_route_id) }
       else
-            Notice.active_at(Time.current).banners.where(trip_id: o.trip_id).includes(:created_by, runs: :trip_run).order(:starts_at).find { |x| x.covers_run?(o.trip_run_id) }
+            Notice.active_at(Time.current).banners.where(trip_id: o.trip_id).includes(:created_by, :runs).order(:starts_at).find { |x| x.covers_run?(o.trip_run_id) }
       end
       n && { id: n.id, message: n.message, ends_at: n.ends_at, by: n.created_by&.name }
     end

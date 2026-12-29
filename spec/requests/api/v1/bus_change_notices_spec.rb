@@ -61,7 +61,7 @@ RSpec.describe "Bus change notices" do
     app_add_identity(token, kind: "email", value: email, tag: "work")
     link = ActsAsTenant.without_tenant { ClientRider.find_by!(app_account_id: account.id, company_id: company.id) }
     post "/api/v1/app/organisations/shuttle/#{link.id}/accept", headers: app_as(token), as: :json
-    put "/api/v1/app/shuttles/#{link.id}/usual", params: { trip_id: f[:trip].id, run_id: f[:am].id, stop_id: f[:alexandra].id }, headers: app_as(token), as: :json
+    put "/api/v1/app/shuttles/#{link.id}/usual", params: { trip_id: f[:trip].id, run_id: f[:am].line_id, stop_id: f[:alexandra].line_id }, headers: app_as(token), as: :json
     expect(response).to have_http_status(:ok), json.inspect
     sign_in_as(f[:admin]) # the app sign-in replaced the office token
     account

@@ -101,7 +101,7 @@ module ConvoyApp
         raise Error.new("#{school.name} has no CCA bus to ask for", field: "children[#{index}].cca") if cca && !sessions.include?("CCA")
 
         main = pickup || dropoff
-        est = Estimate.call(school:, year: win.year, point: main, am:, pm:, cca:, start_on: start[:start_on], registration: win.registration)
+        est = Estimate.call(school:, year: win.year, point: main, dropoff: (dropoff if am && pm), am:, pm:, cca:, start_on: start[:start_on], registration: win.registration)
         { dependant: dep, level:, student_no: k[:student_id].to_s.squish.presence || dep.student_id, am:, pm:, main:,
           dropoff: (dropoff if am && pm && dropoff[:address] != pickup[:address]), start:, cca:,
           cca_from: cca ? cca_from(win.year, start[:start_on], k[:cca_from], index) : nil, est: }

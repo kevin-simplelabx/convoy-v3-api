@@ -25,7 +25,7 @@ module Api
       # billed party (V7-R1; `client` is the party billed).
       def ad_hoc
         authorize :finance, :index?
-        trips = Trip.kept.where(days: []).where(starts_on: (Date.current - 90)..).order(starts_on: :desc).limit(60)
+        trips = Trip.kept.one_off.includes(:trip_revisions).where(starts_on: (Date.current - 90)..).order(starts_on: :desc).limit(60)
         rows = trips.flat_map do |t|
           ClientInvoices::Billable.call(trip: t).select { |e| e.bill.any? || e.fees.any? }.map do |e|
             { trip_id: t.id, ref: t.decorate.trip_id, title: t.title, client: { id: e.client.id, name: e.client.name }, date: t.starts_on,

@@ -12,7 +12,7 @@ with_company("SD") do
   admin = User.find_by!(email: "ops@simpledrive.sg")
   company = Company.find_by!(code: "SD")
   now = Time.current
-  runs = TripOccurrence.where(status: %w[scheduled completed]).joins(:trip).merge(Trip.kept.where.not(kind: "dry_run").where("cardinality(trips.days) > 0"))
+  runs = TripOccurrence.where(status: %w[scheduled completed]).joins(:trip).merge(Trip.kept.where.not(kind: "dry_run").recurring)
                        .where(part: 1, replacement_id: nil).where.not(vehicle_id: nil).includes(:trip, :vehicle).order(:starts_at)
   others = Vehicle.kept.order(:plate).to_a
   used = []

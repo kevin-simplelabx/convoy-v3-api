@@ -22,7 +22,7 @@ module SchoolDashboard
   def km(school, rider)
     return nil unless school.lat && rider.lat
 
-    ((Geo.metres([ school.lat, school.lng ], [ rider.lat, rider.lng ]) / 1000.0) + 0.05).ceil(1)
+    Geo.fare_km([ school.lat, school.lng ], [ rider.lat, rider.lng ])
   end
 
   def plural(n, word) = "#{n} #{word}#{'s' unless n == 1}"

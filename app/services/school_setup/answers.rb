@@ -8,7 +8,7 @@ module SchoolSetup
       :calendar, :year, :label, { days: [] }, { terms: %i[starts_on ends_on] }, { holidays: %i[name starts_on ends_on public_holiday_id] },
       { sessions: [ :kind, :name, :arrive_from, :arrive_to, :leave, { days: [] } ] },
       :max_ride_minutes, :free_seats_pct, :attendants, :attendants_by, :door_to_door, :handover_adult, { handover_levels: [] },
-      :payer, { tiers: %i[max_km fare one_way_fare] }, { one_price: %i[fare one_way_fare] },
+      :payer, :different_stops, { tiers: %i[max_km fare one_way_fare] }, { one_price: %i[fare one_way_fare] },
       :opens_on, :closes_on, :service_starts_on, :due, :bill_days_before, :notice_months, :renew, :show_fare
     ].freeze
     BOOLS = %w[door_to_door handover_adult renew show_fare].freeze
@@ -121,6 +121,10 @@ module SchoolSetup
         before = i.zero? ? 0 : money(rows[i - 1]["max_km"]).to_d
         return bad("tiers[#{i}].max_km", "Each distance must be further than the one before. Enter more than #{before.to_s('F').delete_suffix('.0')} km on line #{i + 1}") unless money(t["max_km"]).to_d > before
       end
+      unless [ nil, "", *FareTable::DIFFERENT_STOPS ].include?(a["different_stops"])
+        return bad("different_stops", "Pick how different morning and afternoon stops are charged")
+      end
+
       bad("contact_email", "Enter the email the school bill goes to") if a["payer"] == "school" && !a["contact_email"].to_s.strip.match?(EMAIL)
     end
 

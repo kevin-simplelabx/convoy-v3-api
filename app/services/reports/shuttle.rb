@@ -51,13 +51,12 @@ module Reports
       from = month.beginning_of_month
       runs = runs(from, from.end_of_month)
       dates = runs.map(&:date).uniq.sort
-      by_timing = runs.group_by { |r| r.timing[:key] }
-      rows = by_timing.values.sort_by { |l| [ l.first.timing[:direction], l.first.timing[:position] ] }.map do |list|
-        t = list.first.timing
+      rows = by_timing(runs).sort_by { |t, _| t.values_at(:direction, :position, :dep) }.map do |t, list|
+        stops = list.last.stops # the timing's stops now; an earlier run is read by their names
         cells = dates.map { |d| list.find { |r| r.date == d }&.then { |r| { date: d, occurrence_id: r.occ.id, riders: r.riders, amended: r.stops.any? { |s| s[:amended] } } } }
         { timing: t, cells:, total: list.sum(&:riders), avg: avg(list.sum(&:riders), list.size), max: list.map(&:riders).max,
-          util: util(list), stops: list.first.stops.map { |s| { name: s[:name], planned: Clock.hm(s[:planned]) } },
-          on_time: dates.map { |d| list.find { |r| r.date == d }&.then { |r| { date: d, occurrence_id: r.occ.id, stops: r.stops.map { |s| s.slice(:status, :amended).merge(arrived: Clock.hm(s[:arrived])) } } } } }
+          util: util(list), stops: stops.map { |s| { name: s[:name], planned: Clock.hm(s[:planned]) } },
+          on_time: dates.map { |d| list.find { |r| r.date == d }&.then { |r| { date: d, occurrence_id: r.occ.id, stops: same_stops(r, stops).map { |s| s.slice(:status, :amended).merge(arrived: Clock.hm(s[:arrived])) } } } } }
       end
       counts = status_counts(runs)
       worst_t = rows.min_by { |r| otp(r[:on_time].compact.flat_map { |x| x[:stops] }) || 1 }
@@ -95,7 +94,7 @@ module Reports
         riders: now[:riders], riders_change: change(now[:riders], prev[:riders]), riders_change_ly: ly && change(now[:riders], ly[:riders]),
         avg_per_day: now[:avg_day], on_time: now[:otp], on_time_change: change(now[:otp], prev[:otp]), on_time_change_ly: ly && change(now[:otp], ly[:otp]),
         late: counts["late"], left_early: counts["edep"], service_days: now[:days], runs: runs.size,
-        runs_a_day: days.positive? ? runs.map { it.timing[:key] }.uniq.size : 0, seats: runs.map(&:seats).max }
+        runs_a_day: days.positive? ? by_timing(runs).size : 0, seats: runs.map(&:seats).max }
     end
 
     def totals(runs)
@@ -105,14 +104,33 @@ module Reports
     end
 
     def timings(runs)
-      list = runs.group_by { |r| r.timing[:key] }.values.map do |l|
-        t = l.first.timing
+      list = by_timing(runs).map do |t, l|
         { dep: t[:dep], direction: t[:direction], direction_label: direction_label(t[:direction]), utilisation: util(l), riders: l.sum(&:riders),
           avg: avg(l.sum(&:riders), l.size), max: l.map(&:riders).max }
       end.sort_by { |r| -r[:utilisation].to_f }
       list.first[:tag] = "Busiest" if list.size > 1
       list.last[:tag] = "Quietest" if list.size > 1
       list
+    end
+
+    # { timing => runs }: a timing is one line of the timetable over every revision of the trip (V9-R2), named as its latest run
+    # has it. Two that had the same place on different dates keep apart: the earlier one's key gets its line.
+    def by_timing(runs)
+      groups = runs.group_by { it.timing[:line] || it.timing[:key] }.values
+      latest = groups.group_by { it.last.timing[:key] }.transform_values { |same| same.max_by { it.last.date } }
+      groups.to_h do |list|
+        t = list.last.timing
+        key = latest[t[:key]].equal?(list) ? t[:key] : "#{t[:key]}-#{t[:line]}"
+        [ t.except(:line).merge(key:), list ]
+      end
+    end
+
+    # A run's stops in the order of `stops`; one that run did not have has no status.
+    def same_stops(run, stops)
+      return run.stops if run.stops.pluck(:name) == stops.pluck(:name)
+
+      left = run.stops.dup
+      stops.map { |s| (i = left.index { it[:name] == s[:name] }) ? left.delete_at(i) : { status: nil, arrived: nil, amended: false } }
     end
 
     # Boardings at each pick-up per direction (the destination is left out). Only for routes with 3 or more stops.
@@ -137,7 +155,7 @@ module Reports
     end
 
     def direction_label(dir)
-      stops = @trip.stops_in(dir)
+      stops = @trip.on([ @to, @today ].min).stops_in(dir)
       "To #{stops.last&.name_in(dir) || (dir == 1 ? 'destination' : 'origin')}"
     end
 

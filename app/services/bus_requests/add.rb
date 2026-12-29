@@ -19,7 +19,7 @@ module BusRequests
       end
       raise Error.new(error, field:) if error
 
-      hit = locate(postal)
+      hit = Geo.locate(postal)
       fee = @params[:fee_paid] != false
       now = Time.current
       school = @year.school
@@ -35,14 +35,6 @@ module BusRequests
         req.log!("Added by #{@user.name} on the parent's behalf. Registration fee #{fee ? 'received' : 'not yet received'}", by: @user, at: now)
         req
       end
-    end
-
-    private
-
-    def locate(postal)
-      Geo::OneMap.lookup(postal)
-    rescue Geo::OneMap::Unavailable
-      nil
     end
   end
 end

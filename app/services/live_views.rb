@@ -14,7 +14,7 @@ module LiveViews
   KIND_NAMES = Trip::KIND_NAMES.merge("school_route" => "School Route").freeze
 
   INCLUDES = [ :client, :driver, :operator_driver,
-               { vehicle: %i[live_position operator], trip: :stops, trip_run: :times, school_route: [ :stops, { plan: :school } ] } ].freeze
+               { vehicle: %i[live_position operator], trip: [], trip_revision: :stops, trip_run: :times, school_route: [ :stops, { plan: :school } ] } ].freeze
 
   module_function
 

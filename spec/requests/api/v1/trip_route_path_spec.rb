@@ -34,7 +34,7 @@ RSpec.describe "Trip route path (waypoints on the stop)" do
     trip = create_trip
     expect(trip[:stops].map { it[:vias] }).to eq([ [ pin_west ], [ pin_mid ], [ pin_east ], [] ])
     expect(trip).not_to have_key(:route_vias)
-    expect(within_tenant(company) { TripStop.find(trip.dig(:stops, 0, :id)).path_after }).to eq([ [ 1.28.to_d, 103.8.to_d ] ])
+    expect(within_tenant(company) { TripStop.find_by!(line_id: trip.dig(:stops, 0, :id)).path_after }).to eq([ [ 1.28.to_d, 103.8.to_d ] ])
   end
 
   it "clears the pins of the stop moved and of the stop before it, keeps the rest" do

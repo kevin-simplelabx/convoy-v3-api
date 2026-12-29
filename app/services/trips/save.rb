@@ -15,7 +15,8 @@ module Trips
     # Way back stops within this distance of a stop on the way there keep it one two-way trip for billing.
     TWO_WAY_METRES = 200
 
-    def initialize(trip:, attributes:, user:, return_attributes: nil, save_contact: nil, trip_draft_id: nil, unconfirmed_trip_id: nil)
+    def initialize(trip:, attributes:, user:, return_attributes: nil, save_contact: nil, trip_draft_id: nil, unconfirmed_trip_id: nil, sync: true)
+      @sync = sync # false: Trips::SaveFrom syncs once the trip's revisions are settled
       @trip = trip
       @attributes = attributes
       @return_attributes = return_attributes.presence
@@ -40,7 +41,7 @@ module Trips
         @trip.dry_run.ask_photos! if @trip.dry_run? && @trip.dry_run.briefed_at.nil?
         check_standby_runs!
         return_trip = create_return! if creating && @return_attributes
-        Occurrences::Sync.call(trips: [ @trip, return_trip ].compact)
+        Occurrences::Sync.call(trips: [ @trip, return_trip ].compact) if @sync
         # V5-F3: the draft this trip was made from goes with it (the user's own only; already gone is fine)
         TripDraft.where(id: @trip_draft_id, user_id: @user.id).delete_all if creating && @trip_draft_id
         # V5-C2: Convert to Trip, the Plan unconfirmed trip it came from goes with it (the company's; already gone is fine)
@@ -71,7 +72,7 @@ module Trips
     def create_return!
       raise Error.new("Only a new Ad Hoc / Charter trip can have a return. Remove the Way Back, or change the trip type", field: :return_trip) unless @trip.ad_hoc?
 
-      ret = Trip.new(@trip.attributes.slice(*RETURN_COPY))
+      ret = Trip.new(RETURN_COPY.index_with { @trip.public_send(it) })
       ret.client_end_customer_id = @trip.client_end_customer_id # V7-R1: a party row, not a column
       ret.bill_to = @trip.bill_to # V7-G1: the billed party row
       ret.assign_attributes(@return_attributes.except(:return_billing))

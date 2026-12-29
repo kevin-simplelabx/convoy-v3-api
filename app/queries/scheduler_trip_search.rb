@@ -2,7 +2,7 @@
 # (Trip ID, name, client, End Customer, school, stops and return points, flight, kind, plate, make, model, driver, operator), or
 # when q without spaces and dashes is (so "tid 100-123" finds TID100123). The days shown (from..to) come first, then the next
 # AHEAD_DAYS and the last BACK_DAYS with one row per repeating trip (its nearest day).
-# One SQL query: the runs of the window (company + date, so only those partitions are read), with each trip's and route's text built once.
+# One SQL query: the runs of the window (company + date, so only those partitions are read), with each trip's (as its revision on the run, V9-R2) and route's text built once.
 class SchedulerTripSearch
   MIN_CHARS = 2
   MAX_CHARS = 100
@@ -13,7 +13,7 @@ class SchedulerTripSearch
   DAY_ROWS = 8
   OTHER_ROWS = 6
   INCLUDES = [ :vehicle, :driver, :operator_driver, :operator, :client, :trip, { school_route: { plan: :school } } ].freeze
-  RUN_COLUMNS = %i[id date trip_id school_route_id vehicle_id original_vehicle_id driver_id operator_driver_id operator_id
+  RUN_COLUMNS = %i[id date trip_id trip_revision_id school_route_id vehicle_id original_vehicle_id driver_id operator_driver_id operator_id
                    client_id kind trip_label driver_name start_time].freeze
 
   Hit = Struct.new(:id, :date, :start_time, :trip_id, :school_route_id, :vehicle_id, :original_vehicle_id, :trip_label) do
@@ -96,13 +96,14 @@ class SchedulerTripSearch
   # `hay` is the text with "|" between the fields; `full` adds the same text without spaces and dashes.
   MATCH_SQL = <<~SQL.freeze
     trip_text AS (
-      SELECT t.id, concat_ws('|', t.title, t.label, t.route_label, t.service_for, t.flight_number, t.flight_city, c.name,
+      SELECT r.id, concat_ws('|', t.title, t.label, t.route_label, t.service_for, r.flight_number, r.flight_city, c.name,
         (SELECT string_agg(pc.name, '|') FROM trip_parties tp JOIN clients pc ON pc.id = tp.client_id
           WHERE tp.trip_id = t.id AND tp.client_id IS DISTINCT FROM t.client_id),
-        (SELECT string_agg(concat_ws('|', s.name, s.return_name, s.address), '|') FROM trip_stops s WHERE s.trip_id = t.id)) AS text
-      FROM trips t
+        (SELECT string_agg(concat_ws('|', s.name, s.return_name, s.address), '|') FROM trip_stops s WHERE s.trip_revision_id = r.id)) AS text
+      FROM trip_revisions r
+      JOIN trips t ON t.id = r.trip_id
       LEFT JOIN clients c ON c.id = t.client_id
-      WHERE t.id IN (SELECT trip_id FROM runs)
+      WHERE r.id IN (SELECT trip_revision_id FROM runs)
     ),
     route_text AS (
       SELECT r.id, concat_ws('|', concat_ws(' ', sc.short_name, r.label), sc.name, p.session,
@@ -118,7 +119,7 @@ class SchedulerTripSearch
         lower(concat_ws('|', runs.trip_label, #{KIND_SQL}, tt.text, rt.text, c.name, v.plate, concat_ws(' ', v.make, v.model),
           v.driver_name, d.name, od.name, runs.driver_name, o.name)) AS hay
       FROM runs
-      LEFT JOIN trip_text tt ON tt.id = runs.trip_id
+      LEFT JOIN trip_text tt ON tt.id = runs.trip_revision_id
       LEFT JOIN route_text rt ON rt.id = runs.school_route_id
       LEFT JOIN clients c ON c.id = runs.client_id
       LEFT JOIN vehicles v ON v.id = runs.vehicle_id

@@ -8,11 +8,13 @@ module Plans
   # Route label of the n-th route of a session from the school's Route Labels.
   def label(school, session, n) = school.labels.find { it.session == session }.label(n)
 
-  # Re-sync the runs of these plans' routes on the Scheduler (from today on), e.g. after an adoption moved their dates.
+  # Re-sync the runs of these plans' routes on the Scheduler (from today on), e.g. after an adoption moved their dates,
+  # and the bus answers of the school's open requests (other seats and times).
   def resync(*plans)
     plans = plans.compact
     routes = SchoolRoute.where(school_plan_id: plans.map(&:id)).pluck(:id)
     OccurrenceSyncJob.perform_later(plans.first.company_id, [], Date.current.iso8601, nil, routes) if routes.any?
+    BusRequestAnswersJob.later(plans.first.school_id) if plans.any?
   end
 
   # A plan's figures from its routes (after hand edits, Route Again or Draw Routes), as the engine's summarize: counts,

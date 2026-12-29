@@ -4,6 +4,7 @@ module BusRequests
   Mid = Data.define(:start, :ack_days, :plan_weeks)
   OPEN = [ "Requested", "Under Review", "Not Agreed" ].freeze
   ACTIONABLE = [ "Requested", "Under Review", "Waitlisted" ].freeze
+  OPEN_FARE = [ *OPEN, "Waitlisted" ].freeze
   WAITLIST_REASONS = [ "Route full", "New area", "Awaiting bus" ].freeze
   DECLINE_REASONS = [ "Outside service area", "Not eligible", "Duplicate application", "Other" ].freeze
 
@@ -110,8 +111,8 @@ module BusRequests
       parent_phone: PhoneNormalizer.display(req.parent_phone), parent_email: req.parent_email, postal: req.postal, lat: req.lat, lng: req.lng, located: !req.lat.nil?,
       submitted_at: req.submitted_at,
       tags: tags(req, set), renew: req.renew, start_when: req.start_when, start_on: req.start_on, start_text: start_text(req), reason: req.reason,
-      deadline: clock, check: check&.except(:sessions), offer_by: req.offer_by, quote_amount: req.quote_amount,
-      hours_left: (req.live_status == "Accepted" && req.offer_by ? [ ((req.offer_by - Time.current) / 3600).ceil, 0 ].max : nil),
+      deadline: clock, check: check&.except(:sessions), offer_by: req.offer&.answer_by, quote_amount: req.offer&.amount,
+      hours_left: (req.live_status == "Accepted" && (by = req.offer&.answer_by) ? [ ((by - Time.current) / 3600).ceil, 0 ].max : nil),
       status_label: req.waiting_for_parent? ? "Waiting for Parent" : req.live_status, end_action: end_of(req),
       change: (change(req) unless req.kind == "new"),
       rider: req.school_rider && { id: req.school_rider.id, rid: req.school_rider.rid },
@@ -138,8 +139,9 @@ module BusRequests
     days = Days.new(today)
     clock = clock(req, set, today, days)
     mid = mid?(req, set)
-    check = Check.new(req.school, today:).(req)
+    check = Check.new(req.school, today:).live(req)
     can_accept = req.kind == "new" && Accept::ELIGIBLE.include?(req.live_status) && req.live_status != "Lapsed"
+    base = Fare.base(req) if req.kind != "stop" && OPEN_FARE.include?(req.live_status)
     row(req, set, clock, check).merge(
       academic_year: req.academic_year&.key, address: req.address, km: req.km,
       dropoff: req.dropoff_postal && { address: req.dropoff_address, postal: req.dropoff_postal, lat: req.dropoff_lat, lng: req.dropoff_lng },
@@ -150,9 +152,10 @@ module BusRequests
                              moves: req.answer_moves.map { { from: it.from_date, to: it.to_date, reason: it.reason, at: it.moved_at, by: it.moved_by&.name } } },
       answer_default: (answer_default(today, set, days) if mid && req.status == "Requested"),
       route_fit: check && check[:sessions],
-      quote: req.quote_amount && { amount: req.quote_amount, base: req.quote_base, unit: req.quote_unit, note: req.quote_note, by: req.quoted_by&.name,
-                                   at: req.quoted_at },
-      quote_default: (quote_default(req, set, check, today, days) if can_accept),
+      quote: req.offer && offer_json(req.offer),
+      fare_offers: req.fare_offers.map { offer_json(it) },
+      fare_check: (fare_check(base) if base),
+      quote_default: (quote_default(req, set, check, today, days, base) if can_accept),
       places: req.places.map { { session: it.session, route_id: it.school_route_id, route: it.route_label, kind: it.kind, stop: it.stop_name, delta_minutes: it.delta_minutes } },
       first_bill: (b = req.first_bill) && { id: b.id, number: b.number, period: b.period_label, subtotal: b.subtotal, gst: b.gst_amount, total: b.total,
                                             status: b.paid? ? "paid" : "open", issued_on: b.issued_on, due_at: b.due_at,
@@ -160,6 +163,20 @@ module BusRequests
       planned: req.planned_at && { at: req.planned_at, ok: req.planned_ok, lines: req.plan_lines },
       events: req.events.reverse.map { { at: it.at, by: it.by_name, text: it.text } }
     )
+  end
+
+  # A fare of the request's log: what was offered (source office) or accepted with the request (source app), and the answer.
+  def offer_json(o)
+    { id: o.id, source: o.source, amount: o.amount, base: o.base, unit: o.unit, reason: o.reason, note: o.note, from_on: o.from_on, by: o.offered_by&.name,
+      at: o.offered_at, answer_by: o.answer_by, accepted_amount: o.accepted_amount, accepted_at: o.accepted_at, declined_at: o.declined_at,
+      different_stops: o.different_stops }
+  end
+
+  # The fare of Bus Fares now, while a fare can still be decided: the amount, the tier and prices of each place, and how two
+  # places add up. `text` alone when there is none (staff enter the fare).
+  def fare_check(base)
+    q = base[:quote]
+    { amount: q&.amount, unit: base[:unit], different_stops: q&.rule, parts: q&.parts, rule_text: q&.rule_text, places: q&.places || [], text: base[:text] }
   end
 
   # Change of Address / Service / Stop Service: what changes and when.
@@ -173,8 +190,7 @@ module BusRequests
   end
 
   # What the Accept dialog starts from: the Bus Fares quote (with the Route Fit summary) and the start date.
-  def quote_default(req, set, check, today, days)
-    b = Fare.base(req)
+  def quote_default(req, set, check, today, days, b)
     start = req.start_on || set.start
     { amount: b[:amount], unit: b[:unit], text: [ ("Route Fit: #{check[:summary]}" if check && check[:sessions].present?), b[:text] ].compact.join(". "),
       start_on: start.present? && start > today ? start : days.next_working(today + 1), estimate: req.estimate }

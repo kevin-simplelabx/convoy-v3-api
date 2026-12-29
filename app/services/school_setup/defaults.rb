@@ -24,6 +24,8 @@ module SchoolSetup
           sections: SchoolLevel::SECTIONS.map { |k, (name, group, text, levels)| { key: k, name:, group:, description: text, levels: } },
           due: DUE.map { |k, v| { value: k, label: v[:label] } }, bill_days_before: BILL_DAYS, free_seats_pct: FREE_SEATS,
           payers: [ { value: "distance", label: "Parents, by Distance" }, { value: "one_price", label: "Parents, One Price" }, { value: "school", label: "The School" } ],
+          different_stops: [ { value: "higher", label: "The higher two-way price" }, { value: "half_each", label: "Half of each two-way price, added up" },
+                             { value: "two_one_way", label: "Two one-way prices, added up" } ],
           session_kinds: [ { value: "school", label: "To School" }, { value: "home", label: "To Home" }, { value: "cca", label: "To Home, after CCA" } ]
         }
       }
@@ -47,7 +49,7 @@ module SchoolSetup
         handover_adult: true, handover_levels: %w[P1 P2],
         payer: "distance",
         tiers: [ [ 2, 150, 95 ], [ 4, 180, 115 ], [ 6, 210, 135 ], [ nil, 240, 155 ] ].map { |km, two, one| { max_km: km, fare: two, one_way_fare: one } },
-        one_price: { fare: 180, one_way_fare: 115 },
+        one_price: { fare: 180, one_way_fare: 115 }, different_stops: "higher",
         due: "b14", bill_days_before: 7, notice_months: 1, renew: true, show_fare: true
       }
     end

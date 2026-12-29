@@ -12,6 +12,7 @@ module FareTables
       {
         payer: t.payer, bill_to: { name: t.bill_to_name, contact: t.bill_to_contact, email: t.bill_to_email }, basis: t.basis, trip: t.trip,
         cycle: t.cycle, months: t.months, distribution: t.distribution, one_way: { type: t.one_way_type, value: t.one_way_value },
+        different_stops: t.different_stops,
         by_size: t.by_size, size_columns: cols.map { { max_seats: it.max_seats } },
         tiers: t.tiers.map do |x|
           { **id.(x), max_km: x.max_km, name: x.name, sectors: x.sectors, areas: areas(x), **prices(x), small_fare: m(x.small_fare),

@@ -28,7 +28,7 @@ module ConvoyApp
           reg = win.registration
           mid = Parents.mid?(win, today)
           policy = SchoolPolicyVersion.current_for(school.policy_versions, today)
-          table = ::BusRequests::Fare.table_for(school, win.year)
+          table = SchoolFares.table_for(school, win.year)
           mondays = Parents.mondays(today)
           set = ::BusRequests.mid_settings(win.year)
           { school_id: school.id, company: Parents.company_json(school.company), year: win.year.key,

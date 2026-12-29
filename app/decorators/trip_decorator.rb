@@ -34,9 +34,17 @@ class TripDecorator < ApplicationDecorator
 
     src = d.source_trip
     { goal: d.goal, goal_name: d.goal_name, photo_mode: d.photo_mode, due_at: d.due_at, note: d.note,
-      photo_stops: object.stops.select(&:photo_asked).map { { id: it.id, position: it.position, name: it.name } },
+      photo_stops: object.stops.select(&:photo_asked).map { { id: it.line_id, position: it.position, name: it.name } },
       source: src && { trip_id: src.id, trip_no: src.trip_id_on(src.starts_on), title: src.title, discarded: src.discarded? },
       briefed_at: d.briefed_at, done_at: d.done_at, results_updated_at: d.results_updated_at }
+  end
+
+  # The dates of the revision this trip stands on (V9-R2); reads the trip's revisions (preloaded with the full trip).
+  def version_info
+    now = object.trip_revision
+    nxt = object.trip_revisions.select { it.normal? && it.valid_from > now.valid_from }.min_by(&:valid_from)
+    { from: [ now.valid_from, starts_on ].max, until: now.one_day? ? now.valid_from : (nxt ? nxt.valid_from - 1 : last_date), one_day: now.one_day?,
+      changes_on: nxt&.valid_from }
   end
 
   # Vehicles required in words: 2 x 23-seater, 1 x 13-seater.

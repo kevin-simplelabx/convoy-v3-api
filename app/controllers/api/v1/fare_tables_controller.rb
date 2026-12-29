@@ -59,7 +59,7 @@ module Api
       def table_params
         prices = [ :fare, :pm_fare, :one_way_fare, { period_fares: [], period_pm_fares: [] } ]
         f = params.permit(
-          :payer, :basis, :trip, :cycle, :distribution, :by_size, :bus_count, { months: [] }, { bill_to: %i[name contact email] },
+          :payer, :basis, :trip, :cycle, :distribution, :different_stops, :by_size, :bus_count, { months: [] }, { bill_to: %i[name contact email] },
           { one_way: %i[type value] }, { size_columns: [ :max_seats ] },
           { tiers: [ :id, :max_km, :name, :small_fare, :express_fare, :cca_fare, :sectors, { sectors: [] }, *prices, { sizes: prices } ] },
           { surcharges: [ :id, :name, :kind, :amount, :one_way_kind, :one_way_value, :sectors, { sectors: [] } ] },

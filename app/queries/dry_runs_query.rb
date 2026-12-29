@@ -43,10 +43,10 @@ class DryRunsQuery
     scope = scope.where("#{status_sql} = ?", @tab) unless @tab == "all"
     scope = search(scope) if @q.present?
     scope.select(SELECT, "#{status_sql} AS status_key").order("trip_occurrences.starts_at DESC, trip_dry_runs.id DESC")
-         .preload(:source_trip, trip: %i[stops])
+         .preload(:source_trip, trip: Trip.shape(:stops))
   end
 
-  def find(id) = base.select(SELECT, "#{status_sql} AS status_key").preload(:source_trip, trip: :stops).find(id)
+  def find(id) = base.select(SELECT, "#{status_sql} AS status_key").preload(:source_trip, trip: Trip.shape(:stops)).find(id)
 
   # { all, upcoming, due_soon, done, overdue } — `all` includes cancelled.
   def counts

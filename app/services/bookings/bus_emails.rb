@@ -25,7 +25,7 @@ module Bookings
 
     def changed(entries, now: Time.current)
       keys = entries.map { [ it[:id], it[:date] ] }
-      runs = TripOccurrence.where([ :id, :date ] => keys).includes(:vehicle, :driver, :operator_driver, :replacement, trip: { booking_trip: :booking })
+      runs = TripOccurrence.where([ :id, :date ] => keys).includes(:vehicle, :driver, :operator_driver, :replacement, :trip_revision, trip: { booking_trip: :booking })
                            .index_by { [ it.id, it.date ] }
       sent = BookingEmailDelivery.bus_details_runs(runs.keys)
       entries.each do |e|
@@ -49,7 +49,7 @@ module Bookings
 
     # E17 for every due run of the current company; how many were queued.
     def send_due(now = Time.current)
-      due(now).includes(trip: { booking_trip: :booking }).to_a.count do |run|
+      due(now).includes(:trip_revision, trip: { booking_trip: :booking }).to_a.count do |run|
         trip = run.trip.booking_trip
         trip&.approved? && Emails.bus_details(run, trip)
       end

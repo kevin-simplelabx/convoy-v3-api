@@ -31,25 +31,26 @@
 #  fk_rails_...  (client_id => clients.id)
 #  fk_rails_...  (company_id => companies.id)
 #  fk_rails_...  (trip_id => trips.id) ON DELETE => cascade
-#  fk_rails_...  (trip_run_id => trip_runs.id) ON DELETE => cascade
-#  fk_rails_...  (trip_stop_id => trip_stops.id) ON DELETE => cascade
+#  fk_rails_...  (trip_run_id => trip_run_lines.id) ON DELETE => cascade
+#  fk_rails_...  (trip_stop_id => trip_stop_lines.id) ON DELETE => cascade
 #
 class ShuttleUsual < ApplicationRecord
   include TenantScoped
+  include PointsAtTripLine
   audited associated_with: :client
 
   belongs_to :client
   belongs_to :app_account
   belongs_to :trip
-  belongs_to :trip_run
-  belongs_to :trip_stop
+  points_at_trip_run
+  points_at_trip_stop
 
   validate :run_and_stop_belong_to_trip
 
   private
 
   def run_and_stop_belong_to_trip
-    errors.add(:trip_run, "Pick a timing of this route") if trip_run && trip_run.trip_id != trip_id
-    errors.add(:trip_stop, "Pick a stop of this route") if trip_stop && trip_stop.trip_id != trip_id
+    errors.add(:trip_run, "Pick a timing of this route") if run_line && run_line.trip_id != trip_id
+    errors.add(:trip_stop, "Pick a stop of this route") if stop_line && stop_line.trip_id != trip_id
   end
 end

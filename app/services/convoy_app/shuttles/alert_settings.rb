@@ -40,7 +40,7 @@ module ConvoyApp
           trip = Shuttles.trip!(employer, trip_id, Time.zone.today)
           usual = UsualOf.for(account, employer.client)
           { route: { id: trip.id, name: trip.title, tags: Shuttles.tags(trip) }, employer: employer.json,
-            timings: Shuttles.directions(trip).flat_map { |d| trip.runs.select { it.direction == d }.sort_by(&:position).map { |r| { run_id: r.id, direction: d, name: DIRECTIONS.fetch(d), time: Shuttles.hm(r.start_time) } } },
+            timings: Shuttles.directions(trip).flat_map { |d| trip.runs.select { it.direction == d }.sort_by(&:position).map { |r| { run_id: r.line_id, direction: d, name: DIRECTIONS.fetch(d), time: Shuttles.hm(r.start_time) } } },
             setting: effective(account, trip, usual, pinned: :find).json, paused_until: paused_until(account) }
         end
       end
@@ -76,7 +76,7 @@ module ConvoyApp
           elsif row.new_record? && attrs[:enabled] && !base.enabled && base.run_ids.empty? then timing_ids(trip)
           else base.run_ids
           end
-          raise ApplicationService::Error.new("Pick a timing that belongs to this route", field: :run_ids, code: "not_in_list") unless (run_ids - trip.runs.map(&:id)).empty?
+          raise ApplicationService::Error.new("Pick a timing that belongs to this route", field: :run_ids, code: "not_in_list") unless (run_ids - trip.runs.map(&:line_id)).empty?
 
           check!(attrs, run_ids)
           ShuttleAlertSetting.transaction do
@@ -112,7 +112,7 @@ module ConvoyApp
       end
 
       # Every timing the route's screen lists (its directions' runs).
-      def timing_ids(trip) = Shuttles.directions(trip).flat_map { |d| trip.runs.select { it.direction == d }.map(&:id) }
+      def timing_ids(trip) = Shuttles.directions(trip).flat_map { |d| trip.runs.select { it.direction == d }.map(&:line_id) }
 
       # Pause Alerts: "Alerts Start Again On" a date after today (company time is not needed: the person picks a calendar day).
       def pause(account:, until_date:)

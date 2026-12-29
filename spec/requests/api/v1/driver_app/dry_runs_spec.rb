@@ -24,7 +24,7 @@ RSpec.describe "Driver app dry runs" do
                             { position: 2, name: "Mapletree Business City", use: "do", lat: 1.2747, lng: 103.7993, scheduled_time: "09:00" } ],
         vehicle_requirements_attributes: [ { vehicle_type_id: type.id, count: 1 } ], vehicle_slots_attributes: [ { slot_no: 1, vehicle_id: bus.id } ]
       }).trip
-      dry = Trips::CreateDryRun.call(source: Trip.includes(:stops, :vehicle_requirements, runs: :times).find(source.id), user: admin,
+      dry = Trips::CreateDryRun.call(source: Trip.includes(Trip.shape(:stops, :vehicle_requirements, { runs: :times })).find(source.id), user: admin,
                                      params: { date: "2026-11-02", start_time: "08:00", vehicle_id: bus.id, goal: "learn", photo_mode: "all",
                                                due_at: "2026-11-03T18:00:00+08:00", note: "Take your time" })
       { eric:, other:, bus:, dry:, occ: TripOccurrence.find_by!(trip_id: dry.id) }
@@ -39,22 +39,22 @@ RSpec.describe "Driver app dry runs" do
   def path(action, **opts) = public_send(:"#{action}_api_v1_driver_app_run_path", occ.id, **opts)
   def drive(action, **params) = post(public_send(:"#{action}_api_v1_driver_app_run_path", occ.id), params: { client_id: SecureRandom.uuid, **params }, headers: as(token), as: :json)
   def send_photo(stop, taken_at: Time.current, **opts)
-    post path(:dry_photo), params: { stop_id: stop.id, taken_at: taken_at.iso8601, photo: photo, **opts }, headers: as(token)
+    post path(:dry_photo), params: { stop_id: stop.line_id, taken_at: taken_at.iso8601, photo: photo, **opts }, headers: as(token)
   end
 
-  def put_stop(stop, **params) = put(path(:dry_stop, stop_id: stop.id), params:, headers: as(token), as: :json)
+  def put_stop(stop, **params) = put(path(:dry_stop, stop_id: stop.line_id), params:, headers: as(token), as: :json)
   def dry = within_tenant(company) { f[:dry].reload.dry_run }
 
   it "shows kind dry_run with the dry_run block and no passengers on the list and in Trip Details" do
     get api_v1_driver_app_runs_path(date: "2026-11-02"), headers: as(token)
     card = json[:data].first
     expect(card).to include(kind: "dry_run", kind_label: "Dry Run", expected_pax: 0, requires: nil)
-    expect(card[:dry_run]).to include(goal: "learn", asked_stop_ids: stops.map(&:id), note: "Take your time", briefed_at: nil, done_at: nil)
+    expect(card[:dry_run]).to include(goal: "learn", asked_stop_ids: stops.map(&:line_id), note: "Take your time", briefed_at: nil, done_at: nil)
     expect(Time.zone.parse(card[:dry_run][:due_at])).to eq(Time.zone.parse("2026-11-03T18:00:00+08:00"))
 
     get api_v1_driver_app_run_path(occ.id), headers: as(token)
     expect(json[:data][:passengers]).to eq([])
-    expect(json[:data][:dry_run_stops].map { it.slice(:stop_id, :asked, :photo, :note, :miss) }.first).to eq(stop_id: stops.first.id, asked: true, photo: nil, note: nil, miss: nil)
+    expect(json[:data][:dry_run_stops].map { it.slice(:stop_id, :asked, :photo, :note, :miss) }.first).to eq(stop_id: stops.first.line_id, asked: true, photo: nil, note: nil, miss: nil)
   end
 
   it "runs the whole flow: briefed once, photos, a note, a missed photo, done (complete: false until everything arrived)" do
@@ -74,7 +74,7 @@ RSpec.describe "Driver app dry runs" do
     expect(json[:data]).to include(notes: { expected: 0, received: 1 })
     put_stop(stops[1], miss: "nosafe")
     expect(response).to have_http_status(:ok), json.inspect
-    expect(within_tenant(company) { dry.stop_results.find_by(trip_stop_id: stops[1].id).miss_reason }).to eq("nosafe")
+    expect(within_tenant(company) { dry.stop_results.find_by(trip_stop_id: stops[1].line_id).miss_reason }).to eq("nosafe")
 
     # the phone counted 2 photos and 1 note: only 1 photo has arrived
     drive(:dry_done, done_at: Time.current.iso8601, photos_expected: 2, notes_expected: 1)
@@ -91,7 +91,7 @@ RSpec.describe "Driver app dry runs" do
     drive(:dry_done, done_at: Time.current.iso8601, photos_expected: 2, notes_expected: 1)
     expect(json[:data]).to include(complete: true)
     expect(dry.results_updated_at).to be_present
-    expect(within_tenant(company) { dry.stop_results.find_by(trip_stop_id: stops[1].id) }).to be_nil
+    expect(within_tenant(company) { dry.stop_results.find_by(trip_stop_id: stops[1].line_id) }).to be_nil
 
     get api_v1_driver_app_run_path(occ.id), headers: as(token)
     rows = json[:data][:dry_run_stops]
@@ -133,7 +133,7 @@ RSpec.describe "Driver app dry runs" do
     expect(response).to have_http_status(:unprocessable_content)
     put path(:dry_stop, stop_id: 0), params: { note: "x" }, headers: as(token), as: :json
     expect(response).to have_http_status(:unprocessable_content)
-    post path(:dry_photo), params: { stop_id: stops[0].id }, headers: as(token)
+    post path(:dry_photo), params: { stop_id: stops[0].line_id }, headers: as(token)
     expect(response).to have_http_status(:unprocessable_content)
   end
 
@@ -147,9 +147,9 @@ RSpec.describe "Driver app dry runs" do
     other = driver_token("98765432")
     post path(:dry_briefed), headers: as(other), as: :json
     expect(response).to have_http_status(:not_found)
-    post path(:dry_photo), params: { stop_id: stops[0].id, photo: photo }, headers: as(other)
+    post path(:dry_photo), params: { stop_id: stops[0].line_id, photo: photo }, headers: as(other)
     expect(response).to have_http_status(:not_found)
-    put path(:dry_stop, stop_id: stops[0].id), params: { note: "x" }, headers: as(other), as: :json
+    put path(:dry_stop, stop_id: stops[0].line_id), params: { note: "x" }, headers: as(other), as: :json
     expect(response).to have_http_status(:not_found)
     expect(within_tenant(company) { [ dry.briefed_at, dry.photos.count, dry.stop_results.count ] }).to eq([ nil, 0, 0 ])
   end

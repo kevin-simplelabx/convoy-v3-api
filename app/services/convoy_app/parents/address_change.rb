@@ -9,18 +9,21 @@ module ConvoyApp
       RANK = { "any" => 0, "mon" => 1, "first" => 2 }.freeze
       LOOK = 150
 
-      Kid = Data.define(:dependant, :school, :company, :rider, :family, :request, :service, :current_fare)
+      # places: { pickup:, dropoff: } now (SchoolFares::Place).
+      Kid = Data.define(:dependant, :school, :company, :rider, :family, :request, :service, :current_fare, :places)
       Rule = Data.define(:lead, :start, :max, :from, :to, :schools)
 
-      # Children who can move: riders (their current fare from the active request, else Bus Fares) and children whose
+      # Children who can move: riders (their current fare as last agreed in a request, else Bus Fares) and children whose
       # application is in progress (its quote or estimate).
       def self.kids(household)
         riders = RiderRequest.kids(household).map do |k|
           Parents.within(k.company) do
-            quote = BusRequest.where(school_rider_id: k.rider.id, kind: "new", status: "Active").order(:submitted_at).last&.quote_amount
-            fare = quote || Estimate.call(school: k.school, year: AcademicYear.default_for(k.school), point: { lat: k.rider.lat, lng: k.rider.lng, postal: k.rider.postal },
+            quote = BusRequest.where(school_rider_id: k.rider.id, kind: %w[new adr svc], status: "Active").order(:submitted_at).last&.offer&.amount
+            places = SchoolFares::RiderPlaces.of(k.rider).slice(:pickup, :dropoff)
+            fare = quote || Estimate.call(school: k.school, year: AcademicYear.default_for(k.school), point: places[:pickup], dropoff: places[:dropoff],
                                           am: k.rider.am, pm: k.rider.pm, cca: false, start_on: Date.current)[:amount]
-            Kid.new(dependant: k.dependant, school: k.school, company: k.company, rider: k.rider, family: k.family, request: nil, service: k.service, current_fare: fare)
+            Kid.new(dependant: k.dependant, school: k.school, company: k.company, rider: k.rider, family: k.family, request: nil, service: k.service,
+                    current_fare: fare, places:)
           end
         end
         taken = riders.map { it.dependant.id }.to_set
@@ -32,7 +35,7 @@ module ConvoyApp
           Parents.within(req.company) do
             r = BusRequest.includes(school: :company).find(req.id)
             Kid.new(dependant: d, school: r.school, company: r.company, rider: nil, family: r.family, request: r, service: Present.service(r),
-                    current_fare: r.quote_amount || r.estimate)
+                    current_fare: r.offer&.amount || r.estimate, places: SchoolFares.places_of(r).slice(:pickup, :dropoff))
           end
         end
         riders + apps
@@ -97,7 +100,7 @@ module ConvoyApp
 
         home = { block:, street:, floor: @params[:floor].to_s.squish.presence, unit: @params[:unit].to_s.squish.presence, postal: }
         address = Household.new(home).address
-        hit = Parents.locate(postal)
+        hit = Geo.locate(postal)
         point = { postal:, lat: hit&.dig(:lat), lng: hit&.dig(:lng) }
         rows = kids.map { row(it, point, move) }
         return review(rows, address, postal, move) if @preview
@@ -130,11 +133,14 @@ module ConvoyApp
 
       def row(kid, point, move)
         s = @sessions.find { it[:kid] == kid }
-        new_fare = Parents.within(kid.company) do
+        # A 2-way rider with one session moving keeps the other session's place.
+        stay = kid.places[s[:am] ? :dropoff : :pickup] if kid.service == "both" && s[:am] != s[:pm]
+        fare = Parents.within(kid.company) do
           year = kid.request&.academic_year || AcademicYear.default_for(kid.school, move)
-          Estimate.call(school: kid.school, year:, point:, am: kid.service != "pm", pm: kid.service != "am", cca: false, start_on: move)[:amount]
+          Estimate.call(school: kid.school, year:, point: s[:am] || stay.nil? ? point : stay, dropoff: s[:pm] || stay.nil? ? point : stay,
+                        am: kid.service != "pm", pm: kid.service != "am", cca: false, start_on: move)
         end
-        { kid:, am: s[:am], pm: s[:pm], new_fare: }
+        { kid:, am: s[:am], pm: s[:pm], old: kid.places[s[:am] ? :pickup : :dropoff], new_fare: fare[:amount], rule_text: fare[:rule_text], stay: }
       end
 
       def review(rows, address, postal, move)
@@ -142,9 +148,9 @@ module ConvoyApp
           children: rows.map do |r|
             k = r[:kid]
             { dependant_id: k.dependant.id, name: k.dependant.name, school: k.school.name, company: Parents.company_json(k.company),
-              old_address: k.rider ? [ k.rider.address, "S#{k.rider.postal}" ].compact.join(", ") : [ k.request.address, "S#{k.request.postal}" ].compact.join(", "),
+              old_address: [ r[:old].address, "S#{r[:old].postal}" ].compact.join(", "),
               moves: [ ("Morning pick-up moves" if r[:am]), ("Afternoon drop-off moves" if r[:pm]) ].compact,
-              current_fare: k.current_fare, new_fare: r[:new_fare] }
+              current_fare: k.current_fare, new_fare: r[:new_fare], rule_text: r[:rule_text] }
           end,
           note: "#{rows.map { it[:kid].company.name }.uniq.join(' and ')} confirms the new pick-up point and fare before #{Parents.long(move)}. " \
                 "The current service runs unchanged until then." }
@@ -153,12 +159,12 @@ module ConvoyApp
       def create(r, address, point, move, snapshot, now)
         k = r[:kid]
         Parents.within(k.company) do
-          from = k.rider || k.request
           year = k.request&.academic_year || AcademicYear.default_for(k.school, move)
           req = k.school.bus_requests.create!(
             academic_year: year, kind: "adr", source: "app", status: "Requested", submitted_at: now, household: @household, dependant: k.dependant,
             app_account: @account, school_rider: k.rider, family: k.family, child_name: k.dependant.name, level: k.rider&.grade || k.request&.level,
-            old_address: from.address, old_postal: from.postal, address:, postal: point[:postal], lat: point[:lat], lng: point[:lng],
+            old_address: r[:old].address, old_postal: r[:old].postal, address:, postal: point[:postal], lat: point[:lat], lng: point[:lng],
+            stay_address: r[:stay]&.address, stay_postal: r[:stay]&.postal, stay_lat: r[:stay]&.lat, stay_lng: r[:stay]&.lng,
             am: r[:am], pm: r[:pm], effective_on: move, current_fare: k.current_fare, estimate: r[:new_fare], new_home: snapshot, **Parents.parent(@account)
           )
           log(req, "Change of address", now)

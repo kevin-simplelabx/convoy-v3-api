@@ -5,7 +5,7 @@ module Api
     class NoticesController < BaseController
       FIELDS = [ :audience, :trip_id, :school_id, :whatsapp, :starts_at, :ends_at, :notice_template_id, :message, { audiences: [], channels: [] } ].freeze
 
-      INCLUDES = [ :created_by, :ended_by, :deliveries, :school, :route_targets, { trip: :client, runs: :trip_run } ].freeze
+      INCLUDES = [ :created_by, :ended_by, :deliveries, :school, :route_targets, { trip: :client, runs: PointsAtTripLine::RUN } ].freeze
 
       # GET /notices?state=active|scheduled|ended &q= &trip_id= — the Notices page (meta.counts: the three tabs; meta.total: every
       # notice of the company, no filter, so the FE tells "No notices yet" from "No notices match").
@@ -66,7 +66,7 @@ module Api
         copy = src.dup.tap do |n|
           n.assign_attributes(starts_at: Time.current, ends_at: Time.current + (src.ends_at - src.starts_at), ended_at: nil, ended_by: nil,
                               created_by: current_user, app_sent_at: nil)
-          src.runs.each { |r| n.runs.build(trip_run: r.trip_run) }
+          src.runs.each { |r| n.runs.build(run_line: r.run_line) }
           src.route_targets.each { |r| n.route_targets.build(school_route_id: r.school_route_id) }
         end
         Notices::Save.call(notice: copy, attributes: {}, user: current_user, start: "at")

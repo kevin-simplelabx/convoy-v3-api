@@ -16,6 +16,8 @@ module FareTables
 
       SchoolSetup.ensure_unlocked!(school:, year: @year, section: :fares)
       Form.normalize!(@f)
+      # Not sent (a form without the setting): the year keeps its rule.
+      @f[:different_stops] = @year.fare_table&.different_stops if @f[:different_stops].blank?
       periods = FareTables.periods(@year, nil, cycle: @f[:cycle], months: Array(@f[:months]).map(&:to_i))
       problem = Check.problem(@f, periods) and raise Error.new(problem[:message], details: problem.except(:message, :field), field: problem[:field])
 

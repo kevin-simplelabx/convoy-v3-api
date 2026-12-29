@@ -35,7 +35,7 @@
 #  fk_rails_...  (company_id => companies.id)
 #  fk_rails_...  (created_by_id => users.id)
 #  fk_rails_...  (trip_id => trips.id)
-#  fk_rails_...  (trip_run_id => trip_runs.id)
+#  fk_rails_...  (trip_run_id => trip_run_lines.id)
 #
 # Two kinds (scope):
 # - run: Share Tracking Link, a public page for one run from a snapshot taken when shared; closes 24 hours after the run ends.
@@ -45,6 +45,7 @@
 #   only a road line (route_line, redone when the stop points change: route_line_digest).
 class TrackingLink < ApplicationRecord
   include TenantScoped
+  include PointsAtTripLine
 
   OPEN_AFTER_END = 24.hours
   SERIES_DAYS = 365
@@ -53,7 +54,7 @@ class TrackingLink < ApplicationRecord
   enum :scope, { run: "run", series: "series" }, prefix: :scope, validate: true
 
   belongs_to :trip
-  belongs_to :trip_run, optional: true
+  points_at_trip_run optional: true
   belongs_to :created_by, class_name: "User", optional: true
 
   has_secure_token :token, length: 24

@@ -207,7 +207,8 @@ app ids) instead of matching guardians by phone.
 - `status`: a status, or `Accepted+` for Accepted and Active.
 - `tag`, `level`, `session` (`AM` or `PM`).
 - `deadline`: `over`, `soon` or `ok`.
-- `check`: `covered`, `change`, `new` or `none`.
+- `check`: `covered` (at a stop that is there already, on the current route, or with a seat held), one answer (`bus_found`, `same_bus`, `other_bus`, `no_bus`,
+  `seat_freed`, `not_on_route`, `no_plan`, `no_location`, `no_change`), or `none` (nothing to check).
 - `q`: child, parent, code, postal, email or address. Three or more digits also match the phone.
 - `page`, `limit` (default 150, max 500).
 
@@ -242,7 +243,7 @@ app ids) instead of matching guardians by phone.
   `cca`, the parent fields, `submitted_at`, `start_text` (for example "From 16/11/2026 at the earliest (moving house)").
 - Where it stands: `status`, `status_label`, `tone`, `tags`, `reason`, `last_event`.
 - `deadline` (mid-year only): `{ stage: ack | answer, by, left (working days), tone: ok | soon | over }`.
-- `check`: Route Fit (section 4).
+- `check`: the bus Convoy found (section 4).
 - The offer: `offer_by`, `hours_left`, `quote_amount`.
 - Links: `rider` (`{ id, rid }`) and `family` (`{ id, code, name }`).
 - Changes: `change` (section 5) and `end_action`.
@@ -258,7 +259,9 @@ The parent fields are `parent_name`, `parent_phone`, `parent_email`, `postal`. A
   "tags": ["New", "From the App"], "renew": false, "start_when": "date", "start_on": "2026-11-16",
   "start_text": "From 16/11/2026 at the earliest (moving house)", "reason": null,
   "deadline": { "stage": "answer", "by": "2026-11-06", "left": 2, "tone": "soon" },
-  "check": { "code": "covered", "kind": "fits", "label": "Fits", "tone": "success", "current": false, "free": 3, "summary": "AM Fits on AM 1 | PM Fits on PM 2" }, "offer_by": null, "quote_amount": null, "hours_left": null,
+  "check": { "code": "bus_found", "label": "Bus Found", "tone": "success", "covered": true, "current": false, "reason": null, "free": 3,
+             "summary": "AM 1, same stop as a neighbour | PM 2, new stop", "travel_times": "road", "straight_line_legs": 0,
+             "checked_at": "2026-10-21T09:00:04+08:00", "checking": false, "answers": [ "one per session, section 4" ] }, "offer_by": null, "quote_amount": null, "hours_left": null,
   "end_action": null, "change": null, "rider": null, "family": { "id": 7, "code": "FAM-0007", "name": "TAN Family" },
   "last_event": { "at": "2026-10-21T09:00:00+08:00", "by": "Ops Admin", "text": "Opened" } }
 ```
@@ -287,7 +290,13 @@ start, fee). CCA, the fixed-start reason and the form answers come only from the
 - The address and the form answers.
 - `ack`: `{ at, by, answer_by, note, moves[] }`.
 - `route_fit` per session, `quote`, `quote_default`, `places[]`, `first_bill` and `planned`:
-  - `quote`: `{ amount, base, unit, note, by, at }` (or `null` before Accept).
+  - `quote`: the company's latest offer (or `null` before Accept / Confirm): `{ id, source: "office", amount, base, unit, reason, note, from_on, by,
+    at, answer_by, accepted_amount, accepted_at, declined_at, different_stops }`. `reason` = why the fare differs and `note` = a note, both shown to
+    the parent; `different_stops` = the rule used for two places (`null` with one place).
+  - `fare_offers[]`: every fare of the request, oldest first, in the same shape. `source: "app"` = the fare the parent accepted when
+    sending the request (`by` is `null`); `office` = an offer of the company.
+  - `fare_check` (new service, change of address and change of service while a fare can still be decided, else `null`): what Bus Fares gives now
+    ([below](#fare-check)).
   - `places[]`: the seats kept for the child `[{ session, route_id, route, kind: fits | new, stop, delta_minutes }]`.
   - `first_bill`: `{ id, number, period, subtotal, gst, total, status: open | paid, issued_on, due_at, paid_at, method }` (or `null`).
 - Also `academic_year`, `address`, `km`, `estimate`, `fix_why`, `fix_note`, `class_name`,
@@ -326,43 +335,88 @@ the Convoy App. This request can't be accepted" (deleting the Family also withdr
 - Decline: `Outside service area`, `Not eligible`, `Duplicate application`, `Other`.
 - An empty reason is allowed.
 
-**Route Fit (`check`, `route_fit`).** Each session the request asks for is checked against the routes running on its
-start date. That is the session's plan in use that day, or else the latest plan.
+**The bus (`check`, `route_fit`, V9-R4 / R7).** Every open request of every kind says which bus Convoy found on the route
+plan in use from its date. The list reads stored answers (it never waits for the road service); the drawer works them out
+live and stores them, so both always say the same.
 
-| Result | Meaning |
+| `check.code` | `label` (`tone`) | Meaning |
+| --- | --- | --- |
+| `bus_found` | Bus Found (success) | A bus can take a child new to the session (new service, an added session) |
+| `same_bus` | Same Bus (success) | Change of address: the child's own bus fits best |
+| `other_bus` | Different Bus (warning) | Change of address: another bus fits better, or the own one cannot |
+| `no_bus` | No Bus (danger) | No bus can take the child. `reason`: `full` (at least one could but for its seats) or `long` (over the longest ride) |
+| `seat_freed` | Seat Freed (neutral) | Stop Service, or a session dropped: the child comes off |
+| `not_on_route` | No Route (neutral) | Leaving, but not on a route |
+| `no_plan` | No Plan Yet (neutral) | No route plan is in use on that date. The request can still be confirmed |
+| `no_location` | Not Checked (neutral) | The address is not on the map |
+| `no_change` | No Change (neutral) | Only the CCA bus changes: the bus stays the same |
+| `checking` | Not Checked (neutral) | Being worked out for the first time |
+| `covered` | Covered (success) | A renewal whose child already rides (`current: true`) |
+| `seat_held` | Seat held (success) | Accepted, seat kept for the child |
+
+- **Two sessions.** The label is the one that needs the office most: No Bus, Not Checked, No Plan Yet, Different Bus, then the
+  rest. `summary` has a part for each session ("AM 2 instead of AM 1 | PM 1").
+- **`covered`** = every session with a plan joins a stop that is there already. Used by the `check=covered` filter, `meta.cover`
+  and the auto-accept rules that need a free seat.
+- **`checking: true`** = the request or the plan changed and a job is working it out: the answer shown is the last one. Load the
+  list again after a few seconds.
+- **`answers[]`**, one per session: `{ session, operation: join | move | leave, answer, label, reason, route_id, route, current_route,
+  joins_stop, stop, tm, seats_left, delta, cost, riders_changed, largest_change, straight_line_legs }`. `seats_left` is after the
+  child sits down; `check.free` (the lowest of the sessions) before.
+- Waitlist reason to offer: `reason: full` → "Route full", `long` → "New area".
+
+`route_fit` (the drawer) has one entry per session with the same `operation` and `answer`, and:
+
+| `kind` | Meaning |
 | --- | --- |
-| `fits` (Fits) | A child already rides from the same block on a route with a free seat |
-| `new` (New Stop) | A route with a free seat can add a stop at the child's block, inside the arrival window (AM) and the max journey. `delta` is minutes added; `impact[]` is what changes for the other children; `alts[]` are other routes |
-| `full` (Bus Full) | Routes can reach the child, but none has a free seat |
-| `area` (New Area) | No route can reach the child |
-| `none` (Not Checked) | The session has no route plan yet |
+| `fits` | Joins the stop of a child at the same block |
+| `new` | A new stop. `delta` is minutes the bus drives more; `impact[]` is what changes for the others; `alts[]` are the next best buses |
+| `full` / `area` | No bus: `full` lists the `routes` that only miss a seat; `area` = none can reach the child in time, or no map location |
+| `off` | The child comes off `label`; `impact[]` ("One more seat free", "<stop> is no longer a stop") |
+| `none` | No route plan on that date, or not on a route |
 
-How the check is worked out:
+How the best bus is found:
 
+- **Best = lowest `cost`**: extra minutes driven + 1 for every 10 student-minutes that change (3 students by 5 minutes = 1.5). The
+  child's own bus stays while no other is more than 3 minutes better.
+- **A bus cannot do it** with no free seat, or when the trip goes over the longest ride. A trip already over it may not get longer.
 - **Free seats.** Seats, less the riders, less the seats held for accepted requests not yet in the plan, plus riders
   who have left by then.
-- **Limits.** The arrival window and max journey come from the year's Bus Sessions. Without them, the plan's own settings apply.
-- **Travel times (V4-C2).** The detour is **road minutes** (one road-matrix call over the session's stops, the school and the
-  child's home; answers are cached 30 days) × the route's own pace (its timetable time ÷ its road time, kept between 0.8 and 3;
-  1.25 when unknown). A leg with no road answer (or a road service that is down) uses the straight line at the route's
-  straight-line pace and is counted. Each session result in `check.sessions` / `route_fit` has `travel_times` (`"road"` when
-  every leg had a road time, else `"estimate"`) and `straight_line_legs` (how many different legs were estimated).
-  `check` has the same two fields for the whole request (legs summed over the sessions), and `check.summary` ends with
-  `| straight-line estimate` when `travel_times` is `"estimate"`. `fits`, `full` without legs and `area` with no pin
-  have no estimated legs (`"road"`, `0`). The old straight line × 1.3 is gone. Route plan changes written on their date use the same check.
-- **Worst session wins.** The row shows the worst session. The order from best to worst is Fits, New Stop, Not Checked,
-  Bus Full, New Area. The label gets "(part)" when some, but not all, sessions are Not Checked (a request whose every session is Not Checked reads just "Not Checked").
-- **Other labels.** A renewal whose child already rides shows `Covered` (current route). An accepted request shows `Seat held`.
+- **Times.** AM: the bus reaches school when it does now, or later inside the arrival window when that changes fewer students.
+  PM: it leaves school when it does now. Changes under a minute are left out. A stop left with nobody goes.
+- **Limits.** The arrival window and longest ride come from the year's Bus Sessions. Without them, the plan's own settings apply.
+- **Travel times.** Road minutes (cached 30 days) × the route's own pace (its timetable time ÷ its road time, kept between 0.8 and
+  3; 1.25 when unknown). A leg with no road answer uses the straight line and is counted: `travel_times` `"road"` / `"estimate"`,
+  `straight_line_legs`; `summary` then ends with `| straight-line estimate`, and it is tried again after an hour.
+- The route plan change written on confirming puts the child on the same bus, at the same place and times (section 5).
 
-**Quote (`quote_default`).** This is the Bus Fares tier for the distance from the school.
+**Quote (`quote_default`).** This is the Bus Fares tier for the distance from the school, or the zone of the home. It is the same fare as in the Convoy
+App and on Family Bills: straight line + 0.05 km, rounded up to 0.1 km.
 
 - **Which table.** The year's locked table, or else the latest locked table before it.
 - **Which amount.** The amount of the bill the start date falls in. Both sessions are charged two ways; AM only or PM
   only is charged one way.
 - **Unit.** `month`, `term` or `semester`.
-- **No table.** Without a table, the quote is the estimate the parent saw. With no estimate either, `amount` is `null`: staff type the fare, and Accept needs one (`422` "has no fare from Bus Fares. Accept it on its own with a fare"). Operator Pay is not used for a parent quote.
+- **Different drop-off.** A 2-way rider with another drop-off point is charged by the school's
+  [`different_stops`](school-bus-money.md) rule; `text` says how it adds up.
+- **No fare.** Without a table, with a home not on the map or outside every zone, or when the school pays by bus (the start of `text` says which), the quote is the estimate the parent saw. With no estimate either, `amount` is `null`: staff type the fare, and Accept needs one (`422` "has no fare from Bus Fares. Accept it on its own with a fare"). Operator Pay is not used for a parent quote.
 - **Start (`quote_default.start_on`).** The family's start, or the registration's service start (the first school day of the year by default) when the family gave none. It is used when still ahead; otherwise the next working day (a start the family asked for that has passed does not fall back to the service start).
-- **Text.** `text` has the Route Fit summary and how the fare was found.
+- **Text.** `text` has the bus found (`check.summary`) and how the fare was found.
+
+<a id="fare-check"></a>
+**Fare check (`fare_check`).** How the fare is worked out, for the Fare part of a request:
+
+```json
+{ "amount": "195.0", "unit": "month", "different_stops": "half_each", "parts": ["75.0", "120.0"],
+  "rule_text": "Half of each fare: S$75.00 + S$120.00",
+  "places": [ { "session": "AM", "address": "Blk 101", "postal": "460101", "km": 0.8, "tier": 1, "label": "0 to 2 km", "fares": { "two": "150.0", "one": "95.0" } },
+              { "session": "PM", "address": "Blk 300", "postal": "520300", "km": 5.2, "tier": 2, "label": "Above 2 km", "fares": { "two": "240.0", "one": "155.0" } } ],
+  "text": "Bus Fares AY 2027: 0.8 km from school, 0 to 2 km and Above 2 km, Half of each fare: S$75.00 + S$120.00, S$195.00 a month" }
+```
+
+- Two `places` only for a 2-way rider with different places (another drop-off, or a move of one session); else one, with
+  `different_stops`, `parts` and `rule_text` `null`. `parts` is `null` when the higher fare applies.
+- `amount: null` and `places: []`: staff enter the fare; `text` says why.
 
 **Accept checks.**
 
@@ -374,7 +428,7 @@ How the check is worked out:
 **On accept.**
 
 - The request becomes Accepted, with `offer_by` = now + the registration's confirm hours (48 by default).
-- The seat is held where Route Fit placed the child (`places[]`).
+- The seat is held on the best bus of each session (`places[]`). Accepting many counts each seat before the next request.
 - **First invoice (`first_bill`).** A real School Bus bill:
   - Numbered from Finance Settings (`INV-2026-000123`).
   - GST as in Finance Settings.
@@ -401,13 +455,18 @@ How the check is worked out:
 
 | Call | What it does |
 | --- | --- |
-| `POST /bus_requests/:id/confirm_change` | Change of Address: `{ amount, stop, note }` (the new pick-up point is required). Change of Service: `{ amount, note }`. From Not Agreed, this is Change the Fare |
+| `POST /bus_requests/:id/confirm_change` | Change of Address: `{ amount, stop, note }` (the new pick-up point is required). Change of Service: `{ amount, note }`. Optional: `reason` (why the fare differs; the parent sees it), `from` (another start date, today or later). From Not Agreed, this is Change the Fare |
 | `POST /bus_requests/:id/confirm_stop` | `{ last_on, note }`. Stopping. A last day before the notice ends stops the bus earlier, but fees run to `pay_to` (the earliest last day) |
 | `POST /bus_requests/:id/not_agreed` | `{ choice: keep \| stop }`. Keep the old pick-up (Declined), or stop the service from the move date (Stopped) |
 | `POST /bus_requests/:id/end_rider` | End Rider / Remove from Rider List, on the day in `end_action.end` |
 
-**Fare changes.** When the fare goes up, the request is Accepted and waits for the parent to agree in the app. Otherwise
-it is Active from its date.
+**Fare changes.** The request is Accepted and waits for the parent to agree in the app (`change.waiting_for_parent`) when:
+
+- the fare is above what they pay now (`current_fare`) **and** above the last fare they accepted for this request; or
+- a change of address starts on another date (`from`) than the one they asked for or accepted.
+
+Otherwise it is Active from its date. While waiting, `change.effective_on` stays the date asked for; the new date is `quote.from_on`, applied once the
+parent agrees. The answer is on the offer (`quote.accepted_at` / `declined_at`).
 
 **`change` on the row.**
 
@@ -433,9 +492,10 @@ How it works:
 - **Split.** The plan in use that day is split. The old version ends the day before; a copy with the change runs from the date.
 - **Later plans.** Every later adopted plan of the session gets the change too.
 - **Name.** The new version is named `<plan> · from dd/mm/yyyy · N changes`.
-- **Placing the child.** Joins and moves use Route Fit. The child goes to the same block's stop, or to a new stop with
-  the times around it moved.
-- **No fit.** When the child does not fit, nothing changes. The line says why.
+- **Placing the child.** On the bus the answer shows (section 4): the held seat's bus for a new child while it can still take
+  them, else the best bus. The child joins the same block's stop, or gets a new stop (named after `stop`, else the address) with the
+  times around it moved. Only the sessions the request asks about change.
+- **No bus.** When no bus can take the child, nothing changes. The line says why.
 - **Result.** `planned: { at, ok, lines[] }`. The Scheduler runs are re-synced.
 
 **`end_action`.** It is `{ end, why, button, label, text }`, and set when the child should come off the rider list:

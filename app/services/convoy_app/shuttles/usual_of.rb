@@ -3,7 +3,7 @@
 module ConvoyApp
   module Shuttles
     UsualOf = Data.define(:record) do
-      def self.for(account, client) = new(ShuttleUsual.includes(:trip_run).find_by(app_account_id: account.id, client_id: client.id))
+      def self.for(account, client) = new(ShuttleUsual.includes(PointsAtTripLine::RUN).find_by(app_account_id: account.id, client_id: client.id))
 
       def present? = record.present?
       def trip_id = record&.trip_id
@@ -14,7 +14,7 @@ module ConvoyApp
       # The usual boarding stop of this route and direction (the default bell).
       def stop_in?(trip, dir) = present? && trip_id == trip.id && direction == dir
 
-      def run?(run) = present? && run_id == run.id
+      def run?(run) = present? && run_id == run.line_id
     end
   end
 end

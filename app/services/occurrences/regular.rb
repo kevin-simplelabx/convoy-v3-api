@@ -7,7 +7,7 @@ module Occurrences
 
     # The assignment in force for the slot on the date: the latest effective_from <= date covering it.
     def assignment_on(trip, run, slot, date)
-      trip.assignments.select { |a| a.effective_from <= date && a.covers?(run&.id, slot) }.max_by { |a| [ a.effective_from, a.id ] }
+      trip.assignments.select { |a| a.effective_from <= date && a.covers?(run&.line_id, slot) }.max_by { |a| [ a.effective_from, a.id ] }
     end
 
     # Vehicle for Each Run, else the trip's vehicle slot (used when no assignment covers the slot).

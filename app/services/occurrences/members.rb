@@ -10,7 +10,7 @@ module Occurrences
       gid = occ.trip_run&.slots&.find { |s| s.slot_no == occ.slot_no }&.trip_run_group_id
       return [ [ occ.trip_run_id, occ.slot_no ] ] if gid.nil?
 
-      TripRunSlot.where(trip_run_group_id: gid).pluck(:trip_run_id, :slot_no)
+      TripRunSlot.joins(:run).where(trip_run_group_id: gid).pluck("trip_runs.line_id", :slot_no)
     end
 
     # The member runs on the occurrence's date.

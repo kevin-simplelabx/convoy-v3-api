@@ -78,6 +78,7 @@ The PATCH body is the whole table. Send only the parts that apply:
   "cycle": "period" | "month", "months": [1, 2, 3],
   "distribution": "equal" | "prorated" | "bill" | "billpro" | "custom",
   "one_way": { "type": "pct" | "flat" | "custom", "value": 60 },
+  "different_stops": "higher" | "half_each" | "two_one_way",
   "by_size": false, "size_columns": [ { "max_seats": 15 }, { "max_seats": null } ],
   "tiers": [ { "id": 31, "max_km": 3, "name": null, "sectors": ["45", "46"],
                "areas": [ { "latlngs": [[1.35, 103.94], [1.36, 103.95], [1.34, 103.96]], "exclude": false } ],
@@ -113,9 +114,24 @@ The wizard's steps for `bus` are Who Pays, Billing, Bus Rates and Review.
 | `cycle` | `period`: one bill per term or semester. `month`: one bill per month listed in `months`, where 1 = January. |
 | `distribution` | How the annual fare is spread over the bills (table below) |
 | `one_way.type` | `pct`: % of the 2-way fare. `flat`: amount off the 2-way fare. `custom`: each tier's `one_way_fare`. |
+| `different_stops` | How a 2-way rider picked up at one place and dropped off at another is charged (table below); shown when `trip` is `both` |
 | `by_size` | Adds price columns by bus size (`size_columns`). The first column uses the tier's own fares; each tier's `sizes[k]` holds the prices for column k + 2. |
 | `small`, `express` | `pct` / `flat` extra on the standard fare, or `custom`, which uses each tier's `small_fare` / `express_fare` |
 | `cca` | Optional CCA / ASA fares; see the wizard |
+
+`different_stops` values (Bus Fares step 2 "Different Morning and Afternoon Stops", Charged As; also in Fare Rules and the year
+summary when `trip` is `both`). Example: near is S$150.00 2-way and S$95.00 1-way, far is S$240.00 and S$155.00:
+
+| `different_stops` | Label | Example |
+| --- | --- | --- |
+| `higher` (default) | The higher 2-way fare | S$240.00 |
+| `half_each` | Half of each 2-way fare, added up | S$75.00 + S$120.00 = S$195.00 (each half to the cent) |
+| `two_one_way` | Two 1-way fares, added up | S$95.00 + S$155.00 = S$250.00; the higher 2-way fare when a 1-way price is missing |
+
+- The same place = the same postal code, or within 50 m. A 1-way rider pays the 1-way fare of their place.
+- With `trip: "ampm"` the setting is not used: the AM fare of the pick-up place plus the PM fare of the drop-off place.
+- A change applies to new requests. A fare already agreed keeps the rule it was agreed with, also on Family Bills.
+- Not sent in a `PUT`: the year keeps its setting. Another value: `422` "Pick how different morning and afternoon stops are charged".
 
 `distribution` values:
 

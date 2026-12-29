@@ -3,7 +3,7 @@
 class RunSearch
   MAX_DAYS = 183
   STATUS_GROUPS = RunStatus::OFFICE
-  INCLUDES = [ *OccurrenceWindow::INCLUDES, :operator, :client, { trip: { vehicle_requirements: :vehicle_type } } ].freeze
+  INCLUDES = [ *OccurrenceWindow::INCLUDES, :operator, :client, { trip_revision: { vehicle_requirements: :vehicle_type } } ].freeze
 
   # The office status (RunStatus#office), in SQL.
   STATUS_SQL = RunStatus::OFFICE_SQL
@@ -67,7 +67,7 @@ class RunSearch
       trip_occurrences.trip_label ILIKE :q OR trips.title ILIKE :q OR trips.service_for ILIKE :q OR clients.name ILIKE :q
       OR vehicles.plate ILIKE :q OR drivers.name ILIKE :q OR operator_drivers.name ILIKE :q OR trip_occurrences.driver_name ILIKE :q
       OR vehicles.driver_name ILIKE :q OR operators.name ILIKE :q OR school_routes.label ILIKE :q OR schools.short_name ILIKE :q OR schools.name ILIKE :q
-      OR EXISTS (SELECT 1 FROM trip_stops ts WHERE ts.trip_id = trip_occurrences.trip_id AND ts.name ILIKE :q)
+      OR EXISTS (SELECT 1 FROM trip_stops ts WHERE ts.trip_revision_id = trip_occurrences.trip_revision_id AND ts.name ILIKE :q)
     SQL
   end
 

@@ -6,7 +6,7 @@ module Api
       # GET /reports/shuttle/options
       def options
         authorize :report, :index?
-        trips = Trip.kept.where(kind: "corporate_shuttle").includes(:client).order(:title).to_a
+        trips = Trip.kept.where(kind: "corporate_shuttle").includes(:client, :trip_revisions).order(:title).to_a
         clients = trips.group_by(&:client).sort_by { |c, _| c.name }.map do |client, list|
           { id: client.id, name: client.name, on_time_allowance: client.on_time_allowance,
             routes: list.map { |t| { id: t.id, title: t.title, ref: t.decorate.trip_id } } }
@@ -31,7 +31,7 @@ module Api
 
       private
 
-      def trip = Trip.kept.where(kind: "corporate_shuttle").includes(:client, :stops).find(params.require(:trip_id))
+      def trip = Trip.kept.where(kind: "corporate_shuttle").includes(:client, Trip.shape(:stops)).find(params.require(:trip_id))
     end
   end
 end

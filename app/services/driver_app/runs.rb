@@ -12,10 +12,11 @@ module DriverApp
     STATUS_LABELS = { "scheduled" => "Scheduled", "on_the_way" => "On the Way", "started" => "Started", "ended" => "Ended", "missed" => "Missed",
                       "after" => "Assigned After Start", "replaced" => "Replaced", "skipped" => "Skipped", "cancelled" => "Cancelled" }.freeze
     INCLUDES = [ :client, :vehicle, :original_vehicle, :driver, :operator_driver, :stop_events, :leg_events, :replacement, { trip_run: :times }, { time_change: :changed_by }, { status_changes: :by_user },
-                 { trip: [ :client, :partner_app, :dry_run, { stops: :photos }, :standby, :legs ] }, { school_route: [ { stops: [ :riders, :stop_point, { stop: :points } ] }, { plan: :school } ] } ].freeze
+                 { trip: %i[client partner_app dry_run] }, { trip_revision: [ { stops: :photos }, :standby, :legs ] }, { school_route: [ { stops: [ :riders, :stop_point, { stop: :points } ] }, { plan: :school } ] } ].freeze
 
     DETAIL_INCLUDES = [ *INCLUDES, :passenger_marks, :driver_report, { disposal: %i[runs extensions] },
-                        { trip: [ :client, :partner_app, :attachments, { dry_run: %i[photos stop_results] }, { stops: :photos }, { standby: :photos }, { legs: :photos }, :attendant_pickup, :attendant_dropoff, { booking_trip: { booking: :days } } ] },
+                        { trip: [ :client, :partner_app, :attachments, { dry_run: %i[photos stop_results] }, { booking_trip: { booking: :days } } ] },
+                        { trip_revision: [ { stops: :photos }, { standby: :photos }, { legs: :photos }, :attendant_pickup, :attendant_dropoff ] },
                         { school_route: [ :attendant, { plan: { school: :client } } ] } ].freeze
 
     module_function

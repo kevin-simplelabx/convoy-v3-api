@@ -215,7 +215,7 @@ RSpec.describe "Convoy App CCA bus" do
     tenant do
       f[:school].riders.find_by!(rid: "R1").update!(starts_on: "2027-01-21")
       f[:school].bus_requests.create!(academic_year: f[:year], kind: "new", source: "app", status: "Accepted", submitted_at: 2.days.ago,
-                                      offer_by: 1.day.from_now, household: home, dependant: lucas, child_name: "Lucas Tan")
+                                      household: home, dependant: lucas, child_name: "Lucas Tan")
     end
     kids = week[:kids]
     expect(kids.pluck(:name)).to eq([ "Ethan Tan" ])

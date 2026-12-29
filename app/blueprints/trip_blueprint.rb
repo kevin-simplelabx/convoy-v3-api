@@ -28,6 +28,9 @@ class TripBlueprint < ApplicationBlueprint
     field(:requestor_phone) { |r| PhoneNormalizer.display(r.requestor_phone) }
     field(:flight_time) { |t| Clock.hm(t.flight_time) }
     field(:route_text_color) { |t| t.route_text_color }
+    # V9-R2: the dates this version of the trip covers { from, until (null = as long as the trip runs), one_day, changes_on (the
+    # first later change, null = none) }.
+    field(:version) { |t| t.version_info }
     field(:partner_app) { |t| t.partner_app && PartnerAppBlueprint.render_as_hash(t.partner_app) }
     # Dry Run (V4-D1): null on other kinds.
     field(:dry_run) { |t| t.dry_run_info }

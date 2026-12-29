@@ -75,7 +75,7 @@ RSpec.describe "Dry runs (V4-D1)" do
                                        driver_id: f[:driver].id, start_time: 630, end_time: 690)
         dry = TripDryRun.find_by!(trip_id: data[:id])
         expect(dry).to have_attributes(source_trip_id: f[:source].id, created_by_id: f[:admin].id, due_at: Time.zone.local(2026, 11, 6, 18))
-        expect(dry.trip.stops.map(&:source_stop_id)).to eq(f[:source].stops.map(&:id))
+        expect(dry.trip.stops.map(&:source_stop_id)).to eq(f[:source].stops.map(&:line_id))
       end
     end
 

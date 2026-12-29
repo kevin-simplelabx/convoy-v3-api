@@ -32,7 +32,7 @@ with_company("SD") do
     complete_past_runs
 
     days = JSON.parse(SeedFiles.open("rp_wen_2026.json").read)
-    runs = TripOccurrence.completed.where(trip:).includes(:trip_run, :stop_events, trip: :stops)
+    runs = TripOccurrence.completed.where(trip:).includes(:trip_run, :stop_events, :trip, trip_revision: :stops)
     added = missing = 0
     runs.each do |occ|
       next if occ.stop_events.any?

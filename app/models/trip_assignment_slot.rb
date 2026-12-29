@@ -22,13 +22,14 @@
 #
 #  fk_rails_...  (company_id => companies.id)
 #  fk_rails_...  (trip_assignment_id => trip_assignments.id)
-#  fk_rails_...  (trip_run_id => trip_runs.id)
+#  fk_rails_...  (trip_run_id => trip_run_lines.id)
 #
 class TripAssignmentSlot < ApplicationRecord
   include TenantScoped
+  include PointsAtTripLine
 
   belongs_to :assignment, class_name: "TripAssignment", foreign_key: :trip_assignment_id, inverse_of: :slots
-  belongs_to :trip_run, optional: true
+  points_at_trip_run optional: true
 
   def key = "#{trip_run&.key || 'trip'}|#{slot_no}"
 end

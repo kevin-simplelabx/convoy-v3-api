@@ -9,18 +9,20 @@ module Api
         raise ApplicationService::Error, "A stop takes up to #{TripStop::MAX_PHOTOS} photos. Remove one, then add this one" if @stop.photos.size > TripStop::MAX_PHOTOS
 
         photo.save!
+        @shared.share(photo)
         render json: { data: { id: photo.id }.merge(photo.decorate.photo_info) }, status: :created
       end
 
       def destroy
-        authorize(@stop.photos.find(params[:id]), policy_class: TripStopPhotoPolicy).destroy!
+        @shared.remove(authorize(@shared.find(params[:id]), policy_class: TripStopPhotoPolicy))
         head :no_content
       end
 
       private
 
       def set_stop
-        @stop = Trip.kept.find(params[:trip_id]).stops.find(params[:stop_id])
+        @shared = Trips::StopPhotos.new(Trip.kept.find(params[:trip_id]), params[:stop_id])
+        @stop = @shared.stop
       end
     end
   end

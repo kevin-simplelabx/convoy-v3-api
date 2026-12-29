@@ -109,17 +109,11 @@ module ConvoyApp
         address = input[:address].to_s.squish
         raise ApplicationService::Error.new("Enter the #{label} postal code (6 digits) and address", field_code: "required", field: "#{at}.postal") unless postal.match?(/\A\d{6}\z/) && address.present?
 
-        hit = locate(postal)
+        hit = Geo.locate(postal)
         return { home: false, address:, postal:, lat: hit&.dig(:lat), lng: hit&.dig(:lng) }
       end
-      hit = household.lat ? { lat: household.lat, lng: household.lng } : locate(household.postal)
+      hit = household.lat ? { lat: household.lat, lng: household.lng } : Geo.locate(household.postal)
       { home: true, address: household.address, postal: household.postal, lat: hit&.dig(:lat), lng: hit&.dig(:lng) }
-    end
-
-    def locate(postal)
-      Geo::OneMap.lookup(postal)
-    rescue Geo::OneMap::Unavailable
-      nil
     end
 
     # The adult who sends a request, as the company sees them: name, mobile and an email (personal first).

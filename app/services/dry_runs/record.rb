@@ -47,7 +47,7 @@ module DryRuns
       return {} unless source && first
 
       base = source_stop_of(first).scheduled_time || source.start_time
-      driven.to_h { [ it.stop.id, base + (it.arrived_min - first.arrived_min) ] }
+      driven.to_h { [ it.stop.line_id, base + (it.arrived_min - first.arrived_min) ] }
     end
 
     # A stop the original trip still has (the one it was copied from).
@@ -60,7 +60,7 @@ module DryRuns
 
     def build
       list = trip.stops.reject(&:waypoint?).sort_by { [ it.direction, it.position ] }
-      ActiveRecord::Associations::Preloader.new(records: list, associations: { source_stop: :photos }).call
+      ActiveRecord::Associations::Preloader.new(records: list, associations: { source_line: { rows: %i[photos trip_revision] } }).call
       photos = dry.photos.index_by(&:trip_stop_id)
       results = dry.stop_results.index_by(&:trip_stop_id)
       events = occurrence.stop_events.index_by(&:position)
@@ -71,7 +71,7 @@ module DryRuns
         arrived = minute_of(event&.arrived_at)
         row = Stop.new(stop: s, number: i + 1, planned_min: planned[i], arrived_min: arrived, departed_min: minute_of(event&.departed_at),
                        skipped: event&.skipped || false, diff: arrived && arrived - planned[i], leg: arrived && previous && arrived - previous,
-                       photo: photos[s.id], result: results[s.id], source_stop: s.source_stop)
+                       photo: photos[s.line_id], result: results[s.line_id], source_stop: s.source_stop)
         previous = arrived || previous
         row
       end

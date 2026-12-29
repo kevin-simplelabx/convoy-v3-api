@@ -130,17 +130,18 @@ RSpec.describe "Scheduler time changes for one date" do
   end
 
   describe "Every Run From on a later run" do
-    it "keeps one time change per date: a second change replaces it, and changing back removes it" do
+    it "keeps one revision per date: a second change replaces it, and changing back removes it" do
       id = create_trip
       change_time(trip_run(id, "2026-11-05"), scope: "from_here", start_time: "08:30")
       expect(json[:data]).to include(start_time: "08:30")
       change_time(json[:data], scope: "from_here", start_time: "08:45")
       expect(json[:data]).to include(start_time: "08:45")
-      within_tenant(company) { expect(TripTimeChange.where(trip_id: id).pluck(:effective_from, :minutes)).to eq([ [ Date.new(2026, 11, 5), 45 ] ]) }
+      dated = -> { within_tenant(company) { TripRevision.where(trip_id: id).order(:valid_from).pluck(:valid_from, :start_time) } }
+      expect(dated.call).to eq([ [ Date.new(2026, 11, 2), 480 ], [ Date.new(2026, 11, 5), 525 ] ])
 
       change_time(json[:data], scope: "from_here", start_time: "08:00") # the Undo
       expect(json[:data]).to include(start_time: "08:00", shift_minutes: 0)
-      within_tenant(company) { expect(TripTimeChange.where(trip_id: id)).to be_empty }
+      expect(dated.call).to eq([ [ Date.new(2026, 11, 2), 480 ] ])
       expect(trip_run(id, "2026-11-09")).to include(start_time: "08:00")
     end
   end

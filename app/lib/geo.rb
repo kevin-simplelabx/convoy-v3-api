@@ -11,6 +11,18 @@ module Geo
     2 * EARTH_M * Math.asin(Math.sqrt(h))
   end
 
+  # Straight-line km from a school to a home as every fare counts it: +0.05 km, rounded up to 0.1 km (Convoy OS distKm).
+  def fare_km(a, b) = ((metres(a, b) / 1000.0) + 0.05).round(6).ceil(1)
+
+  # A Singapore postal code on the map ({ lat:, lng:, address: }), or nil when OneMap does not know it or cannot be reached
+  # now: the caller saves the record without a point. The one lookup of Convoy OS and the Convoy App, so both work out the
+  # same distance and fare. Callers that must tell the two apart use Geo::OneMap.lookup.
+  def locate(postal)
+    OneMap.lookup(postal)
+  rescue OneMap::Unavailable
+    nil
+  end
+
   # Is a [lat, lng] point inside a ring of [lat, lng] points (ray casting)?
   def inside?(point, ring)
     lat, lng = point.map(&:to_f)

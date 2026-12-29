@@ -24,16 +24,17 @@
 #
 #  fk_rails_...  (company_id => companies.id)
 #  fk_rails_...  (trip_dry_run_id => trip_dry_runs.id)
-#  fk_rails_...  (trip_stop_id => trip_stops.id)
+#  fk_rails_...  (trip_stop_id => trip_stop_lines.id)
 #
 class DryRunPhoto < ApplicationRecord
   include TenantScoped
+  include PointsAtTripLine
   audited associated_with: :trip_dry_run
 
   has_attachment :photo, profile: :image
 
   belongs_to :trip_dry_run
-  belongs_to :stop, class_name: "TripStop", foreign_key: :trip_stop_id
+  points_at_trip_stop as: :stop
 
   validates :photo, :taken_at, presence: true
   validates :trip_stop_id, uniqueness: { scope: :trip_dry_run_id }

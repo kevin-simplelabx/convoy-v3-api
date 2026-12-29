@@ -9,7 +9,7 @@ module Portal
     SCHOOL = %w[am pm asa].freeze
     # What the list row says under the title (Client Portal logic/app-feed.js KIND, TRIP_LBL and the shuttle runs).
     SCHOOL_KINDS = { "am" => "School bus, morning", "pm" => "School bus, afternoon", "asa" => "School bus, CCA" }.freeze
-    INCLUDES = [ :stop_events, :driver, :operator_driver, :school_route, { vehicle: :live_position, trip: [ :client_site, { stops: :client_site }, { booking_trip: :booking } ],
+    INCLUDES = [ :stop_events, :driver, :operator_driver, :school_route, { vehicle: :live_position, trip: [ :client_site, { booking_trip: :booking } ], trip_revision: { stops: :client_site },
                                                           trip_run: :times } ].freeze
 
     def initialize(client_user:, site_id: nil, now: Time.current)

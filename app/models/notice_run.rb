@@ -21,11 +21,12 @@
 #
 #  fk_rails_...  (company_id => companies.id)
 #  fk_rails_...  (notice_id => notices.id)
-#  fk_rails_...  (trip_run_id => trip_runs.id)
+#  fk_rails_...  (trip_run_id => trip_run_lines.id)
 #
 class NoticeRun < ApplicationRecord
   include TenantScoped
+  include PointsAtTripLine
 
   belongs_to :notice, inverse_of: :runs
-  belongs_to :trip_run
+  points_at_trip_run
 end

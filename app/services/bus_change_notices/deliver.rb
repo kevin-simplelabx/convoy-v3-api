@@ -75,7 +75,7 @@ module BusChangeNotices
       ids = notices.flat_map(&:occurrence_ids)
       return {} if ids.empty?
 
-      TripOccurrence.where(id: ids, date: notices.filter_map(&:occurrence_date).uniq).includes(:trip_run, trip: :runs).index_by { [ it.id, it.date ] }
+      TripOccurrence.where(id: ids, date: notices.filter_map(&:occurrence_date).uniq).includes(:trip_run, :trip, trip_revision: :runs).index_by { [ it.id, it.date ] }
     end
 
     def sort_key(change) = [ change.notice.first_run_at, change.notice.id ]
@@ -134,7 +134,7 @@ module BusChangeNotices
 
       accounts = AppAccount.where(id: links.map(&:app_account_id)).includes(:identities).index_by(&:id)
       saved = ShuttleAlertSetting.includes(:setting_runs).where(app_account_id: accounts.keys, trip_id: trip.id).index_by(&:app_account_id)
-      usuals = ShuttleUsual.includes(:trip_run).where(app_account_id: accounts.keys, client_id: trip.client_id).index_by(&:app_account_id)
+      usuals = ShuttleUsual.includes(PointsAtTripLine::RUN).where(app_account_id: accounts.keys, client_id: trip.client_id).index_by(&:app_account_id)
       today = Time.zone.today
       links.select do |link|
         account = accounts[link.app_account_id]

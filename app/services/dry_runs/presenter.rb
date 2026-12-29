@@ -34,7 +34,7 @@ module DryRuns
 
     def stop(record, row)
       src = record.source_stop_of(row.stop)
-      { current: Clock.hm(record.current_min(row)), driven: Clock.hm(row.arrived_min), prefill: Clock.hm(record.prefill_times[row.stop.id]), stop_id: row.stop.id, number: row.number, name: row.stop.name, address: row.stop.address,
+      { current: Clock.hm(record.current_min(row)), driven: Clock.hm(row.arrived_min), prefill: Clock.hm(record.prefill_times[row.stop.line_id]), stop_id: row.stop.line_id, number: row.number, name: row.stop.name, address: row.stop.address,
         planned: Clock.hm(row.planned_min), estimated: record.estimated?, arrived: Clock.hm(row.arrived_min), departed: Clock.hm(row.departed_min),
         skipped: row.skipped, diff_minutes: row.diff, diff_state: row.diff_state, leg_minutes: row.leg,
         photo_asked: row.stop.photo_asked, photo: photo(row.photo, src), miss_reason: row.result&.miss_reason,

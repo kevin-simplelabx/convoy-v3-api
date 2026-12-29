@@ -67,17 +67,26 @@ module ConvoyApp
       def base(kid, year, now)
         { academic_year: year, source: "app", status: "Requested", submitted_at: now, household: @household, dependant: kid.dependant,
           app_account: @account, school_rider: kid.rider, family: kid.family, child_name: kid.dependant.name, level: kid.rider.grade || kid.dependant.level,
-          address: kid.rider.address || @household.address, postal: kid.rider.postal, lat: kid.rider.lat, lng: kid.rider.lng, **Parents.parent(@account) }
+          **places(kid), **Parents.parent(@account) }
       end
 
-      # The monthly fare at the rider's point for a service (nil without Bus Fares).
+      # The rider's home, or the two places agreed for them (morning in address…, afternoon in dropoff_…).
+      def places(kid)
+        homes = SchoolFares::RiderPlaces.of(kid.rider)
+        a, b = homes.values_at(:pickup, :dropoff)
+        return { address: kid.rider.address || @household.address, postal: kid.rider.postal, lat: kid.rider.lat, lng: kid.rider.lng } if a.same?(b)
+
+        { address: a.address, postal: a.postal, lat: a.lat, lng: a.lng, dropoff_address: b.address, dropoff_postal: b.postal, dropoff_lat: b.lat, dropoff_lng: b.lng }
+      end
+
+      # The monthly fare at the rider's place(s) for a service (nil without Bus Fares).
       def fare(kid, year, service, cca, start_on)
-        point = { lat: kid.rider.lat, lng: kid.rider.lng, postal: kid.rider.postal }
-        Estimate.call(school: kid.school, year:, point:, am: service != "pm", pm: service != "am", cca:, start_on:)[:amount]
+        point, dropoff = SchoolFares::RiderPlaces.of(kid.rider).values_at(:pickup, :dropoff)
+        Estimate.call(school: kid.school, year:, point:, dropoff:, am: service != "pm", pm: service != "am", cca:, start_on:)[:amount]
       end
 
       # The year has its own Bus Fares (not the latest earlier table OS falls back to).
-      def own_fares?(school, year) = ::BusRequests::Fare.table_for(school, year)&.academic_year_id == year&.id
+      def own_fares?(school, year) = SchoolFares.table_for(school, year)&.academic_year_id == year&.id
 
       def year_on(school, date) = AcademicYear.default_for(school, date)
 

@@ -70,7 +70,7 @@ class TripDryRun < ApplicationRecord
   # Flags the trip's own stops asked for a photo: every stop but waypoints (all), those that have no photo of their own
   # and none at the stop they were copied from (missing), or none. Done once the trip and its stops are saved.
   def ask_photos!
-    stops = trip.stops.includes(:photos, source_stop: :photos).to_a
+    stops = trip.stops.includes(:photos, source_line: { rows: %i[photos trip_revision] }).to_a
     asked = stops.select { |s| ask?(s) }.map(&:id)
     TripStop.where(trip_id: trip_id).where.not(id: asked).where(photo_asked: true).update_all(photo_asked: false)
     TripStop.where(id: asked, photo_asked: false).update_all(photo_asked: true)

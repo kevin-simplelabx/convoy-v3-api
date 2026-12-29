@@ -11,7 +11,7 @@ module Api
       def index
         authorize TripAssignment
         as_of = params[:from].present? ? Date.parse(params[:from]) : [ Date.current, @trip.starts_on ].max
-        history = @trip.assignments.includes(:operator, :vehicle, :created_by, slots: :trip_run).reverse
+        history = @trip.assignments.includes(:operator, :vehicle, :created_by, slots: PointsAtTripLine::RUN).reverse
         render json: {
           data: {
             as_of:, operator_cancel_rule: @trip.operator_cancel_rule,
@@ -28,7 +28,7 @@ module Api
         authorize TripAssignment
         p = params.permit(:effective_from, :assignee, :operator_id, :vehicle_id, :pay_amount, :pay_basis, slots: [])
         assignment = Assignments::Create.call(
-          trip: @trip, effective_from: Date.parse(p.require(:effective_from)), slots: slot_ids(p[:slots]),
+          trip: @trip, effective_from: Date.parse(p.require(:effective_from)), slots: slot_ids(p[:slots], Date.parse(p.require(:effective_from))),
           assignee: p.require(:assignee), user: current_user,
           operator: p[:operator_id].presence && Operator.kept.find(p[:operator_id]),
           vehicle: p[:vehicle_id].presence && Vehicle.kept.find(p[:vehicle_id]),
@@ -45,17 +45,17 @@ module Api
       private
 
       def set_trip
-        @trip = Trip.kept.includes(:vehicle_slots, runs: :slots, assignments: :slots).find(params[:trip_id])
+        @trip = Trip.kept.includes(Trip.shape(:vehicle_slots, { runs: :slots }), assignments: :slots).find(params[:trip_id])
       end
 
-      # "d1r0|1" -> [run id, 1]; "trip|2" -> [nil, 2]
-      def slot_ids(keys)
-        runs = @trip.runs.index_by(&:key)
+      # "d1r0|1" -> [the timing's id, 1], read on the timetable of the start date; "trip|2" -> [nil, 2]
+      def slot_ids(keys, date)
+        runs = @trip.on(date).runs.index_by(&:key)
         Array(keys).map do |key|
           run_key, slot = key.to_s.split("|")
           raise ApplicationService::Error.new("The trip has no run #{run_key}. Reload the trip and tick the runs again", field: :slots) unless run_key == "trip" || runs[run_key]
 
-          [ run_key == "trip" ? nil : runs[run_key].id, slot.to_i ]
+          [ run_key == "trip" ? nil : runs[run_key].line_id, slot.to_i ]
         end
       end
 

@@ -486,8 +486,8 @@ completed by the clock (its end time passed) keeps its version. Leaving `lock_ve
 
 | Run | Result |
 | --- | --- |
-| A one-off trip, or the first run of a recurring trip (with no earlier time change) | The trip itself moves: its start and end and every stop time move by the same amount. The flight time stays. Any This Date Only shift on its runs is dropped, so the run shows the new time with `shift_minutes: 0` (no "Moved" label), and the trip form (`GET /trips/:id`) shows it too |
-| A later run of a recurring trip | The trip is split from this date: this run and the later ones move, earlier runs keep the old time (`GET /trips/:id` keeps the first time). This Date Only changes from this date on are dropped with their why (as the prototype), so every run from here shows the new time; earlier runs keep theirs. There is one change per date: a second change on the same date replaces it, and a change back to the time before it removes it (so an Undo leaves nothing behind) |
+| A one-off trip, or the first run of a recurring trip | The trip itself moves: its start and end and every stop time move by the same amount. The flight time stays. Any This Date Only shift on its runs is dropped, so the run shows the new time with `shift_minutes: 0` (no "Moved" label), and the trip form (`GET /trips/:id`) shows it too |
+| A later run of a recurring trip | The trip is split from this date: this run and the later ones move, earlier runs keep the old time (a new version of the trip from this date, [7.1](#versions); `GET /trips/:id` keeps the time in force today, `?date=` gives the new one). This Date Only changes from this date on are dropped with their why (as the prototype), so every run from here shows the new time; earlier runs keep theirs. There is one change per date: a second change on the same date replaces it, and a change back to the time before it removes it (so an Undo leaves nothing behind) |
 
 `422`: "Pick a different time", "This run has started", "Pick a time on the same day".
 
@@ -674,9 +674,24 @@ Clicking a vehicle name opens the panel.
   "price_table": [ { "row": "d1", "col": "all", "amount": "9600.0" } ],
   "attachments": [ { "id": 3, "url": "...", "name": "itinerary.pdf", "size": 52000, "content_type": "application/pdf", "created_at": "..." } ],
   "pair": null, "pair_id": null, "is_return": false, "lock_version": 0,
+  "version": { "from": "2026-09-07", "until": "2027-01-10", "one_day": false, "changes_on": "2027-01-11" },
   "...": "every other field of the tables in 7.3"
 } }
 ```
+
+<a id="versions"></a>**Versions (V9-R2).** A repeating trip can have a change that starts on a date, or is for one date only. The times,
+days, stops, students, timings, vehicles, notes and prices belong to a version; the client, name, guest, billing and the end of
+the series are the same on every date.
+
+- `GET /trips/:id` gives the version in force today (the first one before the trip starts); `GET /trips/:id?date=2027-01-13` the trip as it
+  runs on that date. Open the trip form from a run with that run's date, so it shows that run's version. The drawer's `trip` is already the run's own version.
+- `version`: `from`, `until` (`null` = as long as the trip runs), `one_day`, `changes_on` = the first later change (`null` = none): the
+  form can say "Changes again from Mon 11/1/2027".
+- `id` of a stop and of a run (timing) is the **same in every version**. The other rows' ids (students, photos, vehicle slots, vehicle
+  requirements, run slots) are the version's own; a save takes the ids of the version the form was opened on.
+- `PATCH /trips/:id` changes the trip **from today on**: runs before keep what they were. A run on the road gets the new stops, never
+  another time or bus. A price, vehicle, attendant or map pin changed alone reaches every date still to run, later versions too.
+- `POST /trips/:trip_id/run_groups` takes `date` (optional): the day the timetable is read on (default today).
 
 ### 7.2 Save
 
@@ -982,7 +997,8 @@ The old kinds keep working: `trip_message` (text only, result as below) and `rou
 3. Add to Trip:
    - New trip: put `trip_attributes` into the form (plus client, vehicles, price) and `POST /trips`.
    - Saved trip with students: `POST /trips/:trip_id/route_list` `{ document_read_id, joins, apply_from: "2026-11-09" }` →
-     the current list becomes an Earlier List until the day before; returns the trip.
+     the list starts on that date (a new version, 7.1) and the current one becomes an Earlier List until the day before; returns the trip as it
+     runs on `apply_from`. `422` "… has passed. Pick today or a later date" for a date before today.
    - **Update From a New Route List** (saved School Run, V8-E1): read the new list with `trip_fill` (`prefer: "route_list"`, file
      or pasted text), call review with `trip_id` and show `changes` (added / removed / changed) before Apply From. The trip's
      `route_list_name` becomes the file name or "Pasted list <date>", which is the name the list keeps in Earlier Lists.

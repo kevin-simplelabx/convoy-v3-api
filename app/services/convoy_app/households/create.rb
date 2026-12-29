@@ -49,10 +49,8 @@ module ConvoyApp
 
       # Kept for fares later (distance from the home); a postal OneMap cannot answer is saved without a point.
       def locate(household)
-        hit = Geo::OneMap.lookup(household.postal)
+        hit = Geo.locate(household.postal)
         household.assign_attributes(lat: hit[:lat], lng: hit[:lng]) if hit
-      rescue Geo::OneMap::Unavailable
-        nil
       end
     end
   end

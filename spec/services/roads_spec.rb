@@ -135,6 +135,15 @@ RSpec.describe Roads do
       expect(m[:straight_line_legs]).to eq(0)
     end
 
+    it "answers only the legs asked for, from /table and the cache" do
+      table_ok
+      legs = described_class.pairs([ [ a, b ], [ b, c ], [ a, a ], [ a, nil ] ])
+      expect(legs.keys).to eq([ [ a, b ], [ b, c ] ])
+      expect(legs[[ a, b ]]).to eq(km: 2.0, min: 2.0, straight_line: false)
+      expect(described_class.pairs([ [ b, c ] ]).size).to eq(1)
+      expect(calls.size).to eq(1)
+    end
+
     it "marks straight-line cells when OSRM fails" do
       stubs.get(%r{/table/}) { [ 503, {}, "{}" ] }
       m = described_class.matrix([ a, b ])

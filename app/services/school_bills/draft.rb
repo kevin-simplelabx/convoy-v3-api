@@ -1,7 +1,7 @@
 # What Convoy would bill for a billing period of a school's academic year (port of billDraft + the family bill charge of
 # fiDraft): the riders on the route plans in use when the period starts, plus those who join before it ends.
-# - Parents pay: each child's fare (tier by straight-line km from school, or the zone they live in; 2-way, 1-way or
-#   AM / PM by the sessions they ride; the small-bus fare or the bus-size column for the days their bus was that size;
+# - Parents pay: each child's fare (SchoolFares::Calculator: tier by straight-line km from school, or the zone they live
+#   in; 2-way, 1-way or AM / PM by the sessions they ride; different morning and afternoon stops as agreed; the small-bus fare or the bus-size column for the days their bus was that size;
 #   the Extra Charges of the bill month) on their family's bill. A child who joins during the period pays by the start
 #   rule (prorate by school days, the full period, or half from the 16th); a child whose fees stop during it pays to
 #   that day (prorated when the policy's refund basis is days). The month on a request's first invoice is skipped.
@@ -53,11 +53,12 @@ module SchoolBills
     # ---- parents / school per rider ----
 
     def rider_bills
-      fares = FareTables::Calc.call(@table, @periods)
-      tiers = @table.tiers.includes(:areas).to_a
+      @calc = SchoolFares::Calculator.new(@table, @school, periods: @periods)
       first = riders_on(@start)
       later = riders_on(@end).except(*first.keys)
       riders = @school.riders.where(rid: first.keys | later.keys).index_by(&:rid)
+      places = SchoolFares::RiderPlaces.call(riders.values_at(*first.keys).compact, on: @start)
+                                       .merge(SchoolFares::RiderPlaces.call(riders.values_at(*later.keys).compact, on: @end))
       mix = mix_days if @table.small_on || @table.by_size
       reqs = @school.bus_requests.where(academic_year: @year).includes(:first_bill).to_a
       family_of = FamilyRider.where(school: @school, rid: riders.keys).includes(:family).to_h { [ it.rid, it.family ] }
@@ -65,7 +66,7 @@ module SchoolBills
       [ [ first, false ], [ later, true ] ].each do |list, join|
         list.each do |rid, sessions|
           r = riders[rid] or next
-          fare = fare_of(r, sessions, fares, tiers, mix&.dig(rid)) or next
+          fare = fare_of(places[r.id], sessions, mix&.dig(rid)) or next
           line = charge(r, fare, reqs, join) or next
           lines << line
         end
@@ -102,30 +103,28 @@ module SchoolBills
       out
     end
 
-    def fare_of(rider, sessions, fares, tiers, seats)
-      ti = FareTables::RiderFare.tier_index(@table, @school, rider, tiers)
-      row = fares[ti] or return nil
+    def fare_of(places, sessions, seats)
+      child = @calc.fare(**places, sessions:) or return nil
       two = sessions.include?("am") && sessions.include?("pm")
-      pick = ->(k) { FareTables::RiderFare.pick(@table, k, sessions) }
-      std = pick.(row[:std]) or return nil
+      std = child.std
       bus = ""
       base = if @table.by_size && seats.present?
                cols = @table.size_columns.to_a
                counts = seats.tally.each_with_object(Hash.new(0)) { |(s, n), h| h[size_column(cols, s)] += n }
                bus = counts.map { |c, n| "#{size_label(cols, c)}#{" #{n} of #{seats.size} days" if n < seats.size}" }.join(", ")
-               counts.sum(0.to_d) { |c, n| ((c.zero? ? std : pick.(row[:sizes][c - 1][:fares]) || std)[:periods][@i] || 0) * n / seats.size }
+               counts.sum(0.to_d) { |c, n| ((c.zero? ? std : child.sizes[c - 1] || std)[:periods][@i] || 0) * n / seats.size }
       elsif @table.by_size
                bus = size_label(@table.size_columns.to_a, 0)
                std[:periods][@i] || 0
       else
-               small = seats.present? && row[:small] ? seats.count { it < @table.small_seats } : 0
+               small = seats.present? && child.small ? seats.count { it < @table.small_seats } : 0
                share = small.positive? ? small.to_d / seats.size : 0
                bus = share >= 1 ? "Small bus" : "Small bus #{small} of #{seats.size} days" if small.positive?
-               ((std[:periods][@i] || 0) * (1 - share)) + (share.positive? ? (pick.(row[:small])[:periods][@i] || 0) * share : 0)
+               ((std[:periods][@i] || 0) * (1 - share)) + (share.positive? ? (child.small[:periods][@i] || 0) * share : 0)
       end
-      tier = tiers[ti]
+      tier = @calc.tiers[child.tier_index]
       amount = FareTables.adjusted(base.to_d, @month, tier.id, @adjustments) + FareTables.one_offs(@month, tier.id, @adjustments)
-      { amount: amount.round(2), tier: row[:label], trip: two ? "2-way" : (sessions.include?("am") ? "AM only" : "PM only"), bus: }
+      { amount: amount.round(2), tier: child.label, trip: two ? "2-way" : (sessions.include?("am") ? "AM only" : "PM only"), bus: }
     end
 
     def size_column(cols, seats) = cols.index { it.max_seats && seats <= it.max_seats } || (cols.size - 1)

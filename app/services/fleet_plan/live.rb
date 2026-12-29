@@ -7,7 +7,7 @@
 # Keys: "trip:<trip_id>:run:<trip_run_id|0>:slot:<n>" and "route:<school_route_id>" (they follow a trip, not a date).
 module FleetPlan
   class Live < ApplicationService
-    TRIP_INCLUDES = [ *Occurrences::Sync::TRIP_INCLUDES, :stops, :client, { parties: :client }, :company ].freeze # company: end dates by run count
+    TRIP_INCLUDES = [ *Occurrences::Sync::TRIP_INCLUDES, Trip.shape(:stops), :client, { parties: :client }, :company ].freeze # company: end dates by run count
     ROUTE_INCLUDES = [ :vehicle_changes, { plan: :school }, :stops, :attendant ].freeze # no replacements: not Live
 
     # row: the generator's row on the date. today_only: the stored run is on another bus that day (today_vehicle_id, nil = none).
@@ -76,9 +76,10 @@ module FleetPlan
       Trip.kept.recurring.where.not(kind: "dry_run").active_between(@date, @date).includes(*TRIP_INCLUDES).flat_map do |trip|
         rows = @trips.rows(trip, @date, @date).reject(&:skip_reason)
         month = @money && rows.any? ? trip_month(trip) : {}
+        trip = trip.on(@date)
         rows.map do |row|
           Item.new(key: self.class.key_for(trip_id: trip.id, run_id: row.trip_run_id, slot: row.slot_no), source: "trip", one_off: false, trip:,
-                   run: trip.runs.find { it.id == row.trip_run_id }, row:, vehicle_id: row.vehicle_id, month: month[[ row.trip_run_id, row.slot_no ]])
+                   run: trip.runs.find { it.line_id == row.trip_run_id }, row:, vehicle_id: row.vehicle_id, month: month[[ row.trip_run_id, row.slot_no ]])
         end
       end
     end
@@ -86,10 +87,11 @@ module FleetPlan
     def one_offs
       return [] unless @one_off
 
-      Trip.kept.where(days: [], starts_on: @date).includes(*TRIP_INCLUDES).flat_map do |trip|
+      Trip.kept.one_off.where(starts_on: @date).includes(*TRIP_INCLUDES).flat_map do |trip|
+        trip = trip.on(@date)
         @trips.rows(trip, @date, @date).map do |row|
           Item.new(key: self.class.key_for(trip_id: trip.id, run_id: row.trip_run_id, slot: row.slot_no), source: "trip", one_off: true, trip:,
-                   run: trip.runs.find { it.id == row.trip_run_id }, row:, vehicle_id: row.vehicle_id)
+                   run: trip.runs.find { it.line_id == row.trip_run_id }, row:, vehicle_id: row.vehicle_id)
         end
       end
     end
@@ -106,8 +108,8 @@ module FleetPlan
     end
 
     # A trip's month per run and slot: { [trip_run_id, slot_no] => { revenue:, runs:, run_days:, operator_pay: } }.
-    # Within a month a run's price and cost change only where an assignment starts (prices are per month), so the generator
-    # gives one date of each stretch between assignment starts and the rest is counted (a month is ~2,000 shuttle runs).
+    # Within a month a run's price and cost change only where an assignment or a revision of the trip (V9-R2) starts (prices
+    # are per month), so the generator gives one date of each stretch between those starts and the rest is counted (a month is ~2,000 shuttle runs).
     # Revenue: the runs at their price; a trip priced per month counts its month figure once (not a School Run with paid months,
     # whose month can be partly paid). Operator pay: each run's cost (agreed pay spread per run, else the per-run budget), a
     # monthly agreed pay once; nil when nothing is set.
@@ -115,7 +117,7 @@ module FleetPlan
       dates = @ctx.trip_dates(trip, @month, @month.end_of_month)
       starts = trip.assignments.map(&:effective_from)
       stats = Hash.new { |h, k| h[k] = { revenue: 0.to_d, runs: 0, costs: [], monthly: [] } }
-      dates.slice_when { |a, b| starts.any? { a < it && it <= b } }.each do |stretch|
+      dates.slice_when { |a, b| starts.any? { a < it && it <= b } || trip.revision_on(a) != trip.revision_on(b) }.each do |stretch|
         @trips.rows(trip, stretch.first, stretch.first).each do |row|
           s = stats[[ row.trip_run_id, row.slot_no ]]
           s[:revenue] += row.price.to_d * stretch.size
@@ -126,10 +128,11 @@ module FleetPlan
           end
         end
       end
+      trip = trip.on(@date)
       monthly_price = trip.charge_per_month? && !(trip.school_run? && !trip.paid_months_all?)
       pricer = Pricing::TripPrice.new(trip, @ctx)
       stats.to_h do |(run_id, slot), s|
-        revenue = monthly_price ? pricer.month_amount(slot:, run: trip.runs.find { it.id == run_id }) : s[:revenue]
+        revenue = monthly_price ? pricer.month_amount(slot:, run: trip.runs.find { it.line_id == run_id }) : s[:revenue]
         pay = s[:costs].empty? && s[:monthly].empty? ? nil : s[:costs].sum(0.to_d) + s[:monthly].sum(0.to_d) { it.pay_amount.to_d / [ it.slots.size, 1 ].max }
         [ [ run_id, slot ], { revenue: revenue.round(2), runs: s[:runs], run_days: s[:runs], operator_pay: pay&.round(2) } ]
       end

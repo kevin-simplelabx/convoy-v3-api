@@ -11,7 +11,7 @@ module Calendars
     end
 
     def call
-      trips = @calendar.using_trips.recurring.includes(:client, :parties).order(:start_time, :title).to_a
+      trips = @calendar.using_trips.recurring.includes(:client, :parties, :trip_revisions).order(:title).sort_by { [ it.start_time, it.title ] }
       context = Context.for(@company, from: @from, to: @to)
       trips.map do |trip|
         skips = context.trip_skips(trip, @from, @to)

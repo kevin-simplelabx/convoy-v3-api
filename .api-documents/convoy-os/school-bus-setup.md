@@ -603,7 +603,7 @@ Setup to them.
   "max_ride_minutes": 45, "free_seats_pct": 10, "attendants": "statutory", "attendants_by": "us", "door_to_door": true,
   "handover_adult": true, "handover_levels": ["P1","P2"],
   "payer": "distance", "tiers": [ { "max_km": 2, "fare": 150, "one_way_fare": 95 }, { "max_km": null, "fare": 240, "one_way_fare": 155 } ],
-  "one_price": { "fare": 180, "one_way_fare": 115 },
+  "one_price": { "fare": 180, "one_way_fare": 115 }, "different_stops": "higher",
   "opens_on": "2026-12-30", "closes_on": "2027-01-13", "service_starts_on": "2027-01-25",
   "due": "b14", "bill_days_before": 7, "notice_months": 1, "renew": true, "show_fare": true }
 ```
@@ -620,6 +620,7 @@ Setup to them.
 - `sessions[].kind`: `school` (arrive window) | `home` | `cca` (`leave` time). CCA is always point to point.
 - `attendants`: `statutory` (Only Where the Law Needs One) | `all`; `attendants_by`: `us` | `operator`.
 - `payer`: `distance` (uses `tiers`, last `max_km` null) | `one_price` | `school` (uses `one_price`; needs `contact_email`).
+- `different_stops`: `higher` | `half_each` | `two_one_way` (`options.different_stops`; [Bus Fares](school-bus-money.md)).
 - `due`: `b14` | `b7` | `d1` | `d7` | `d14` (`options.due`). `bill_days_before`: 7 | 14 | 21. `notice_months`: 0–12.
 - `GET /schools/setup_defaults` also answers `moe_calendars [{ year, label, terms, holidays }]` (this year and next, when the
   built-in MOE School Calendar has their four terms; V8-R5: read from that calendar, which Convoy Admin keeps),

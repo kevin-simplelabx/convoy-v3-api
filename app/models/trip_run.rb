@@ -3,39 +3,49 @@
 # Table name: trip_runs
 # Database name: primary
 #
-#  id             :bigint           not null, primary key
-#  direction      :integer          default(1), not null
-#  end_time       :integer          not null
-#  position       :integer          not null
-#  standby_needed :boolean          default(TRUE), not null
-#  start_time     :integer          not null
-#  trip_value     :decimal(10, 2)
-#  created_at     :datetime         not null
-#  updated_at     :datetime         not null
-#  company_id     :bigint           not null
-#  trip_id        :bigint           not null
+#  id               :bigint           not null, primary key
+#  direction        :integer          default(1), not null
+#  end_time         :integer          not null
+#  position         :integer          not null
+#  standby_needed   :boolean          default(TRUE), not null
+#  start_time       :integer          not null
+#  trip_value       :decimal(10, 2)
+#  created_at       :datetime         not null
+#  updated_at       :datetime         not null
+#  company_id       :bigint           not null
+#  line_id          :bigint           not null
+#  trip_id          :bigint           not null
+#  trip_revision_id :bigint           not null
 #
 # Indexes
 #
-#  index_trip_runs_on_company_id  (company_id)
-#  index_trip_runs_on_trip_id     (trip_id)
+#  index_trip_runs_on_company_id                    (company_id)
+#  index_trip_runs_on_line_id                       (line_id)
+#  index_trip_runs_on_trip_id                       (trip_id)
+#  index_trip_runs_on_trip_revision_id              (trip_revision_id)
+#  index_trip_runs_on_trip_revision_id_and_line_id  (trip_revision_id,line_id) UNIQUE
 #
 # Foreign Keys
 #
 #  fk_rails_...  (company_id => companies.id)
+#  fk_rails_...  (line_id => trip_run_lines.id)
 #  fk_rails_...  (trip_id => trips.id)
+#  fk_rails_...  (trip_revision_id => trip_revisions.id)
 #
 # One timed run of a shuttle in a direction. `times` (write) takes the stop times in travel order of the direction
 # ("07:30", "07:45", "" for a stop the run skips); start and end come from the first and last time given.
 class TripRun < ApplicationRecord
   include TenantScoped
+  include TripShapeRow
+  include TripLineRow
   audited associated_with: :trip
   include MinuteTime
 
   # A run is at least this long when its first and last stop share a time.
   MIN_MINUTES = 30
 
-  belongs_to :trip, inverse_of: :runs
+  # This timing over every revision: its id in the API, on its runs and for whatever points at it from outside.
+  belongs_to :line, class_name: "TripRunLine", optional: true, inverse_of: :rows
   has_many :times, class_name: "TripRunTime", dependent: :delete_all, inverse_of: :run
   has_many :slots, -> { order(:slot_no) }, class_name: "TripRunSlot", dependent: :destroy, inverse_of: :run,
                    index_errors: :nested_attributes_order

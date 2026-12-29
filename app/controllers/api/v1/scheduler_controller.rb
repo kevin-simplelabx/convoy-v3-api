@@ -55,7 +55,7 @@ module Api
         authorize :scheduler, :show?
         date = summary_date
         trips = Trip.kept.corporate_shuttle.where("trips.end_mode = 'never' OR trips.ends_on >= ? OR trips.starts_on >= ?", date, date)
-                    .includes(:client, :vehicle_slots, runs: :slots, assignments: :slots).order(:title)
+                    .includes(:client, Trip.shape(:vehicle_slots, { runs: :slots }), assignments: :slots).order(:title)
         rows = trips.map do |t|
           slots = Assignments::Board.call(t, date)
           done = slots.count { |s| s.vehicle_id || s.operator_id }

@@ -34,7 +34,12 @@ module Notices
     attr_reader :group
 
     # notice: a Notice (its trip / school); or trip: / school: for the picker.
-    def self.for(notice) = new(notice.for_school? ? "school_routes" : group_of(notice.trip), trip: notice.trip)
+    # The trip as it runs on the notice's first day (V9-R2: the parents are those on that day's name list).
+    def self.for(notice)
+      trip = notice.trip
+      trip = trip.on((notice.starts_at || Time.current).to_date) if trip&.persisted?
+      new(notice.for_school? ? "school_routes" : group_of(trip), trip:)
+    end
 
     def self.group_of(trip)
       return if trip.nil?

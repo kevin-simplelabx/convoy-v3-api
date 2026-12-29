@@ -35,22 +35,24 @@ module BusRequests
       start = quote_start(req, base)
       req.log!("Start date moved from #{fmt(req.start_on)} to #{fmt(start)}", by: @user, at: now) if start && start != req.start_on
       req.start_on = start if start
-      unless @reoffer && req.quote_amount
-        amount = @quote ? @quote[:amount].to_d : base[:amount].to_d
-        raise Error, "#{req.child_name} has no fare from Bus Fares. Accept this request on its own and enter the fare" unless amount.positive?
-
-        req.assign_attributes(quote_amount: amount, quote_base: base[:amount], quote_unit: base[:unit], quote_note: @quote&.dig(:note).presence,
-                              quoted_at: now, quoted_by: @user)
-      end
+      fare = @reoffer && req.offer ? req.offer.slice(:amount, :base, :unit, :note, :reason, :different_stops) : fare_of(req, base)
       hours = req.academic_year&.registration&.confirm_hours || 48
-      req.update!(status: "Accepted", offer_by: now + hours.hours, reason: nil, family: SchoolBills::FirstDetails.family_of(req))
+      req.offer!(**fare.symbolize_keys, from_on: req.start_on, offered_by: @user, offered_at: now, answer_by: now + hours.hours)
+      req.update!(status: "Accepted", reason: nil, family: SchoolBills::FirstDetails.family_of(req))
       req.places.delete_all
       check.places(req).each { req.places.create!(it) }
       bill = write_bill(req, settings, now)
-      note = req.quote_note ? " (#{req.quote_note})" : ""
-      req.log!("#{@reoffer ? 'Offer sent again' : 'Accepted'} at S$#{format('%.2f', req.quote_amount)} a #{req.quote_unit}#{note}. " \
+      note = req.offer.note ? " (#{req.offer.note})" : ""
+      req.log!("#{@reoffer ? 'Offer sent again' : 'Accepted'} at S$#{format('%.2f', req.offer.amount)} a #{req.offer.unit}#{note}. " \
                "First invoice #{bill.number} sent. Parent has #{hours} hours to pay", by: @user, at: now)
       Link.call(req, user: @user) unless req.renew || req.school_rider
+    end
+
+    def fare_of(req, base)
+      amount = @quote ? @quote[:amount].to_d : base[:amount].to_d
+      raise Error, "#{req.child_name} has no fare from Bus Fares. Accept this request on its own and enter the fare" unless amount.positive?
+
+      { amount:, base: base[:amount], unit: base[:unit], note: @quote&.dig(:note).presence, different_stops: base[:quote]&.rule }
     end
 
     # The start the admin picked (checked against what the family asked), and a note when the fare differs or the start is later.
@@ -81,10 +83,10 @@ module BusRequests
     def write_bill(req, settings, now)
       bill = req.first_bill || req.build_first_bill(school: req.school, kind: "first", number: Finance::Numbering.next!("inv", settings:), created_by: @user,
                                                         issued_by: @user, issued_at: now)
-      split = FinanceSetting.split(req.quote_amount, on: settings.gst_on?, rate: settings.gst_rate, mode: settings.gst_mode)
+      split = FinanceSetting.split(req.offer.amount, on: settings.gst_on?, rate: settings.gst_rate, mode: settings.gst_mode)
       period = Fare.first_period(req)
       bill.update!(academic_year: req.academic_year, family: req.family, school_rider: req.school_rider, status: "issued", bill_to: req.parent_name,
-                   period_label: period[:label], period_starts_on: period[:starts_on], issued_on: now.to_date, due_at: req.offer_by, due_on: req.offer_by&.to_date,
+                   period_label: period[:label], period_starts_on: period[:starts_on], issued_on: now.to_date, due_at: req.offer.answer_by, due_on: req.offer.answer_by.to_date,
                    subtotal: split[:sub], gst_rate: settings.gst_on? ? settings.gst_rate : 0, gst_amount: split[:gst], total: split[:total])
       SchoolBills::FirstDetails.call(bill, req)
       SchoolBills::Emails.issued([ bill ])

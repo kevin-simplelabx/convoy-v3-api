@@ -1,14 +1,17 @@
 # A confirmed bus request written into the route plans of its session from its date (port of logic/plan-changes.js):
 # the plan in use that day is split (it ends the day before; a copy with the change runs from the date to where it
 # ran) and every later adopted plan of the session gets the change too. join (a new child or a session added) and
-# move (a new address) place the child with Route Fit — the same block's stop, or a new stop at the child's block with
-# the times around it moved; drop (a session removed) and leave (after the last day) take the child off (an empty stop
-# goes). Nothing changes when the child does not fit the plan in use that day. Runs on the Scheduler re-sync.
+# move (a new address) put the child where RouteFit::MoveCheck says (V9-R4, `write` of logic/move-check.js): the picked
+# bus and place when it can take the child, else the best bus — the same block's stop, or a new stop with the times
+# around it moved; drop (a session removed) and leave (after the last day) take the child off (an empty stop goes) and
+# keep every time. Nothing changes when no bus of the plan in use that day can take the child. Runs on the Scheduler
+# re-sync.
 module Plans
   class ApplyChange < ApplicationService
     OPS = %w[join move drop leave].freeze
 
-    # change: { session: "AM" | "PM", from:, rid:, op:, home: { ll: [lat, lng], postal: }, stop_name: }
+    # change: { session: "AM" | "PM", from:, rid:, op:, home: { ll: [lat, lng], postal: }, stop_name:, route_id:, place: }
+    # route_id / place: the bus picked and the new stop's place in its order (0 = first), as MoveCheck gave them.
     def initialize(school, change, request: nil)
       @school = school
       @c = change
@@ -22,6 +25,8 @@ module Plans
       cur = plans.find { it.routes.any? && it.effective_from <= d && (it.effective_to.nil? || it.effective_to >= d) }
       return { ok: false, txt: "No #{@c[:session]} route plan in use on #{fmt(d)}. Add the child when planning" } unless cur
 
+      # The copy of a split plan has new route ids; a route keeps its number.
+      @number = SchoolRoute.where(id: @c[:route_id]).pick(:number) if @c[:route_id]
       out = nil
       SchoolPlan.transaction do
         tgt = cur.effective_from == d ? cur : split(cur, d)
@@ -35,12 +40,7 @@ module Plans
             touched << p if had
             next
           end
-          r1 = nil
-          SchoolPlan.transaction(requires_new: true) do
-            remove(p) if @c[:op] == "move"
-            r1 = add(p)
-            raise ActiveRecord::Rollback unless r1
-          end
+          r1 = put(p, place: p == tgt ? @c[:place] : nil)
           if r1.nil? && p == tgt
             out = { ok: false, txt: @c[:op] == "move" ? "The new address does not fit a running #{@c[:session]} route, so the old pick-up stays until replanned" : "Does not fit a running #{@c[:session]} route. Add the child when planning" }
             raise ActiveRecord::Rollback
@@ -98,75 +98,71 @@ module Plans
       copy
     end
 
-    def routes_of(plan) = plan.routes.includes(stops: :riders).reject(&:hidden)
+    # The child on the picked route when it can take them, else on the best one; nil when no route can.
+    def put(plan, place: nil)
+      now = RouteFit::Routes.new(@school).shape(SchoolPlan.find(plan.id), @c[:session], [ @c[:from], plan.effective_from ].max, except: @request) or return
+      picked = now[:routes].find { |r| @number && plan.routes.any? { it.id == r[:id] && it.number == @number } }&.dig(:id)
+      input = { session: @c[:session], op: @c[:op], rid: @c[:rid], home: @c[:home], stop_name: @c[:stop_name], school: now[:school], p: now[:p], routes: now[:routes] }
+      answer = RouteFit::MoveCheck.call(**input, at: place && picked ? { picked => place } : {}, road: RouteFit::Road.for(input))
+      x = answer[:list].find { it[:id] == picked && it[:ok] } || answer[:list].find { it[:id] == answer[:best] } or return
+
+      remove(plan)
+      write(SchoolRoute.find(x[:id]), x)
+      { kind: x[:joins_stop] ? "fits" : "new", label: x[:label], stop: x[:joins_stop] ? x[:stop] : @c[:stop_name].presence || "a new stop at the child’s block", impact: impact(x, answer) }
+    end
+
+    def impact(x, answer)
+      n = x[:riders_changed]
+      [ n.zero? ? "No one else changes" : "#{n} #{n == 1 ? 'student' : 'students'} up to #{x[:largest_change]} min different",
+        ("Times are a straight-line estimate: the road service gave no road time" if answer[:straight_line_legs].positive? && !x[:joins_stop]) ].compact
+    end
 
     def remove(plan)
-      rows = SchoolRouteRider.where(school_route_id: plan.routes.select(:id), rid: @c[:rid]).includes(stop: :riders, school_route: [])
+      rows = SchoolRouteRider.where(school_route_id: plan.routes.map(&:id), rid: @c[:rid]).includes(:stop, :school_route).to_a
       return false if rows.empty?
 
       rows.each do |row|
-        stop = row.stop
-        route = row.school_route
         row.destroy!
-        left = stop.riders.reload.size
-        left.zero? ? stop.destroy! : stop.update!(riders_count: left)
-        route.update!(riders_count: SchoolRouteRider.where(school_route: route).count)
+        left = on_stop(row.stop)
+        left.zero? ? row.stop.destroy! : row.stop.update!(riders_count: left)
+        count(row.school_route)
       end
       true
     end
 
-    def add(plan)
-      postals = SchoolRider.where(school: @school).pluck(:rid, :postal).to_h
-      list = routes_of(plan)
-      shapes = list.map do |r|
-        stops = r.stops.select { it.lat && it.scheduled_time }
-        { id: r.id, label: r.label, free: (r.student_seats || r.seats || r.capacity).to_i - r.stops.sum { it.riders.size }, start: r.start_time, end: r.end_time,
-          stops: stops.map { |s| { name: s.name, ll: [ s.lat.to_f, s.lng.to_f ], tm: s.scheduled_time, n: s.riders.size, postals: s.riders.filter_map { postals[it.rid] }.uniq } } }
-      end
-      rt = RouteFit::Routes.new(@school).for(@c[:session], @c[:from])
-      f = RouteFit.fit(session: @c[:session], home: @c[:home], school: [ @school.lat.to_f, @school.lng.to_f ], p: rt ? rt[:p] : {}, routes: shapes)
-      return unless %w[fits new].include?(f[:kind])
+    def on_stop(stop) = SchoolRouteRider.where(school_route_stop_id: stop.id).count
+    def count(route) = route.update!(riders_count: SchoolRouteRider.where(school_route: route).count)
 
-      route = list.find { it.id == f[:route] }
-      if f[:kind] == "fits"
-        stop = route.stops.find { it.name == f[:stop] }
-        SchoolRouteRider.create!(school_route: route, stop:, rid: @c[:rid])
-        stop.update!(riders_count: stop.riders.size + 1)
-      else
-        insert(route, f[:x])
+    # The route as the answer shows it: the child on the stop, and only the times that change.
+    def write(route, x)
+      x[:joins_stop] ? join(route, x) : insert(route, x)
+      x[:rows].each do |z|
+        route.stops.find(z[:id]).update!(scheduled_time: z[:now]) if z[:id] && z[:now] && z[:now] != z[:was]
       end
-      route.update!(riders_count: SchoolRouteRider.where(school_route: route).count)
-      { kind: f[:kind], label: f[:label], stop: f[:kind] == "fits" ? f[:stop] : "a new stop at the child’s block", impact: f[:impact] || [] }
+      route.start_time = x[:start] if x[:start] != x[:start_was]
+      route.end_time = x[:end] if x[:end] != x[:end_was]
+      route.span_seconds = (route.end_time - route.start_time) * 60 if route.changed? && route.span_seconds
+      route.save!
+      count(route)
     end
 
-    def insert(route, x)
-      am = @c[:session] == "AM"
-      stops = route.stops.to_a
-      timed = stops.each_index.select { stops[it].lat && stops[it].scheduled_time }
-      at = x[:j] < timed.size ? timed[x[:j]] : timed.last + 1
-      stops.each_with_index do |s, i|
-        next unless s.scheduled_time
+    def join(route, x)
+      stop = route.stops.find(x[:rows].find { it[:tag] == "join" }[:id])
+      SchoolRouteRider.create!(school_route: route, stop:, rid: @c[:rid])
+      stop.update!(riders_count: on_stop(stop))
+    end
 
-        shift = if am
-                  (x[:j].positive? && i < at && x[:earlier_by].positive? ? -x[:earlier_by] : 0) +
-                    (x[:j].positive? && i >= at && x[:later_by].positive? ? x[:later_by] : 0)
-        else
-                  i >= at && x[:later_by].positive? ? x[:later_by] : 0
-        end
-        s.update!(scheduled_time: (s.scheduled_time + shift).round, position: i >= at ? s.position + 1 : s.position) if shift != 0 || i >= at
-      end
-      postal = @c[:home][:postal].to_s
-      ns = route.stops.create!(name: @c[:stop_name].presence || "New stop at #{postal.present? ? "S#{postal}" : 'the child’s block'}",
-                               position: at, lat: @c[:home][:ll][0], lng: @c[:home][:ll][1], scheduled_time: x[:tm].round, dwell_seconds: 40, riders_count: 1)
-      SchoolRouteRider.create!(school_route: route, stop: ns, rid: @c[:rid])
-      times = route.stops.reload.filter_map(&:scheduled_time)
-      if am
-        route.end_time = (route.end_time + x[:later_by]).round if x[:later_by].positive?
-        route.start_time = times.first
-      else
-        route.end_time = times.last
-      end
-      route.save!
+    # The new stop goes right before the stop that follows it in the answer, else after the last one.
+    def insert(route, x)
+      order = x[:rows].reject { it[:tag] == "gone" }
+      after = order[x[:place] + 1]&.dig(:id)
+      last = order[x[:place] - 1][:id] if after.nil? && x[:place].positive?
+      stops = route.stops.to_a
+      at = after ? stops.index { it.id == after } : last ? stops.index { it.id == last } + 1 : 0
+      stops.each_with_index { |s, i| s.update!(position: i < at ? i : i + 1) }
+      name = @c[:stop_name].presence || "New stop at #{(postal = @c[:home][:postal].to_s).present? ? "S#{postal}" : 'the child’s block'}"
+      stop = route.stops.create!(name:, position: at, lat: @c[:home][:ll][0], lng: @c[:home][:ll][1], scheduled_time: x[:tm], dwell_seconds: 40, riders_count: 1)
+      SchoolRouteRider.create!(school_route: route, stop:, rid: @c[:rid])
     end
   end
 end

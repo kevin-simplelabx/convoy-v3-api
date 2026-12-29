@@ -67,6 +67,7 @@ module FareTables
       if %w[prorated billpro].include?(@f[:distribution]) && @p.none? { it[:school_days].positive? }
         return bad("distribution", "No school days found to prorate by. Check the calendar")
       end
+      return bad("different_stops", "Pick how different morning and afternoon stops are charged") unless [ nil, "", *FareTable::DIFFERENT_STOPS ].include?(@f[:different_stops])
       return unless trip == "both" && one_way[:type] != "custom"
       return bad("one_way.value", "Enter the 1-way fare #{one_way[:type] == 'pct' ? 'percentage' : 'amount'}") unless n?(one_way[:value])
 

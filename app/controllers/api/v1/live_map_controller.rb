@@ -41,7 +41,7 @@ module Api
       # GET /live_map/runs/:id/track?since= — GPS points [at, lat, lng, speed_kmh, heading], oldest first (only the ones
       # after `since` when given), with the stops planned and reached.
       def track
-        occ = policy_scope(TripOccurrence).where.not(status: LiveMap::NOT_DRIVEN).includes(:stop_events, trip: :stops, trip_run: :times,
+        occ = policy_scope(TripOccurrence).where.not(status: LiveMap::NOT_DRIVEN).includes(:stop_events, trip: [], trip_revision: :stops, trip_run: :times,
                                                                                                          school_route: :stops).find(params[:id])
         points = occ.positions.order(:recorded_at)
         points = points.where("recorded_at > ?", Time.zone.iso8601(params[:since])) if params[:since].present?

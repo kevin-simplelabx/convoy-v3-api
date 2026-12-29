@@ -18,19 +18,16 @@ module Api
       def apply
         trip = authorize school_run(params[:trip_id]), :update?
         review = SchoolRuns::RouteListReview.call(read:, joins:, trip:)
-        SchoolRuns::ApplyRouteList.call(trip:, review:, apply_from: Date.parse(params.require(:apply_from)), user: current_user,
+        apply_from = Date.parse(params.require(:apply_from))
+        SchoolRuns::ApplyRouteList.call(trip:, review:, apply_from:, user: current_user,
                                         file_name: read.source_name)
-        render_data Trip.includes(*Trip::FULL_INCLUDES).find(trip.id), TripBlueprint, view: :full
+        render_data Trip.includes(*Trip::FULL_INCLUDES).find(trip.id).on(apply_from), TripBlueprint, view: :full
       end
 
       # GET /trips/:trip_id/route_list_versions — Earlier Lists.
       def versions
         trip = authorize school_run(params[:trip_id]), :show?
-        render json: {
-          data: trip.route_list_versions.includes(stops: :students).map do |v|
-            { id: v.id, name: v.name, valid_until: v.valid_until, stops: v.stops.size, students: v.stops.sum { |s| s.students.size } }
-          end
-        }
+        render json: { data: SchoolRuns::EarlierLists.call(trip) }
       end
 
       # GET /trips/:trip_id/school_run_bill?from= — Next 12 Months.
@@ -44,7 +41,7 @@ module Api
 
       def read = @read ||= policy_scope(DocumentRead).find(params.require(:document_read_id))
       def joins = params[:joins].presence&.map { |j| ActiveModel::Type::Boolean.new.cast(j) }
-      def school_run(id) = Trip.kept.school_run.includes(stops: %i[students photos]).find(id)
+      def school_run(id) = Trip.kept.school_run.includes(Trip.shape(stops: %i[students photos])).find(id)
     end
   end
 end

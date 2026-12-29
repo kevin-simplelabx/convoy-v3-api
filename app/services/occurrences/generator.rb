@@ -5,7 +5,7 @@
 # Sync writes these rows (up to the horizon).
 module Occurrences
   class Generator
-    Row = Struct.new(:trip_id, :school_route_id, :date, :trip_run_id, :run_key, :slot_no, :part, :client_id, :kind, :trip_label,
+    Row = Struct.new(:trip_id, :school_route_id, :date, :trip_run_id, :trip_revision_id, :run_key, :slot_no, :part, :client_id, :kind, :trip_label,
                      :start_time, :end_time, :starts_at, :ends_at, :shift_minutes, :usual_start_time, :pax, :vehicle_id, :driver_id,
                      :operator_driver_id, :driver_name, :driver_phone, :operator_id, :original_vehicle_id, :price,
                      :trip_value, :operator_cost, :trip_assignment_id, :replacement_id, :skip_reason,
@@ -13,7 +13,14 @@ module Occurrences
       def identity = [ trip_id, school_route_id, date, trip_run_id, slot_no, part ]
 
       # Changes when anything Sync writes changes, so unchanged rows are skipped.
-      def digest = Digest::MD5.hexdigest(to_h.except(:trip_id, :school_route_id, :date, :trip_run_id, :slot_no, :part).to_json)
+      def digest = trip_revision_id ? digest_of(trip_revision_id:, **values) : digest_without_revision
+      # As it was before V9-R2 (a School Bus run still has none).
+      def digest_without_revision = digest_of(values)
+
+      private
+
+      def values = to_h.except(:trip_id, :school_route_id, :date, :trip_run_id, :slot_no, :part, :trip_revision_id)
+      def digest_of(hash) = Digest::MD5.hexdigest(hash.to_json)
     end
 
     # pattern: layers 1–2 only (Plan's Live, V4-F2): no stored-row changes, no replacements (route ones included).
@@ -34,22 +41,28 @@ module Occurrences
 
       existing = {} if @pattern
       replacement_index(from, to) unless @pattern
-      pricer = Pricing::TripPrice.new(trip, @ctx)
-      slots = (1..trip.vehicles_count).to_a
-      runs = trip.corporate_shuttle? ? trip.runs.to_a : [ nil ]
-      dates.flat_map do |date|
-        runs.each_with_index.flat_map do |run, k|
-          slots.flat_map do |slot|
-            row = base_row(trip, date, run, k, slot, pricer, runs.size, existing[[ trip.id, nil, date, run&.id, slot, 1 ]])
-            next [ skipped(row, skips[date]) ] if skips.key?(date)
-
-            replace(row, trip)
-          end
-        end
+      pricers = {}
+      # Each date by the revision in force on it (V9-R2): its timings, slots, times and prices.
+      dates.chunk_while { |a, b| trip.revision_on(a) == trip.revision_on(b) }.flat_map do |part|
+        on = trip.on(part.first)
+        pricer = pricers[on.trip_revision.id] ||= Pricing::TripPrice.new(on, @ctx)
+        part.flat_map { |date| rows_on(on, date, pricer, skips, existing) }
       end
     end
 
     private
+
+    def rows_on(trip, date, pricer, skips, existing)
+      runs = trip.corporate_shuttle? ? trip.runs.to_a : [ nil ]
+      runs.each_with_index.flat_map do |run, k|
+        (1..trip.vehicles_count).flat_map do |slot|
+          row = base_row(trip, date, run, k, slot, pricer, runs.size, existing[[ trip.id, nil, date, run&.line_id, slot, 1 ]])
+          next [ skipped(row, skips[date]) ] if skips.key?(date)
+
+          replace(row, trip)
+        end
+      end
+    end
 
     # A run the calendar skips: kept for history with why, without price, pay or cost.
     def skipped(row, reason)
@@ -65,9 +78,9 @@ module Occurrences
     def base_row(trip, date, run, run_index, slot, pricer, run_count, occ)
       base_start = run ? run.start_time : trip.start_time
       base_end = run ? run.end_time : trip.end_time
-      # The usual start (V8-R6): the trip / timetable time with its Every Run From changes, before the calendar's Changed
-      # Times / Early / Late and This Date Only.
-      usual_start_time = base_start + time_change(trip, run, date)
+      # The usual start (V8-R6): the trip / timetable time of the date's revision (Every Run From makes one, V9-R2), before the
+      # calendar's Changed Times / Early / Late and This Date Only.
+      usual_start_time = base_start
       shift = @ctx.time_shift(trip.calendar_id, date, base_start, trip.direction) + occ&.shift_minutes.to_i
       start_time = usual_start_time + shift
       end_time = base_end + shift
@@ -85,7 +98,7 @@ module Occurrences
       bus[:operator_cost] = occ.operator_cost if occ&.overridden?(:operator_cost)
 
       Row.new(
-        trip_id: trip.id, date:, trip_run_id: run&.id, run_key: run&.key, slot_no: slot, part: 1, client_id: trip.client_id,
+        trip_id: trip.id, date:, trip_run_id: run&.line_id, trip_revision_id: trip.trip_revision.id, run_key: run&.key, slot_no: slot, part: 1, client_id: trip.client_id,
         kind: trip.kind, trip_label: label(trip, date, run_index, slot, run),
         start_time:, end_time:, starts_at: at(date, start_time), ends_at: at(date, end_time), shift_minutes: occ&.shift_minutes.to_i,
         usual_start_time:, pax: share(trip.pax, trip.vehicles_count, slot), price: pricer.run_price(slot:, date:, run:),
@@ -184,12 +197,6 @@ module Occurrences
     end
 
     def planned_vehicle(trip, run, slot) = Regular.planned_vehicle(trip, run, slot)
-
-    # The latest Every Run From This Date change on or before the date (for this run, or for every run).
-    def time_change(trip, run, date)
-      trip.time_changes.select { |c| c.effective_from <= date && (c.trip_run_id.nil? || c.trip_run_id == run&.id) }
-          .max_by { |c| [ c.effective_from, c.trip_run_id ? 1 : 0, c.id.to_i ] }&.minutes.to_i
-    end
 
     # Trip ID: TID + number for the day; vehicles get -n; a shuttle run gets -k counting runs x vehicles.
     def label(trip, date, run_index, slot, run)

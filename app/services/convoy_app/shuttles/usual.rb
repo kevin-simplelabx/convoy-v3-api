@@ -22,9 +22,9 @@ module ConvoyApp
       def save(account:, employer:, trip_id:, run_id:, stop_id: nil)
         Shuttles.within(employer) do
           trip = Shuttles.trip!(employer, trip_id, Time.zone.today)
-          run = trip.runs.find { it.id == run_id.to_i } or raise ApplicationService::Error.new("Pick your usual timing", field: :run_id, code: "required")
+          run = trip.runs.find { it.line_id == run_id.to_i } or raise ApplicationService::Error.new("Pick your usual timing", field: :run_id, code: "required")
           stops = boarding_stops(trip, run.direction)
-          stop = stop_id.present? ? stops.find { it.id == stop_id.to_i } : stops.first
+          stop = stop_id.present? ? stops.find { it.line_id == stop_id.to_i } : stops.first
           raise ApplicationService::Error.new("Pick where you board", field: :stop_id, code: "required") unless stop
 
           record = ShuttleUsual.find_or_initialize_by(app_account_id: account.id, client_id: employer.client.id)
@@ -40,12 +40,12 @@ module ConvoyApp
       end
 
       def runs(trip, direction)
-        trip.runs.select { it.direction == direction }.sort_by(&:position).map { { run_id: it.id, time: Shuttles.hm(it.start_time) } }
+        trip.runs.select { it.direction == direction }.sort_by(&:position).map { { run_id: it.line_id, time: Shuttles.hm(it.start_time) } }
       end
 
       def boarding_stops(trip, direction) = trip.stops_in(direction).select { it.use_in(direction).in?(%w[pu both]) }
 
-      def boarding(trip, direction) = boarding_stops(trip, direction).map { { id: it.id, name: it.name_in(direction) } }
+      def boarding(trip, direction) = boarding_stops(trip, direction).map { { id: it.line_id, name: it.name_in(direction) } }
     end
   end
 end

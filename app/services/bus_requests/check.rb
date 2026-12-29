@@ -1,90 +1,147 @@
-# The service check of a request (Convoy OS rfCk): Route Fit for each session it asks for, on the routes running from
-# its start date. A renewal whose child already rides is Covered on its current route; an accepted request shows the
-# seat held. Worst session wins: Fits, New Stop, Not Checked, Bus Full, New Area. One instance per page (routes cached).
+# The bus answer of a request in words (Convoy OS amRow / amFit): Bus Found, Same Bus, Different Bus, No Bus, Seat Freed,
+# No Plan Yet. All of it comes from RouteFit::MoveCheck through BusRequests::BusAnswers: the list reads the stored rows
+# (`call`, no road call), the drawer and Accept work it out live (`live`, `places`). A renewal whose child already rides
+# is Covered on its current route; an accepted request shows the seat held. The session that needs the office most
+# decides the label. One instance per page.
 module BusRequests
   class Check
-    OPEN = [ "Requested", "Under Review", "Waitlisted", "Lapsed" ].freeze
-    OPEN_CHANGE = BusRequests::OPEN
+    LABELS = { "same_bus" => [ "Same Bus", "success" ], "bus_found" => [ "Bus Found", "success" ], "seat_freed" => [ "Seat Freed", "neutral" ],
+               "not_on_route" => [ "No Route", "neutral" ], "other_bus" => [ "Different Bus", "warning" ], "no_plan" => [ "No Plan Yet", "neutral" ],
+               "no_location" => [ "Not Checked", "neutral" ], "no_bus" => [ "No Bus", "danger" ] }.freeze
+    RANK = Hash.new(0).merge("other_bus" => 1, "no_plan" => 2, "no_location" => 3, "no_bus" => 4).freeze
 
     def initialize(school, today: Date.current)
-      @routes = RouteFit::Routes.new(school)
+      @answers = BusAnswers.new(school, today:)
       @today = today
+      @stale = false
     end
+
+    # A stored answer read by `call` was missing or out of date: the caller queues BusRequestAnswersJob.
+    def stale? = @stale
 
     # "Service check uses <plan> (current)", or nil: "No AM route plan with routes yet".
     def plan_text(date = @today)
-      plan = @routes.for("AM", date)&.dig(:plan) or return nil
+      plan = @answers.routes.plan_or_latest("AM", date) or return nil
       "#{plan.name}#{' (current)' if plan.state(date) == 'current'}"
     end
 
+    # From the stored answers, for a list. `checking` = being worked out again.
     def call(req)
-      return unless %w[new adr].include?(req.kind)
+      return other(req) unless @answers.reviewed?(req)
 
-      st = req.live_status
-      return if req.kind == "adr" && !OPEN_CHANGE.include?(st)
-      return held(req) if %w[Accepted Active].include?(st) && req.places.any?
-      return unless OPEN.include?(st) || req.kind == "adr"
-
-      date = [ req.kind == "adr" ? req.effective_on : req.start_on, @today ].compact.max
-      if req.renew && req.school_rider && (cur = current(req.school_rider.rid, date))
-        return { code: "covered", kind: "current", label: "Covered", tone: "success", current: true, summary: "#{cur} | current route", sessions: {} }
-      end
-
-      fits = sessions(req, date)
-      return if fits.empty?
-
-      kinds = fits.values.map { it[:kind] }.reject { it == "none" }
-      worst = (kinds.presence || [ "none" ]).max_by { RouteFit::RANK[it] }
-      label, tone, code = RouteFit::KINDS[worst]
-      legs = fits.values.sum { it[:straight_line_legs].to_i }
-      { travel_times: legs.zero? ? "road" : "estimate", straight_line_legs: legs, code:, kind: worst, label: label + (kinds.any? && kinds.size < fits.size ? " (part)" : ""), tone:, current: false,
-        free: fits.values.filter_map { it[:free] }.min, summary: (fits.map { |s, f| "#{s} #{one(s, f)}" } + (legs.zero? ? [] : [ "straight-line estimate" ])).join(" | "), sessions: fits }
+      old = @answers.stale?(req)
+      @stale ||= old
+      summary(req, checking: old)
     end
 
-    # Where the child goes on accepting: route and stop per session that fits or takes a new stop.
+    # Worked out now and stored, with what each session looks like (route_fit).
+    def live(req)
+      return other(req) unless @answers.reviewed?(req)
+
+      reviews = @answers.refresh([ req ], force: true).fetch(req)
+      summary(req).merge(sessions: reviews.to_h { [ it.ask.session, detail(it) ] })
+    end
+
+    # Where the child goes on accepting: the best bus per session that has one. Seats held since are counted again.
     def places(req)
-      date = [ req.start_on, @today ].compact.max
-      sessions(req, date).filter_map do |s, f|
-        next unless %w[fits new].include?(f[:kind])
+      @answers.routes.holds_changed!
+      @answers.reviews([ req ]).fetch(req).filter_map do |v|
+        next unless (b = v.best) && v.ask.operation == "join"
 
-        { session: s, school_route_id: f[:route], route_label: f[:label], kind: f[:kind], stop_name: f[:stop], delta_minutes: f[:delta] || 0 }
+        { session: v.ask.session, school_route_id: b[:id], route_label: b[:label], kind: b[:joins_stop] ? "fits" : "new", stop_name: stop_text(b), delta_minutes: b[:net] }
       end
     end
 
-    # A seat free beyond the buffer (or the child's current route).
+    # A seat free beyond the buffer at an existing stop (or the child's current route).
     def seat?(check, buffer)
-      check && check[:code] == "covered" && (check[:current] || check[:free].to_i > buffer.to_i)
+      check && check[:covered] && (check[:current] || check[:free].to_i > buffer.to_i)
     end
 
     private
 
-    # The afternoon is checked at the drop-off point when the parent gave a different one (Convoy App).
-    def sessions(req, date)
-      ll = req.lat && [ req.lat.to_f, req.lng.to_f ]
-      { "AM" => req.am, "PM" => req.pm }.select { _2 }.keys.to_h do |s|
-        rt = @routes.for(s, date)
-        home = s == "PM" && req.dropoff_postal ? { ll: req.dropoff_lat && [ req.dropoff_lat.to_f, req.dropoff_lng.to_f ], postal: req.dropoff_postal } : { ll:, postal: req.postal }
-        f = rt ? RouteFit.fit(session: s, home:, school: rt[:school], p: rt[:p], routes: rt[:routes]) : nil
-        [ s, f ? f.except(:x).merge(tm: f[:tm] && Clock.hm(f[:tm].round)) : { kind: "none", impact: [ "No #{s} route plan yet, so this session is not checked" ] } ]
+    def summary(req, checking: false)
+      rows = req.sessions.sort_by(&:session)
+      return pending if rows.empty? && checking
+      return { code: "no_change", label: "No Change", tone: "neutral", summary: "The bus stays the same", covered: false, current: false, checking:, answers: [] } if rows.empty?
+
+      worst = rows.map(&:answer).max_by { RANK[it] }
+      label, tone = LABELS.fetch(worst)
+      legs = rows.sum(&:straight_line_legs)
+      with_plan = rows.reject { it.answer == "no_plan" }
+      { code: worst, label:, tone:, current: false, reason: rows.filter_map(&:reason).min,
+        covered: with_plan.any? && with_plan.all?(&:joins_stop), free: rows.select(&:best_route_id).reject { it.operation == "leave" }.map { it.seats_left + 1 }.min,
+        summary: (rows.map { text(it) } + (legs.zero? ? [] : [ "straight-line estimate" ])).join(" | "),
+        travel_times: legs.zero? ? "road" : "estimate", straight_line_legs: legs, checked_at: rows.map(&:checked_at).min, checking:, answers: rows.map { answer(it) } }
+    end
+
+    def pending
+      { code: "checking", label: "Not Checked", tone: "neutral", summary: "Looking for a bus", covered: false, current: false, checking: true, answers: [] }
+    end
+
+    def answer(row)
+      { session: row.session, operation: row.operation, answer: row.answer, label: LABELS.dig(row.answer, 0), reason: row.reason, route_id: row.best_route_id, route: row.route_label,
+        current_route: row.current_label, joins_stop: row.joins_stop, stop: row.stop_name, tm: row.stop_time_hm, seats_left: row.seats_left, delta: row.net_minutes,
+        cost: row.cost, riders_changed: row.riders_changed, largest_change: row.largest_change, straight_line_legs: row.straight_line_legs }
+    end
+
+    def text(row)
+      case row.answer
+      when "same_bus" then row.route_label
+      when "bus_found" then "#{row.route_label}, #{row.joins_stop ? 'same stop as a neighbour' : 'new stop'}"
+      when "other_bus" then "#{row.route_label} instead of #{row.current_label}"
+      when "seat_freed" then "Comes off #{row.current_label}"
+      when "no_bus" then "#{row.session}: no bus can take this"
+      when "not_on_route" then "#{row.session}: not on a route"
+      when "no_location" then "#{row.session}: address not on the map"
+      else "#{row.session}: no route plan on this date"
       end
     end
 
-    def one(session, f)
-      txt = f[:kind] == "none" ? "Not checked: no #{session} route plan yet" : RouteFit::KINDS[f[:kind]][0]
-      txt += " on #{f[:label]}" if f[:label]
-      txt += " (+#{[ 1, f[:delta].round ].max} min)" if f[:kind] == "new"
-      txt += ": #{f[:routes].join(', ')}" if f[:kind] == "full" && f[:routes]
-      txt
+    # One session in the drawer. `kind` keeps Route Fit's words: fits (joins a stop), new (a new stop), full, area, none.
+    def detail(v)
+      base = { operation: v.ask.operation, answer: v.answer }
+      case v.answer
+      when "no_location" then return base.merge(kind: "area", impact: [ "No map location for the address" ])
+      when "no_plan" then return base.merge(kind: "none", impact: [ "No #{v.ask.session} route plan on that date, so this session is not checked" ])
+      when "not_on_route" then return base.merge(kind: "none", impact: [ "Not on #{v.ask.session == 'PM' ? 'an afternoon' : 'a morning'} route" ])
+      when "seat_freed"
+        gone = "#{v.current[:name]} is no longer a stop" if v.current[:alone]
+        return base.merge(kind: "off", route: v.current[:route], label: v.current[:label], stop: v.current[:name], free: v.best[:free], impact: [ "One more seat free", gone ].compact)
+      end
+      legs = { travel_times: v.straight_line_legs.zero? ? "road" : "estimate", straight_line_legs: v.straight_line_legs }
+      if v.answer == "no_bus"
+        return base.merge(legs, kind: "area", impact: [ "No route can reach the child in time" ]) if v.full.empty?
+
+        return base.merge(legs, kind: "full", label: v.full.first[:label], routes: v.full.first(3).pluck(:label), impact: [ "No bus that can reach the child has a free seat" ])
+      end
+      b = v.best
+      base.merge(legs, kind: b[:joins_stop] ? "fits" : "new", route: b[:id], label: b[:label], stop: stop_text(b), tm: Clock.hm(b[:tm]), free: b[:free] + 1, delta: b[:net],
+                       cost: b[:cost], impact: impact(v, b),
+                       alts: v.result[:list].select { it[:ok] && it != b }.first(2).map { { route: it[:id], label: it[:label], delta: it[:net], free: it[:free] + 1 } })
     end
 
-    def current(rid, date)
-      rt = @routes.for("AM", date) || @routes.for("PM", date)
-      rt && rt[:plan].routes.find { |r| r.riders.any? { it.rid == rid } }&.label
+    def impact(v, best)
+      n, min = best.values_at(:riders_changed, :largest_change)
+      [ n.zero? ? "No one else changes" : "#{n} #{n == 1 ? 'student' : 'students'} change by #{'up to ' if min > 1}#{min} min",
+        ("Arrives at school #{TimeText.hm(best[:end])}" if v.ask.session == "AM") ].compact
     end
 
-    def held(req)
-      { code: "covered", kind: "held", label: "Seat held", tone: "success", current: false,
-        summary: req.places.map { "#{it.session} #{it.route_label}, #{it.stop_name}" }.join(" | "), sessions: {} }
+    def stop_text(best)
+      return best[:stop] if best[:joins_stop]
+
+      i = best[:rows].index { it[:tag] == "new" }
+      "New stop at the child’s block#{", after #{best[:rows][i - 1][:name]}" if i.positive?}"
+    end
+
+    # Not looked at any more, or never: the current route, the seat held, or nothing.
+    def other(req)
+      if %w[Accepted Active].include?(req.live_status) && req.places.any?
+        return { code: "seat_held", label: "Seat held", tone: "success", covered: true, current: false,
+                 summary: req.places.map { "#{it.session} #{it.route_label}, #{it.stop_name}" }.join(" | "), sessions: {} }
+      end
+      return unless req.kind == "new" && Accept::ELIGIBLE.include?(req.live_status) && (route = @answers.stays_on(req))
+
+      { code: "covered", label: "Covered", tone: "success", covered: true, current: true, summary: "#{route} | current route", sessions: {} }
     end
   end
 end

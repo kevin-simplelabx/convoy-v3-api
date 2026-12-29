@@ -21,8 +21,8 @@ module ConvoyApp
         Shuttles.within(employer) do
           trip = Shuttles.trip!(employer, trip_id, Time.zone.today)
           dir = direction.to_i
-          stop = trip.stops_in(dir).find { it.id == stop_id.to_i } or raise ActiveRecord::RecordNotFound
-          bell = ShuttleStopBell.create_or_find_by!(app_account_id: account.id, trip_id: trip.id, trip_stop_id: stop.id, direction: dir) do
+          stop = trip.stops_in(dir).find { it.line_id == stop_id.to_i } or raise ActiveRecord::RecordNotFound
+          bell = ShuttleStopBell.create_or_find_by!(app_account_id: account.id, trip_id: trip.id, trip_stop_id: stop.line_id, direction: dir) do
             it.company_id = employer.company.id
             it.on = on
           end

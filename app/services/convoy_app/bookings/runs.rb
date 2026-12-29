@@ -4,7 +4,7 @@
 module ConvoyApp
   module Bookings
     class Runs
-      INCLUDES = [ :stop_events, :driver, :operator_driver, { vehicle: :live_position, trip: :stops, trip_run: :times } ].freeze
+      INCLUDES = [ :stop_events, :driver, :operator_driver, { vehicle: :live_position, trip: [], trip_revision: :stops, trip_run: :times } ].freeze
 
       def self.load(bookings, now: Time.current) = new(bookings, now)
 

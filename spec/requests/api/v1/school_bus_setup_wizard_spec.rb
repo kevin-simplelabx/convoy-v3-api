@@ -130,7 +130,7 @@ RSpec.describe "School Bus setup wizard" do
     school_step(id, 3, { sessions: [ { kind: "school", name: "Morning", arrive_from: "07:00", arrive_to: "07:20", days: [ 1, 2, 3, 4, 5 ] },
                                      { kind: "cca", name: "CCA", leave: "16:30", days: [ 2, 4 ] } ] })
     school_step(id, 4)
-    school_step(id, 5, { payer: "one_price", one_price: { fare: 200, one_way_fare: 120 } })
+    school_step(id, 5, { payer: "one_price", one_price: { fare: 200, one_way_fare: 120 }, different_stops: "two_one_way" })
     school_step(id, 6)
     expect(json[:data]).to include(done_steps: [ 1, 3, 4, 5, 6 ], saved_steps: [ 1, 4 ], finished: false, step: 2)
     expect(json.dig(:data, :steps).select { it[:waiting_for_calendar] }.map { it[:number] }).to eq([ 3, 5, 6 ])
@@ -142,6 +142,7 @@ RSpec.describe "School Bus setup wizard" do
       expect([ year.structure, year.terms.size ]).to eq([ "semester", 2 ])
       expect(year.bus_sessions.map { [ it.name, it.cca, it.service, it.dismissal_hm, it.depart_hm ] }).to eq([ [ "Morning", false, "d2d", nil, nil ], [ "CCA", true, "p2p", "16:15", "16:30" ] ])
       expect(year.fare_table.tiers.map { [ it.max_km, it.fare.to_i, it.one_way_fare.to_i ] }).to eq([ [ nil, 200, 120 ] ])
+      expect(year.fare_table.different_stops).to eq("two_one_way")
     end
   end
 

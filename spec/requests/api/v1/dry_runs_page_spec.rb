@@ -27,7 +27,7 @@ RSpec.describe "Dry Runs page (V4-D3)" do
       }).trip
       3.times { |i| source.stops.find_by!(position: 1).photos.create!(company_id: company.id, position: i, photo: png) }
       make = lambda do |date, start, **extra|
-        Trips::CreateDryRun.call(source: Trip.includes(:stops, :vehicle_requirements, runs: :times).find(source.id), user: admin,
+        Trips::CreateDryRun.call(source: Trip.includes(Trip.shape(:stops, :vehicle_requirements, { runs: :times })).find(source.id), user: admin,
                                  params: { date:, start_time: start, vehicle_id: bus.id, goal: "time", photo_mode: "all", **extra })
       end
       done = make.("2026-11-02", "08:00", due_at: "2026-11-03T18:00:00+08:00", note: "Drive it at the real pace")
@@ -52,10 +52,10 @@ RSpec.describe "Dry Runs page (V4-D3)" do
                                 boarded: 0, alighted: 0, on_board: 0, source: "driver_app")
       end
       s = dry_run.trip.stops.order(:position).to_a
-      dry_run.photos.create!(company_id: company.id, trip_stop_id: s[0].id, taken_at: day + 481.minutes, photo: png)
-      dry_run.photos.create!(company_id: company.id, trip_stop_id: s[1].id, taken_at: day + 506.minutes, photo: png)
-      dry_run.stop_results.create!(company_id: company.id, trip_stop_id: s[1].id, note: "Bay is behind the guardhouse")
-      dry_run.stop_results.create!(company_id: company.id, trip_stop_id: s[2].id, miss_reason: "nosafe", note: "=HYPERLINK(\"x\")")
+      dry_run.photos.create!(company_id: company.id, trip_stop_id: s[0].line_id, taken_at: day + 481.minutes, photo: png)
+      dry_run.photos.create!(company_id: company.id, trip_stop_id: s[1].line_id, taken_at: day + 506.minutes, photo: png)
+      dry_run.stop_results.create!(company_id: company.id, trip_stop_id: s[1].line_id, note: "Bay is behind the guardhouse")
+      dry_run.stop_results.create!(company_id: company.id, trip_stop_id: s[2].line_id, miss_reason: "nosafe", note: "=HYPERLINK(\"x\")")
       dry_run.update_columns(briefed_at: day + 470.minutes, done_at: day + 545.minutes, driver_id: f[:eric].id) # rubocop:disable Rails/SkipsModelValidations
       occ.update_columns(status: "completed", ended_at: day + 545.minutes) # rubocop:disable Rails/SkipsModelValidations
     end
@@ -187,7 +187,7 @@ RSpec.describe "Dry Runs page (V4-D3)" do
 
     it "Use as Stop Photo: the photo becomes the stop's first photo on the original trip, three kept, audited, once" do
       old = within_tenant(company) { source_stop.photos.pluck(:id) }
-      photo = photos.find { it.trip_stop_id == stops[1].id }
+      photo = photos.find { it.trip_stop_id == stops[1].line_id }
       post use_photo_api_v1_dry_run_path(dry.id, photo.id)
       expect(response).to have_http_status(:ok), json.inspect
       now = within_tenant(company) { source_stop.reload.photos.to_a }
@@ -204,27 +204,27 @@ RSpec.describe "Dry Runs page (V4-D3)" do
     end
 
     it "Use as Stop Photo on a stop with room just adds it first" do
-      photo = photos.find { it.trip_stop_id == stops[0].id }
+      photo = photos.find { it.trip_stop_id == stops[0].line_id }
       post use_photo_api_v1_dry_run_path(dry.id, photo.id)
       expect(within_tenant(company) { f[:source].stops.find_by!(position: 0).photos.count }).to eq(1)
     end
 
     it "Copy to Stop Note adds the note under the stop's own driver note, once" do
-      within_tenant(company) { dry.stop_results.create!(company_id: company.id, trip_stop_id: stops[0].id, note: "Gate opens at 07:00") }
-      post use_note_api_v1_dry_run_path(dry.id, stops[0].id)
+      within_tenant(company) { dry.stop_results.create!(company_id: company.id, trip_stop_id: stops[0].line_id, note: "Gate opens at 07:00") }
+      post use_note_api_v1_dry_run_path(dry.id, stops[0].line_id)
       expect(response).to have_http_status(:ok), json.inspect
       expect(within_tenant(company) { f[:source].stops.find_by!(position: 0).driver_note }).to eq("Wait at the taxi stand\nGate opens at 07:00")
       expect(json[:data][:stops][0]).to include(can_use_note: false)
-      post use_note_api_v1_dry_run_path(dry.id, stops[0].id)
+      post use_note_api_v1_dry_run_path(dry.id, stops[0].line_id)
       expect(error_code).to eq("already_used")
     end
 
     it "Copy to Stop Note works on a stop with no note of its own, and refuses a stop with no driver note" do
-      post use_note_api_v1_dry_run_path(dry.id, stops[1].id)
+      post use_note_api_v1_dry_run_path(dry.id, stops[1].line_id)
       expect(within_tenant(company) { source_stop.reload.driver_note }).to eq("Bay is behind the guardhouse")
       # V8-C1: a note for the next driver never reaches riders, even on a one-note stop
       expect(within_tenant(company) { source_stop.slice(:rider_note, :notes_split) }).to eq("rider_note" => nil, "notes_split" => true)
-      post use_note_api_v1_dry_run_path(dry.id, stops[0].id)
+      post use_note_api_v1_dry_run_path(dry.id, stops[0].line_id)
       expect(response).to have_http_status(:unprocessable_content)
       expect(json.dig(:error, :message)).to eq("This stop has no note to copy. Pick another stop")
     end
@@ -286,7 +286,7 @@ RSpec.describe "Dry Runs page (V4-D3)" do
         }).trip
       end
       run = within_tenant(company) do
-        Trips::CreateDryRun.call(source: Trip.includes(:stops, :vehicle_requirements, runs: :times).find(sr.id), user: f[:admin],
+        Trips::CreateDryRun.call(source: Trip.includes(Trip.shape(:stops, :vehicle_requirements, { runs: :times })).find(sr.id), user: f[:admin],
                                  params: { date: "2026-11-02", start_time: "06:30", vehicle_id: f[:bus].id, goal: "time", photo_mode: "none" })
       end
       finish!(dry_run: run.dry_run) # drove 08:00 / 08:25 / 08:59 as minutes from the first: 0 / 25 / 59
@@ -314,11 +314,11 @@ RSpec.describe "Dry Runs page (V4-D3)" do
     end
     let(:run) do
       within_tenant(company) do
-        Trips::CreateDryRun.call(source: Trip.includes(:stops, :vehicle_requirements, runs: :times).find(sr.id), user: f[:admin],
+        Trips::CreateDryRun.call(source: Trip.includes(Trip.shape(:stops, :vehicle_requirements, { runs: :times })).find(sr.id), user: f[:admin],
                                  params: { date: "2026-11-02", start_time: "06:30", vehicle_id: f[:bus].id, goal: "time", photo_mode: "none" })
       end
     end
-    let(:stop_ids) { run.dry_run && within_tenant(company) { run.stops.reject(&:waypoint?).sort_by(&:position).map(&:id) } }
+    let(:stop_ids) { run.dry_run && within_tenant(company) { run.stops.reject(&:waypoint?).sort_by(&:position).map(&:line_id) } }
 
     before { finish!(dry_run: run.dry_run) }
 

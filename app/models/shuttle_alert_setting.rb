@@ -47,7 +47,6 @@ class ShuttleAlertSetting < ApplicationRecord
   belongs_to :app_account
   belongs_to :trip
   has_many :setting_runs, class_name: "ShuttleAlertSettingRun", dependent: :delete_all, inverse_of: :setting
-  has_many :trip_runs, through: :setting_runs
 
   validates :lead_minutes, inclusion: { in: LEADS }
   validate :weekdays_in_range

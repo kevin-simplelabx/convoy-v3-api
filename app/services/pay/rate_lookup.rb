@@ -3,6 +3,8 @@ module Pay
   class RateLookup
     # holidays: a Set of public holiday dates.
     def initialize(plan, holidays: Set.new)
+      # The order reads the times of every period, whoever loaded the plan.
+      ActiveRecord::Associations::Preloader.new(records: [ plan ], associations: { periods: :ranges }).call
       @priority = plan.period_priority
       @holidays = holidays
     end

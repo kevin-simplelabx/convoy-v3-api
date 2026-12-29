@@ -43,7 +43,7 @@ module Notices
       @notice.runs.each(&:mark_for_destruction)
       return if @notice.all_runs? || @notice.trip.nil?
 
-      by_key = @notice.trip.runs.index_by(&:key)
+      by_key = @notice.trip.on((@notice.starts_at || Time.current).to_date).runs.index_by(&:key)
       keys.each { |k| @notice.runs.build(trip_run: by_key.fetch(k) { raise Error, "No timing #{k}" }) }
     end
 

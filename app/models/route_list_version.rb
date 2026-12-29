@@ -28,16 +28,4 @@ class RouteListVersion < ApplicationRecord
 
   belongs_to :trip
   has_many :stops, -> { order(:position) }, class_name: "RouteListVersionStop", dependent: :destroy, inverse_of: :version
-
-  # Copy a trip's current stops and students into a version ending the day before `from`.
-  def self.archive!(trip, from)
-    version = trip.route_list_versions.create!(name: trip.route_list_name.presence || "Earlier list", valid_until: from - 1)
-    trip.outbound_stops.each do |s|
-      vs = version.stops.create!(position: s.position, name: s.name, scheduled_time: s.scheduled_time, address: s.address, driver_note: s.driver_note)
-      s.students.each do |st|
-        vs.students.create!(st.slice(:key, :position, :name, :class_name, :parent_name, :phone, :phone2, :phone2_name, :note))
-      end
-    end
-    version
-  end
 end

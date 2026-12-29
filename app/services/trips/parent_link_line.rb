@@ -22,7 +22,7 @@ module Trips
 
     # Pins in travel order: each stop, then the road pins after it. Points with no pin are left out.
     def points
-      trip = @link.trip
+      trip = @link.trip.on(Date.current)
       direction = @link.trip_run&.direction || 1
       trip.stops_in(direction).flat_map do |s|
         [ [ s.lat, s.lng ], *s.vias_in(direction).map { it.values_at(:lat, :lng) } ]

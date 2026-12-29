@@ -22,7 +22,6 @@ module ConvoyApp
         @today = Time.zone.today
         @minute = ((now - @today.beginning_of_day) / 60).floor
         @dirs = Shuttles.directions(trip)
-        @runs_by_id = trip.runs.index_by(&:id)
       end
 
       def distance_m
@@ -67,7 +66,7 @@ module ConvoyApp
       # Where the times are read: the usual boarding stop, else the boarding stop nearest the phone, else the first stop.
       def stop_for(dir)
         stops = @trip.stops_in(dir)
-        return stops.find { it.id == @usual.stop_id } if @usual.stop_in?(@trip, dir) && stops.any? { it.id == @usual.stop_id }
+        return stops.find { it.line_id == @usual.stop_id } if @usual.stop_in?(@trip, dir) && stops.any? { it.line_id == @usual.stop_id }
 
         boarding = stops.select { it.use_in(dir).in?(%w[pu both]) && it.lat }
         (@here && boarding.min_by { metres(it) }) || stops.first
@@ -75,7 +74,7 @@ module ConvoyApp
 
       # Minutes after midnight the timings of a day reach a stop (index in travel order), cancelled runs left out, one per timing.
       def times_at(date, dir, index)
-        @days.runs_on(date).reject(&:cancelled?).select { @runs_by_id[it.trip_run_id]&.direction == dir }.uniq(&:trip_run_id).filter_map { Occurrences::Stops.planned(it)[index]&.dig(:planned_minute) }.sort
+        @days.runs_on(date).reject(&:cancelled?).select { it.trip_run&.direction == dir }.uniq(&:trip_run_id).filter_map { Occurrences::Stops.planned(it)[index]&.dig(:planned_minute) }.sort
       end
 
       # "Next · Blk 538  07:10 07:30 07:50 +4", else the next day with runs ("Tomorrow · Blk 538").
@@ -95,7 +94,7 @@ module ConvoyApp
 
       def day_word(date) = date == @today ? "today" : date == @today + 1 ? "tomorrow" : "later"
 
-      def stop_json(stop, dir) = { id: stop.id, name: stop.name_in(dir) }
+      def stop_json(stop, dir) = { id: stop.line_id, name: stop.name_in(dir) }
 
       # Equal gaps between the timings (3 or more) of a direction: "Every 20 min".
       def every(dir)
@@ -144,8 +143,8 @@ module ConvoyApp
       end
 
       def usual_line
-        run = @trip.runs.find { it.id == @usual.run_id }
-        stop = @trip.stops.find { it.id == @usual.stop_id }
+        run = @trip.runs.find { it.line_id == @usual.run_id }
+        stop = @trip.stops.find { it.line_id == @usual.stop_id }
         { time: Shuttles.hm(run&.start_time), stop: stop&.name }
       end
     end

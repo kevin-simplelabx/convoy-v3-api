@@ -28,14 +28,15 @@
 #  fk_rails_...  (app_account_id => app_accounts.id) ON DELETE => cascade
 #  fk_rails_...  (company_id => companies.id)
 #  fk_rails_...  (trip_id => trips.id) ON DELETE => cascade
-#  fk_rails_...  (trip_stop_id => trip_stops.id) ON DELETE => cascade
+#  fk_rails_...  (trip_stop_id => trip_stop_lines.id) ON DELETE => cascade
 #
 class ShuttleStopBell < ApplicationRecord
   include TenantScoped
+  include PointsAtTripLine
 
   belongs_to :app_account
   belongs_to :trip
-  belongs_to :trip_stop
+  points_at_trip_stop
 
   validates :direction, inclusion: { in: [ 1, 2 ] }
 end

@@ -4,6 +4,51 @@ Changes to existing Convoy OS endpoints made while building other apps (Convoy D
 on (renamed, removed or changed fields and endpoints). New optional fields are not listed here; they are in the menu
 documents. Newest first. Each item: what changed, before → after, and what the front-end has to do.
 
+## 28/12/2026 — Trips have versions (V9-R2)
+
+Nothing was renamed or removed. Edit Trip "From Date" / "One Day" itself (`PATCH /trips/:id { from, one_day }`) comes with V9-C1; this is what
+is under it. Details: [scheduler § 7.1 Versions](scheduler.md#versions).
+
+| # | Endpoint / field | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `GET /trips/:id?date=` (new, optional) | — → the trip as it runs on that date; without `date` as it is today | Open the trip form from a run with the run's date |
+| 2 | `version` `{ from, until, one_day, changes_on }` in the full trip (new) | — | Say when the trip changes again; `one_day: true` = this date only |
+| 3 | `PATCH /trips/:id` on a repeating trip | changed what earlier runs show (Trip History, reports) → from today on; earlier runs keep their stops, notes and price | None. After a save take the trip from the answer: students, photos and vehicle slots can have new ids (stops and timings keep theirs) |
+| 4 | Every Run From | same call and answers; `GET /trips/:id` shows the new time once its date has come, before that with `?date=` | None |
+| 5 | `POST /trips/:trip_id/route_list` | an `apply_from` before today was accepted → `422`; the answer is the trip on `apply_from` | Offer today or later |
+| 6 | Driver of a run on the road, and the live screens | an edit of the route during the run moved the ticks to other stops → each tick stays with its stop | None |
+| 7 | A one-off trip moved to a later date | **Fix:** its old run stayed on the old date → it goes with the trip | None |
+| 8 | Shuttle Report grid, `rows[].timing.key` | place in the timetable (`1-0`) → the same, but two timings that had one place on different dates get `1-0` and `1-0-<run id>`; a stop a run did not have is `{ status: null }` | Use `key` only to tell rows apart; show nothing for a `null` status |
+
+## 28/12/2026 — Bus Service Requests: one answer for the bus (V9-R4, V9-R7)
+
+| # | Endpoint / field | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 **B** | `check.code` / `label` in `GET /schools/:id/bus_requests` and `GET /bus_requests/:id` | `covered`, `change`, `new`, `none` with Fits, New Stop, Bus Full, New Area, "(part)" → `bus_found`, `same_bus`, `other_bus`, `no_bus`, `seat_freed`, `not_on_route`, `no_plan`, `no_location`, `no_change`, `checking`, `covered`, `seat_held` | Show `label`, `tone`, `summary` as they are; change code that compares `code` ([school-bus-parents § 4](school-bus-parents.md#4-new-service-review-accept-first-invoice)) |
+| 2 **B** | `check.kind` | removed | Use `check.code`; for "at a stop that is there already" use `check.covered` |
+| 3 **B** | Filter `check=` | `change`, `new` → gone; `covered` and `none` work as before; any answer code of row 1 | Offer Bus Found, No Bus, … in the filter |
+| 4 | `check` of Change of Service and Stop Service (also while waiting for the parent) | `null` → the bus answer, as for a change of address | Show the bus column on all four tabs |
+| 5 | `check.covered`, `reason` (`full` / `long`), `answers[]` per session, `checked_at`, `checking` (new) | — | `checking: true`: the last answer is shown while a job works it out; load the list again after a few seconds. Default waitlist reason: `full` → "Route full", `long` → "New area" |
+| 6 | `route_fit[session]` | keys kept; `kind` also `off` (the child comes off); new `operation`, `answer`, `cost` | Handle `off`; "Nothing changes for the other children" is now "No one else changes" |
+| 7 | Best bus | fewest extra minutes, own bus only as one of them → lowest cost (extra minutes + student-minutes / 10), own bus kept within 3 minutes; no plan in use on the date → No Plan Yet (was checked on the latest plan) | None: another bus than before can be suggested |
+| 8 | `planned.lines` | "joins AM 1, a new stop at the child's block" → "joins AM 1, Blk 216 Bedok North"; a change of address or a stop only names the sessions it changes | Show as they are |
+
+## 28/12/2026 — School fares: one calculator, different stops, offers as a log (V9-R5, V9-E4, V9-R8)
+
+Nothing was renamed or removed.
+
+| # | Endpoint / field | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `different_stops` in `GET` / `PUT /academic_years/:id/fares`, `…/fares/preview`, `…/fares/copy` (new) | — → `higher` (default) \| `half_each` \| `two_one_way`; not sent in a `PUT` = kept | Bus Fares step 2 "Different Morning and Afternoon Stops", Fare Rules and the year summary, when `trip` is `both` ([school-bus-money](school-bus-money.md)) |
+| 2 | Set Up School Bus answer `different_stops`, `options.different_stops` (new) | — → the same values | Fares step of the setup |
+| 3 | `GET /bus_requests/:id` `fare_check` (new) | — → the fare of Bus Fares now, each place's distance, tier and prices, and `rule_text` | Fare part of a request ([school-bus-parents § 4](school-bus-parents.md#fare-check)) |
+| 4 | `GET /bus_requests/:id` `fare_offers[]` (new); more fields in `quote` | `{ amount, base, unit, note, by, at }` → + `id`, `source`, `reason`, `from_on`, `answer_by`, `accepted_amount`, `accepted_at`, `declined_at`, `different_stops` | Show the history of the fare; the old fields are unchanged |
+| 5 | `POST /bus_requests/:id/confirm_change` `reason`, `from` (new, optional) | — | `reason` = why the fare differs (the parent sees it); `from` = another start date |
+| 6 | When the parent is asked again | any fare above `current_fare` → above `current_fare` **and** above the last fare they accepted, or a change of address on another date | Show "Waiting for Parent" from `status_label`, do not work it out from the amounts |
+| 7 | `quote_default` | distance fares only, the distance rounded to the nearest 0.1 km → zone fares too, and the distance as Family Bills count it (+0.05 km, rounded up), so a home just under a tier's limit can be one tier higher | Show as it is; `text` can start with "The address is not on the map" / "The address is outside the fare zones" / "The school pays by bus" |
+| 8 | Change of address of one session: `quote.base` | the 1-way fare of the new home → the fare of both places | Nothing |
+| 9 | `quote.at` after Re-offer | the first offer's time → the new offer's time | Nothing |
+
 ## 28/12/2026 — Rate Plans and Rate Cards: the order of the periods is the priority (V9-B1)
 
 | # | Endpoint / field | Before → after | Front-end |

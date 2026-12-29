@@ -4,6 +4,7 @@
 #   Roads.legs([[a, b], ...])  → [{ km:, min:, straight_line: } or nil]
 #   Roads.total(legs)          → { km:, min:, legs:, straight_line_legs: } (nil legs are left out)
 #   Roads.matrix(points)       → { km: [[]], min: [[]], straight_line: [[]], straight_line_legs: } (nil rows / columns for no pin)
+#   Roads.pairs([[a, b], ...]) → { [a, b] => { km:, min:, straight_line: } } with rounded points: only these legs, from the table service
 #   Roads.geometry(points)     → encoded road polyline through the points in order, or nil (OSRM down / no road; never a straight line)
 module Roads
   STRAIGHT_KMH = 30.0
@@ -63,6 +64,17 @@ module Roads
       { km:, min:, straight_line: sl, straight_line_legs: sl.flatten.count(true) }
     end
 
+    # Many legs that are not every point to every point (Route Fit: a route's own legs + each stop to and from a home).
+    def pairs(pairs)
+      real = pairs.map { |a, b| [ round(a), round(b) ] }.uniq.select { |a, b| a && b && a != b }
+      known = RoadLeg.lookup(real)
+      missing = real.reject { known.key?(it) }
+      fetch_tables(missing, known) if missing.any?
+      real.index_with { |pair| (leg = known[pair]) ? road(leg.km.to_f, leg.seconds) : straight(*pair) }
+    end
+
+    def round(p) = p && p[0] && p[1] ? [ p[0].to_f.round(DECIMALS), p[1].to_f.round(DECIMALS) ] : nil
+
     # Not cached in road_legs: the caller keeps the line (TrackingLink#route_line).
     def geometry(points)
       pts = points.map { round(it) }.compact.chunk_while { |a, b| a == b }.map(&:first)
@@ -81,8 +93,6 @@ module Roads
     end
 
     private
-
-    def round(p) = p && p[0] && p[1] ? [ p[0].to_f.round(DECIMALS), p[1].to_f.round(DECIMALS) ] : nil
 
     def road(km, seconds) = { km: km.round(2), min: (seconds / 60.0).round(1), straight_line: false }
 
@@ -115,9 +125,9 @@ module Roads
     # Fills `known` from /table blocks of at most BATCH x BATCH; only blocks with a missing cell are asked.
     def fetch_tables(pairs, known)
       rows = []
-      srcs = pairs.map(&:first).uniq
-      srcs.each_slice(BATCH) do |sources|
-        dests = pairs.select { |a, _| sources.include?(a) }.map(&:last).uniq
+      wanted = pairs.group_by(&:first)
+      wanted.keys.each_slice(BATCH) do |sources|
+        dests = wanted.values_at(*sources).flatten(1).map(&:last).uniq
         dests.each_slice(BATCH) do |destinations|
           return keep(rows, known) unless usable?
 

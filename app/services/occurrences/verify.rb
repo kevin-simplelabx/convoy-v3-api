@@ -14,7 +14,9 @@ module Occurrences
       route_gen = RouteGenerator.new(context: Calendars::Context.for(ActsAsTenant.current_tenant, from:, to:), fleet: Fleet.new, replacements: index)
       desired = (trips.flat_map { |t| gen.rows(t, [ from, t.starts_on ].max, to, existing: saved) } +
                  routes.flat_map { |r| route_gen.rows(r, from, to, existing: saved) }).select { |r| r.starts_at > now }.index_by(&:identity)
-      stored = saved.values.reject(&:removed?).select { |o| o.starts_at > now }.index_by(&:identity)
+      # A run on the road keeps what it had (Sync): started before its time, it is neither compared nor missing.
+      saved.each_value { |o| desired.delete(o.identity) if o.started_at }
+      stored = saved.values.reject { |o| o.removed? || o.started_at }.select { |o| o.starts_at > now }.index_by(&:identity)
       out = []
       desired.each do |key, row|
         occ = stored.delete(key)

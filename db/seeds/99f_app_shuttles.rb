@@ -21,7 +21,7 @@ with_company("SD") do
 
   run = mbc.runs.find { it.direction == 1 && it.start_time == Clock.minutes("07:45") }
   stop = mbc.stops.find { it.name == "Alexandra Road (Opp Blk 1)" }
-  ConvoyApp::Shuttles::Usual.save(account:, employer:, trip_id: mbc.id, run_id: run.id, stop_id: stop.id)
+  ConvoyApp::Shuttles::Usual.save(account:, employer:, trip_id: mbc.id, run_id: run.line_id, stop_id: stop.line_id)
   ConvoyApp::Shuttles::Marks.pin(account:, employer:, trip_id: mbc.id, pinned: true)
 
   unless Replacement.exists?(reason: "Seed sample app shuttle")
@@ -29,7 +29,7 @@ with_company("SD") do
     # The next date after `from` the run goes: holidays and the client's own days off (calendar) are skipped.
     occ = ->(trip, time, slot, from: Date.current) do
       run = trip.runs.find { it.direction == 1 && it.start_time == Clock.minutes(time) }
-      TripOccurrence.visible.where(trip:, trip_run_id: run.id, slot_no: slot, part: 1, date: (from + 1)..).order(:date).first!
+      TripOccurrence.visible.where(trip:, trip_run_id: run.line_id, slot_no: slot, part: 1, date: (from + 1)..).order(:date).first!
     end
     save = ->(attrs, o) { Replacements::Save.call(replacement: Replacement.new, attributes: attrs.merge(reason: "Seed sample app shuttle"), user: admin, occurrence: o) }
 

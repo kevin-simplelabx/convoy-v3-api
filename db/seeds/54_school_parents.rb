@@ -64,8 +64,9 @@ with_company("SD") do
     fresh = reqs.find { it.child_name == "Chua Hui Min" }
     BusRequests::Accept.call([ paid, lapsed, fresh ], user: admin)
     BusRequests::RecordPayment.call(paid.reload, method: "PayNow", user: admin)
-    lapsed.update!(offer_by: 2.hours.ago)
-    lapsed.first_bill.update!(due_at: lapsed.offer_by, due_on: lapsed.offer_by.to_date)
+    ended = 2.hours.ago
+    lapsed.offer.update!(answer_by: ended)
+    lapsed.first_bill.update!(due_at: ended, due_on: ended.to_date)
   end
 
   unless school.bus_requests.where.not(kind: "new").exists?
@@ -85,8 +86,8 @@ with_company("SD") do
                          lat: a.lat + 0.004, lng: a.lng + 0.004)
     up = mk.(b, now - 4.days, kind: "adr", effective_on: move + 7, old_address: b.address, address: "Blk 9 Changi Village Road", postal: "500009",
                               lat: b.lat + 0.03, lng: b.lng + 0.03)
-    up.update!(status: "Accepted", agree: "wait", new_stop: "Blk 9 Changi Village Road", quote_amount: 480, quote_unit: "month", quoted_at: now - 1.day,
-               quoted_by: admin)
+    up.offer!(amount: 480, unit: "month", from_on: up.effective_on, offered_at: now - 1.day, offered_by: admin)
+    up.update!(status: "Accepted", new_stop: "Blk 9 Changi Village Road")
     up.log!("New pick-up Blk 9 Changi Village Road, S$480.00 a month from #{(move + 7).strftime('%d/%m/%Y')}. Waiting for the parent to agree", by: admin,
                                                                                                                                               at: now - 1.day)
     mk.(c, now - 1.day, kind: "svc", effective_on: days.next_working(Date.current + 7), old_am: true, old_pm: true, old_cca: false, am: true, pm: false,

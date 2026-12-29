@@ -30,6 +30,7 @@
 #  cca_split         :string           default("equal"), not null
 #  cca_with_services :boolean          default(FALSE), not null
 #  cycle             :string           default("period"), not null
+#  different_stops   :string           default("higher"), not null
 #  distribution      :string           default("equal"), not null
 #  express_on        :boolean          default(FALSE), not null
 #  express_type      :string           default("pct"), not null
@@ -70,6 +71,9 @@ class FareTable < ApplicationRecord
   ONE_WAY = %w[pct flat custom].freeze
   SERVICE_TYPES = %w[pct flat custom].freeze
   RIDER_RULES = %w[pct flat fixed].freeze
+  # A 2-way rider picked up at one place and dropped off at another: the higher 2-way fare, half of each 2-way fare added
+  # up, or two 1-way fares added up (only with 2-Way and 1-Way fares, trip both).
+  DIFFERENT_STOPS = %w[higher half_each two_one_way].freeze
 
   belongs_to :academic_year
   has_many :tiers, -> { order(:position) }, class_name: "FareTier", dependent: :delete_all, inverse_of: :fare_table
@@ -83,6 +87,7 @@ class FareTable < ApplicationRecord
   validates :cycle, inclusion: { in: CYCLES }
   validates :distribution, inclusion: { in: DISTRIBUTIONS }
   validates :one_way_type, inclusion: { in: ONE_WAY }
+  validates :different_stops, inclusion: { in: DIFFERENT_STOPS }
   validates :small_type, :express_type, inclusion: { in: SERVICE_TYPES }
   validates :cca_per, inclusion: { in: %w[trip period] }
   validates :cca_price, inclusion: { in: %w[fixed tier] }

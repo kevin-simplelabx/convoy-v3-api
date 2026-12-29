@@ -39,12 +39,8 @@ module ConvoyApp
         @from = from
         @to = to
         @resume_days = resume_days
-        @runs = trip.runs.index_by(&:id)
         rows ||= self.class.rows(trip.id, from, to + resume_days).to_a
-        rows.each do |occ| # the route as loaded (stops, runs and their times), not read again per run
-          occ.association(:trip).inversed_from(trip)
-          occ.association(:trip_run).inversed_from(@runs[occ.trip_run_id]) if occ.trip_run_id
-        end
+        rows.each { it.read_from(trip) } # the route as loaded, each run by its own revision; not read again per run
         @by_date = rows.group_by(&:date)
         @occurrences = @by_date
       end
@@ -54,7 +50,7 @@ module ConvoyApp
         live = rows.reject(&:skipped?)
         return off(date, rows) if live.empty?
 
-        shifts = live.filter_map { |o| shift = o.start_time - usual_start(o) and shift.nonzero? && { direction: @runs[o.trip_run_id].direction, minutes: shift } }.uniq
+        shifts = live.filter_map { |o| shift = o.start_time - usual_start(o) and shift.nonzero? && { direction: o.trip_run.direction, minutes: shift } }.uniq
         changes = live.filter_map { |o| change(o)&.dig(:kind) }.uniq
         Day.new(date:, state: shifts.any? ? "changed" : "service", reason: nil, resumes_on: nil, shifts:, changes:, time_changes: time_changes(live))
       end
@@ -63,7 +59,7 @@ module ConvoyApp
 
       # A day the route normally runs (its weekdays, from its first day). Weekends and other days it never runs are not a
       # "change" (V3 H1: no notice, no dot).
-      def run_day?(date) = @trip.days.include?(date.wday) && date >= @trip.starts_on
+      def run_day?(date) = @trip.days_on(date).include?(date.wday) && date >= @trip.starts_on
 
       # The first run day in `count` days from `from` with no service, changed times or a changed run (another bus, relief
       # driver, cancelled), or nil: the Your Shuttles card line, the route page's "Next change" banner.
@@ -81,14 +77,18 @@ module ConvoyApp
       def runs_on(date) = (@by_date[date] || []).reject(&:skipped?)
 
       def change(occ)
-        run = @runs[occ.trip_run_id]
-        Change.of(occ, trip: @trip, regular_vehicle_id: Occurrences::Regular.vehicle_id(@trip, run, occ.slot_no, occ.date))
+        trip, runs = shape(occ.trip_revision_id) { @trip.as_run(occ) }
+        run = runs[occ.trip_run_id]
+        Change.of(occ, trip:, regular_vehicle_id: Occurrences::Regular.vehicle_id(trip, run, occ.slot_no, occ.date))
       end
 
       # The time a run would have had with no calendar or one-day change (V8-R6; the timetable time for a row without one).
-      def usual_start(occ) = occ.usual_start_time || @runs[occ.trip_run_id].start_time
+      def usual_start(occ) = occ.usual_start_time || occ.trip_run.start_time
 
       private
+
+      # The route as one of its revisions has it, with its timings by id: asked for every bus of the range.
+      def shape(revision_id) = (@shapes ||= {})[revision_id] ||= yield.then { |trip| [ trip, trip.runs.index_by(&:line_id) ] }
 
       def off(date, rows)
         Day.new(date:, state: "no_service", reason: reason(date, rows), resumes_on: resumes_on(date), shifts: [], changes: [], time_changes: [])
@@ -97,8 +97,8 @@ module ConvoyApp
       # Per direction (Morning first): the timings that run at another time and the ones cancelled that day.
       def time_changes(live)
         timings = live.group_by(&:trip_run_id).filter_map do |run_id, occs|
-          run = @runs[run_id] or next
           first = occs.min_by { [ it.starts_at, it.slot_no, it.part ] }
+          run = run_id && first.trip_run or next
           { run:, usual: usual_start(first), time: first.start_time, cancelled: occs.all?(&:cancelled?) }
         end
         timings.group_by { it[:run].direction }.sort.filter_map do |direction, list|
@@ -109,8 +109,8 @@ module ConvoyApp
 
           shifts = moved.map { it[:time] - it[:usual] }.uniq
           { direction:, name: DIRECTIONS[direction], minutes: moved.size == running.size && shifts.one? ? shifts.first : nil,
-            runs: moved.sort_by { [ it[:time], it[:run].position ] }.map { { run_id: it[:run].id, usual_time: Clock.hm(it[:usual]), time: Clock.hm(it[:time]), minutes: it[:time] - it[:usual] } },
-            cancelled: cancelled.sort_by { [ it[:usual], it[:run].position ] }.map { { run_id: it[:run].id, usual_time: Clock.hm(it[:usual]), time: Clock.hm(it[:time]) } } }
+            runs: moved.sort_by { [ it[:time], it[:run].position ] }.map { { run_id: it[:run].line_id, usual_time: Clock.hm(it[:usual]), time: Clock.hm(it[:time]), minutes: it[:time] - it[:usual] } },
+            cancelled: cancelled.sort_by { [ it[:usual], it[:run].position ] }.map { { run_id: it[:run].line_id, usual_time: Clock.hm(it[:usual]), time: Clock.hm(it[:time]) } } }
         end
       end
 
@@ -120,7 +120,7 @@ module ConvoyApp
         return "Not running yet" if date < @trip.starts_on
         return "Service ended" if @trip.ends_on && date > @trip.ends_on
 
-        @trip.days.include?(date.wday) ? "No service" : (date.saturday? || date.sunday? ? "Weekend" : "Not a service day")
+        @trip.days_on(date).include?(date.wday) ? "No service" : (date.saturday? || date.sunday? ? "Weekend" : "Not a service day")
       end
 
       # The first day after with a run, within RESUME_DAYS (nil when none yet).

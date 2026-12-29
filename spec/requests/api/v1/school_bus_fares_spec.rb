@@ -105,6 +105,21 @@ RSpec.describe "School Bus fares" do
     expect(json.dig(:data, :tiers).map { it.key?(:id) }.uniq).to eq([ false ])
   end
 
+  it "keeps the rule for different morning and afternoon stops, the higher 2-way fare unless picked" do
+    put api_v1_academic_year_fares_path(year), params: table.merge(different_stops: "both"), as: :json
+    expect(json[:error]).to include(message: "Pick how different morning and afternoon stops are charged", details: { step: 1, step_name: "Billing" })
+    rules = [ {}, { different_stops: "half_each" }, {} ].map do |sent|
+      put api_v1_academic_year_fares_path(year), params: table.merge(sent), as: :json
+      saved = json.dig(:data, :table, :different_stops)
+      post unlock_api_v1_academic_year_path(year), params: { section: "fares" }
+      saved
+    end
+    expect(rules).to eq(%w[higher half_each half_each]) # a form without the setting changes nothing
+    other = within_tenant(company) { AcademicYears::Create.call(school: f[:school], start_year: 2028, start_month: 1) }
+    get copy_api_v1_academic_year_fares_path(other), params: { from_id: year.id }
+    expect(json.dig(:data, :different_stops)).to eq("half_each")
+  end
+
   it "keeps drawn zone areas with cut-outs and finds a rider's zone by them" do
     ring = [ [ 1.30, 103.80 ], [ 1.30, 103.90 ], [ 1.40, 103.90 ], [ 1.40, 103.80 ] ]
     hole = [ [ 1.34, 103.84 ], [ 1.34, 103.86 ], [ 1.36, 103.86 ], [ 1.36, 103.84 ] ]
@@ -121,7 +136,8 @@ RSpec.describe "School Bus fares" do
     within_tenant(company) do
       t = year.reload.fare_table
       home = ->(lat, lng) { Struct.new(:postal, :lat, :lng).new("010101", lat, lng) }
-      zone = ->(r) { FareTables::RiderFare.tier_index(t, f[:school], r, t.tiers.includes(:areas).to_a) }
+      calc = SchoolFares::Calculator.new(t, f[:school])
+      zone = ->(r) { calc.tier_index(SchoolFares::Place.of(r)) }
       expect([ zone.(home.(1.32, 103.82)), zone.(home.(1.35, 103.85)), zone.(home.(1.50, 103.85)) ]).to eq([ 0, 1, 1 ])
     end
   end

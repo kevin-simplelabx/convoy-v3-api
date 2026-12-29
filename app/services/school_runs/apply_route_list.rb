@@ -1,5 +1,5 @@
-# Apply From (Import Route List onto a saved School Run): the current list is kept as an Earlier List until the day
-# before, then the stops and students are replaced by the reviewed ones. Students already on the trip keep their key,
+# Apply From (Import Route List onto a saved School Run): from the date on, the stops and students are the reviewed ones
+# (Trips::SaveFrom, V9-R2); the list before stays on its own dates and shows as an Earlier List. Students already on the trip keep their key,
 # so their attendance history follows them.
 module SchoolRuns
   class ApplyRouteList < ApplicationService
@@ -12,17 +12,16 @@ module SchoolRuns
     end
 
     def call
+      @trip = @trip.on_revision(@trip.revision_in_force(@from))
       Trip.transaction do
-        RouteListVersion.archive!(@trip, @from) if @trip.outbound_stops.any? { |s| s.students.any? }
         keys = @trip.outbound_stops.flat_map(&:students).to_h { |s| [ s.name.downcase, s.key ] }
         spots = @trip.outbound_stops.select(&:pin).index_by { it.name.downcase }
         attrs = @review[:trip_attributes].slice(:direction, :notes).compact
-        attrs[:stops_attributes] = @trip.stops.map { |s| { id: s.id, _destroy: true } } +
+        attrs[:stops_attributes] = @trip.stops.map { |s| { id: s.line_id, _destroy: true } } +
                                    @review[:trip_attributes][:stops_attributes].map { |s| with_spot(with_keys(s, keys), spots) }
         attrs[:route_list_name] = @name
         attrs[:route_list_imported_at] = Time.current
-        Trips::Save.call(trip: @trip, attributes: attrs, user: @user)
-        @trip
+        Trips::SaveFrom.call(trip: @trip, attributes: attrs, from: @from, user: @user).trip
       end
     end
 

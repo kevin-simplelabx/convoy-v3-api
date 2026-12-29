@@ -91,10 +91,12 @@ module Api
         render json: { data: BusRequests.detail(find(req.id)), meta: { methods: SchoolBills::RecordPayment::METHODS } }
       end
 
-      # POST /bus_requests/:id/confirm_change { amount, note, stop } — Change of Address (stop needed) or Service; Change the Fare when Not Agreed.
+      # POST /bus_requests/:id/confirm_change { amount, note, stop, reason, from } — Change of Address (stop needed) or Service; Change
+      # the Fare when Not Agreed. reason: why the fare differs (the parent sees it); from: another start date.
       def confirm_change
         req = authorize find, :update?
-        BusRequests::ConfirmChange.call(req, amount: params[:amount], note: params[:note], stop: params[:stop], user: current_user)
+        BusRequests::ConfirmChange.call(req, amount: params[:amount], note: params[:note], stop: params[:stop], reason: params[:reason], from: params[:from],
+                                                user: current_user)
         render json: { data: BusRequests.detail(find(req.id)) }
       end
 
@@ -145,7 +147,7 @@ module Api
       def find_school = policy_scope(School).find(params[:school_id])
 
       def find(id = params[:id])
-        BusRequest.where(school: policy_scope(School)).includes(:family, :school_rider, :events, :acked_by, :quoted_by, :confirmed_by, :places, :registration_bill, { first_bill: :payments },
+        BusRequest.where(school: policy_scope(School)).includes(:family, :school_rider, :events, :acked_by, :confirmed_by, :places, :offer, { fare_offers: :offered_by }, :registration_bill, { first_bill: :payments },
                                                                 answer_moves: :moved_by, academic_year: %i[registration terms])
                                 .find(id)
       end

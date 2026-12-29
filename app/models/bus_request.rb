@@ -13,7 +13,6 @@
 #  acked_at             :timestamptz
 #  address              :string
 #  adds                 :boolean          default(FALSE), not null
-#  agree                :string
 #  am                   :boolean          default(TRUE), not null
 #  answer_by            :date
 #  birth_date           :date
@@ -52,7 +51,6 @@
 #  new_stop             :string
 #  notice_n             :integer
 #  notice_unit          :string
-#  offer_by             :timestamptz
 #  old_address          :string
 #  old_am               :boolean
 #  old_cca              :boolean
@@ -68,11 +66,6 @@
 #  pm                   :boolean          default(TRUE), not null
 #  policy_version       :integer
 #  postal               :string
-#  quote_amount         :decimal(12, 2)
-#  quote_base           :decimal(12, 2)
-#  quote_note           :text
-#  quote_unit           :string
-#  quoted_at            :timestamptz
 #  reason               :string
 #  renew                :boolean          default(FALSE), not null
 #  rider_patched_on     :date
@@ -81,6 +74,10 @@
 #  start_on             :date
 #  start_when           :string
 #  status               :string           default("Requested"), not null
+#  stay_address         :string
+#  stay_lat             :decimal(10, 7)
+#  stay_lng             :decimal(10, 7)
+#  stay_postal          :string
 #  stop_why             :string
 #  stop_why_note        :string
 #  student_no           :string
@@ -98,7 +95,6 @@
 #  ended_by_id          :bigint
 #  family_id            :bigint
 #  household_id         :bigint
-#  quoted_by_id         :bigint
 #  registration_bill_id :bigint
 #  school_id            :bigint           not null
 #  school_rider_id      :bigint
@@ -127,7 +123,6 @@
 #  fk_rails_...  (ended_by_id => users.id)
 #  fk_rails_...  (family_id => families.id) ON DELETE => nullify
 #  fk_rails_...  (household_id => households.id) ON DELETE => nullify
-#  fk_rails_...  (quoted_by_id => users.id)
 #  fk_rails_...  (registration_bill_id => school_bills.id) ON DELETE => nullify
 #  fk_rails_...  (school_id => schools.id)
 #  fk_rails_...  (school_rider_id => school_riders.id) ON DELETE => nullify
@@ -156,13 +151,16 @@ class BusRequest < ApplicationRecord
   belongs_to :app_account, optional: true
   belongs_to :registration_bill, class_name: "SchoolBill", optional: true
   belongs_to :acked_by, class_name: "User", optional: true
-  belongs_to :quoted_by, class_name: "User", optional: true
   belongs_to :confirmed_by, class_name: "User", optional: true
   belongs_to :ended_by, class_name: "User", optional: true
   has_many :plan_changes, class_name: "SchoolPlanChange", dependent: :nullify
   has_one :first_bill, -> { where(kind: "first") }, class_name: "SchoolBill", dependent: :nullify, inverse_of: :bus_request
   has_many :places, -> { order(:session) }, class_name: "BusRequestPlace", dependent: :delete_all, inverse_of: :bus_request
+  has_many :sessions, class_name: "BusRequestSession", dependent: :delete_all, inverse_of: :bus_request
   has_many :events, -> { order(:at, :id) }, class_name: "BusRequestEvent", dependent: :delete_all, inverse_of: :bus_request
+  # The fares offered, oldest first; the company's latest one is the request's offer.
+  has_many :fare_offers, -> { order(:id) }, class_name: "BusRequestFareOffer", dependent: :delete_all, inverse_of: :bus_request
+  has_one :offer, -> { where(source: "office").order(id: :desc) }, class_name: "BusRequestFareOffer", inverse_of: :bus_request
   has_many :answer_moves, -> { order(:moved_at, :id) }, class_name: "BusRequestAnswerMove", dependent: :delete_all, inverse_of: :bus_request
 
   normalizes :parent_phone, with: PhoneNormalizer::FREE
@@ -185,21 +183,52 @@ class BusRequest < ApplicationRecord
     ConvoyApp::Alerts.safely { ConvoyApp::Alerts::Requests.call(self) } if household_id
   end
 
+  # The bus answers of the school's open requests: this one asks for something else, or its seat was taken or given back.
+  ANSWER_COLUMNS = %w[status am pm start_on effective_on last_on lat lng postal dropoff_postal dropoff_lat dropoff_lng new_stop school_rider_id].freeze
+  after_save { @answers_moved = true if saved_changes.keys.intersect?(ANSWER_COLUMNS) }
+  after_commit(on: %i[create update]) do
+    next unless @answers_moved
+
+    @answers_moved = false
+    BusRequestAnswersJob.later(school_id)
+  end
+
   scope :of_kind, ->(kind) { where(kind:) }
   scope :not_withdrawn, -> { where.not(status: "Withdrawn") }
   scope :from_household, ->(household) { where(household_id: household.id) }
 
-  # The status as people read it: an accepted new request not paid by the end of the offer has Lapsed; a stop past its
-  # last day has Stopped.
+  # The status as people read it: an accepted new request whose first invoice is not paid by the end of the offer (the
+  # invoice's due_at) has Lapsed; a stop past its last day has Stopped.
   def live_status(now = Time.current)
-    return "Lapsed" if status == "Accepted" && kind == "new" && offer_by && offer_by < now && !first_bill&.paid?
+    return "Lapsed" if status == "Accepted" && kind == "new" && first_bill&.due_at && first_bill.due_at < now && !first_bill.paid?
     return "Stopped" if status == "Stopping" && last_on && last_on < now.to_date
 
     status
   end
 
   def renewing? = tags.include?("Renewing")
-  def waiting_for_parent? = status == "Accepted" && agree == "wait"
+  # A change the company confirmed at a fare or a date the parent has to agree to.
+  def waiting_for_parent? = status == "Accepted" && kind != "new"
+  # A change of address of a 2-way rider that moves one session only: stay_* = the place of the other session.
+  def stays? = kind == "adr" && stay_postal.present?
+
+  # The parent's answer to a change: wait | yes | no; nil when they were not asked.
+  def agree
+    return if kind == "new"
+    return "wait" if waiting_for_parent?
+
+    offer&.accepted_at ? "yes" : offer&.declined_at ? "no" : nil
+  end
+
+  # A new offer of the company, from now on the request's offer.
+  def offer!(**attrs)
+    row = fare_offers.create!(company:, source: "office", **attrs)
+    association(:offer).reset
+    row
+  end
+
+  # The last fare the parent accepted (with the request, or an offer), or nil.
+  def accepted_offer = fare_offers.select(&:accepted_at).max_by(&:id)
   def stop_reason = stop_why == "other" ? stop_why_note.presence || "Other reason" : STOP_WHY.fetch(stop_why.to_s, "Not given")
 
   # Two ways, Morning only or Afternoon only, plus the CCA bus.

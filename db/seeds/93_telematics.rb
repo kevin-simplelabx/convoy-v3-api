@@ -5,7 +5,7 @@ with_company("SD") do
   Time.use_zone(ActsAsTenant.current_tenant.timezone) do
     labels = %w[seed-mbc-shuttle seed-cross-site seed-recurring-staff seed-school-run]
     runs = TripOccurrence.completed.where(date: (Date.current - 14)..Date.yesterday, trip: Trip.kept.where(label: labels))
-                         .where.not(vehicle_id: nil).includes(:trip_summary, :vehicle, trip: :stops, trip_run: :times)
+                         .where.not(vehicle_id: nil).includes(:trip_summary, :vehicle, :trip, trip_revision: :stops, trip_run: :times)
                          .order(date: :desc, start_time: :desc).to_a.group_by(&:trip_id).values.flat_map { |list| list.first(3) }
 
     runs.each_with_index do |occ, n|

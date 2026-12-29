@@ -14,11 +14,12 @@ module SchoolRuns
 
     def purge(trip)
       Trip.transaction do
-        TripStopStudent.where(trip_stop_id: trip.stops.select(:id)).delete_all
+        TripStopStudent.where(trip_stop_id: TripStop.where(trip_id: trip.id).select(:id)).delete_all # every revision's
         trip.route_list_versions.destroy_all
         OccurrencePassenger.where(occurrence_id: trip.occurrences.select(:id)).delete_all
         OccurrencePassengerEvent.where(occurrence_id: trip.occurrences.select(:id)).delete_all
-        trip.update_columns(pax: 0, students_purged_at: Time.current)
+        trip.trip_revisions.update_all(pax: 0)
+        trip.update_columns(students_purged_at: Time.current)
       end
     end
   end

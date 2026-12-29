@@ -7,14 +7,19 @@ module Api
       announces_saves :scheduler
 
       FULL = Trip::FULL_INCLUDES
+      # The list's second order: the time the trip first ran at (one value per trip, so pages stay in order).
+      FIRST_START = "(SELECT r.start_time FROM trip_revisions r WHERE r.trip_id = trips.id AND NOT r.one_day ORDER BY r.valid_from LIMIT 1) ASC, trips.id".freeze
 
       def index
         authorize Trip
-        render_page filtered.order(starts_on: :desc, start_time: :asc), TripBlueprint
+        render_page filtered.order(starts_on: :desc).order(Arel.sql(FIRST_START)), TripBlueprint
       end
 
+      # ?date=: the trip as it runs on that date (V9-R2), a one-day change included; without it, as it is now.
       def show
-        render_data authorize(kept.includes(*FULL).find(params[:id])), TripBlueprint, view: :full
+        trip = authorize kept.includes(*FULL).find(params[:id])
+        trip = trip.on(iso_date(params[:date])) if params[:date].present?
+        render_data trip, TripBlueprint, view: :full
       end
 
       # POST { trip: {...}, return_trip: {...}, trip_draft_id, fleet_plan_unconfirmed_trip_id } — trip_draft_id (V5-F3): that draft is
@@ -38,7 +43,7 @@ module Api
         trip = authorize kept.includes(*FULL).find(params[:id])
         ensure_school_run_on! if trip.school_run? || trip_params[:kind] == "school_run"
         ensure_corporate_shuttle_on! if trip_params[:kind] == "corporate_shuttle" && !trip.corporate_shuttle?
-        result = Trips::Save.call(trip:, attributes: trip_params, user: current_user, save_contact:)
+        result = Trips::SaveFrom.call(trip:, attributes: trip_params, user: current_user, save_contact:)
         render json: { data: TripBlueprint.render_as_hash(present(reload(trip)), view: :full),
                        meta: { contact: result.contact && ClientContactBlueprint.render_as_hash(result.contact) } }
       end
@@ -56,7 +61,7 @@ module Api
       # POST /trips/:id/dry_run { date, start_time, vehicle_id, goal, photo_mode, due_at, note } — Create Dry Run (V4-D1).
       # meta.occurrences: the new runs with their lock_version (Undo = DELETE /trips/:id of the dry run).
       def dry_run
-        source = authorize kept.includes(:stops, :vehicle_requirements, runs: :times).find(params[:id])
+        source = authorize kept.includes(Trip.shape(:stops, :vehicle_requirements, { runs: :times })).find(params[:id])
         trip = Trips::CreateDryRun.call(source:, params: params.permit(TripPolicy::CREATE_DRY_RUN), user: current_user)
         runs = TripOccurrence.where(trip_id: trip.id).visible.chronological
         render json: { data: TripBlueprint.render_as_hash(present(reload(trip)), view: :full),
@@ -75,6 +80,7 @@ module Api
         trip = authorize kept.includes(*FULL).find(params[:id]), :show?
         date = params[:date].present? ? Date.parse(params[:date]) : trip.starts_on
         ctx = Calendars::Context.for(current_company, from: date.beginning_of_month, to: date.end_of_month)
+        trip = trip.on(date)
         pricer = Pricing::TripPrice.new(trip, ctx)
         slots = (1..trip.vehicles_count).to_a
         rows = if trip.corporate_shuttle?
@@ -106,10 +112,16 @@ module Api
 
       def kept = policy_scope(Trip).kept
 
+      def iso_date(value)
+        Date.iso8601(value.to_s)
+      rescue Date::Error
+        raise ApplicationService::Error.new("Enter the date like 2026-11-02", field: :date)
+      end
+
       def reload(trip) = kept.includes(*FULL).find(trip.id)
 
       def filtered
-        scope = kept.includes(:client, :vehicle_requirements, :stops).search(params[:q])
+        scope = kept.includes(:client, Trip.shape(:vehicle_requirements, :stops)).search(params[:q])
         scope = scope.where(kind: params[:kind]) if params[:kind].present?
         scope = scope.where(client_id: params[:client_id]) if params[:client_id].present?
         scope = scope.where(id: TripVehicleSlot.where(vehicle_id: params[:vehicle_id]).select(:trip_id)) if params[:vehicle_id].present?

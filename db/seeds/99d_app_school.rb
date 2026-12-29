@@ -26,10 +26,11 @@ with_company("SD") do
     req = school.bus_requests.create!(
       academic_year: this, kind: "new", source: "app", status: "Accepted", submitted_at: now - 60.days, household:, dependant: ethan, app_account: rachel,
       child_name: ethan.name, birth_date: ethan.birth_date, level: "P4", student_no: ethan.student_id, am: true, pm: true, address: household.address,
-      postal: household.postal, lat: household.lat, lng: household.lng, start_when: "first", start_on: start, estimate: 420, quote_amount: 420,
-      quote_base: 420, quote_unit: "month", quoted_at: now - 50.days, quoted_by: admin, offer_by: now - 48.days, terms_agreed_at: now - 60.days,
+      postal: household.postal, lat: household.lat, lng: household.lng, start_when: "first", start_on: start, estimate: 420, terms_agreed_at: now - 60.days,
       **ConvoyApp::Parents.parent(rachel)
     )
+    req.offer!(amount: 420, base: 420, unit: "month", from_on: start, offered_at: now - 50.days, offered_by: admin, answer_by: now - 48.days,
+               accepted_amount: 420, accepted_at: now - 49.days, accepted_by_app_account: rachel)
     req.log!("Sent from the Convoy App by #{rachel.display_name}", by: "Parent", at: now - 60.days)
     BusRequests::Link.call(req, user: admin)
     req.update!(status: "Active")

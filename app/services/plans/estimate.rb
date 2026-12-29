@@ -62,24 +62,24 @@ module Plans
       return { none: "Bus Fares for AY #{year.key} not saved yet" } unless table&.locked?
       return { none: "School is billed per bus for the whole fleet, so revenue is on the Dashboard" } if table.per_bus?
 
-      periods = FareTables.periods(year, table)
       bill_months = FareTables.bill_months(year, table)
-      fares = FareTables::Calc.call(table, periods)
-      tiers = table.tiers.includes(:areas).to_a
+      calc = SchoolFares::Calculator.new(table, @school)
+      places = SchoolFares::RiderPlaces.call(riders.map { it[:rider] }, on: [ @month + 14, @plan.effective_from ].max)
+      tiers = calc.tiers
       adjustments = @school.fare_adjustments.where(academic_year: year).includes(:targets).to_a
-      bands = tiers.each_with_index.map { |t, i| { label: fares.dig(i, :label) || "#{table.zones? ? 'Zone' : 'Band'} #{i + 1}", tier_id: t.id, riders: 0, one_way: 0, two_way: 0, revenue: 0.to_d, to_collect: 0.to_d } }
+      bands = tiers.each_with_index.map { |t, i| { label: calc.rows.dig(i, :label) || "#{table.zones? ? 'Zone' : 'Band'} #{i + 1}", tier_id: t.id, riders: 0, one_way: 0, two_way: 0, revenue: 0.to_d, to_collect: 0.to_d } }
       none = { label: "No fare set", riders: 0, one_way: 0, two_way: 0, revenue: 0.to_d, to_collect: 0.to_d, no_fare: true }
       sums = { e1: 0.to_d, e2: 0.to_d, b1: 0.to_d, b2: 0.to_d, n1: 0, n2: 0 }
       riders.each do |x|
-        ti = FareTables::RiderFare.tier_index(table, @school, x[:rider], tiers)
-        fare = FareTables::RiderFare.pick(table, fares.dig(ti, :std), x[:sessions])
-        band = fare ? bands[ti] : none
+        child = calc.fare(**places[x[:rider].id], sessions: x[:sessions])
+        fare = child&.std
+        band = fare ? bands[child.tier_index] : none
         w = x[:two] ? 0.5 : 1
         band[:riders] += 1
         band[x[:two] ? :two_way : :one_way] += 1
         next unless fare
 
-        tier = tiers[ti]
+        tier = tiers[child.tier_index]
         yearly = fare[:periods].each_with_index.sum(0.to_d) { |a, i| FareTables.adjusted(a.to_d, bill_months[i], tier.id, adjustments) }
         billed = fare[:periods].each_with_index.sum(0.to_d) { |a, i| bill_months[i] == @month ? FareTables.adjusted(a.to_d, bill_months[i], tier.id, adjustments) : 0 }
         once = FareTables.one_offs(@month, tier.id, adjustments)

@@ -20,7 +20,7 @@ module ConvoyApp
       # The badge of a new request: Fee Unpaid while the registration fee is owed, else the status (HTML depStatus).
       def badge(req, now = Time.current)
         st = req.live_status(now)
-        return { label: "Agree to New Fare", tone: "warning" } if req.waiting_for_parent?
+        return { label: "Agree to New #{asks_date?(req) ? 'Date' : 'Fare'}", tone: "warning" } if req.waiting_for_parent?
         return { label: "Fee Unpaid", tone: "warning" } if %w[Requested Under\ Review].include?(st) && !req.fee_paid
 
         label, tone = BADGE[st] || [ st, BusRequest::TONES[st] || "neutral" ]
@@ -30,7 +30,8 @@ module ConvoyApp
       def call(req, billing:, now: Time.current)
         st = req.live_status(now)
         tc = req.school.company.name
-        quote = req.quote_amount
+        offer = req.offer
+        by = offer&.answer_by
         base = {
           id: req.id, code: req.code, kind: req.kind, renew: req.renew, status: st, badge: badge(req, now), submitted_at: req.submitted_at,
           school: { id: req.school_id, name: req.school.name }, company: Parents.company_json(req.school.company), year: req.academic_year&.key,
@@ -39,9 +40,9 @@ module ConvoyApp
           start: { when: req.start_when, on: req.start_on, text: start_text(req) },
           pickup: (req.am ? { address: req.address, postal: req.postal } : nil),
           dropoff: (req.pm ? (req.dropoff_address ? { address: req.dropoff_address, postal: req.dropoff_postal } : { address: req.address, postal: req.postal }) : nil),
-          fare: { estimate: req.estimate, km: req.km, quote:, unit: req.quote_unit || "month", note: req.quote_note && "#{tc}: #{req.quote_note}",
-                  current: req.current_fare },
-          offer: (st == "Accepted" && req.kind == "new" && req.offer_by ? { by: req.offer_by, hours_left: [ ((req.offer_by - now) / 3600).ceil, 0 ].max } : nil),
+          fare: { estimate: req.estimate, km: req.km, quote: offer&.amount, unit: offer&.unit || "month", note: (n = why(offer)) && "#{tc}: #{n}",
+                  current: req.current_fare, from_on: offer&.from_on },
+          offer: (st == "Accepted" && req.kind == "new" && by ? { by:, hours_left: [ ((by - now) / 3600).ceil, 0 ].max } : nil),
           message: message(req, st, tc), line: line(req, st, tc), timeline: (timeline(req, st, tc) if req.kind == "new"),
           change: (change(req) unless req.kind == "new"),
           can: { withdraw: req.kind == "new" && %w[Requested Under\ Review Accepted Waitlisted Lapsed].include?(st),
@@ -55,7 +56,7 @@ module ConvoyApp
       # The start as the family asked (requests.js startTxt, app dates), or the company's date once quoted.
       def start_text(req)
         d = long(req.start_on)
-        return "From #{d}" if req.quote_amount || req.start_when.nil?
+        return "From #{d}" if req.offer || req.start_when.nil?
 
         why = req.fixed_why
         case req.start_when
@@ -116,7 +117,7 @@ module ConvoyApp
         elsif st == "Under Review" then "#{tc} is checking the route and seats"
         else "Waiting for #{tc} to open it | usually 1 to 2 weeks"
         end
-        starts = req.start_when == "asap" && !req.quote_amount ? "Service starts as soon as there is a seat" : "Service starts #{long(req.start_on)}"
+        starts = req.start_when == "asap" && !req.offer ? "Service starts as soon as there is a seat" : "Service starts #{long(req.start_on)}"
         [ [ "Requested", "Submitted #{long(req.submitted_at.to_date)}#{fee}" ], [ "Under Review", review ],
           [ "Accepted", "Final quote and first invoice issued | pay to confirm" ], [ "Active", "#{starts} | pick-up point and bus shared before then" ] ]
           .each_with_index.map { |(name, meta), i| { name:, meta:, state: i < stage ? "done" : i == stage ? "current" : "todo" } }
@@ -124,24 +125,38 @@ module ConvoyApp
 
       # The status line of the Renew / Change Service / Stop lists and the address banner (HTML sreq `line`, hm.addrTxt).
       def line(req, st, tc)
-        q = req.quote_amount
-        if req.waiting_for_parent?
-          return "#{tc} confirmed the change. The fare goes from #{money(req.current_fare)} to #{money(q)} a month#{" (#{req.quote_note})" if req.quote_note}. Agree to apply it."
-        end
+        q = req.offer&.amount
+        note = why(req.offer)
+        return waiting_line(req, tc, q, note) if req.waiting_for_parent?
 
         case st
-        when "Accepted" then "Accepted at #{money(q || req.estimate)} a month#{" (#{tc}: #{req.quote_note})" if req.quote_note}. Pay the first invoice to keep the seat."
+        when "Accepted" then "Accepted at #{money(q || req.estimate)} a month#{" (#{tc}: #{note})" if note}. Pay the first invoice to keep the seat."
         when "Under Review" then req.acked_at ? "Answer expected by #{long(req.answer_by)}#{". #{tc}: #{req.ack_note}" if req.ack_note.present?}" : "#{tc} is looking at it"
         when "Stopping" then "Confirmed. The last day is #{long(req.last_on)}#{". #{tc}: #{req.confirm_note}" if req.confirm_note.present?}"
         when "Stopped" then req.kind == "adr" ? "#{tc} stops the service from the move date" : "The bus service ended on #{long(req.last_on)}"
         when "Active" then active_line(req, q)
-        when "Not Agreed" then "You did not agree to the new fare. #{tc} will contact you"
+        when "Not Agreed" then "You did not agree to the new #{asks_date?(req) ? 'date' : 'fare'}. #{tc} will contact you"
         when "Declined" then req.kind == "adr" ? "#{tc} kept the old pick-up" : "#{tc} could not make this change"
         when "Lapsed" then "The first invoice was not paid in time"
         when "Waitlisted" then "#{tc} can't confirm a seat yet"
         when "Withdrawn" then "Withdrawn"
         else "Sent to #{tc} on #{long(req.submitted_at.to_date)}#{". #{tc} acknowledges it within #{req.academic_year&.registration&.ack_days || 3} working days" if req.mid}"
         end
+      end
+
+      # Why the fare differs and the company's note, as one line; nil when there is neither.
+      def why(offer) = offer && [ offer.reason, offer.note ].compact_blank.join(". ").presence
+
+      # The company moved the start of a change of address without a higher fare: the parent agrees to the date.
+      def asks_date?(req) = req.offer && ::BusRequests::AskParent.call(req, amount: req.offer.amount, from_on: req.offer.from_on) == "date"
+
+      def waiting_line(req, tc, amount, note)
+        asked = req.accepted_offer&.from_on || req.effective_on
+        from = req.offer&.from_on
+        out = "#{tc} confirmed the change."
+        out += " It can start on #{long(from)}, you asked for #{long(asked)}." if from && from != asked
+        out += " The fare goes from #{money(req.current_fare)} to #{money(amount)} a month." if amount && amount != req.current_fare.to_d
+        "#{note ? "#{out.delete_suffix('.')} (#{note})." : out} Agree to apply it."
       end
 
       def active_line(req, q)

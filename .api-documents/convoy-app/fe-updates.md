@@ -2,6 +2,24 @@
 
 Changes to calls the app already uses. Newest first.
 
+## 28/12/2026 — A shuttle's timetable can change from a date (V9-R2)
+
+| # | Endpoint / field | Before → after | App |
+| --- | --- | --- | --- |
+| 1 | `GET /app/shuttles/:employer_id/routes/:id?date=`, `…/schedule?date=` | one timetable for every date → the timings, stops and `direction` list of the date asked | None: read them from the answer of each date |
+| 2 | `usual.time` on the route page | always set → `null` when the usual timing does not run on that date's timetable | Show the usual without a time |
+| 3 | `run_id`, `stop_id` | — | They stay the same when the timetable changes: pins, the usual shuttle, stop bells and Alert Settings are kept. A timing taken off for good: the Home card says "Pick your usual shuttle", as before |
+
+## 28/12/2026 — School Bus fares: different pick-up and drop-off, Agree to New Date (V9-R5, V9-E4, V9-R8)
+
+| # | What to change | Doc |
+| --- | --- | --- |
+| 1 | New `rule_text` in the estimate of Request School Bus review and per child in Change of Address review: how the fares of two places add up ("Half of each fare: S$75.00 + S$120.00"). Show it under the fare when it is not `null`. The amounts now follow the school's rule; before, only the pick-up counted | [school § 4.2](school.md#42-review-and-estimated-fare-post-appschoolapplyreview), [§ 7.2](school.md) |
+| 2 | New badge "Agree to New Date": the company starts a change of address on another date, with no higher fare. Same call as Agree to New Fare; use the badge as the button's label | [school § 5.3](school.md) |
+| 3 | The parent is asked again only when the fare is above what they accepted, or the date moved | same |
+| 4 | Estimates: schools with fares by zone now have one; `km` is the distance bills use (+0.05 km, rounded up to 0.1); no estimate (`amount: null`) when one of the two places is not on the map | [school § 4.2](school.md#42-review-and-estimated-fare-post-appschoolapplyreview) |
+| 5 | `fare.from_on` on a request (new): the start date of the company's offer; `fare.note` has the reason for another fare too | [school § 8](school.md#8-the-request-object) |
+
 ## 28/12/2026 — Times with AM / PM and the Time Format setting (V9-A1, V9-R6)
 
 | # | What to change | Doc |

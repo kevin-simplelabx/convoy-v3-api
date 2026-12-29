@@ -16,9 +16,11 @@
 # Foreign Keys
 #
 #  fk_rails_...  (shuttle_alert_setting_id => shuttle_alert_settings.id) ON DELETE => cascade
-#  fk_rails_...  (trip_run_id => trip_runs.id) ON DELETE => cascade
+#  fk_rails_...  (trip_run_id => trip_run_lines.id) ON DELETE => cascade
 #
 class ShuttleAlertSettingRun < ApplicationRecord
+  include PointsAtTripLine
+
   belongs_to :setting, class_name: "ShuttleAlertSetting", foreign_key: :shuttle_alert_setting_id, inverse_of: :setting_runs
-  belongs_to :trip_run
+  points_at_trip_run
 end

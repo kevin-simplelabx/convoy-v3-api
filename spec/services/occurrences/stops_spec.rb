@@ -28,6 +28,7 @@ RSpec.describe Occurrences::Stops, :tenant do
     trip.stops.build(position: 2, name: "MBC", use: "do", scheduled_time: "09:00")
     trip.save!
     trip.time_changes.create!(effective_from: Date.new(2026, 11, 4), minutes: 30, created_by: user)
+    TripRevisions::FromTimeChanges.call
     calendar.days.create!(kind: "shift", starts_on: Date.new(2026, 11, 5), shift_minutes: 60)
     Occurrences::Sync.call(trips: [ trip.reload ])
     times = ->(date) { described_class.planned(TripOccurrence.find_by!(trip:, date:)).pluck(:planned_time) }

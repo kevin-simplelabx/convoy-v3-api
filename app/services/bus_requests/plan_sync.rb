@@ -1,6 +1,8 @@
 # Write a confirmed request into the school's route plans from its date, once (Convoy OS planSync / pcOf): a new child
 # once paid (join), a new address once confirmed or agreed (move), a session added or dropped, a leaver from the day
-# after the last day, a change of address that stopped the service (leave). The result lines stay on the request.
+# after the last day, a change of address that stopped the service (leave). What each session asks comes from
+# BusRequests::Sessions; the bus is the one the office picked, else the one holding the seat, else the best that day.
+# The result lines stay on the request.
 module BusRequests
   class PlanSync < ApplicationService
     def initialize(req, user: nil)
@@ -25,33 +27,37 @@ module BusRequests
     end
 
     def changes
-      r = @req
-      rid = r.school_rider&.rid
-      return [] if rid.nil? || r.planned_at
+      return [] if @req.school_rider.nil? || @req.planned_at || !confirmed?
 
-      st = r.live_status
-      home = { ll: r.lat && [ r.lat.to_f, r.lng.to_f ], postal: r.postal.to_s.gsub(/\D/, "") }
-      mk = ->(session, from, op, **o) { { session:, from:, op:, rid:, home: }.merge(o) }
-      both = %w[AM PM]
-      case r.kind
-      when "new"
-        return [] unless !r.renew && st == "Active" && r.start_on
+      rows = @req.sessions.index_by(&:session)
+      held = @req.places.index_by(&:session)
+      asks.filter_map do |a|
+        next unless a.on
 
-        both.select { it == "AM" ? r.am : r.pm }.map { mk.(it, r.start_on, "join") }
-      when "adr"
-        return both.map { mk.(it, r.effective_on, "move", stop_name: r.new_stop) } if st == "Active" && r.effective_on && home[:ll]
-        return both.map { mk.(it, r.effective_on, "leave") } if st == "Stopped" && r.effective_on
-
-        []
-      when "svc"
-        return [] unless st == "Active" && r.effective_on
-
-        has = ->(am, pm, s) { s == "AM" ? am != false : pm != false }
-        both.reject { has.(r.old_am, r.old_pm, it) == has.(r.am, r.pm, it) }.map { mk.(it, r.effective_on, has.(r.am, r.pm, it) ? "join" : "drop") }
-      when "stop"
-        %w[Stopping Stopped].include?(st) && r.last_on ? both.map { mk.(it, r.last_on + 1, "leave") } : []
-      else []
+        row = rows[a.session]
+        { session: a.session, from: a.on, op: a.operation == "leave" && @req.kind == "svc" ? "drop" : a.operation, rid: a.rid, home: a.home,
+          stop_name: row&.picked_stop_name || a.stop_name, route_id: row&.picked_route_id || held[a.session]&.school_route_id, place: row&.picked_place }
       end
+    end
+
+    private
+
+    def confirmed?
+      st = @req.live_status
+      case @req.kind
+      when "new" then !@req.renew && st == "Active"
+      when "adr" then st == "Stopped" || (st == "Active" && @req.lat.present?)
+      when "svc" then st == "Active"
+      when "stop" then %w[Stopping Stopped].include?(st)
+      end
+    end
+
+    # A change of address that ended the service takes the child off every session.
+    def asks
+      list = Sessions.of(@req)
+      return list unless @req.kind == "adr" && @req.live_status == "Stopped"
+
+      Sessions.both(@req.school_rider).map { Sessions::Ask.new(session: it, operation: "leave", rid: @req.school_rider.rid, on: @req.effective_on, home: {}, stop_name: nil) }
     end
   end
 end

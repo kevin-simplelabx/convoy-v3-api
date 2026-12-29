@@ -62,6 +62,7 @@
 #  school_route_id             :bigint
 #  trip_assignment_id          :bigint
 #  trip_id                     :bigint
+#  trip_revision_id            :bigint
 #  trip_run_id                 :bigint
 #  vehicle_assigned_by_id      :bigint
 #  vehicle_id                  :bigint
@@ -97,7 +98,7 @@
 #  trip_occurrences_school_route_id_fkey              (school_route_id => school_routes.id)
 #  trip_occurrences_trip_assignment_id_fkey           (trip_assignment_id => trip_assignments.id) ON DELETE => nullify
 #  trip_occurrences_trip_id_fkey                      (trip_id => trips.id)
-#  trip_occurrences_trip_run_id_fkey                  (trip_run_id => trip_runs.id) ON DELETE => nullify
+#  trip_occurrences_trip_run_id_fkey                  (trip_run_id => trip_run_lines.id) ON DELETE => nullify
 #  trip_occurrences_vehicle_id_fkey                   (vehicle_id => vehicles.id)
 #
 # One run of a trip on a date for a vehicle slot (and a shuttle run), with everything resolved: times, vehicle,
@@ -131,7 +132,10 @@ class TripOccurrence < ApplicationRecord
 
   belongs_to :trip, optional: true
   belongs_to :school_route, optional: true
-  belongs_to :trip_run, optional: true
+  # V9-R2: the trip as it was when the run was made or last synced: its revision (none on a School Bus run), and on a shuttle
+  # the revision's row of the run's timing. `trip_run_id` is the timing's line: part of the run's identity.
+  belongs_to :trip_revision, optional: true
+  belongs_to :trip_run, foreign_key: %i[trip_revision_id trip_run_id], primary_key: %i[trip_revision_id line_id], optional: true, inverse_of: false
   belongs_to :client, optional: true
   belongs_to :vehicle, optional: true
   belongs_to :driver, optional: true
@@ -227,6 +231,39 @@ class TripOccurrence < ApplicationRecord
   scope :clock_missed, ->(now = Time.current) { scheduled.awaiting_start.where("#{RunStatus::MISSED_AT_SQL} <= ?", now) }
 
 
+  before_validation :take_revision
+  before_save :take_revision
+
+  # The trip as this run has it (TripShape): its own date's times, stops and notes, whatever the trip says today. The
+  # revision is read when a field of it is; preload it for lists: `includes(:trip, trip_revision: :stops)`.
+  def trip
+    found = super
+    return found if found.nil? || trip_revision_id.nil?
+
+    @as_run = nil unless @as_run_of&.first.equal?(found) && @as_run_of.last == trip_revision_id
+    @as_run_of = [ found, trip_revision_id ]
+    @as_run ||= found.for_run(self)
+  end
+
+  # Takes its trip, revision and timing from a trip loaded with its revisions (Trip.shape), so a list of runs reads nothing more.
+  def read_from(loaded)
+    association(:trip).inversed_from(loaded)
+    found = loaded.trip_revisions.find { it.id == trip_revision_id } or return self
+    association(:trip_revision).inversed_from(found)
+    @as_run_of = [ loaded, trip_revision_id ]
+    @as_run = loaded.on_revision(found)
+    run = trip_run_id && found.runs.find { it.line_id == trip_run_id }
+    association(:trip_run).inversed_from(run) if run
+    self
+  end
+
+  def trip_run
+    run = super
+    link = run&.association(:trip_revision)
+    link.inversed_from(trip_revision) if link && link.target.nil? && association(:trip_revision).loaded?
+    run
+  end
+
   def self.ransackable_attributes(_auth = nil) = %w[date status kind client_id vehicle_id driver_id trip_id trip_label]
 
   def overridden?(field) = overridden_fields.include?(field.to_s)
@@ -291,6 +328,12 @@ class TripOccurrence < ApplicationRecord
   def status_group(now = Time.current) = run_status(now).office
 
   private
+
+  def take_revision
+    return if trip_revision_id || trip_id.nil?
+
+    self.trip_revision_id = association(:trip).reader.revision_on(date).id
+  end
 
   def announce_change
     changed = saved_changes.keys - QUIET

@@ -21,6 +21,7 @@ module BusRequests
       all = scope(@kind).to_a
       clocks = all.to_h { [ it.id, BusRequests.clock(it, @set, @today, @days) ] }
       @checks = all.to_h { [ it.id, @check.(it) ] }
+      BusRequestAnswersJob.later(@school.id) if @check.stale?
       rows = @kind == "new" ? sort_new(all, clocks) : all.sort_by { [ -it.submitted_at.to_f, -it.id ] }
       rows = rows.select { match?(it, clocks[it.id]) }
       page = [ @f[:page].to_i, 1 ].max
@@ -31,13 +32,13 @@ module BusRequests
                 mid: { ack_days: @set.ack_days, plan_weeks: @set.plan_weeks, service_starts_on: @set.start },
                 service_check: (plan = @check.plan_text) ? { none: false, plan: } : { none: true, plan: nil },
                 auto_accept: (ids = auto_ids(all)) && { count: ids.size, ids: },
-                cover: (ids = all.select { it.live_status == "Waitlisted" && @checks[it.id]&.dig(:code) == "covered" }.map(&:id)) && { count: ids.size, ids: } } }
+                cover: (ids = all.select { it.live_status == "Waitlisted" && @checks[it.id]&.dig(:covered) }.map(&:id)) && { count: ids.size, ids: } } }
     end
 
     private
 
     def scope(kind)
-      rel = @school.bus_requests.of_kind(kind).not_withdrawn.includes(:family, :school_rider, :events, :places, first_bill: :payments)
+      rel = @school.bus_requests.of_kind(kind).not_withdrawn.includes(:family, :school_rider, :events, :places, :sessions, :offer, first_bill: :payments)
       kind == "new" ? rel.where(academic_year: @year) : rel
     end
 
@@ -53,7 +54,7 @@ module BusRequests
       return false if @f[:level].present? && req.level != @f[:level]
       return false if @f[:session] == "AM" && !req.am
       return false if @f[:session] == "PM" && !req.pm
-      return false if @f[:check].present? && (@checks[req.id]&.dig(:code) || "none") != @f[:check]
+      return false if @f[:check].present? && !checked?(@checks[req.id], @f[:check])
 
       q = @f[:q].to_s.strip.downcase
       return true if q.empty?
@@ -62,6 +63,9 @@ module BusRequests
       [ req.child_name, req.parent_name, req.code, req.postal, req.parent_email, req.address ].any? { it.to_s.downcase.include?(q) } ||
         (digits.length >= 3 && req.parent_phone.to_s.gsub(/\D/, "").include?(digits))
     end
+
+    # covered: at a stop that is there already, on the current route or with a seat held; none: nothing to check; else the answer.
+    def checked?(check, wanted) = wanted == "covered" ? check&.dig(:covered) : (check&.dig(:code) || "none") == wanted
 
     def tiles(list, clocks)
       count = ->(&blk) { list.count(&blk) }

@@ -44,6 +44,7 @@ module FareTables
         payer: f[:payer] || "parents", bill_to_name: bill[:name].presence, bill_to_contact: bill[:contact].presence, bill_to_email: bill[:email].presence,
         basis: f[:basis] || "distance", trip: f[:trip] || "both", cycle: f[:cycle] || "period", months: Array(f[:months]).map(&:to_i).uniq.sort,
         distribution: f[:distribution] || "equal", one_way_type: f.dig(:one_way, :type) || "pct", one_way_value: MONEY.(f.dig(:one_way, :value)),
+        different_stops: f[:different_stops].presence || "higher",
         by_size: !!f[:by_size], small_on: !!small[:on], small_type: small[:type] || "pct", small_value: MONEY.(small[:value]),
         small_seats: small[:seats].presence || 15, express_on: !!express[:on], express_type: express[:type] || "pct", express_value: MONEY.(express[:value]),
         cca_on: !!cca[:on], cca_per: cca[:per] || "trip", cca_price: cca[:price] || "fixed", cca_fixed: MONEY.(cca[:fixed]),

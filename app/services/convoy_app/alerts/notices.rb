@@ -78,7 +78,7 @@ module ConvoyApp
         riders = ClientRider.live.where(client_id: trip.client_id).to_a
         accounts = AppAccount.where(id: riders.map(&:app_account_id)).includes(:identities).index_by(&:id)
         saved = ShuttleAlertSetting.includes(:setting_runs).where(app_account_id: accounts.keys, trip_id: trip.id).index_by(&:app_account_id)
-        usuals = ShuttleUsual.includes(:trip_run).where(app_account_id: accounts.keys, client_id: trip.client_id).index_by(&:app_account_id)
+        usuals = ShuttleUsual.includes(PointsAtTripLine::RUN).where(app_account_id: accounts.keys, client_id: trip.client_id).index_by(&:app_account_id)
         Alerts.write(riders.filter_map do |rider|
           account = accounts[rider.app_account_id]
           next unless account && live?(account, rider)

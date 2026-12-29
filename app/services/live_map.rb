@@ -15,7 +15,7 @@ module LiveMap
   # Runs of the vehicles around a time (yesterday and today, for runs past midnight), with what the board needs.
   def runs_around(vehicle_ids, now)
     TripOccurrence.where(vehicle_id: vehicle_ids, date: (now.to_date - 1)..now.to_date).where.not(status: NOT_DRIVEN)
-                  .includes(:client, :driver, :operator_driver, :vehicle, :stop_events, trip: :stops, trip_run: :times,
+                  .includes(:client, :driver, :operator_driver, :vehicle, :stop_events, trip: [], trip_revision: :stops, trip_run: :times,
                                                                                          school_route: [ :stops, { plan: :school } ])
                   .order(:starts_at).to_a
   end

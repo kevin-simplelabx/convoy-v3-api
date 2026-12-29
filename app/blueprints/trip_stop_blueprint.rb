@@ -1,6 +1,8 @@
 class TripStopBlueprint < ApplicationBlueprint
   extend PlaceBlueprint
 
+  # The stop over every revision of the trip (V9-R2); its row's own id is never sent.
+  field(:id) { |s| s.line_id }
   fields :direction, :position, :name, :return_name, :use, :address, :lat, :lng, :driver_note, :rider_note, :street_view_url, :client_site_id
   # V8-C1: the place picked (Reset Pin), address_by_hand, one note for driver and riders unless notes_split.
   place_fields notes_split: true

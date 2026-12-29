@@ -75,8 +75,8 @@ RSpec.describe "Convoy App school bus requests" do
 
     api(:post, apply_review_api_v1_convoy_app_school_path, application: { school_id: f[:school].id, children: [ child(ethan), child(lucas, service: "am") ] })
     r = json[:data]
-    expect(r[:children].first[:estimate]).to include(amount: "840.0", unit: "semester", km: "1.1")
-    expect(r[:children].first[:estimate][:text]).to eq("About 1.1 km from school | two ways S$840.00 a semester")
+    expect(r[:children].first[:estimate]).to include(amount: "840.0", unit: "semester", km: "1.2")
+    expect(r[:children].first[:estimate][:text]).to eq("About 1.2 km from school | two ways S$840.00 a semester")
     expect(r[:children].second[:estimate]).to include(amount: "504.0")
     expect(r).to include(riders: 2, total: "1344.0", registration_fee: { each: "50.0", total: "100.0" })
     expect(r[:children].first[:start]).to include(start_when: "first", start_on: "2027-01-04")
@@ -85,6 +85,7 @@ RSpec.describe "Convoy App school bus requests" do
     expect(json.dig(:error, :message)).to eq("Agree to the Transport Procedures and Safety Rules to continue")
 
     other = { point: "other", postal: "460216", address: "Blk 216 Bedok North St 1" }
+    fake_one_map.add("460216", 1.335, 103.935, "216 BEDOK NORTH STREET 1")
     apply(child(ethan, dropoff: other), child(lucas, service: "am", student_id: "S1-0099"))
     expect(response).to have_http_status(:created)
     list = json[:data]
@@ -98,7 +99,7 @@ RSpec.describe "Convoy App school bus requests" do
 
     req, req2 = tenant { BusRequest.order(:id).to_a }
     expect(req).to have_attributes(source: "app", household_id: home.id, dependant_id: ethan.id, app_account_id: rachel[0].id, fee_paid: false,
-                                   parent_name: "Rachel Tan", parent_phone: "+6591882045", estimate: 840, km: 1.1, start_when: "first",
+                                   parent_name: "Rachel Tan", parent_phone: "+6591882045", estimate: 840, km: 1.2, start_when: "first",
                                    dropoff_postal: "460216", terms_agreed_at: be_present)
     expect(req2).to have_attributes(am: true, pm: false, student_no: "S1-0099", dropoff_address: nil)
     bill = tenant { req.registration_bill }
@@ -126,6 +127,21 @@ RSpec.describe "Convoy App school bus requests" do
     expect(tenant { req.reload.fee_paid }).to be(true)
     api(:get, api_v1_convoy_app_school_request_path(req))
     expect(json[:data][:badge]).to eq(label: "Requested", tone: "info")
+  end
+
+  it "estimates a different pick-up and drop-off by the school's rule, and shows no fare when a place is not on the map" do
+    fake_one_map.add("520300", 1.36, 103.96, "300 TAMPINES STREET 32")
+    far = { point: "other", postal: "520300", address: "Blk 300 Tampines St 32" }
+    estimate = lambda do |rule, dropoff = far|
+      tenant { f[:year].fare_table.update!(different_stops: rule) }
+      api(:post, apply_review_api_v1_convoy_app_school_path, application: { school_id: f[:school].id, children: [ child(ethan, dropoff:) ] })
+      json.dig(:data, :children, 0, :estimate)
+    end
+    expect(estimate.("higher")).to include(amount: "1200.0", rule_text: "Different morning and afternoon stops: the higher fare applies")
+    expect(estimate.("half_each")).to include(amount: "1020.0", rule_text: "Half of each fare: S$420.00 + S$600.00",
+                                              text: "About 1.2 km from school | two ways S$1020.00 a semester | Half of each fare: S$420.00 + S$600.00")
+    expect(estimate.("two_one_way")).to include(amount: "1224.0", rule_text: "Two 1-way trips: S$504.00 + S$720.00")
+    expect(estimate.("higher", far.merge(postal: "999999"))).to include(amount: nil, text: "The fare comes with the transport company's quote")
   end
 
   it "checks each child as the form does" do
@@ -327,6 +343,22 @@ RSpec.describe "Convoy App school bus requests" do
       expect(home.reload).to have_attributes(postal: "460216", block: "216", floor: "05", unit: "22", address: "Blk 216 Bedok North St 1, #05-22")
     end
 
+    it "prices a move of the morning only for both places and keeps the afternoon's place on the request" do
+      later(Time.zone.local(2027, 1, 4, 9, 0))
+      fake_one_map.add("520300", 1.36, 103.96, "300 TAMPINES STREET 32")
+      tenant { f[:year].fare_table.update!(different_stops: "two_one_way") }
+      body = { postal: "520300", block: "300", street: "Tampines St 32", move_on: "2027-01-18", children: [ { dependant_id: ethan.id, am: true, pm: false } ] }
+      api(:post, address_change_review_api_v1_convoy_app_school_path, address_change: body)
+      expect(json.dig(:data, :children).sole).to include(current_fare: "840.0", new_fare: "1224.0", rule_text: "Two 1-way trips: S$720.00 + S$504.00",
+                                                         moves: [ "Morning pick-up moves" ])
+      api(:post, address_change_api_v1_convoy_app_school_path, address_change: body)
+      tenant do
+        req = BusRequest.find(json[:data].sole[:id])
+        expect(req).to have_attributes(am: true, pm: false, postal: "520300", stay_postal: "460412", stay_lat: be_present, estimate: 1224)
+        expect(BusRequests::Fare.base(req)).to include(amount: 1224)
+      end
+    end
+
     describe "Agree to New Fare" do
       let(:body) do
         { postal: "460216", block: "216", street: "Bedok North St 1", floor: "05", unit: "22", move_on: "2027-01-18", update_home: true,
@@ -346,7 +378,11 @@ RSpec.describe "Convoy App school bus requests" do
         api(:post, agree_api_v1_convoy_app_school_request_path(req_id), token: david_token, yes: false)
         expect(response).to have_http_status(:ok), json.inspect
         expect(json[:data]).to include(status: "Not Agreed")
-        expect(tenant { BusRequest.find(req_id) }).to have_attributes(agree: "no", status: "Not Agreed")
+        tenant do
+          req = BusRequest.find(req_id)
+          expect(req).to have_attributes(agree: "no", status: "Not Agreed")
+          expect(req.offer).to have_attributes(amount: 900, note: "Longer route", declined_at: be_present, accepted_at: nil)
+        end
         expect(home.reload.postal).to eq("460412")
 
         api(:post, agree_api_v1_convoy_app_school_request_path(req_id), yes: true)
@@ -366,7 +402,11 @@ RSpec.describe "Convoy App school bus requests" do
         expect(json[:data]).to include(status: "Active")
         api(:post, agree_api_v1_convoy_app_school_request_path(req_id), yes: false)
         expect(response).to have_http_status(:unprocessable_content)
-        expect(tenant { BusRequest.find(req_id) }).to have_attributes(agree: "yes", status: "Active")
+        tenant do
+          req = BusRequest.find(req_id)
+          expect(req).to have_attributes(agree: "yes", status: "Active")
+          expect(req.offer).to have_attributes(accepted_amount: 900, accepted_at: be_present, accepted_by_app_account: rachel[0])
+        end
         api(:post, agree_api_v1_convoy_app_school_request_path(req_id))
         expect(response).to have_http_status(:bad_request).or have_http_status(:unprocessable_content)
       end

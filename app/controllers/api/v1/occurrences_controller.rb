@@ -157,7 +157,7 @@ module Api
       def parent_link_json(link) = { token: link.token, valid_until: link.valid_until, api_path: "/api/v1/public/tracking/#{link.token}" }
 
       def render_drawer(occ, status: :ok)
-        occ.trip = Trip.with_discarded.includes(*Trip::FULL_INCLUDES).find(occ.trip_id) if occ.trip_id
+        occ.read_from(Trip.with_discarded.includes(*Trip::FULL_INCLUDES).find(occ.trip_id)) if occ.trip_id
         render_data occ, TripOccurrenceBlueprint, view: :drawer, status:, user: current_user
       end
 

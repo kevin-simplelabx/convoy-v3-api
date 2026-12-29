@@ -1,6 +1,6 @@
 # Renew for <yr> / Change Service / Stop Bus Service screens: the riding children (renewals: only where the school takes
 # renewals for next year) with what the form needs — the service now, the next level (none in the school's final level),
-# the fares per service at the rider's point, the notice for a stop — and the Family's requests of that kind so far.
+# the fares per service at the rider's place(s), the notice for a stop — and the Family's requests of that kind so far.
 module ConvoyApp
   module Parents
     class Changes < ApplicationService
@@ -44,18 +44,18 @@ module ConvoyApp
         i = levels.index { it.name == kid.rider.grade }
         nxt = i && !levels[i].final && levels[i + 1] ? levels[i + 1].name : nil
         # Only that year's own Bus Fares (HTML srFare); without them the fare comes with the confirmation.
-        own = ::BusRequests::Fare.table_for(kid.school, win.year)&.academic_year_id == win.year.id # rubocop:disable Style/SafeNavigationChainLength
+        own = SchoolFares.table_for(kid.school, win.year)&.academic_year_id == win.year.id # rubocop:disable Style/SafeNavigationChainLength
         base.merge(year: win.year.key, closes_on: win.closes_on, next_level: nxt, final_level: i ? levels[i].final : false,
                    levels: win.registration.levels.presence || levels.map(&:name), fares: own ? fares(kid, win.year, win.starts_on) : nil,
                    fare_note: own ? nil : "The #{win.year.key} fare comes with #{kid.company.name}'s confirmation")
       end
 
-      # Monthly fare per service at the rider's point (nil without Bus Fares); cca = the CCA bus add-on a period.
+      # Monthly fare per service at the rider's place(s) (nil without Bus Fares); cca = the CCA bus add-on a period.
       def fares(kid, year, start_on)
         @fares ||= {}
         @fares[[ kid.rider.id, year&.id ]] ||= begin
-          point = { lat: kid.rider.lat, lng: kid.rider.lng, postal: kid.rider.postal }
-          one = ->(am, pm, cca) { Estimate.call(school: kid.school, year:, point:, am:, pm:, cca:, start_on:) }
+          point, dropoff = SchoolFares::RiderPlaces.of(kid.rider).values_at(:pickup, :dropoff)
+          one = ->(am, pm, cca) { Estimate.call(school: kid.school, year:, point:, dropoff:, am:, pm:, cca:, start_on:) }
           both = one.(true, true, true)
           { "both" => both[:fare], "am" => one.(true, false, false)[:fare], "pm" => one.(false, true, false)[:fare], "cca" => both[:cca] }
         end
@@ -64,7 +64,7 @@ module ConvoyApp
       def mine
         Parents.companies(@household).flat_map do |company|
           Parents.within(company) do
-            scope = BusRequest.from_household(@household).not_withdrawn.includes({ registration_bill: :lines }, :answer_moves, academic_year: :registration, school: :company, first_bill: :payments)
+            scope = BusRequest.from_household(@household).not_withdrawn.includes({ registration_bill: :lines }, :answer_moves, :offer, :fare_offers, academic_year: :registration, school: :company, first_bill: :payments)
             scope = @kind == "renew" ? scope.where(kind: "new", renew: true) : scope.where(kind: @kind)
             scope.order(submitted_at: :desc).map { Present.call(it, billing: Parents.billing?(@member)) }
           end

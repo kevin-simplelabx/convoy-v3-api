@@ -19,14 +19,15 @@ module ConvoyApp
       def call
         Shuttles.within(@employer) do
           @today = Time.zone.today
-          @trip = Shuttles.trip!(@employer, @trip_id, @today)
+          route = Shuttles.trip!(@employer, @trip_id, @today)
+          @date = date_param
+          @trip = route.on(@date) # the route as it runs that day (V9-R2)
           dirs = Shuttles.directions(@trip)
           raise ActiveRecord::RecordNotFound if dirs.empty?
 
           @usual = UsualOf.for(@account, @employer.client)
-          @date = date_param
           @direction = pick_direction(dirs)
-          @days = Days.new(@trip, @today, [ @date, @today + STRIP_DAYS - 1 ].max)
+          @days = Days.new(route, @today, [ @date, @today + STRIP_DAYS - 1 ].max)
           build
         end
       end
@@ -82,14 +83,14 @@ module ConvoyApp
           employer: @employer.json, route: self.class.route_json(@trip, pinned:, usual: @usual),
           today: @today, date: @date, direction: @direction, direction_name: DIRECTIONS.fetch(@direction), direction_dest: Shuttles.dest(@trip, @direction),
           day: day_json(day), strip: @days.strip.map { strip_json(it) }, next_change: next_change,
-          usual: usual_json, timings: timings.map { timing_json(it) }, selected_run_id: chosen&.run&.id,
+          usual: usual_json, timings: timings.map { timing_json(it) }, selected_run_id: chosen&.run&.line_id,
           timing: chosen && detail(chosen, timings), stops: chosen ? nil : closed_stops
         }
       end
 
       # given run, else the one on the road, else the next, else the first (HTML shTmPick).
       def pick_timing(timings)
-        timings.find { it.run.id == @run_id.to_i } || timings.find { %w[started on_the_way].include?(it.state) } ||
+        timings.find { it.run.line_id == @run_id.to_i } || timings.find { %w[started on_the_way].include?(it.state) } ||
           timings.find { it.state == "scheduled" } || timings.first
       end
 
@@ -109,16 +110,16 @@ module ConvoyApp
       def usual_json
         return unless @usual.present? && @usual.trip_id == @trip.id
 
-        run = @trip.runs.find { it.id == @usual.run_id }
-        stop = @trip.stops.find { it.id == @usual.stop_id }
-        { run_id: @usual.run_id, direction: @usual.direction, time: Shuttles.hm(run.start_time), stop: stop && { id: stop.id, name: stop.name } }
+        run = @trip.runs.find { it.line_id == @usual.run_id }
+        stop = @trip.stops.find { it.line_id == @usual.stop_id }
+        { run_id: @usual.run_id, direction: @usual.direction, time: Shuttles.hm(run&.start_time), stop: stop && { id: stop.line_id, name: stop.name } }
       end
 
       def timing_json(t)
         first = t.occurrences.first
         usual = @days.usual_start(first)
         # usual_time (V8-R6): the timetable time before a calendar or one-day shift, also on a cancelled run; shift_minutes = time - usual_time.
-        { run_id: t.run.id, time: first.start_time_hm, usual_time: Clock.hm(usual), shift_minutes: first.start_time - usual, state: t.state,
+        { run_id: t.run.line_id, time: first.start_time_hm, usual_time: Clock.hm(usual), shift_minutes: first.start_time - usual, state: t.state,
           state_label: Portal::RunState::LABELS[t.state] || "Cancelled", live: Portal::RunState.on_road?(t.state), past: Portal::RunState.over?(t.state),
           usual: @usual.run?(t.run), change: t.change, buses: t.occurrences.size, occurrence_ids: t.occurrences.map(&:id) }
       end
@@ -126,7 +127,7 @@ module ConvoyApp
       def closed_stops
         stops = @trip.stops_in(@direction)
         ActiveRecord::Associations::Preloader.new(records: stops, associations: :photos).call
-        stops.map { { stop_id: it.id, name: it.name_in(@direction), time: nil, address: it.address, **self.class.stop_media(it) } }
+        stops.map { { stop_id: it.line_id, name: it.name_in(@direction), time: nil, address: it.address, **self.class.stop_media(it) } }
       end
 
       def detail(timing, timings)
@@ -140,7 +141,7 @@ module ConvoyApp
         position = live ? lead.vehicle&.live_position : nil
         late = Late.minutes(lead, position, nxt, @now)
         {
-          run_id: timing.run.id, occurrence_id: lead.id, time: lead.start_time_hm, usual_time: Clock.hm(@days.usual_start(lead)), state: timing.state, state_label: Portal::RunState::LABELS[timing.state] || "Cancelled",
+          run_id: timing.run.line_id, occurrence_id: lead.id, time: lead.start_time_hm, usual_time: Clock.hm(@days.usual_start(lead)), state: timing.state, state_label: Portal::RunState::LABELS[timing.state] || "Cancelled",
           late_minutes: late, status: status(timing, lead, planned, events, nxt, position, timings),
           buses: buses(timing), stops: stops_json(timing, lead, planned, stops_list, events, nxt),
           line: planned.filter_map { [ it[:lat].to_f, it[:lng].to_f ] if it[:lat] && it[:lng] },
@@ -163,9 +164,9 @@ module ConvoyApp
 
       # The next timing after a cancelled one that still runs: "Next bus 08:40 from <stop>".
       def next_bus(timing, timings)
-        after = timings.select { it.run.id != timing.run.id && !%w[cancelled ended missed].include?(it.state) && it.occurrences.first.start_time > timing.occurrences.first.start_time }
+        after = timings.select { it.run.line_id != timing.run.line_id && !%w[cancelled ended missed].include?(it.state) && it.occurrences.first.start_time > timing.occurrences.first.start_time }
         nxt = after.min_by { it.occurrences.first.start_time } or return
-        { run_id: nxt.run.id, time: nxt.occurrences.first.start_time_hm, from: @trip.stops_in(@direction).first.name_in(@direction) }
+        { run_id: nxt.run.line_id, time: nxt.occurrences.first.start_time_hm, from: @trip.stops_in(@direction).first.name_in(@direction) }
       end
 
       def buses(timing)
@@ -219,8 +220,8 @@ module ConvoyApp
         planned = Occurrences::Stops.planned(occ)
         stops = occ.trip.stops_in(@direction)
         bells = bells_by_stop
-        pick = (stops.index { @usual.stop_in?(@trip, @direction) && it.id == @usual.stop_id } ||
-                stops.index { bells[it.id] == true } || planned.index { it[:use].in?(%w[pu both]) }) or return
+        pick = (stops.index { @usual.stop_in?(@trip, @direction) && it.line_id == @usual.stop_id } ||
+                stops.index { bells[it.line_id] == true } || planned.index { it[:use].in?(%w[pu both]) }) or return
         { name: planned[pick][:name], minute: planned[pick][:planned_minute] }
       end
 
@@ -235,10 +236,10 @@ module ConvoyApp
         planned.each_with_index.map do |s, i|
           stop = stops_list[i]
           e = events[s[:position]]
-          default_bell = @usual.stop_in?(@trip, @direction) && stop.id == @usual.stop_id
-          { position: s[:position], stop_id: stop.id, name: s[:name], address: stop.address, planned_time: s[:planned_time],
+          default_bell = @usual.stop_in?(@trip, @direction) && stop.line_id == @usual.stop_id
+          { position: s[:position], stop_id: stop.line_id, name: s[:name], address: stop.address, planned_time: s[:planned_time],
             planned_at: LiveMap.at_minute(lead, s[:planned_minute]), boarding: s[:use].in?(%w[pu both]), alighting: s[:use].in?(%w[do both]),
-            my_stop: mine && default_bell, bell: bells.fetch(stop.id, default_bell), done: ended || !!(e&.departed_at || e&.skipped),
+            my_stop: mine && default_bell, bell: bells.fetch(stop.line_id, default_bell), done: ended || !!(e&.departed_at || e&.skipped),
             next: !!(nxt && nxt[:position] == s[:position]), arrived_at: e&.arrived_at, **self.class.stop_media(stop),
             lat: s[:lat]&.to_f, lng: s[:lng]&.to_f }
         end
