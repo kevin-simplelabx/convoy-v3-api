@@ -96,7 +96,9 @@ with_company("SD") do
     mk.(d, now - 3.days, kind: "stop", last_on: last, stop_why: "move", notice_n: 1, notice_unit: "months", earliest_on: last, early: false)
   end
 
-  unless school.cca_bookings.exists?
+  # Once, keyed on the saved setting: in a school break no ride is booked, and re-running would make new sample families
+  # and move riders (Families.link) away from the families they are in.
+  unless CcaRideSetting.exists?(school:)
     CcaRides::SaveSettings.call(school, { enabled: true, price: 8, days: [ 2, 4 ], seats: 40 }, user: admin)
     kids = SchoolRider.of_school_on(school, Date.current).order(:rid).limit(10).to_a
     families = kids.each_slice(2).map do |pair|

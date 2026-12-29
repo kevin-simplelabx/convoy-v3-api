@@ -40,7 +40,7 @@ with_company("SD") do
     runs = ->(date) { (c = CcaRides.calendar(years, date, PublicHoliday.where(date:).index_by(&:date))).nil? || c[:run] }
     pick = ->(date) { { child_name: rider.name, class_name: rider.grade || ethan.level, school_rider: rider, date: } }
 
-    unless CcaBooking.exists?(family:, school_rider: rider)
+    unless CcaBooking.exists?(family:, child_name: rider.name)
       before = CcaRides.monday(today) - 14 + 1
       if runs.(before) && !school.cca_off_days.exists?(date: before)
         CcaRides::Pay.call(family, picks: [ pick.(before) ], today: before - 4)
@@ -52,7 +52,7 @@ with_company("SD") do
 
     next_mon = CcaRides.monday(today) + 7
     thursday = next_mon + 3
-    if runs.(thursday) && !CcaBooking.exists?(family:, school_rider: rider, date: thursday)
+    if runs.(thursday) && !CcaBooking.exists?(family:, child_name: rider.name, date: thursday)
       ConvoyApp::Cca::Pay.call(member:, school_id: school.id, picks: [ { dependant_id: ethan.id, date: thursday.iso8601 } ], method: "paynow")
     end
   end

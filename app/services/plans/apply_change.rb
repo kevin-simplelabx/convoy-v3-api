@@ -66,6 +66,8 @@ module Plans
         SchoolPlanChange.create!(school_plan: tgt, bus_request: @request, from_date: d, rid: @c[:rid], op: @c[:op], text: txt, created_at: Time.current)
         n = SchoolPlanChange.where(school_plan_id: tgt.id).count
         tgt.update!(name: "#{base(tgt.name)} | from #{fmt(d)} | #{n} #{n == 1 ? 'change' : 'changes'}")
+        # Riders, times and fill moved: the plan's Summary is worked out again, as Plans::Edit does.
+        touched.uniq.each { |p| p.update!(summary: Plans.summary(p.reload, p.unassigned)) if p.summary }
         out = { ok: true, txt:, impact: res[:impact] || [], plans: touched.uniq, bus: res[:bus], routes: changed(cur, tgt), later: later & touched }
       end
       if out[:ok]
