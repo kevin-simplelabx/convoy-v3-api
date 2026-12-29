@@ -1,5 +1,5 @@
 # The Convoy App's Alerts tab, Home banners and push lines (app_notifications). Written by ConvoyApp::Alerts::*,
-# Shuttles::Alerts, BusChangeNotices::Deliver, ChildLogin::SignIn, Child::AskParent, Parents::Absences / ReportIssue.
+# Shuttles::Alerts, BusChangeNotices::Deliver, RouteChanges::Tell, ChildLogin::SignIn, Child::AskParent, Parents::Absences / ReportIssue.
 # request_update carries the badge and line of Application Status (Parents::Present; no times in them).
 module NotificationTexts
   class App < Base
@@ -117,7 +117,35 @@ module NotificationTexts
       [ texts.one? ? "Bus change: #{p[:changes].first[:plate]}" : "#{texts.size} bus changes", lines(texts) ]
     end
 
+    # Route change (V9-R3) told to shuttle riders: every line of what changes.
+    def shuttle_route_changed
+      first = p[:changes].first
+      title = p[:changes].one? ? "#{first[:trip]} changes #{from(first)}" : "#{p[:changes].size} shuttle changes"
+      texts = p[:changes].flat_map do |c|
+        list = RouteChangeText.lines(c[:items], @time_format).map { "#{it[:text]}#{" (was #{it[:was]})" if it[:was]}: #{it[:note]}." }
+        p[:changes].one? ? list : list.map { "#{c[:trip]} #{from(c)}: #{it}" }
+      end
+      [ title, lines(texts) ]
+    end
+
+    # To the parents of a School Bus child: their own child's time and stop only.
+    def school_route_changed
+      first = p[:changes].first
+      title = p[:changes].one? ? "#{first[:child]}'s bus changes #{from(first)}" : "School bus changes"
+      [ title, lines(p[:changes].map { school_line(it) }) ]
+    end
+
     private
+
+    def from(change) = "#{change[:one_day] ? 'on' : 'from'} #{short_date(change[:from])}"
+
+    # "From Mon 4 Jan, Ethan is picked up at 6:40 AM (was 6:45 AM) at Blk 12 (was Blk 9)."
+    def school_line(c)
+      verb = c[:session] == "am" ? "is picked up" : "is dropped off"
+      at = c[:at] && " at #{time(c[:at])}#{" (was #{time(c[:was])})" if c[:was]}"
+      stop = " at #{c[:stop]}#{" (was #{c[:was_stop]})" if c[:was_stop]}"
+      "#{from(c).upcase_first}, #{c[:child]} #{verb}#{at}#{stop}#{", on #{c[:route]}" if c[:new]}."
+    end
 
     def plate = p[:plate] || "on the route"
     def place = "#{p[:place]}#{" (not the usual #{p[:not_usual]})" if p[:not_usual]}"

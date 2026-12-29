@@ -12,6 +12,10 @@ module Push
     ALERT_CHANNEL = "trip_alerts".freeze
     ALERT_SOUND = { android: "alert_new_trip", ios: "alert_new_trip.caf" }.freeze
 
+    # alert: :route — a stop changed while the bus is on the way (V9-D1): its own channel and sound file, so the driver hears it is not a new trip.
+    ROUTE_CHANNEL = "route_alerts".freeze
+    ROUTE_SOUND = { android: "alert_stop_moved", ios: "alert_stop_moved.caf" }.freeze
+
     def initialize(credentials_json)
       @project_id = JSON.parse(credentials_json).fetch("project_id")
       @credentials = Google::Auth::ServiceAccountCredentials.make_creds(json_key_io: StringIO.new(credentials_json), scope: SCOPE)
@@ -38,6 +42,7 @@ module Push
     def message(token, title, body, data, silent: false, alert: false)
       android, aps =
         if silent then [ { channel_id: QUIET_CHANNEL }, {} ]
+        elsif alert == :route then [ { channel_id: ROUTE_CHANNEL, sound: ROUTE_SOUND[:android] }, { sound: ROUTE_SOUND[:ios] } ]
         elsif alert then [ { channel_id: ALERT_CHANNEL, sound: ALERT_SOUND[:android] }, { sound: ALERT_SOUND[:ios] } ]
         else [ { sound: "default" }, { sound: "default" } ]
         end

@@ -9,6 +9,8 @@
 # Office cancel / restore (trip.cancelled / trip.restored, V8-A3), a one-date time change (time_changed, any date in the
 # horizon) and a new bus from a time (vehicle switch) are class methods. A cancelled run is moved or re-timed silently:
 # no line until it is restored (V8-A3).
+# A run with a route change still to be sent (Edit Trip, V9-R3) says nothing here about its time, a run added or one taken off to
+# the driver that change will tell (RouteChanges::Waiting): it is told at the time the office picked, once. A new bus or driver is.
 # Bus / driver changes on runs starting soon are also passed to Bookings::BusEmails (Bus Details E17, then E11; V8-B4).
 module DriverApp
   class RunNotifications
@@ -28,7 +30,7 @@ module DriverApp
         next if row.skip_reason || row.starts_at <= @now || !(row.driver_id || row.operator_driver_id)
 
         window = self.class.window?(row.date, row.starts_at, @now)
-        @changes << { company_id:, id:, date: row.date, after: pick(row.to_h), trip_id: row.trip_id, window: } if window || row.trip_id
+        @changes << { company_id:, id:, date: row.date, after: pick(row.to_h), trip_id: row.trip_id, school_route_id: row.school_route_id, window: } if window || row.trip_id
       end
     end
 
@@ -43,13 +45,14 @@ module DriverApp
       gained = occ.trip_id && after[:starts_at] > @now && before.values_at(*DRIVER) != after.values_at(*DRIVER)
       return unless window || gained
 
-      @changes << { company_id: occ.company_id, id: occ.id, date: occ.date, before: pick(before), after: pick(after), trip_id: occ.trip_id, window: }
+      @changes << { company_id: occ.company_id, id: occ.id, date: occ.date, before: pick(before), after: pick(after), trip_id: occ.trip_id,
+                    school_route_id: occ.school_route_id, window: }
     end
 
     def removed(occ)
       return unless self.class.window?(occ.date, occ.starts_at, @now) && (occ.driver_id || occ.operator_driver_id)
 
-      @changes << { company_id: occ.company_id, id: occ.id, date: occ.date, before: pick(occ.attributes.symbolize_keys), window: true,
+      @changes << { company_id: occ.company_id, id: occ.id, date: occ.date, before: pick(occ.attributes.symbolize_keys), window: true, trip_id: occ.trip_id, school_route_id: occ.school_route_id,
                     source: occ.slice(:trip_id, :school_route_id, :trip_label), gone: true }
     end
 
@@ -58,6 +61,7 @@ module DriverApp
       @bus = []
       return if @changes.empty?
 
+      @waiting = RouteChanges::Waiting.new(trip_ids: @changes.filter_map { it[:trip_id] }.uniq, school_route_ids: @changes.filter_map { it[:school_route_id] }.uniq)
       series = new_series
       wanted = @changes.select { it[:window] && !it[:gone] } + series.values.map(&:first)
       runs = TripOccurrence.where(id: wanted.map { it[:id] }).includes(:trip, :trip_revision, :vehicle, school_route: { plan: :school }).index_by(&:id)
@@ -168,16 +172,26 @@ module DriverApp
       out = []
       if change[:gone]
         gone = { trip: change[:title], day: NotificationTexts.day(change[:date], @now.to_date), at: NotificationTexts.minutes(before[:starts_at]) }
-        out << line(was, "run_removed", "run_removed", gone, change)
+        out << line(was, "run_removed", "run_removed", gone, change) unless later?(was, change)
       elsif was != now
-        out << line(now, "run_assigned", "run_assigned", run, change) if now.any? && !change[:in_series]
+        out << line(now, "run_assigned", "run_assigned", run, change) if now.any? && !change[:in_series] && !(later?(now, change) && had_trip?(now, change))
         out << line(was, "run_unassigned", "run_unassigned", run, change) if was.any?
-      elsif now.any? && before[:starts_at] != after[:starts_at]
+      elsif now.any? && before[:starts_at] != after[:starts_at] && !later?(now, change)
         out << line(now, "run_changed", "run_new_time", run, change)
       elsif now.any? && before[:vehicle_id] != after[:vehicle_id]
         out << line(now, "run_changed", "run_new_bus", run.merge(plate: occ.vehicle&.plate), change)
       end
       out.compact
+    end
+
+    # A route change still to be sent tells this driver about the run.
+    def later?(member, change) = @waiting.any? && @waiting.tells?(member, change[:date], **change.slice(:trip_id, :school_route_id))
+
+    # The driver drove this trip before the change (a run added to it, or a one-off moved to another date); else the run is news.
+    def had_trip?(member, change)
+      mine = @changes.select { it[:trip_id] == change[:trip_id] && it[:school_route_id] == change[:school_route_id] }
+      mine.any? { it[:before]&.slice(*DRIVER)&.compact == member } ||
+        TripOccurrence.visible.where(member).where(change.slice(:trip_id, :school_route_id)).where.not(id: mine.reject { it[:before] }.map { it[:id] }).exists?
     end
 
     def line(member, kind, text_key, params, change)

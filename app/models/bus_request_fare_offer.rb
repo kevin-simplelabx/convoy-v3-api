@@ -1,7 +1,8 @@
 # A fare of a bus request, kept as a log (V9-R8). source office: offered by the company (Accept, Re-offer, a confirmed change);
 # app: the fare the parent accepted when sending the request. amount a `unit` (month / term), base = what Bus Fares said then,
 # different_stops = the rule used for two places (nil with one place), from_on = the date it starts, answer_by = the end of
-# the offer (a new request). The parent's answer: accepted (amount, when, the app account) or declined.
+# the offer (a new request). cca_amount = the part of amount that is the CCA bus per billing period (0 = not part of it, nil = not
+# recorded, offers before 2026-12-29). The parent's answer: accepted (amount, when, the app account) or declined.
 # == Schema Information
 #
 # Table name: bus_request_fare_offers
@@ -13,6 +14,7 @@
 #  amount                     :decimal(12, 2)   not null
 #  answer_by                  :timestamptz
 #  base                       :decimal(12, 2)
+#  cca_amount                 :decimal(12, 2)
 #  declined_at                :timestamptz
 #  different_stops            :string
 #  from_on                    :date

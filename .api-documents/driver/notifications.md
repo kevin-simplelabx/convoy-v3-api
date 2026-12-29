@@ -59,6 +59,8 @@ Tap a line — every tap marks it read (§ 2) first:
 | --- | --- |
 | `run.open: true` | Trip Details of `run.id` ([runs.md § 4](runs.md#4-trip-details-get-driverrunsid)) |
 | `run.open: false` (any run kind; always for `run_unassigned` / `run_removed`) | nothing; toast "This trip is no longer assigned to you" |
+| `route.changed` | **View Changes**: Plan on `route_changes[0].from` ([driving § 16](driving.md#16-route-changes-got-it-post-driverroute_changesidseen)) |
+| `route.changed_now` | the card "Next stop moved" on top of the trip; **OK** marks it read ([driving § 16.3](driving.md#163-the-bell-push-and-next-stop-moved)) |
 | `vehicle_switch` (`run: null`; older lines) | Switch Vehicle ([vehicle.md](vehicle.md)) |
 | `vehicle_assigned` (`run: null`) | the **Your vehicle is ready** (`vehicle.first: true`) / **New vehicle assigned** sheet: plate, `make` + `model`, the date from `body`; **Take Over Now** opens the handover ([vehicle.md § 5](vehicle.md#5-a-vehicle-assigned-in-convoy-os)), **Later** closes it |
 | `notice` (`run: null`) | the notice (§ 3) |
@@ -120,7 +122,7 @@ The detail screen (`notice.id` from the bell). Opening it records that the drive
 
 Firebase Cloud Messaging, Android and iOS. Firebase project **`convoy-v3-transport-company`** (staging; the same project
 as the Convoy App and the staging web app). Register the app's Android packages and iOS bundle ids there and upload the
-APNs key (.p8) in its Cloud Messaging settings; the server sends through Firebase only. Each new bell line (§ 1, all 9 kinds) is pushed once to **every phone the
+APNs key (.p8) in its Cloud Messaging settings; the server sends through Firebase only. Each new bell line (§ 1, every kind) is pushed once to **every phone the
 driver is signed in on** (each sign-in registers its own token), **from every company the driver works for**, not only the picked one. Nothing else is pushed.
 
 ### 5.1 Register the push token: `PUT /driver/device`
@@ -149,11 +151,12 @@ Call it after sign-in and whenever Firebase gives a new token (`onTokenRefresh`)
 
 | Lines | Android | iOS (`aps.sound`) |
 | --- | --- | --- |
-| `run_assigned`, `run_changed`, `time_changed`, `trip.cancelled`, `trip.restored`, `run_removed`, and `notice` lines of an Acknowledge notice (`notice.kind = ack`) | `channel_id` **`trip_alerts`**, `sound` `alert_new_trip` | `alert_new_trip.caf` |
+| `run_assigned`, `run_changed`, `time_changed`, `route.changed`, `trip.cancelled`, `trip.restored`, `run_removed`, and `notice` lines of an Acknowledge notice (`notice.kind = ack`) | `channel_id` **`trip_alerts`**, `sound` `alert_new_trip` | `alert_new_trip.caf` |
+| `route.changed_now` (V9-D1) | `channel_id` **`route_alerts`**, `sound` `alert_stop_moved` | `alert_stop_moved.caf` |
 | every other kind (`run_unassigned`, `vehicle_switch`, `vehicle_assigned`, Open notices, `connection_request`, `welcome`) | `sound` `default` (no channel: the default one) | `default` |
 
 The app creates the Android channel `trip_alerts` with `res/raw/alert_new_trip` ("New trip or notice", two-note bell) and
-ships `alert_new_trip.caf` in the iOS bundle; a missing channel or file falls back to the default sound.
+ships `alert_new_trip.caf` in the iOS bundle; the same for `route_alerts` with `alert_stop_moved` (a sound the driver can tell from a new trip); a missing channel or file falls back to the default sound.
 
 `data` (all values are strings; keys with no value are left out):
 
@@ -168,8 +171,9 @@ ships `alert_new_trip.caf` in the iOS bundle; a missing channel or file falls ba
 | `id` | the bell line (`GET /driver/notifications` → `data[].id`) |
 | `kind` | as § 6 |
 | `company_id`, `membership` | the company of the line; `membership` is the key for Switch Company ([auth § 4.1](auth.md#91-switch-company-patch-driversession)) |
-| `run_id`, `run_date` | run lines (`run_*`, `time_changed`, `trip.*` kinds) |
+| `run_id`, `run_date` | run lines (`run_*`, `time_changed`, `route.changed`, `route.changed_now`, `trip.*` kinds) |
 | `trip_id`, `at`, `by` | `trip.cancelled` / `trip.restored` (V8-A3): `trip_id` = the run id (same as `run_id`), `at` = when the office cancelled / restored it (ISO 8601), `by` = the office user's name, `Client` when the client cancelled, left out when unknown. Never the reason or a fee |
+| `route_change_id`, `route_change_from` | `route.changed`, `route.changed_now` (V9-D1): the first change of the line and its first day (View Changes opens Plan on it) |
 | `notice_id` | `notice` lines |
 | `vehicle_id` | `vehicle_switch` and `vehicle_assigned` lines |
 
@@ -186,7 +190,7 @@ not, as the app prefers.
 
 | Field | Values |
 | --- | --- |
-| `kind` | `run_assigned`, `run_changed` ("Trip changed"; "Bus change" = the office sent a Bus Change Notice about a run further ahead (V4-E1), `vehicle` = the new bus; several changes sent together are one line, title "2 bus changes", `body` one change per line (at most 5, then "and N more"), `run` = the earliest; "Passenger change" = a parent set today's afternoon Bus Not Required after their child asked, School Bus), `time_changed` (V5-A2: the office moved one run for its date only, any date in the horizon; title "Time changed: Thu 24 Dec", body "<trip> now starts at 12:15 instead of 13:00." + " Why: <note>" when the office had saved one; `run` opens Trip Details), `run_unassigned`, `trip.cancelled` (V8-A3, was `run_cancelled`: "Trip cancelled", "<trip> today, 08:30 was cancelled."), `trip.restored` (V8-A3, was `run_changed` "Trip back on": "<trip> today, 08:30 is back on."), `run_removed`, `vehicle_switch` (older lines), `vehicle_assigned`, `notice`, `connection_request`, `welcome` |
+| `kind` | `run_assigned`, `run_changed` ("Trip changed"; "Bus change" = the office sent a Bus Change Notice about a run further ahead (V4-E1), `vehicle` = the new bus; several changes sent together are one line, title "2 bus changes", `body` one change per line (at most 5, then "and N more"), `run` = the earliest; "Passenger change" = a parent set today's afternoon Bus Not Required after their child asked, School Bus), `time_changed` (V5-A2: the office moved one run for its date only, any date in the horizon; title "Time changed: Thu 24 Dec", body "<trip> now starts at 12:15 instead of 13:00." + " Why: <note>" when the office had saved one; `run` opens Trip Details), `route.changed` (V9-R3: the office changed the route, its times, stops or students from a date; title "<trip> changes from Mon 4 Jan", body "Start 7:10 AM (was 7:15 AM). 1 new student, 1 stop moved."; the evening before, when not seen: "Changes start tomorrow"; several at once: "2 route changes"; `run` = the first run with the change; `route_changes` `[{ id, from, seen_at }]`), `route.changed_now` (V9-D1: a point still ahead moved, is new or has a new time while the bus is on the way: "Next stop moved", "Point 5 moved", "Next stop, new time"; `stops`), `run_unassigned`, `trip.cancelled` (V8-A3, was `run_cancelled`: "Trip cancelled", "<trip> today, 08:30 was cancelled."), `trip.restored` (V8-A3, was `run_changed` "Trip back on": "<trip> today, 08:30 is back on."), `run_removed`, `vehicle_switch` (older lines), `vehicle_assigned`, `notice`, `connection_request`, `welcome` |
 | `request.state` | `pending`, `accepted`, `declined`, `expired` |
 | `notice.kind` | `ack` (Acknowledge), `view` (Open) |
 
@@ -227,7 +231,8 @@ the first sign-in; the same bell data feeds both.
 - **Welcome** (`kind: "welcome"`, `company: null`, in Recent): one line per account, created when the account is made
   (title "Welcome to Convoy"). Mark it read like any line.
 
-**Important / Recent split.** `important: true` = a pending request, or an Acknowledge notice not acknowledged yet; everything
+**Important / Recent split.** `important: true` = a pending request, an Acknowledge notice not acknowledged yet, a `route.changed` line without
+Got It while its first day is still ahead for this driver (reading it is not enough), or a `route.changed_now` line not read yet; everything
 else is Recent (newest first, `read` = the red dot, **Mark all as read** = `POST /driver/notifications/read_all`, which leaves
 unanswered requests and unacknowledged notices unread). The local "App permission required" card is not a server line: the
 app adds it to Important itself while a phone permission is off.

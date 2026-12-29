@@ -30,8 +30,20 @@ module BusRequests
         @req.update!(status: "Active")
         @req.log!("First invoice paid by #{@method}. Service is active", by: @user || @by)
       end
-      PlanSync.call(@req, user: @user)
+      plan
       @req
+    end
+
+    private
+
+    # The money is in: a route plan that cannot be changed is reported and noted on the request, never a failed payment.
+    def plan
+      PlanSync.call(@req, user: @user)
+    rescue StandardError => e
+      raise if Rails.env.test?
+
+      Rails.error.report(e, handled: true, context: { source: "bus_requests", bus_request_id: @req.id })
+      @req.log!("Route plan not changed. Add the child in Route Plans", by: "Convoy")
     end
   end
 end

@@ -35,4 +35,13 @@ module Geo
     end
     inside
   end
+
+  # Is a point inside a shape given as several rings (outer boundary plus holes, or several disjoint parts, in any
+  # order)? Folds inside? over every ring with XOR: a ring crossed once flips the answer, so a point inside a hole
+  # (inside the outer ring AND inside the hole ring) correctly flips back to outside, while a point in a separate
+  # part of a multi-part zone (inside exactly one ring) still comes out inside. Do not use rings.any? for this: a
+  # point in a hole is "inside" that one ring too, so any? wrongly counts it as inside the whole shape.
+  def inside_rings?(point, rings)
+    rings.reduce(false) { |is_in, ring| inside?(point, ring) ? !is_in : is_in }
+  end
 end

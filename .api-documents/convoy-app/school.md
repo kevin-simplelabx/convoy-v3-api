@@ -179,7 +179,7 @@ Same body as Submit without `agree` ([§ 4.3](#43-submit-post-appschoolapply)); 
                   "pickup": { "home": true, "address": "Blk 412 Bedok North Ave 2, #08-123", "postal": "460412" },
                   "dropoff": { "home": true, "address": "Blk 412 Bedok North Ave 2, #08-123", "postal": "460412" },
                   "cca": false, "cca_from": null,
-                  "estimate": { "shown": true, "amount": "840.0", "fare": "840.0", "cca": null, "cca_per_ride": null, "unit": "semester",
+                  "estimate": { "shown": true, "amount": "840.0", "fare": "840.0", "cca": null, "cca_later": false, "cca_per_ride": null, "unit": "semester",
                                 "km": "1.2", "rule_text": null, "text": "About 1.2 km from school | two ways S$840.00 a semester" } } ],
   "riders": 1, "total": "840.0", "registration_fee": { "each": "50.0", "total": "50.0" },
   "note": "SimpleDrive reviews in 1 to 2 weeks and sends the final quote. Once accepted, the first invoice is issued here"
@@ -188,7 +188,7 @@ Same body as Submit without `agree` ([§ 4.3](#43-submit-post-appschoolapply)); 
 
 - The fare is the company's **real Bus Fares**: the tier for the straight-line distance from school to the pick-up point
   (the drop-off point for afternoon only) or the zone of the home, for the billing period the start falls in (`unit`: `month`, or the year's
-  `term` / `semester`), two ways or one way; `cca` = the CCA bus a period when charged per period. `amount: null` (and
+  `term` / `semester`), two ways or one way; `cca` = the CCA bus a bill when charged per period, part of `amount`; `cca_later: true` = it starts after the first bill, so `amount` leaves it out until then. `amount: null` (and
   `total: null`) = no Bus Fares apply ("The fare comes with the transport company's quote").
 - **Different pick-up and drop-off** (two ways): the school's own rule. `rule_text` says how it adds up: "Half of each fare: S$420.00 + S$600.00",
   "Two 1-way trips: S$504.00 + S$720.00" or "Different morning and afternoon stops: the higher fare applies"; `null` with one place (the same postal
@@ -246,7 +246,7 @@ An accepted request withdrawn before its first invoice is paid tells the company
 `{ "yes": true }` or `{ "yes": false }`; only when `can.agree`: `badge` "Agree to New Fare" (a Change of Address or Change of Service the
 company confirmed at a fare above what you pay and above what you accepted) or "Agree to New Date" (a Change of Address that starts on another
 date, no higher fare). Use the badge as the button's label; `line` says what changes. Yes → `Active` (and, for a move sent with "Update the Family's
-residential address", the Family's address changes now); no → `Not Agreed` ("You did not agree to the new fare.
+residential address", the Family's address changes now; the bus changes from the date); no → `Not Agreed` ("You did not agree to the new fare.
 SimpleDrive will contact you"). `422` "This request is not waiting for the parent".
 
 ## 6. Renew / Change Service / Stop Bus Service
@@ -316,20 +316,31 @@ Body as Submit. Step 2 lists, per child, the `sessions` that move (send `am` / `
 { "data": { "move_on": "2027-01-18", "new_address": "Blk 216 Bedok North St 1, #05-22, S460216",
   "children": [ { "dependant_id": 1, "name": "Ethan Tan", "school": "St. Stephen's School", "company": { "…": "…" },
                   "old_address": "Blk 412 Bedok North Ave 2, #08-123, S460412", "moves": [ "Morning pick-up moves", "Afternoon drop-off moves" ],
-                  "current_fare": "840.0", "new_fare": "840.0", "rule_text": null } ],
+                  "current_fare": "840.0", "new_fare": "900.0", "difference": "60.0", "unit": "month", "school_pays": false, "must_accept": true, "rule_text": null } ],
+  "must_accept": true,
   "note": "SimpleDrive confirms the new pick-up point and fare before 18 Jan 2027. The current service runs unchanged until then." } }
 ```
 
 - Only the morning or only the afternoon moves (two ways): `new_fare` follows the school's rule for the two places, and `rule_text` is the line to
   show, as in [§ 4.2](#42-review-and-estimated-fare-post-appschoolapplyreview); else `null`. The other session keeps its place.
-- `current_fare` = the fare last agreed in a request, else Bus Fares.
+- `current_fare` = what the Family is billed now: the fare agreed with the company, else Bus Fares.
+- "Up S$60.00 a month from 18 Jan 2027": `difference` (minus = down; `null` when one of the two is not known), `unit` (`month`, `term`, `semester`…), `move_on`.
+- `school_pays: true`: the school pays the bus, so there is no fare to accept (`must_accept: false`, `accepted_fare` not needed).
+- `current_fare` and `new_fare` include the CCA bus when the child takes it and the school charges it per billing period.
+- `must_accept: true` (any child's fare goes up): show **I accept the new fare**; Send Request stays off until it is on. `new_fare: null` = the fare comes with the
+  company's answer, nothing to accept.
 
 ### 7.3 Confirm Change: `POST /app/school/address_change`
 
 ```json
 { "address_change": { "postal": "460216", "block": "216", "street": "Bedok North St 1", "floor": "05", "unit": "22",
-                      "move_on": "2027-01-18", "update_home": true, "children": [ { "dependant_id": 1, "am": true, "pm": true } ] } }
+                      "move_on": "2027-01-18", "update_home": true, "children": [ { "dependant_id": 1, "am": true, "pm": true, "accepted_fare": "900.0" } ] } }
 ```
+
+- `accepted_fare`: the `new_fare` of the review, for each child with `must_accept` once the switch is on. The parent is asked again (Agree to New Fare / New
+  Date) only when the company goes above it or moves the date.
+- `422` on `children[0].accepted_fare`: code `must_accept` "Accept the new fare to send the request"; or `code: "fare_changed"` "The new fare for Ethan is now S$920.00 a
+  month. Check it and accept it again": call the review again and show the new amounts.
 
 → `201 { data: [request] }` (kind `adr`). The Family's address does **not** change now: with `update_home` it changes when
 the company confirms the move (or the parents agree to a higher fare); a declined move never changes it. `422`: "Enter a
@@ -363,6 +374,7 @@ service", "Pick the date from the calendar".
 
 - `status` is the company's word (Lapsed / Stopped worked out from the dates); `badge` is what the app shows (Fee Unpaid,
   Offer Lapsed, Agree to New Fare…). `line` = the one-line status of the Renew / Change / Stop lists and the address banner.
+- `fare.unit`: `month`, or the school's word when it bills per term (`term`, `semester`); the lines say it too.
 - `fare.note` = the company's reason for another fare and its note; `fare.from_on` = the start date of the offer (`null` before one).
 - `offer { by, hours_left }` while an accepted application waits for its first invoice (48 hours by default).
 - `change` (kinds `adr`, `svc`, `stop`): `effective_on`, `what` ("Morning Only from 18 Jan 2027", "Last day 20 Jan 2027",

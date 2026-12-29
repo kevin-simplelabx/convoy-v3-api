@@ -60,7 +60,7 @@ module ConvoyApp
           d = r[:dependant]
           { dependant_id: d.id, name: d.name, level: r[:level], student_id: r[:student_no], service: r[:am] && r[:pm] ? "both" : r[:am] ? "am" : "pm",
             start: r[:start].merge(text: Present.start_text(BusRequest.new(r[:start]))), pickup: r[:am] ? point_json(r[:main]) : nil,
-            dropoff: r[:pm] ? point_json(r[:dropoff] || r[:main]) : nil, cca: r[:cca], cca_from: r[:cca_from], estimate: r[:est] }
+            dropoff: r[:pm] ? point_json(r[:dropoff] || r[:main]) : nil, cca: r[:cca], cca_from: r[:cca_from], estimate: r[:est].except(:rule) }
         end
         fares = list.filter_map { it[:estimate][:amount] }
         { school: { id: school.id, name: school.name }, company: Parents.company_json(school.company), year: win.year.key, show_fare: win.registration.show_fare,
@@ -101,10 +101,11 @@ module ConvoyApp
         raise Error.new("#{school.name} has no CCA bus to ask for", field: "children[#{index}].cca") if cca && !sessions.include?("CCA")
 
         main = pickup || dropoff
-        est = Estimate.call(school:, year: win.year, point: main, dropoff: (dropoff if am && pm), am:, pm:, cca:, start_on: start[:start_on], registration: win.registration)
+        cca_on = cca_from(win.year, start[:start_on], k[:cca_from], index) if cca
+        est = Estimate.call(school:, year: win.year, point: main, dropoff: (dropoff if am && pm), am:, pm:, cca:, start_on: start[:start_on], registration: win.registration, cca_from: cca_on)
         { dependant: dep, level:, student_no: k[:student_id].to_s.squish.presence || dep.student_id, am:, pm:, main:,
           dropoff: (dropoff if am && pm && dropoff[:address] != pickup[:address]), start:, cca:,
-          cca_from: cca ? cca_from(win.year, start[:start_on], k[:cca_from], index) : nil, est: }
+          cca_from: cca_on, est: }
       end
 
       def open_request?(dep, year)

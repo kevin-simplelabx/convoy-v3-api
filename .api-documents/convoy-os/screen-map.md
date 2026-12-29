@@ -105,6 +105,9 @@ Rail icon `calendar_view_week`.
 | Send Notice | Notice form prefilled with the trip | [Notice form](#notice-form) |
 | Share Tracking Link | `POST /occurrences/:id/tracking_link` | [scheduler § 16](scheduler.md#16-public-trip-tracking-page) |
 | Edit Trip | `GET /trips/:trip_id` → Trip form | [Trip form](#trip-form) |
+| Edit Trip › Changes box | `POST /trips/:id/changes_preview` | [scheduler § 7.2](scheduler.md#changes-box) |
+| Route Changes dialog (bell, Live Ops, School Live Ops), Mark as Told | `GET /route_changes/:id`, `POST /route_changes/:id/told` | [scheduler § 7.2](scheduler.md#route-changes-dialog) |
+| Changes: Tell Now, Change Time | `PATCH /route_changes/:id/tell` | [scheduler § 7.2](scheduler.md#when-to-tell) |
 | Delete trip | `DELETE /trips/:trip_id` | [scheduler § 5.2](scheduler.md#52-drawer-actions) |
 | Passenger List (School Run): open / mark boarded, alighted, absent | `GET /occurrences/:id/passengers` / `PATCH /occurrences/:id/passengers/:key` | [scheduler § 5.3](scheduler.md#53-passenger-list-school-run) |
 | Stops: add / remove a photo | `POST /trips/:trip_id/stops/:stop_id/photos` / `DELETE /trips/:trip_id/stops/:stop_id/photos/:id` | [scheduler § 5.4](scheduler.md#54-stop-photos-stops-section-of-the-drawer) |
@@ -579,6 +582,8 @@ Rail icon `school`. Read: any company user (their schools). Changes: see [school
 | Bus Service Registration (Year Setup): schedule, who can apply, auto-accept, fees, form, 12 messages, Schedule / Unschedule, Release Now | `/academic_years/:id/registration` (+ `/schedule`, `/unschedule`, `/release`) | [parents § 2](school-bus-parents.md#2-bus-service-registration) |
 | Bus Service Requests: year cards, windows, tiles, tabs, filters, list, drawer, Add Application, Acknowledge, Move Answer Date, Waitlist / Decline, Message | `/schools/:id/bus_requests` (+ `/decide`, `/message`), `/bus_requests/:id` (+ `/open`, `/acknowledge`, `/move_answer`) | [parents § 3–4](school-bus-parents.md#3-bus-service-requests-list-and-detail) |
 | Route Fit / service check, Accept and Send Quote, bulk Accept, auto-accept and cover banners, Re-offer, Record First Invoice Paid | `/bus_requests/:id/accept`, `/schools/:id/bus_requests/accept`, `/bus_requests/:id/reoffer`, `/bus_requests/:id/record_payment` | [parents § 4](school-bus-parents.md#4-new-service-review-accept-first-invoice) |
+| Review on Map (Route Plans panel): every bus with stops, times and reasons, Before / After, move the new stop | `GET /bus_requests/:id/move_check` | [parents § 4](school-bus-parents.md#move-check) |
+| Accept / Confirm with the bus picked, When to Tell Them; in the lists: fare difference, who has been told, Tell Now, See on Route Plans | `pick`, `tell` on `/bus_requests/:id/accept`, `/confirm_change`, `/confirm_stop`; `POST /bus_requests/:id/tell_now` | [parents § 4](school-bus-parents.md#pick-tell) |
 | Change of Address / Service / Stop Service tabs, Not Agreed, End Rider | `/bus_requests/:id/confirm_change`, `/confirm_stop`, `/not_agreed`, `/end_rider` | [parents § 5](school-bus-parents.md#5-change-of-address-change-of-service-stop-service) |
 | Bus requests bell, strip (Ops Control, School Live Ops), 08:00 email preview | `GET /bus_requests/alerts`, `GET /bus_requests/digest` | [parents § 6](school-bus-parents.md#6-alerts-and-the-0800-email) |
 | CCA Rides: settings, week, Bus Not Running, No School credit | `/schools/:id/cca_rides` (+ `/not_running`) | [parents § 7](school-bus-parents.md#7-cca-rides) |
@@ -630,6 +635,7 @@ Plan & Dispatch › Records › Dry Runs (after Trip History). Every company use
 | Use These Times on the School Run / Use This Drive Time on the Trip | `POST /dry_runs/:id/use_times` | [dry-runs § 3](dry-runs.md#3-use-on-the-original-trip) |
 | Export CSV, Download Photos | `GET /dry_runs/:id/export.csv`, `GET /dry_runs/:id/photos.zip` | [dry-runs § 4](dry-runs.md#4-export-csv-and-download-photos) |
 | Open Scheduler | `date` / `trip_id` / `occurrence_id` of the row | FE only |
+| The bell: route change not seen (`route_change_not_seen`) | `GET /trip_notifications` | [trips § 4](trips.md#trips-section-start-trip-early-v3-g3) |
 | The bell: dry run results (`kind: dry_run_results`) | `GET /trip_notifications` | [dry-runs § 5](dry-runs.md#5-the-bell) |
 
 ---

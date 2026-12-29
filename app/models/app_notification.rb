@@ -66,6 +66,7 @@ class AppNotification < ApplicationRecord
     "shuttle_notice" => [ "campaign", "info", "notices", nil ],
     "trip_notice" => [ "campaign", "info", "notices", nil ],
     "bus_change_notice" => [ "swap_horiz", "warning", nil, nil ],
+    "route_change" => [ "edit_road", "warning", nil, nil ],
     "school_started" => [ "directions_bus", "info", nil, "track_bus" ],
     "school_near" => [ "near_me", "info", nil, "track_bus" ],
     "school_late" => [ "schedule", "warning", "delays", "track_bus" ],

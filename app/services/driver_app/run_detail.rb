@@ -7,12 +7,14 @@ module DriverApp
       @member = member
       @occ = occ
       @trip = occ.trip
+      @marks = ChangeMarks.new(member)
     end
 
     def call
       points = Occurrences::Stops.detailed(@occ)
       passengers = Occurrences::Passengers.call(@occ, points:)
-      RunList.new(member: @member, runs: [ @occ ]).card(@occ).merge(
+      RunList.new(member: @member, runs: [ @occ ], marks: @marks).card(@occ).merge(
+        route_change: route_change(passengers),
         trip_value: Runs.trip_value(@occ, @member), notes: @trip&.notes, airport:, disposal:, series:, standby: standby(points),
         **Runs.legs(@occ, points:, detail: true).then { { legs_before: it[:before], legs_after: it[:after] } }, attachments:,
         contacts:, replacement:, driver_feedback:, dry_run_stops: DryRun.results(@occ), points: with_record(points, passengers), passengers:,
@@ -23,15 +25,25 @@ module DriverApp
 
     private
 
+    # What Changed (V9-D1); a new student's note is the one on their line in passengers.
+    def route_change(passengers)
+      change = @marks.details(@occ) or return
+      notes = passengers.to_h { [ it[:id], it[:note].presence ] }
+      change.merge(joins: change[:joins].map { it.merge(note: notes[it[:passenger_id]]) })
+    end
+
+    NO_MARK = { was_at: nil, was: nil, is_new: false }.freeze
+
     def with_record(points, passengers)
       events = @occ.stop_events.index_by(&:position)
+      marks = @marks.marks(@occ)
       points.each_with_index.map do |p, i|
         e = events[p[:position]]
         p.slice(:position, :name, :address, :lat, :lng, :planned_time, :note, :pickup, :dropoff, :waypoint, :school, :photos,
                 :street_view_url, :vias).merge(
           number: i + 1, lat: p[:lat]&.to_f, lng: p[:lng]&.to_f,
           pickups: passengers.count { it[:pickup_position] == p[:position] }, dropoffs: passengers.count { it[:dropoff_position] == p[:position] },
-          record: e && record(e, p)
+          **marks.fetch(p[:position], NO_MARK), record: e && record(e, p)
         )
       end
     end

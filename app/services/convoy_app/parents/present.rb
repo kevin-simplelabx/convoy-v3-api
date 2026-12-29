@@ -15,6 +15,8 @@ module ConvoyApp
 
       def service(req) = req.am && req.pm ? "both" : req.am ? "am" : "pm"
       def money(x) = format("S$%.2f", x.to_d)
+      # What the fare is for: "month", or the year's word for a term: as offered, else as the school bills it.
+      def unit(req) = req.offer&.unit || SchoolFares.unit(SchoolFares.table_for(req.school, req.academic_year), req.academic_year)
       def long(d) = Parents.long(d)
 
       # The badge of a new request: Fee Unpaid while the registration fee is owed, else the status (HTML depStatus).
@@ -40,7 +42,7 @@ module ConvoyApp
           start: { when: req.start_when, on: req.start_on, text: start_text(req) },
           pickup: (req.am ? { address: req.address, postal: req.postal } : nil),
           dropoff: (req.pm ? (req.dropoff_address ? { address: req.dropoff_address, postal: req.dropoff_postal } : { address: req.address, postal: req.postal }) : nil),
-          fare: { estimate: req.estimate, km: req.km, quote: offer&.amount, unit: offer&.unit || "month", note: (n = why(offer)) && "#{tc}: #{n}",
+          fare: { estimate: req.estimate, km: req.km, quote: offer&.amount, unit: unit(req), note: (n = why(offer)) && "#{tc}: #{n}",
                   current: req.current_fare, from_on: offer&.from_on },
           offer: (st == "Accepted" && req.kind == "new" && by ? { by:, hours_left: [ ((by - now) / 3600).ceil, 0 ].max } : nil),
           message: message(req, st, tc), line: line(req, st, tc), timeline: (timeline(req, st, tc) if req.kind == "new"),
@@ -130,7 +132,7 @@ module ConvoyApp
         return waiting_line(req, tc, q, note) if req.waiting_for_parent?
 
         case st
-        when "Accepted" then "Accepted at #{money(q || req.estimate)} a month#{" (#{tc}: #{note})" if note}. Pay the first invoice to keep the seat."
+        when "Accepted" then "Accepted at #{money(q || req.estimate)} a #{unit(req)}#{" (#{tc}: #{note})" if note}. Pay the first invoice to keep the seat."
         when "Under Review" then req.acked_at ? "Answer expected by #{long(req.answer_by)}#{". #{tc}: #{req.ack_note}" if req.ack_note.present?}" : "#{tc} is looking at it"
         when "Stopping" then "Confirmed. The last day is #{long(req.last_on)}#{". #{tc}: #{req.confirm_note}" if req.confirm_note.present?}"
         when "Stopped" then req.kind == "adr" ? "#{tc} stops the service from the move date" : "The bus service ended on #{long(req.last_on)}"
@@ -155,14 +157,14 @@ module ConvoyApp
         from = req.offer&.from_on
         out = "#{tc} confirmed the change."
         out += " It can start on #{long(from)}, you asked for #{long(asked)}." if from && from != asked
-        out += " The fare goes from #{money(req.current_fare)} to #{money(amount)} a month." if amount && amount != req.current_fare.to_d
+        out += " The fare goes from #{money(req.current_fare)} to #{money(amount)} a #{unit(req)}." if amount && amount != req.current_fare.to_d
         "#{note ? "#{out.delete_suffix('.')} (#{note})." : out} Agree to apply it."
       end
 
       def active_line(req, q)
         return "Renewed. #{req.child_name} rides in #{req.academic_year&.key}." if req.renew
         return "New pick-up: #{req.new_stop}" if req.kind == "adr"
-        return "Confirmed at #{money(q || req.estimate)} a month from #{long(req.effective_on)}" if req.kind == "svc"
+        return "Confirmed at #{money(q || req.estimate)} a #{unit(req)} from #{long(req.effective_on)}" if req.kind == "svc"
 
         "Service confirmed. Starts #{long(req.start_on)}."
       end

@@ -2,9 +2,11 @@
 # points, standby (the P line), expected passengers, status, New, the main contractor's app. School Bus cards count the route's children less Bus Not Required.
 module DriverApp
   class RunList < ApplicationService
-    def initialize(member:, runs:)
+    # marks: ChangeMarks of the request, when the caller has them already.
+    def initialize(member:, runs:, marks: nil)
       @member = member
       @runs = runs
+      @marks = marks || ChangeMarks.new(member)
     end
 
     def call = @runs.map { card(it) }
@@ -29,7 +31,9 @@ module DriverApp
         start_opens_at: Runs.start_opens_at(occ, points: planned), expected_pax: expected(occ), requires: Runs.requires(occ), contractor: Runs.contractor(occ), partner_app: Runs.partner_app(occ), vehicle: vehicle && { id: vehicle.id, plate: vehicle.plate },
         replaced_by: (status == "replaced" ? replaced_by(occ) : nil), dry_run: DryRun.info(occ), time_change: Runs.time_change(occ),
         # V8-A3: the cancelled card and the back-on line ({ at, by }; null otherwise).
-        cancelled: (Runs.cancel_info(occ, :cancelled) if status == "cancelled"), back: (Runs.cancel_info(occ, :back) unless occ.cancelled?)
+        cancelled: (Runs.cancel_info(occ, :cancelled) if status == "cancelled"), back: (Runs.cancel_info(occ, :back) unless occ.cancelled?),
+        # V9-D1: the change this run starts with; on an earlier run, the next one on the same route.
+        route_change: @marks.on(occ), next_route_change: @marks.coming(occ)
       }
     end
 

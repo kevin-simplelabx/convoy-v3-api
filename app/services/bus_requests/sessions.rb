@@ -1,15 +1,16 @@
 # What a bus request asks of each session (Convoy OS amSes / amOp / pcOf), the one rule for the bus answer and for the
 # route plan change: new = join; change of address = move; change of service = join for an added session, leave for a
-# dropped one; stop = leave from the day after the last day. `on` = the first day the routes differ.
+# dropped one; stop = leave from the day after the last day. `on` = the first day the routes differ. `date` = the date on
+# the request (start, move or last day), or another one the office tries.
 module BusRequests
   module Sessions
     Ask = Data.define(:session, :operation, :rid, :on, :home, :stop_name)
 
     module_function
 
-    def of(req)
+    def of(req, date: date(req))
       wanted(req).map do |session, operation|
-        Ask.new(session:, operation:, rid: req.school_rider&.rid, on: starts(req), home: home(req, session), stop_name: stop_name(req, session))
+        Ask.new(session:, operation:, rid: req.school_rider&.rid, on: starts(req, date), home: home(req, session), stop_name: stop_name(req, session))
       end
     end
 
@@ -27,13 +28,15 @@ module BusRequests
 
     def both(it) = [ ("AM" if it.am), ("PM" if it.pm) ].compact
 
-    def starts(req)
+    def date(req)
       case req.kind
       when "new" then req.start_on
-      when "stop" then req.last_on && (req.last_on + 1)
+      when "stop" then req.last_on
       else req.effective_on
       end
     end
+
+    def starts(req, date) = req.kind == "stop" ? date && (date + 1) : date
 
     # The afternoon uses the drop-off point when the parent gave a different one. A child who only changes sessions keeps
     # the home on the rider list.

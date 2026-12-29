@@ -47,6 +47,9 @@ class TripPolicy < ApplicationPolicy
              schools: SCHOOL, payers: PAYER }.freeze # route_tags: a list, or text with commas
   RETURN = [ :start_time, :end_time, :stop_times_set, :end_source, :return_billing, { stops_attributes: STOP, vehicle_slots_attributes: SLOT, standby_attributes: STANDBY } ].freeze
 
+  # V9-R3 When to Tell Them (RouteChanges::TellTimes).
+  TELL = %i[driver_mode driver_at others_mode others_at].freeze
+
   def permitted_attributes = [ *FIELDS, { days: [] }, NESTED ]
 
   def dry_run? = create?

@@ -31,6 +31,8 @@ carry `{ client_id, at }` ([driving.md § 1](driving.md#1-how-every-action-works
 | Switch Vehicle card | `GET /driver/runs` → `meta.vehicle_switches` | [vehicle § 2](vehicle.md#2-the-switch-vehicle-card-on-drive) |
 | On Shift / Off Shift switch, "since …" | `PUT /driver/shift { on, at, source, event_id }`; status message `POST /driver/status` (every 2 min while On Shift) | [gps § 5](gps.md#5-on-shift--off-shift-put-drivershift), [§ 6](gps.md#6-status-message-post-driverstatus) |
 | Card chip **Time changed** "was …" | run `time_change` | [runs § 1](runs.md#1-drive-the-days-runs-get-driverruns) |
+| Route change cards: "Route changes from …", "Changes start tomorrow" / "today" | `GET /driver/runs` → `meta.route_changes` | [driving § 16](driving.md#16-route-changes-got-it-post-driverroute_changesidseen) |
+| Amber / teal line "Changes from …" on a trip | run `next_route_change`, `route_change` | same |
 | Floating on-going trip (every tab) | `GET /driver/runs/on_going` | [runs § 3](runs.md#3-the-on-going-trip-get-driverrunson_going) |
 | GPS strip (location off), Internet / GPS dots | app only (phone permissions) | — |
 
@@ -38,6 +40,7 @@ carry `{ client_id, at }` ([driving.md § 1](driving.md#1-how-every-action-works
 
 | Screen / button | Call | Doc |
 | --- | --- | --- |
+| Amber dot, banner "Changes start on this day" | `GET /driver/runs/schedule` → `days[].route_change` | [driving § 16](driving.md#16-route-changes-got-it-post-driverroute_changesidseen) |
 | Month dots | `GET /driver/runs/schedule?month=` | [runs § 2](runs.md#2-plan-days-with-runs-get-driverrunsschedule) |
 | Week strip / a day's trips (past days read-only with the record) | `GET /driver/runs?from=&to=` / `?date=` | [runs § 1](runs.md#1-drive-the-days-runs-get-driverruns) |
 
@@ -47,6 +50,9 @@ carry `{ client_id, at }` ([driving.md § 1](driving.md#1-how-every-action-works
 | --- | --- | --- |
 | Open a trip (clears New) | `GET /driver/runs/:id`, `POST /driver/runs/:id/seen` | [runs § 4–5](runs.md#4-trip-details-get-driverrunsid) |
 | Amber banner "Time changed for this trip" (from, to, why) | `time_change` of `GET /driver/runs/:id` | [runs § 1](runs.md#1-drive-the-days-runs-get-driverruns) |
+| What Changed, All Stops, marks on the stop list | `route_change`, `points[].was_at` / `was` / `is_new` of `GET /driver/runs/:id` | [driving § 16.1](driving.md#161-where-it-is) |
+| Got It | `POST /driver/route_changes/:id/seen` | [driving § 16.2](driving.md#162-got-it) |
+| Card "Next stop moved" / "Point 5 moved", OK | bell line `route.changed_now` (`stops`), `POST /driver/notifications/:id/read` | [driving § 16.3](driving.md#163-the-bell-push-and-next-stop-moved) |
 | Client, route, tiles, Trip Value, airport, disposal, Day n of N, notes, attachments, standby | `GET /driver/runs/:id` | [runs § 4](runs.md#4-trip-details-get-driverrunsid) |
 | Arrive at Standby Location / Go to Point 1 / Skip Standby | `POST /driver/runs/:id/standby_arrive` · `standby_leave` · `standby_skip` | [driving § 14](driving.md#14-standby-area-post-driverrunsidstandby_arrive--standby_leave--standby_skip) |
 | Map pins, road route, waypoints, stop stepper, recorded times / counts | `points` | [runs § 4](runs.md#4-trip-details-get-driverrunsid) |

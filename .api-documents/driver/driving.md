@@ -22,6 +22,7 @@ Conventions: [README.md](README.md). Paths start with `/api/v1`. The trip and it
 13. [Errors and reasons](#13-errors-and-reasons)
 14. [Standby area](#14-standby-area-post-driverrunsidstandby_arrive--standby_leave--standby_skip)
 15. [Dry runs](#15-dry-runs-post-driverrunsiddrybriefed--dryphotos--drydone-put-driverrunsiddrystopsstop_id)
+16. [Route changes](#16-route-changes-got-it-post-driverroute_changesidseen)
 
 ---
 
@@ -424,3 +425,82 @@ After Send to the Office the result is read-only on the phone (the app's rule, n
 
 Errors: 422 with `details` for a stop that is not on the trip, a waypoint, a missing `photo`, a bad `miss`, or a call with neither `note` nor `miss`.
 Convoy OS reads the results on the Dry Runs page (V4-D3).
+
+## 16. Route changes, Got It: `POST /driver/route_changes/:id/seen`
+
+V9-D1. The office changed a trip from a date: a time, a stop, who rides. The driver is told early, again the evening before, and at once while the bus is on
+the way. The words are the app's (three languages); the numbers and names come from the server. Prototype: `logic/route-change.js`, page `rchg`.
+
+### 16.1 Where it is
+
+| Screen | Data |
+| --- | --- |
+| Cards at the top of Drive ("Route changes from Mon 4 Jan", "Changes start tomorrow", "Changes start today") | `GET /driver/runs` → `meta.route_changes`: every coming first day of this driver, whatever dates were asked. Put those with the same `from` on one card. Show while `seen_at` is null and `status` is `scheduled`; from 5:00 PM the day before also once more until opened (kept on the phone) |
+| Amber line at the bottom of an earlier trip of that route | the card's `next_route_change` (null = none). Amber until `seen_at`, then teal "You have seen them" |
+| Trip card / Plan row / Trip Details on the first day (CHANGED) | the card's `route_change` (null on every other day) |
+| Amber dot in Plan | `GET /driver/runs/schedule` → `days[].route_change: true` |
+| What Changed, All Stops | `GET /driver/runs/:id` → `route_change` + `points[].was_at`, `was`, `is_new` |
+
+All are null on a run that is ended, missed, cancelled, skipped or handed to another driver. A relief driver has the same marks and their own Got It. If the first
+day is cancelled, the next run becomes the first day. School Bus routes and every kind of trip have it (one change = one trip or route; morning and afternoon are two).
+
+```json
+{ "id": 7, "from": "2027-01-04", "one_day": false, "by": "Marcus Lim", "at": "2026-12-28T14:50:00+08:00",
+  "run_id": 9120, "title": "SSS AM 1", "direction": "Heading to School", "status": "scheduled",
+  "start_time": "06:40", "start_was": "06:45", "end_time": "07:20", "end_was": null,
+  "counts": { "joins": 2, "leaves": 1, "moves": 1, "stops_added": 1, "stops_moved": 1, "stops_removed": 0, "times": 3 },
+  "more": [ { "kind": "notes", "text": "Notes", "was": null, "note": "Changed" } ],
+  "seen_at": null }
+```
+
+- `from` = the first day with the change; `run_id` = this driver's first run that day (`next_route_change`, `meta.route_changes`: open Plan on `from`, or this run).
+  `one_day: true` = that date only. `by` may be null ("Your company"); `at` = when the driver was told.
+- `start_was` / `end_was`: null when it stays ("Reach school 7:20, no change"). Show the old time struck through; a screen reader says "was 6:45 AM".
+- `counts` make "2 new students, 1 leaves, 1 new stop, new times" (students on `school` / `school_run`, passengers otherwise). `times` = points with another time.
+- `more`: what the counts leave out (days, date, hours, a stop taken off, another order, standby, flight, notes): ready lines, English, in the driver's Time Format;
+  `was` is struck through. Same lines as the office's Changes box.
+- Several edits told for the same first day are one: the marks are the difference with the trip before the first of them, `id` is the latest. A new edit after Got It
+  has a new `id` and `seen_at: null` again.
+
+Trip Details adds to `route_change`:
+
+```json
+{ "joins": [ { "passenger_id": "S-15", "name": "Zara Rahman", "level": "P1", "position": 2, "note": "Comes with her helper" } ],
+  "moves": [ { "passenger_id": "S-10", "name": "Ryan Koh", "level": "P4", "position": 2, "old_stop_name": "Blk 210", "old_position": 3 } ],
+  "leaves": [ { "name": "Hannah Ong", "level": "P5", "stop_name": "Blk 5", "position": 4 } ],
+  "last_day": "2027-01-01" }
+```
+
+- `passenger_id` = `passengers[].id` (phone, photo, address there). `position` = `points[].position` of the child's own point (pick-up in the morning, drop-off in the
+  afternoon). `moves`: also show the child in grey at `old_position` (null when that point is gone). `leaves[].position` null = their point is gone too.
+- `last_day`: for "Last day Fri 1 Jan" on `leaves`; null for a one-day change (they ride again the day after). **Never say why a student leaves**; the server does not send it.
+- A child who only does not ride today stays in `before_you_go`, not here.
+- On each point: `was_at` "HH:MM" (the old time, null = same), `was` `{ name, lat, lng }` (it moved; work out the metres for "Was Blk 5, 80 m away"; `lat` / `lng` may be
+  null), `is_new`. Null / null / false on every other run.
+
+### 16.2 Got It
+
+`POST /driver/route_changes/:id/seen` `{ "trip_id": 9120, "seen_at": "2026-12-28T15:02:00+08:00" }` → `{ "data": { "id": 7, "seen_at": "2026-12-28T15:02:00.000+08:00" } }`
+
+- `:id` = `route_change.id`; `trip_id` = the run id (optional: a run of this driver with the change, else `404`); `seen_at` = when it was tapped, on the phone. Offline: keep it and send it later.
+- Send it as often as needed: the first time stays. A time before the change was sent, or in the future, is moved to the nearest possible one. `422` when it is not a time.
+- `404`: not a change of this driver. One Got It covers all runs of that trip on the day (a shuttle's timings), for this driver only.
+- The office stops chasing. Mark as Told in the office does **not** set `seen_at`: the card stays until Got It.
+
+### 16.3 The bell, push, and "Next stop moved"
+
+[notifications § 6](notifications.md#6-values-reference): `route.changed` (told, and the evening before when not seen: "Changes start tomorrow") and `route.changed_now`.
+
+`route.changed_now` comes when the office changes a trip this driver has started, at once, and only when a point **still ahead** moved, is new or has a new time: the large
+card with one OK button and its own sound. The bell line has `stops`, the one for the title first:
+
+```json
+{ "kind": "route.changed_now", "title": "Next stop moved", "body": "Blk 63 Chai Chee Rd, 110 m from Blk 61 Chai Chee Rd.", "important": true,
+  "run": { "id": 9120, "date": "2027-01-04", "open": true }, "route_changes": [ { "id": 8, "from": "2027-01-04", "seen_at": null } ],
+  "stops": [ { "position": 3, "number": 4, "next": true, "kind": "moved", "name": "Blk 63 Chai Chee Rd", "at": "07:04", "was_at": null,
+               "was": { "name": "Blk 61 Chai Chee Rd", "lat": 1.3275, "lng": 103.9242 }, "metres": 110 } ] }
+```
+
+- `kind` `moved` | `added` | `time`; `next: true` → "Next stop moved" / "Next stop, new time", else "Point `number` moved" / "Point `number`, new time". `metres` null without pins.
+- **OK** = `POST /driver/notifications/:id/read` (it leaves Important). Fetch the run again: `runs_changed` is sent too, `points` are the new ones, what was recorded stays with its point.
+- Only points already passed changed, or only a student: an ordinary `route.changed` line.

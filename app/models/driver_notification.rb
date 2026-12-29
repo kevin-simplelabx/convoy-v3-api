@@ -50,7 +50,7 @@ class DriverNotification < ApplicationRecord
 
   TEXTS = NotificationTexts::Driver
 
-  KINDS = %w[run_assigned run_changed run_unassigned trip.cancelled trip.restored run_removed time_changed vehicle_switch vehicle_assigned notice connection_request welcome].freeze
+  KINDS = %w[run_assigned run_changed run_unassigned trip.cancelled trip.restored run_removed time_changed route.changed route.changed_now vehicle_switch vehicle_assigned notice connection_request welcome].freeze
   # Shown whichever company is picked (even none): the driver's requests and Welcome.
   ACCOUNT_KINDS = %w[connection_request welcome].freeze
 

@@ -33,8 +33,9 @@ stays with the same driver, with `replacement` carrying the new `vehicle_plate` 
 | Plan › a day | `GET /driver/runs?date=YYYY-MM-DD` |
 | Plan › week strip | `GET /driver/runs?from=YYYY-MM-DD&to=YYYY-MM-DD` (31 days at most) |
 
-→ `{ data: [card], meta: { from, to, vehicle_switches } }`, in start time order (`vehicle_switches`: the Switch Vehicle
-cards, [vehicle.md § 2](vehicle.md#2-the-switch-vehicle-card-on-drive)). A card:
+→ `{ data: [card], meta: { from, to, vehicle_switches, route_changes } }`, in start time order (`vehicle_switches`: the Switch Vehicle
+cards, [vehicle.md § 2](vehicle.md#2-the-switch-vehicle-card-on-drive); `route_changes`: the coming route changes,
+[driving § 16](driving.md#16-route-changes-got-it-post-driverroute_changesidseen)). A card:
 
 ```json
 { "id": 812, "date": "2026-11-03", "start_time": "06:30", "end_time": "07:20",
@@ -46,8 +47,11 @@ cards, [vehicle.md § 2](vehicle.md#2-the-switch-vehicle-card-on-drive)). A card
   "points_count": 4, "first_point": "Blk 123 Tampines St 11", "last_point": "St. Stephen's School",
   "standby": null, "legs_before": [], "legs_after": [], "expected_pax": 13, "requires": "attendance", "contractor": null, "vehicle": { "id": 7, "plate": "PD997M" }, "replaced_by": null, "dry_run": null,
   "time_change": { "from": "07:15", "to": "06:30", "note": "Early dismissal for Sports Day", "by": "Rachel Tan", "at": "2026-11-02T10:02:00+08:00" },
-  "cancelled": null, "back": null }
+  "cancelled": null, "back": null, "route_change": null, "next_route_change": null }
 ```
+
+- `route_change` / `next_route_change` (V9-D1): the change this run is the first to run with / on an earlier run, the next one of the same route. See
+  [driving § 16](driving.md#16-route-changes-got-it-post-driverroute_changesidseen).
 
 - `cancelled` (V8-A3): `{ at, by }` while `status` is `cancelled` (the office cancelled it): when, and who (`by` = the office
   user's name, `"Client"` when the client cancelled it, `null` = "Your company"); else `null`. Never the reason or a fee.
@@ -113,8 +117,10 @@ cards, [vehicle.md § 2](vehicle.md#2-the-switch-vehicle-card-on-drive)). A card
 `?month=YYYY-MM` (default this month) → the dots on the month calendar:
 
 ```json
-{ "data": { "month": "2026-11", "days": [ { "date": "2026-11-03", "runs": 9 }, { "date": "2026-11-04", "runs": 8 } ] } }
+{ "data": { "month": "2026-11", "days": [ { "date": "2026-11-03", "runs": 9, "route_change": false }, { "date": "2026-11-04", "runs": 8, "route_change": true } ] } }
 ```
+
+`route_change` (V9-D1): a route change starts on that day (amber dot).
 
 ## 3. The on-going trip: `GET /driver/runs/on_going`
 
@@ -219,6 +225,7 @@ The card fields plus:
 - `pickup` / `dropoff`: the arrow; `waypoint: true` = a "Via" row (drive through, nobody boards; no number pin needed);
   `vias` = road pins set between this point and the next (diamonds on the route line).
 - `school: true` (School Bus): the school, last in the morning and first in the afternoon.
+- `was_at`, `was`, `is_new` (V9-D1): the old time, the old place, a new point, on the first day of a route change ([driving § 16.1](driving.md#161-where-it-is)).
 - `photos`, `street_view_url`: the company's stop photos (trips), or the Stop Library's photo and Street View of the point
   (School Bus). Empty when there is none.
 - `planned_time` may be null for middle points of a trip without stop times.

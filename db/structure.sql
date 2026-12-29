@@ -1954,6 +1954,7 @@ CREATE TABLE public.bus_request_fare_offers (
     declined_at timestamp with time zone,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
+    cca_amount numeric(12,2),
     CONSTRAINT bus_request_fare_offers_different_stops CHECK (((different_stops)::text = ANY ((ARRAY['higher'::character varying, 'half_each'::character varying, 'two_one_way'::character varying])::text[]))),
     CONSTRAINT bus_request_fare_offers_one_answer CHECK ((((accepted_at IS NULL) = (accepted_amount IS NULL)) AND ((accepted_at IS NULL) OR (declined_at IS NULL)))),
     CONSTRAINT bus_request_fare_offers_source CHECK (((source)::text = ANY ((ARRAY['office'::character varying, 'app'::character varying])::text[])))
@@ -1980,38 +1981,13 @@ ALTER SEQUENCE public.bus_request_fare_offers_id_seq OWNED BY public.bus_request
 
 
 --
--- Name: bus_request_places; Type: TABLE; Schema: public; Owner: -
+-- Name: bus_request_route_changes; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE TABLE public.bus_request_places (
-    id bigint NOT NULL,
+CREATE TABLE public.bus_request_route_changes (
     bus_request_id bigint NOT NULL,
-    session character varying NOT NULL,
-    school_route_id bigint,
-    route_label character varying,
-    kind character varying NOT NULL,
-    stop_name character varying,
-    delta_minutes numeric(5,1)
+    route_change_id bigint NOT NULL
 );
-
-
---
--- Name: bus_request_places_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.bus_request_places_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: bus_request_places_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.bus_request_places_id_seq OWNED BY public.bus_request_places.id;
 
 
 --
@@ -2048,6 +2024,10 @@ CREATE TABLE public.bus_request_sessions (
     checked_at timestamp(6) without time zone,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
+    picked_route_label character varying,
+    picked_joins_stop boolean,
+    picked_net_minutes numeric(6,1),
+    picked_at timestamp(6) without time zone,
     CONSTRAINT bus_request_sessions_answer CHECK (((answer)::text = ANY ((ARRAY['same_bus'::character varying, 'other_bus'::character varying, 'bus_found'::character varying, 'no_bus'::character varying, 'seat_freed'::character varying, 'not_on_route'::character varying, 'no_plan'::character varying, 'no_location'::character varying])::text[]))),
     CONSTRAINT bus_request_sessions_operation CHECK (((operation)::text = ANY ((ARRAY['join'::character varying, 'move'::character varying, 'leave'::character varying])::text[]))),
     CONSTRAINT bus_request_sessions_reason CHECK (((reason)::text = ANY ((ARRAY['full'::character varying, 'long'::character varying])::text[]))),
@@ -2169,7 +2149,11 @@ CREATE TABLE public.bus_requests (
     stay_address character varying,
     stay_postal character varying,
     stay_lat numeric(10,7),
-    stay_lng numeric(10,7)
+    stay_lng numeric(10,7),
+    tell_driver_mode character varying,
+    tell_driver_at timestamp(6) without time zone,
+    tell_others_mode character varying,
+    tell_others_at timestamp(6) without time zone
 );
 
 
@@ -7607,6 +7591,51 @@ ALTER SEQUENCE public.maintenance_visits_id_seq OWNED BY public.maintenance_visi
 
 
 --
+-- Name: map_zones; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.map_zones (
+    id bigint NOT NULL,
+    level character varying NOT NULL,
+    code character varying NOT NULL,
+    name character varying NOT NULL,
+    planning_area_code character varying,
+    region_code character varying,
+    centre_lat double precision NOT NULL,
+    centre_lng double precision NOT NULL,
+    km2 numeric(8,3) NOT NULL,
+    rings jsonb NOT NULL,
+    outline jsonb NOT NULL,
+    min_lat double precision NOT NULL,
+    max_lat double precision NOT NULL,
+    min_lng double precision NOT NULL,
+    max_lng double precision NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT map_zones_level_check CHECK (((level)::text = ANY ((ARRAY['region'::character varying, 'planning_area'::character varying, 'subzone'::character varying])::text[])))
+);
+
+
+--
+-- Name: map_zones_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.map_zones_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: map_zones_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.map_zones_id_seq OWNED BY public.map_zones.id;
+
+
+--
 -- Name: message_terms; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -10891,6 +10920,135 @@ CREATE SEQUENCE public.road_legs_id_seq
 --
 
 ALTER SEQUENCE public.road_legs_id_seq OWNED BY public.road_legs.id;
+
+
+--
+-- Name: route_change_items; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.route_change_items (
+    id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    route_change_id bigint NOT NULL,
+    "position" integer NOT NULL,
+    kind character varying NOT NULL,
+    params jsonb DEFAULT '{}'::jsonb NOT NULL
+);
+
+
+--
+-- Name: route_change_items_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.route_change_items_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: route_change_items_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.route_change_items_id_seq OWNED BY public.route_change_items.id;
+
+
+--
+-- Name: route_change_trips; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.route_change_trips (
+    id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    route_change_id bigint NOT NULL,
+    driver_id bigint,
+    operator_driver_id bigint,
+    occurrence_id bigint NOT NULL,
+    occurrence_date date NOT NULL,
+    sent_at timestamp(6) without time zone,
+    seen_at timestamp(6) without time zone,
+    told_at timestamp(6) without time zone,
+    told_by_id bigint,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT route_change_trips_one_driver CHECK ((num_nonnulls(driver_id, operator_driver_id) = 1))
+);
+
+
+--
+-- Name: route_change_trips_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.route_change_trips_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: route_change_trips_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.route_change_trips_id_seq OWNED BY public.route_change_trips.id;
+
+
+--
+-- Name: route_changes; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.route_changes (
+    id bigint NOT NULL,
+    company_id bigint NOT NULL,
+    source character varying NOT NULL,
+    trip_id bigint,
+    school_route_id bigint,
+    bus_request_id bigint,
+    from_on date NOT NULL,
+    one_day boolean DEFAULT false NOT NULL,
+    base jsonb NOT NULL,
+    others_base jsonb,
+    tell_driver_at timestamp(6) without time zone,
+    driver_sent_at timestamp(6) without time zone,
+    drivers_told integer DEFAULT 0 NOT NULL,
+    reminded_at timestamp(6) without time zone,
+    others character varying,
+    families integer DEFAULT 0 NOT NULL,
+    others_mode character varying DEFAULT 'none'::character varying NOT NULL,
+    tell_others_at timestamp(6) without time zone,
+    others_sent_at timestamp(6) without time zone,
+    others_told integer DEFAULT 0 NOT NULL,
+    created_by_id bigint,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT route_changes_one_route CHECK ((num_nonnulls(trip_id, school_route_id) = 1)),
+    CONSTRAINT route_changes_others CHECK (((others)::text = ANY ((ARRAY['parents'::character varying, 'riders'::character varying])::text[]))),
+    CONSTRAINT route_changes_others_mode CHECK (((others_mode)::text = ANY ((ARRAY['now'::character varying, 'at'::character varying, 'none'::character varying])::text[]))),
+    CONSTRAINT route_changes_others_time CHECK ((((others_mode)::text = 'none'::text) = (tell_others_at IS NULL))),
+    CONSTRAINT route_changes_source CHECK (((source)::text = ANY ((ARRAY['trip_edit'::character varying, 'bus_request'::character varying, 'plan'::character varying])::text[])))
+);
+
+
+--
+-- Name: route_changes_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.route_changes_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: route_changes_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.route_changes_id_seq OWNED BY public.route_changes.id;
 
 
 --
@@ -15674,44 +15832,6 @@ ALTER SEQUENCE public.trips_id_seq OWNED BY public.trips.id;
 
 
 --
--- Name: ura_subzones; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ura_subzones (
-    id bigint NOT NULL,
-    code character varying NOT NULL,
-    name character varying NOT NULL,
-    planning_area character varying NOT NULL,
-    planning_area_code character varying NOT NULL,
-    region character varying NOT NULL,
-    rings jsonb NOT NULL,
-    min_lat double precision NOT NULL,
-    max_lat double precision NOT NULL,
-    min_lng double precision NOT NULL,
-    max_lng double precision NOT NULL
-);
-
-
---
--- Name: ura_subzones_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.ura_subzones_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: ura_subzones_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.ura_subzones_id_seq OWNED BY public.ura_subzones.id;
-
-
---
 -- Name: user_notification_preferences; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -17174,13 +17294,6 @@ ALTER TABLE ONLY public.bus_request_fare_offers ALTER COLUMN id SET DEFAULT next
 
 
 --
--- Name: bus_request_places id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.bus_request_places ALTER COLUMN id SET DEFAULT nextval('public.bus_request_places_id_seq'::regclass);
-
-
---
 -- Name: bus_request_sessions id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -18140,6 +18253,13 @@ ALTER TABLE ONLY public.maintenance_visits ALTER COLUMN id SET DEFAULT nextval('
 
 
 --
+-- Name: map_zones id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.map_zones ALTER COLUMN id SET DEFAULT nextval('public.map_zones_id_seq'::regclass);
+
+
+--
 -- Name: message_terms id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -18658,6 +18778,27 @@ ALTER TABLE ONLY public.road_legs ALTER COLUMN id SET DEFAULT nextval('public.ro
 
 
 --
+-- Name: route_change_items id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.route_change_items ALTER COLUMN id SET DEFAULT nextval('public.route_change_items_id_seq'::regclass);
+
+
+--
+-- Name: route_change_trips id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.route_change_trips ALTER COLUMN id SET DEFAULT nextval('public.route_change_trips_id_seq'::regclass);
+
+
+--
+-- Name: route_changes id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.route_changes ALTER COLUMN id SET DEFAULT nextval('public.route_changes_id_seq'::regclass);
+
+
+--
 -- Name: route_charges id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -19159,13 +19300,6 @@ ALTER TABLE ONLY public.trip_vehicle_slots ALTER COLUMN id SET DEFAULT nextval('
 --
 
 ALTER TABLE ONLY public.trips ALTER COLUMN id SET DEFAULT nextval('public.trips_id_seq'::regclass);
-
-
---
--- Name: ura_subzones id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ura_subzones ALTER COLUMN id SET DEFAULT nextval('public.ura_subzones_id_seq'::regclass);
 
 
 --
@@ -19689,14 +19823,6 @@ ALTER TABLE ONLY public.bus_request_events
 
 ALTER TABLE ONLY public.bus_request_fare_offers
     ADD CONSTRAINT bus_request_fare_offers_pkey PRIMARY KEY (id);
-
-
---
--- Name: bus_request_places bus_request_places_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.bus_request_places
-    ADD CONSTRAINT bus_request_places_pkey PRIMARY KEY (id);
 
 
 --
@@ -20796,6 +20922,14 @@ ALTER TABLE ONLY public.maintenance_visits
 
 
 --
+-- Name: map_zones map_zones_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.map_zones
+    ADD CONSTRAINT map_zones_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: message_terms message_terms_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -21569,6 +21703,30 @@ ALTER TABLE ONLY public.rider_point_links
 
 ALTER TABLE ONLY public.road_legs
     ADD CONSTRAINT road_legs_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: route_change_items route_change_items_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.route_change_items
+    ADD CONSTRAINT route_change_items_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: route_change_trips route_change_trips_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.route_change_trips
+    ADD CONSTRAINT route_change_trips_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: route_changes route_changes_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.route_changes
+    ADD CONSTRAINT route_changes_pkey PRIMARY KEY (id);
 
 
 --
@@ -22377,14 +22535,6 @@ ALTER TABLE ONLY public.trip_vehicle_slots
 
 ALTER TABLE ONLY public.trips
     ADD CONSTRAINT trips_pkey PRIMARY KEY (id);
-
-
---
--- Name: ura_subzones ura_subzones_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ura_subzones
-    ADD CONSTRAINT ura_subzones_pkey PRIMARY KEY (id);
 
 
 --
@@ -23998,17 +24148,17 @@ CREATE INDEX index_bus_request_fare_offers_on_offered_by_id ON public.bus_reques
 
 
 --
--- Name: index_bus_request_places_on_bus_request_id_and_session; Type: INDEX; Schema: public; Owner: -
+-- Name: index_bus_request_route_changes_on_route_change_id; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE UNIQUE INDEX index_bus_request_places_on_bus_request_id_and_session ON public.bus_request_places USING btree (bus_request_id, session);
+CREATE INDEX index_bus_request_route_changes_on_route_change_id ON public.bus_request_route_changes USING btree (route_change_id);
 
 
 --
--- Name: index_bus_request_places_on_school_route_id; Type: INDEX; Schema: public; Owner: -
+-- Name: index_bus_request_route_changes_unique; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX index_bus_request_places_on_school_route_id ON public.bus_request_places USING btree (school_route_id);
+CREATE UNIQUE INDEX index_bus_request_route_changes_unique ON public.bus_request_route_changes USING btree (bus_request_id, route_change_id);
 
 
 --
@@ -26861,6 +27011,27 @@ CREATE INDEX index_maintenance_visits_on_workshop_id ON public.maintenance_visit
 
 
 --
+-- Name: index_map_zones_on_code; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_map_zones_on_code ON public.map_zones USING btree (code);
+
+
+--
+-- Name: index_map_zones_on_level; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_map_zones_on_level ON public.map_zones USING btree (level);
+
+
+--
+-- Name: index_map_zones_on_level_and_min_lat_and_max_lat; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_map_zones_on_level_and_min_lat_and_max_lat ON public.map_zones USING btree (level, min_lat, max_lat);
+
+
+--
 -- Name: index_message_terms_on_created_by_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -28139,6 +28310,104 @@ CREATE INDEX index_road_legs_on_fetched_at ON public.road_legs USING btree (fetc
 --
 
 CREATE UNIQUE INDEX index_road_legs_on_pair ON public.road_legs USING btree (from_lat, from_lng, to_lat, to_lng);
+
+
+--
+-- Name: index_route_change_items_on_route_change_id_and_position; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_route_change_items_on_route_change_id_and_position ON public.route_change_items USING btree (route_change_id, "position");
+
+
+--
+-- Name: index_route_change_trips_on_change_and_driver; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_route_change_trips_on_change_and_driver ON public.route_change_trips USING btree (route_change_id, driver_id, operator_driver_id) NULLS NOT DISTINCT;
+
+
+--
+-- Name: index_route_change_trips_on_driver_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_route_change_trips_on_driver_id ON public.route_change_trips USING btree (driver_id);
+
+
+--
+-- Name: index_route_change_trips_on_occurrence_id_and_occurrence_date; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_route_change_trips_on_occurrence_id_and_occurrence_date ON public.route_change_trips USING btree (occurrence_id, occurrence_date);
+
+
+--
+-- Name: index_route_change_trips_on_operator_driver_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_route_change_trips_on_operator_driver_id ON public.route_change_trips USING btree (operator_driver_id);
+
+
+--
+-- Name: index_route_change_trips_on_told_by_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_route_change_trips_on_told_by_id ON public.route_change_trips USING btree (told_by_id);
+
+
+--
+-- Name: index_route_changes_driver_waiting; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_route_changes_driver_waiting ON public.route_changes USING btree (tell_driver_at) WHERE ((driver_sent_at IS NULL) AND (tell_driver_at IS NOT NULL));
+
+
+--
+-- Name: index_route_changes_on_bus_request_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_route_changes_on_bus_request_id ON public.route_changes USING btree (bus_request_id);
+
+
+--
+-- Name: index_route_changes_on_company_id_and_from_on; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_route_changes_on_company_id_and_from_on ON public.route_changes USING btree (company_id, from_on);
+
+
+--
+-- Name: index_route_changes_on_created_by_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_route_changes_on_created_by_id ON public.route_changes USING btree (created_by_id);
+
+
+--
+-- Name: index_route_changes_on_school_route_id_and_from_on; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_route_changes_on_school_route_id_and_from_on ON public.route_changes USING btree (school_route_id, from_on) WHERE (school_route_id IS NOT NULL);
+
+
+--
+-- Name: index_route_changes_on_trip_id_and_from_on; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_route_changes_on_trip_id_and_from_on ON public.route_changes USING btree (trip_id, from_on) WHERE (trip_id IS NOT NULL);
+
+
+--
+-- Name: index_route_changes_others_waiting; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_route_changes_others_waiting ON public.route_changes USING btree (tell_others_at) WHERE ((others_sent_at IS NULL) AND (tell_others_at IS NOT NULL));
+
+
+--
+-- Name: index_route_changes_to_remind; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_route_changes_to_remind ON public.route_changes USING btree (from_on) WHERE ((reminded_at IS NULL) AND (driver_sent_at IS NOT NULL));
 
 
 --
@@ -29959,20 +30228,6 @@ CREATE INDEX index_trips_on_partner_app_id ON public.trips USING btree (partner_
 --
 
 CREATE INDEX index_trips_on_route_tags ON public.trips USING gin (route_tags);
-
-
---
--- Name: index_ura_subzones_on_code; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE UNIQUE INDEX index_ura_subzones_on_code ON public.ura_subzones USING btree (code);
-
-
---
--- Name: index_ura_subzones_on_min_lat_and_max_lat; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_ura_subzones_on_min_lat_and_max_lat ON public.ura_subzones USING btree (min_lat, max_lat);
 
 
 --
@@ -35139,6 +35394,14 @@ ALTER TABLE ONLY public.family_riders
 
 
 --
+-- Name: route_change_trips fk_rails_093c6d25ac; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.route_change_trips
+    ADD CONSTRAINT fk_rails_093c6d25ac FOREIGN KEY (operator_driver_id) REFERENCES public.operator_drivers(id) ON DELETE CASCADE;
+
+
+--
 -- Name: trip_run_times fk_rails_09d9aba0f0; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -35336,6 +35599,14 @@ ALTER TABLE ONLY public.company_sequences
 
 ALTER TABLE ONLY public.fleet_plan_draft_drivers
     ADD CONSTRAINT fk_rails_10b2fe2164 FOREIGN KEY (driver_id) REFERENCES public.drivers(id);
+
+
+--
+-- Name: route_changes fk_rails_10c9c76f00; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.route_changes
+    ADD CONSTRAINT fk_rails_10c9c76f00 FOREIGN KEY (bus_request_id) REFERENCES public.bus_requests(id) ON DELETE SET NULL;
 
 
 --
@@ -35939,6 +36210,14 @@ ALTER TABLE ONLY public.fleet_plan_unconfirmed_trips
 
 
 --
+-- Name: route_changes fk_rails_219f78d79d; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.route_changes
+    ADD CONSTRAINT fk_rails_219f78d79d FOREIGN KEY (school_route_id) REFERENCES public.school_routes(id) ON DELETE CASCADE;
+
+
+--
 -- Name: fleet_plan_draft_items fk_rails_21a246627a; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -36232,14 +36511,6 @@ ALTER TABLE ONLY public.bookings
 
 ALTER TABLE ONLY public.operator_pay_batch_operators
     ADD CONSTRAINT fk_rails_2c6448497f FOREIGN KEY (operator_pay_batch_id) REFERENCES public.operator_pay_batches(id);
-
-
---
--- Name: bus_request_places fk_rails_2c98bd2192; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.bus_request_places
-    ADD CONSTRAINT fk_rails_2c98bd2192 FOREIGN KEY (school_route_id) REFERENCES public.school_routes(id) ON DELETE SET NULL;
 
 
 --
@@ -36712,6 +36983,14 @@ ALTER TABLE ONLY public.school_plan_changes
 
 ALTER TABLE ONLY public.invoice_log_items
     ADD CONSTRAINT fk_rails_3c22b34382 FOREIGN KEY (client_id) REFERENCES public.clients(id);
+
+
+--
+-- Name: bus_request_route_changes fk_rails_3c544443c4; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.bus_request_route_changes
+    ADD CONSTRAINT fk_rails_3c544443c4 FOREIGN KEY (bus_request_id) REFERENCES public.bus_requests(id) ON DELETE CASCADE;
 
 
 --
@@ -37883,6 +38162,14 @@ ALTER TABLE ONLY public.dry_run_photos
 
 
 --
+-- Name: route_changes fk_rails_5fedeaf28c; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.route_changes
+    ADD CONSTRAINT fk_rails_5fedeaf28c FOREIGN KEY (company_id) REFERENCES public.companies(id);
+
+
+--
 -- Name: school_plan_steps fk_rails_5ff9e09eba; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -37936,6 +38223,14 @@ ALTER TABLE ONLY public.message_terms
 
 ALTER TABLE ONLY public.drivers
     ADD CONSTRAINT fk_rails_615eef98c6 FOREIGN KEY (requested_by_id) REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: route_change_items fk_rails_61e1d95afe; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.route_change_items
+    ADD CONSTRAINT fk_rails_61e1d95afe FOREIGN KEY (company_id) REFERENCES public.companies(id);
 
 
 --
@@ -38891,6 +39186,14 @@ ALTER TABLE ONLY public.pay_scheme_target_tiers
 
 
 --
+-- Name: route_change_trips fk_rails_7f7216d66c; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.route_change_trips
+    ADD CONSTRAINT fk_rails_7f7216d66c FOREIGN KEY (driver_id) REFERENCES public.drivers(id) ON DELETE CASCADE;
+
+
+--
 -- Name: booking_approval_acts fk_rails_7f74e3480f; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -39184,6 +39487,14 @@ ALTER TABLE ONLY public.tracking_devices
 
 ALTER TABLE ONLY public.driver_time_offs
     ADD CONSTRAINT fk_rails_88c60366b3 FOREIGN KEY (driver_id) REFERENCES public.drivers(id) ON DELETE CASCADE;
+
+
+--
+-- Name: route_changes fk_rails_88fb225009; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.route_changes
+    ADD CONSTRAINT fk_rails_88fb225009 FOREIGN KEY (created_by_id) REFERENCES public.users(id) ON DELETE SET NULL;
 
 
 --
@@ -39776,6 +40087,14 @@ ALTER TABLE ONLY public.client_invoices
 
 ALTER TABLE ONLY public.bus_requests
     ADD CONSTRAINT fk_rails_9d7b245dcf FOREIGN KEY (family_id) REFERENCES public.families(id) ON DELETE SET NULL;
+
+
+--
+-- Name: bus_request_route_changes fk_rails_9d9522d692; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.bus_request_route_changes
+    ADD CONSTRAINT fk_rails_9d9522d692 FOREIGN KEY (route_change_id) REFERENCES public.route_changes(id) ON DELETE CASCADE;
 
 
 --
@@ -40507,6 +40826,14 @@ ALTER TABLE ONLY public.booking_approvals
 
 
 --
+-- Name: route_changes fk_rails_b599e4b0d4; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.route_changes
+    ADD CONSTRAINT fk_rails_b599e4b0d4 FOREIGN KEY (trip_id) REFERENCES public.trips(id) ON DELETE CASCADE;
+
+
+--
 -- Name: trip_drafts fk_rails_b5dcddf579; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -40763,6 +41090,14 @@ ALTER TABLE ONLY public.driver_invites
 
 
 --
+-- Name: route_change_items fk_rails_bd6e1d8efb; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.route_change_items
+    ADD CONSTRAINT fk_rails_bd6e1d8efb FOREIGN KEY (route_change_id) REFERENCES public.route_changes(id) ON DELETE CASCADE;
+
+
+--
 -- Name: client_users fk_rails_bd75c3c07d; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -40800,6 +41135,14 @@ ALTER TABLE ONLY public.bus_request_sessions
 
 ALTER TABLE ONLY public.child_skip_requests
     ADD CONSTRAINT fk_rails_be134b2f1a FOREIGN KEY (school_rider_absence_id) REFERENCES public.school_rider_absences(id) ON DELETE SET NULL;
+
+
+--
+-- Name: route_change_trips fk_rails_bf1bdbaf64; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.route_change_trips
+    ADD CONSTRAINT fk_rails_bf1bdbaf64 FOREIGN KEY (route_change_id) REFERENCES public.route_changes(id) ON DELETE CASCADE;
 
 
 --
@@ -41907,6 +42250,14 @@ ALTER TABLE ONLY public.trip_assignments
 
 
 --
+-- Name: route_change_trips fk_rails_e30cad9496; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.route_change_trips
+    ADD CONSTRAINT fk_rails_e30cad9496 FOREIGN KEY (company_id) REFERENCES public.companies(id);
+
+
+--
 -- Name: invoice_log_items fk_rails_e332fa3815; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -41960,6 +42311,14 @@ ALTER TABLE ONLY public.booking_trips
 
 ALTER TABLE ONLY public.driver_app_actions
     ADD CONSTRAINT fk_rails_e58202068a FOREIGN KEY (driver_account_id) REFERENCES public.driver_accounts(id);
+
+
+--
+-- Name: route_change_trips fk_rails_e60bad8f84; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.route_change_trips
+    ADD CONSTRAINT fk_rails_e60bad8f84 FOREIGN KEY (told_by_id) REFERENCES public.users(id) ON DELETE SET NULL;
 
 
 --
@@ -42240,14 +42599,6 @@ ALTER TABLE ONLY public.school_payouts
 
 ALTER TABLE ONLY public.notice_routes
     ADD CONSTRAINT fk_rails_eca92bd2cf FOREIGN KEY (notice_id) REFERENCES public.notices(id);
-
-
---
--- Name: bus_request_places fk_rails_eccee0db9e; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.bus_request_places
-    ADD CONSTRAINT fk_rails_eccee0db9e FOREIGN KEY (bus_request_id) REFERENCES public.bus_requests(id) ON DELETE CASCADE;
 
 
 --
@@ -42961,6 +43312,13 @@ ALTER TABLE public.trip_occurrences
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261229130100'),
+('20261229130000'),
+('20261229120000'),
+('20261229110200'),
+('20261229110100'),
+('20261229110000'),
+('20261229100000'),
 ('20261228160400'),
 ('20261228160300'),
 ('20261228160200'),

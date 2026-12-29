@@ -65,6 +65,9 @@ Poll every 15 to 30 seconds while the page is open. A `date` that is not `YYYY-M
 
   A run is late from 4 minutes. GPS is lost when a run on the road has had no position for 3 minutes (as in Ops Control).
 The prototype also shows a `delay_expected` item (a run not yet started that will be late); it is not built, so Live Ops has these three kinds only.
+- `route_changes` (V9-D2): the line at the top of the page, `[]` = none: `[{ route_change_id, title, message, from, drivers [{ kind, id, name, phone }] }]`, changes that start today or
+  tomorrow on this school's routes (and its client's School Runs) and the driver has not seen. One: `title` "SSS PM 1 changes tomorrow" over `message` "Ahmad bin Rahman has not seen the
+  changes"; more: "2 route changes not seen by the driver" over the titles. **View** opens [Route Changes](scheduler.md#route-changes-dialog). About now, whatever `date` is asked.
 - `filters`: the count for each filter.
 - `rows`: one per run:
   - `occurrence_id`, `route_id`, `label`, `plate`, `driver: { name, phone }`.

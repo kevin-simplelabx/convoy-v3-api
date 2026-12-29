@@ -1,8 +1,8 @@
 # The bus answer of a request in words (Convoy OS amRow / amFit): Bus Found, Same Bus, Different Bus, No Bus, Seat Freed,
 # No Plan Yet. All of it comes from RouteFit::MoveCheck through BusRequests::BusAnswers: the list reads the stored rows
-# (`call`, no road call), the drawer and Accept work it out live (`live`, `places`). A renewal whose child already rides
-# is Covered on its current route; an accepted request shows the seat held. The session that needs the office most
-# decides the label. One instance per page.
+# (`call`, no road call), the drawer works it out live (`live`). A renewal whose child already rides
+# is Covered on its current route; an accepted request shows the seat held, a confirmed one its place on the route plans. The
+# session that needs the office most decides the label. One instance per page.
 module BusRequests
   class Check
     LABELS = { "same_bus" => [ "Same Bus", "success" ], "bus_found" => [ "Bus Found", "success" ], "seat_freed" => [ "Seat Freed", "neutral" ],
@@ -40,16 +40,6 @@ module BusRequests
 
       reviews = @answers.refresh([ req ], force: true).fetch(req)
       summary(req).merge(sessions: reviews.to_h { [ it.ask.session, detail(it) ] })
-    end
-
-    # Where the child goes on accepting: the best bus per session that has one. Seats held since are counted again.
-    def places(req)
-      @answers.routes.holds_changed!
-      @answers.reviews([ req ]).fetch(req).filter_map do |v|
-        next unless (b = v.best) && v.ask.operation == "join"
-
-        { session: v.ask.session, school_route_id: b[:id], route_label: b[:label], kind: b[:joins_stop] ? "fits" : "new", stop_name: stop_text(b), delta_minutes: b[:net] }
-      end
     end
 
     # A seat free beyond the buffer at an existing stop (or the child's current route).
@@ -133,15 +123,20 @@ module BusRequests
       "New stop at the child’s block#{", after #{best[:rows][i - 1][:name]}" if i.positive?}"
     end
 
-    # Not looked at any more, or never: the current route, the seat held, or nothing.
+    # Not looked at any more, or never: on the route plans, the seat held, the current route, or nothing.
     def other(req)
-      if %w[Accepted Active].include?(req.live_status) && req.places.any?
-        return { code: "seat_held", label: "Seat held", tone: "success", covered: true, current: false,
-                 summary: req.places.map { "#{it.session} #{it.route_label}, #{it.stop_name}" }.join(" | "), sessions: {} }
-      end
-      return unless req.kind == "new" && Accept::ELIGIBLE.include?(req.live_status) && (route = @answers.stays_on(req))
+      st = req.live_status
+      places = BusRequests.places(req)
+      return decided(places, req.planned_ok) if %w[Accepted Active Stopping Stopped].include?(st) && places.any?
+      return unless req.kind == "new" && [ *Accept::ELIGIBLE, "Accepted", "Active" ].include?(st) && (route = @answers.stays_on(req))
 
       { code: "covered", label: "Covered", tone: "success", covered: true, current: true, summary: "#{route} | current route", sessions: {} }
+    end
+
+    def decided(places, written)
+      code, label, tone = written ? [ "on_routes", "On the Route Plans", "neutral" ] : [ "seat_held", "Seat held", "success" ]
+      { code:, label:, tone:, covered: true, current: false, sessions: {},
+        summary: places.map { it[:kind] == "off" ? "#{it[:session]} off #{it[:route]}" : "#{it[:session]} #{it[:route]}, #{it[:stop]}" }.join(" | ") }
     end
   end
 end

@@ -1,5 +1,5 @@
 # The bus for a request, per session (V9-R4 / R7): RouteFit::MoveCheck on the plan in use from the request's date.
-# `review` is worked out live (the drawer, Accept, the map panel); `refresh` stores the answers in bus_request_sessions,
+# `reviews` is worked out live (the drawer) and `review` for one request (the map panel V9-E1, Accept / Confirm); `refresh` stores the answers in bus_request_sessions,
 # which the Requests list reads. `stale?` compares digests, from the database only.
 module BusRequests
   class BusAnswers
@@ -42,14 +42,16 @@ module BusRequests
       @routes = RouteFit::Routes.new(school)
     end
 
-    # Is a bus answer worked out for it? An open request, a lapsed offer (Re-offer) or one waiting for the parent; not a
-    # renewal whose child already rides (it stays on its bus).
-    def reviewed?(req)
+    # Is a bus answer worked out for it? Not for a renewal whose child already rides (it stays on its bus).
+    def reviewed?(req) = open?(req) && !(req.kind == "new" && stays_on(req))
+
+    # Still to be decided: an open request, a lapsed offer (Re-offer) or one waiting for the parent.
+    def open?(req)
       st = req.live_status
       return st == "Requested" if req.kind == "stop"
       return OPEN.include?(st) || req.waiting_for_parent? if req.kind != "new"
 
-      Accept::ELIGIBLE.include?(st) && !stays_on(req)
+      Accept::ELIGIBLE.include?(st)
     end
 
     # The route a renewing child already rides, or nil.
@@ -61,12 +63,13 @@ module BusRequests
     end
 
     # Live, one road call for all of them. { request => [Review] }
-    def reviews(reqs)
-      todo = reqs.index_with { |r| Sessions.of(r).map { |ask| [ ask, ask.home[:ll] || ask.operation == "leave" ? @routes.on(ask.session, from(ask.on)) : nil ] } }
-      inputs = todo.values.flatten(1).filter_map { |ask, on| input(ask, on) if on }
-      road = RouteFit::Road.for(*inputs.reject { it[:op] == "leave" })
-      todo.transform_values { |list| list.map { |ask, on| review(ask, on, road) } }
-    end
+    def reviews(reqs) = work_out(reqs.index_with { Sessions.of(it) })
+
+    # These sessions of one request, nothing stored. at: { route id => place of the new stop, 0 = first }.
+    def review(req, asks, at: {}) = work_out({ req => asks }, at:)[req]
+
+    # The day the plan is read for: the date asked, or today when it has passed.
+    def from(date) = [ date, @today ].compact.max
 
     def refresh(reqs, force: false)
       reqs = reqs.select { reviewed?(it) && (force || stale?(it)) }
@@ -97,17 +100,26 @@ module BusRequests
 
     private
 
-    def from(date) = [ date, @today ].compact.max
-
-    def input(ask, on)
-      { session: ask.session, op: ask.operation, rid: ask.rid, home: ask.home, stop_name: ask.stop_name, school: on[:school], p: on[:p], routes: on[:routes] }
+    # { key => [Ask] } → { key => [Review] }
+    def work_out(asks, at: {})
+      todo = asks.transform_values { |list| list.map { |ask| [ ask, ask.home[:ll] || ask.operation == "leave" ? @routes.on(ask.session, from(ask.on)) : nil ] } }
+      inputs = todo.flat_map { |req, list| list.filter_map { |ask, on| input(req, ask, on) if on } }
+      road = RouteFit::Road.for(*inputs.reject { it[:op] == "leave" })
+      todo.to_h { |req, list| [ req, list.map { |ask, on| answer(req, ask, on, road, at) } ] }
     end
 
-    def review(ask, on, road)
+    # A seat already held for the request itself (it waits for the parent) is free for it.
+    def input(req, ask, on)
+      mine = @routes.held(req, ask.session)
+      routes = on[:routes].map { |r| r[:label] == mine && r[:stops].none? { it[:riders].include?(ask.rid) } ? r.merge(free: r[:free] + 1) : r }
+      { session: ask.session, op: ask.operation, rid: ask.rid, home: ask.home, stop_name: ask.stop_name, school: on[:school], p: on[:p], routes: }
+    end
+
+    def answer(req, ask, on, road, at)
       return Review.new(ask:, state: "no_location", plan: nil, plan_digest: nil, result: nil) if ask.home[:ll].nil? && ask.operation != "leave"
       return Review.new(ask:, state: "no_plan", plan: nil, plan_digest: nil, result: nil) unless on
 
-      Review.new(ask:, state: "ok", plan: on[:plan], plan_digest: on[:digest], result: RouteFit::MoveCheck.call(**input(ask, on), road:))
+      Review.new(ask:, state: "ok", plan: on[:plan], plan_digest: on[:digest], result: RouteFit::MoveCheck.call(**input(req, ask, on), at:, road:))
     end
 
     def digest(ask) = ::Digest::MD5.hexdigest([ ENGINE, ask.operation, ask.rid, ask.home, ask.stop_name ].to_json)
@@ -121,7 +133,7 @@ module BusRequests
       req.sessions.reset
     end
 
-    # Leaves picked_* alone.
+    # Leaves the bus picked (picked_*, BusRequests::Picks) alone.
     def row(req, v)
       b = v.best || {}
       { company_id: req.company_id, bus_request_id: req.id, session: v.ask.session, operation: v.ask.operation, answer: v.answer, reason: v.reason,

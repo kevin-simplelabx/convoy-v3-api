@@ -207,13 +207,14 @@ module Occurrences
 
     # The trip's times from this date on (V9-R2): a new revision, or the one in force when none of its runs came before. Moved
     # back to the time before it (an Undo), the revision goes again. A one-day change of this date takes the new start too.
+    # The driver and riders hear about it as for Edit Trip (a route change, V9-R3), at the default times.
     def move_from_here!(trip, start)
       [ false, *(true if trip.trip_revision.one_day?) ].each do |one_day|
         now = Trip.includes(*Trip::FULL_INCLUDES).find(trip.id)
         now = now.on_revision(one_day ? now.revision_on(@occ.date) : now.revision_in_force(@occ.date))
         next if now.start_time == start
 
-        Trips::SaveFrom.call(trip: now, from: @occ.date, one_day:, user: @user, attributes: Trips::MoveTime.attributes(now, start - now.start_time))
+        Trips::SaveFrom.call(trip: now, from: @occ.date, one_day:, user: @user, tell: {}, attributes: Trips::MoveTime.attributes(now, start - now.start_time))
       end
     end
 

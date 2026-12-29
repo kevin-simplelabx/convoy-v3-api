@@ -22,7 +22,7 @@ module LiveViews
       runs = all.select { pass?(it) }
       { client: client_info, date: @now.to_date, filters: filter_groups(all), filters_on: @filters.values.sum(&:size),
         filters_available: filter_groups(all).values.any? { it[:shown] }, trips_today_unfiltered: all.count { it.status != "cancelled" },
-        kpis: kpis(runs), attention: runs.select { it.attention.any? }.map { attention_item(it) },
+        kpis: kpis(runs), attention: route_changes.map { change_item(it) } + runs.select { it.attention.any? }.map { attention_item(it) },
         tab: @tab, counts: TABS.transform_values { |f| runs.count(&f) }, rows: runs.select(&TABS[@tab]).map(&:row), map: map(runs) }
     end
 
@@ -56,7 +56,17 @@ module LiveViews
     def kpis(runs)
       soon = runs.count { it.status.in?(%w[scheduled on_the_way]) && it.occ.starts_at - @now <= NEXT }
       { trips_today: runs.count { it.status != "cancelled" }, running_now: runs.count { it.status == "running" }, next_2_hours: soon,
-        needs_attention: runs.count { it.attention.any? }, ended: runs.count { it.status == "ended" } }
+        needs_attention: runs.count { it.attention.any? } + route_changes.size, ended: runs.count { it.status == "ended" } }
+    end
+
+    # Route changes of the client's trips that start today or tomorrow and the driver has not seen (V9-D2), whatever the filters.
+    def route_changes = @route_changes ||= RouteChanges::NotSeen.call(RouteChanges::NotSeen.of_client(@client.id, LiveViews.school_ids(@client)), now: @now)
+
+    # The run is the driver's first with the change (maybe tomorrow's); it opens Route Changes, not the trip drawer.
+    def change_item(late)
+      run = late.runs.first
+      { id: run.id, key: run.decorate.key, start_time_hm: run.start_time_hm, title: late.message(@now.to_date), status: "scheduled",
+        attention: [ { code: "route_change_not_seen", message: late.why, route_change_id: late.id, from: late.date, drivers: late.drivers } ] }
     end
 
     def attention_item(run)

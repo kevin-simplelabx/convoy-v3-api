@@ -82,6 +82,8 @@ module Plans
         tier = tiers[child.tier_index]
         yearly = fare[:periods].each_with_index.sum(0.to_d) { |a, i| FareTables.adjusted(a.to_d, bill_months[i], tier.id, adjustments) }
         billed = fare[:periods].each_with_index.sum(0.to_d) { |a, i| bill_months[i] == @month ? FareTables.adjusted(a.to_d, bill_months[i], tier.id, adjustments) : 0 }
+        yearly += child.cca.to_a.sum(0.to_d)
+        billed += child.cca.to_a.each_with_index.sum(0.to_d) { |a, i| bill_months[i] == @month ? a : 0 }
         once = FareTables.one_offs(@month, tier.id, adjustments)
         e = (yearly / 12) + once
         b = billed + once

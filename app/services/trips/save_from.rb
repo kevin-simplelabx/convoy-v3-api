@@ -12,10 +12,17 @@ module Trips
   class SaveFrom < ApplicationService
     # What a revision holds, and the kind, whose rules reach into it. An edit without any of these is the trip's own.
     SHAPE_KEYS = [ *TripRevision::COLUMNS.map(&:to_sym), *TripShape::NESTED.map { :"#{it}_attributes" }, :before_order, :price_table, :kind ].freeze
-    # until: the last date the edit covers (nil = as long as the trip runs). split: a new revision was made.
-    Result = Data.define(:trip, :contact, :from, :until, :one_day, :split, :moved_runs, :kept_runs)
+    # from: the date saved on; first_run: the first run on or after it. until: the last date the edit covers (nil = as long as the trip runs). split: a new revision was made.
+    # route: something the people on the bus need to hear about changed (Document.route?); else the edit is for every date.
+    Result = Data.define(:trip, :contact, :from, :first_run, :until, :one_day, :split, :route, :moved_runs, :kept_runs, :route_change) do
+      def initialize(first_run: nil, until: nil, one_day: false, split: false, route: false, moved_runs: [], kept_runs: [], route_change: nil, **) = super
+    end
 
-    def initialize(trip:, attributes:, user:, from: nil, one_day: false, save_contact: nil)
+    FIRST_RUN_WITHIN = 60 # days
+
+    # tell: when the people on the bus hear about it (RouteChanges::TellTimes; {} = the defaults): writes a route change (V9-R3).
+    # nil: none (a dry run's answers); the driver then hears from RunNotifications as before.
+    def initialize(trip:, attributes:, user:, from: nil, one_day: false, save_contact: nil, tell: nil)
       @trip = trip
       @attributes = attributes.to_h.deep_symbolize_keys
       @user = user
@@ -23,6 +30,7 @@ module Trips
       @given = !from.nil?
       @one_day = one_day
       @save_contact = save_contact
+      @tell = tell&.to_h
       @files = []
     end
 
@@ -31,59 +39,95 @@ module Trips
         Occurrences::Sync.lock!(trips: [ @trip ])
         # Read again under the lock: another save may just have made a revision.
         @trip = Trip.with_discarded.includes(*Trip::FULL_INCLUDES).find(@trip.id)
-        next save_office if (@attributes.keys & SHAPE_KEYS).empty?
+        WhichDays.new(@trip, @attributes, from: (@from if @given), one_day: @one_day).check!
+        next save_office unless shape_edit?
 
         @trip.recurring? && !@trip.dry_run? ? save_dated : save_whole
-      end.tap { copy_files }
+      end.tap do |result|
+        copy_files
+        RouteChanges::Tell.later(result.route_change) if result.route_change
+      end
     end
 
     private
 
+    # A one-off's date moves its one run; a series' start and end are the trip's own.
+    def shape_edit? = @attributes.keys.intersect?(SHAPE_KEYS) || (!@trip.recurring? && @attributes.key?(:starts_on))
+
     def save_office
       saved = Save.call(trip: @trip, attributes: @attributes, user: @user, save_contact: @save_contact)
-      Result.new(saved.trip, saved.contact, @from, nil, false, false, [], [])
+      Result.new(trip: saved.trip, contact: saved.contact, from: @from)
     end
 
     def save_whole
       follow = TripRevisions::Follow.new(@trip, @trip.starts_on)
-      saved = Save.call(trip: @trip, attributes: @attributes, user: @user, save_contact: @save_contact)
-      runs = follow.call(reread(@trip.trip_revision))
-      Result.new(saved.trip, saved.contact, saved.trip.starts_on, nil, false, false, runs[:moved], runs[:kept])
+      before = TripRevisions::Document.of(@trip.trip_revision)
+      shape = RouteChanges::Shape.of(@trip) if tell?
+      moved = @trip.starts_on
+      saved = Save.call(trip: @trip, attributes: @attributes, user: @user, save_contact: @save_contact, sync: false)
+      sync(from: nil)
+      now = reread(@trip.trip_revision)
+      runs = follow.call(now)
+      route = moved != saved.trip.starts_on || route?(TripRevisions::Document.diff(before, TripRevisions::Document.of(now)))
+      change = record(shape, saved.trip.starts_on, runs) if route
+      @bell.flush
+      Result.new(trip: saved.trip, contact: saved.contact, from: saved.trip.starts_on, first_run: saved.trip.starts_on, route:, route_change: change, **runs_of(runs))
     end
 
     def save_dated
-      check_date!
       follow = TripRevisions::Follow.new(@trip, @from)
       starts_on = @trip.starts_on
       source = @one_day ? @trip.revision_on(@from) : @trip.revision_in_force(@from)
-      before = TripRevisions::Document.of(reread(source))
+      old = reread(source)
+      before = TripRevisions::Document.of(old)
+      shape = RouteChanges::Shape.of(old.trip) if tell?
       @starts = { nil => source.start_time }.merge(source.runs.to_h { [ it.line_id, it.start_time ] })
       target = target_for(source)
       saved = Save.call(trip: @trip.on_revision(target), attributes: TripRevisions::Ids.call(attributes, target), user: @user, save_contact: @save_contact, sync: false)
       now = reread(target)
-      kept = settle(source, now, TripRevisions::Document.diff(before, TripRevisions::Document.of(now)))
+      changes = TripRevisions::Document.diff(before, TripRevisions::Document.of(now))
+      kept = settle(source, now, changes)
       # Past runs keep what they were; the first date moved = the trip's history may have to be made.
-      Occurrences::Sync.call(trips: [ @trip.id ], from: saved.trip.starts_on == starts_on ? Date.current : nil)
+      sync(from: saved.trip.starts_on == starts_on ? Date.current : nil)
       runs = follow.call(kept)
       done = Trip.with_discarded.includes(:trip_revisions).find(@trip.id)
-      Result.new(done.on_revision(done.trip_revisions.find { it.id == kept.id }), saved.contact, @from, last_date(done), @one_day, kept.id != source.id,
-                 runs[:moved], runs[:kept])
+      first = first_run(done, kept, runs)
+      change = record(shape, first, runs) if route?(changes)
+      @bell.flush
+      Result.new(trip: done.on_revision(done.trip_revisions.find { it.id == kept.id }), contact: saved.contact, from: @from, first_run: first,
+                 until: last_date(done), one_day: @one_day, split: kept.id != source.id, route: route?(changes), route_change: change, **runs_of(runs))
     end
 
-    # A one-day change keeps the weekdays of the days around it; the end of the series is never its own.
+    def runs_of(runs) = { moved_runs: runs[:moved], kept_runs: runs[:kept] }
+    def route?(changes) = changes.keys.any? { TripRevisions::Document.route?(it) }
+
+    def tell? = !@tell.nil? && !@trip.dry_run?
+
+    # The driver's bell lines wait for the route change, which may say it better or later (RunNotifications).
+    def sync(from:)
+      @bell = DriverApp::RunNotifications.new
+      Occurrences::Sync.call(trips: [ @trip.id ], from:, bell: @bell)
+    end
+
+    # The change for the people on the bus; nil when there is nothing they need to hear.
+    def record(shape, first, runs)
+      return unless shape
+
+      trip = Trip.with_discarded.includes(:trip_revisions).find(@trip.id)
+      RouteChanges::Record.call(source: "trip_edit", trip:, base: shape, from: first, one_day: @one_day, tell: @tell.presence, on_road: runs[:moved].any?, user: @user)
+    end
+
+    # The first run with the change: today's while it is on the road or still to come, else the next one (the date itself when
+    # none is near).
+    def first_run(trip, revision, runs)
+      return @from if runs[:moved].any?
+
+      stored = TripOccurrence.scheduled.where(trip_id: trip.id, trip_revision_id: revision.id, date: @from..).where("starts_at > ?", Time.current).minimum(:date)
+      stored || Calendars::Context.for(trip.company, from: @from, to: @from + FIRST_RUN_WITHIN).trip_dates(trip, @from, @from + FIRST_RUN_WITHIN).first || @from
+    end
+
+    # A one-day change keeps the weekdays of the days around it and the series its start and end (WhichDays refuses others).
     def attributes = @one_day ? @attributes.except(:days, :starts_on, :end_mode, :ends_on, :occurrence_count) : @attributes
-
-    def check_date!
-      raise Error.new("#{Company.date_text(@from)} has passed. Pick today or a later date", field: :from) if @from < Date.current
-      if @one_day
-        ctx = Calendars::Context.for(@trip.company, from: @from, to: @from)
-        return if ctx.trip_dates(@trip, @from, @from).any?
-
-        raise Error.new("The trip does not run on #{Company.date_text(@from)}. Pick a day it runs", field: :from)
-      elsif @given && @trip.last_date && @from > @trip.last_date
-        raise Error.new("The trip ends on #{Company.date_text(@trip.last_date)}. Pick that date or an earlier one", field: :from)
-      end
-    end
 
     # The revision the edit is written on.
     def target_for(source)

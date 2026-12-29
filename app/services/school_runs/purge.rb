@@ -18,6 +18,7 @@ module SchoolRuns
         trip.route_list_versions.destroy_all
         OccurrencePassenger.where(occurrence_id: trip.occurrences.select(:id)).delete_all
         OccurrencePassengerEvent.where(occurrence_id: trip.occurrences.select(:id)).delete_all
+        RouteChange.where(trip_id: trip.id).delete_all # their snapshots name students (items and driver rows go with them)
         trip.trip_revisions.update_all(pax: 0)
         trip.update_columns(students_purged_at: Time.current)
       end

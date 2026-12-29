@@ -7,9 +7,11 @@ class BookingMailer < ApplicationMailer
   PRICE_LABELS = { "received" => "Estimate", "confirmed" => "Price" }.freeze
   BUTTONS = { "received" => "View Booking", "confirmed" => "View Booking", "changed" => "Check and Accept", "declined" => "View Booking" }.freeze
 
-  # E9 (V8-B4): status received | confirmed | changed | declined | cancelled, about the trips the action touched, with the
-  # Booking ID. Received / Confirmed / Changed carry the booking links and the Convoy App block; Declined only View
-  # Booking; Cancelled neither. was: { "<trip id>" => "08:30" } shows "8:15 AM (was 8:30 AM)" on a change.
+  # E9 (V8-B4; words checked word for word against data/emails.js in V9-G1, no difference found): status received |
+  # confirmed | changed | declined | cancelled, about the trips the action touched, with the Booking ID. Received /
+  # Confirmed / Changed carry the booking links and the Convoy App block; Declined only View Booking; Cancelled
+  # neither. was: { "<trip id>" => "08:30" } shows "8:15 AM (was 8:30 AM)" on a change, through TimeText (the
+  # company's Time Format, V9-A1).
   def update(booking, trips, status, email, name, reason: nil, was: {})
     @name = name
     @company = booking.company.decorate.display_name
@@ -27,9 +29,10 @@ class BookingMailer < ApplicationMailer
     designed_mail to: email, company: booking.company
   end
 
-  # E17 Bus Details (V8-B4, draft words): the bus and driver of one run, 24 hours before its pick-up or at once when the
-  # bus is assigned later. The email shows the driver's phone (the booking page does not). Follow the Bus opens the
-  # booking page, which shows the tracking link when one was shared.
+  # E17 Bus Details (V8-B4; words agreed 28/12/2026, checked word for word against data/emails.js in V9-G1 — no
+  # difference, still no MJML template from the design team): the bus and driver of one run, 24 hours before its
+  # pick-up or at once when the bus is assigned later. The email shows the driver's phone (the booking page does
+  # not). Follow the Bus opens the booking page, which shows the tracking link when one was shared.
   def bus_details(run, email, name)
     trip = run.trip.booking_trip
     booking = trip.booking

@@ -19,12 +19,13 @@ module Api
                                  dates:, default_on: dates.first } }
         end
 
-        # POST /app/school/address_change/review { address_change } → per child old / new address, what moves, fare now / estimate
+        # POST /app/school/address_change/review { address_change } → per child old / new address, what moves, fare now / new / difference, must_accept
         def review
           render json: { data: ::ConvoyApp::Parents::AddressChange.call(member: current_member, params: change_params, preview: true) }
         end
 
-        # POST /app/school/address_change { address_change: { postal, block, street, floor, unit, move_on, update_home, children: [{ dependant_id, am, pm }] } }
+        # POST /app/school/address_change { address_change: { postal, block, street, floor, unit, move_on, update_home,
+        #   children: [{ dependant_id, am, pm, accepted_fare }] } } (accepted_fare: the new fare of the review, when it goes up)
         #   → 201 [request]
         def create
           reqs = ::ConvoyApp::Parents::AddressChange.call(member: current_member, params: change_params)
@@ -34,7 +35,7 @@ module Api
         private
 
         def change_params
-          params.expect(address_change: [ :postal, :block, :street, :floor, :unit, :move_on, :update_home, { children: [ %i[dependant_id am pm] ] } ])
+          params.expect(address_change: [ :postal, :block, :street, :floor, :unit, :move_on, :update_home, { children: [ %i[dependant_id am pm accepted_fare] ] } ])
         end
 
         def kid_json(k)

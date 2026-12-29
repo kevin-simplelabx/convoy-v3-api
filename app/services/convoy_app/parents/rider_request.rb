@@ -6,7 +6,7 @@ module ConvoyApp
     class RiderRequest < ApplicationService
       Kid = Data.define(:dependant, :rider, :family, :school, :company) do
         def service = rider.am && rider.pm ? "both" : rider.am ? "am" : "pm"
-        def cca? = rider.cca_days.any?
+        def cca? = SchoolFares::RiderPlaces.of(rider)[:cca]
       end
 
       # The Family's children on a rider list today or later, grouped by nothing (one per rider).
@@ -32,6 +32,16 @@ module ConvoyApp
             end
           end
         end
+      end
+
+      # What Family Bills charge a rider with a fare agreed instead of Bus Fares, with the CCA bus on top when it was not part of it; nil
+      # without one.
+      def self.agreed_fare(rider, places, school, year, on)
+        agreed = places[:agreed]
+        return unless agreed&.fits?(SchoolFares.table_for(school, year))
+
+        Estimate.call(school:, year:, point: places[:pickup], dropoff: places[:dropoff], am: rider.am, pm: rider.pm, cca: places[:cca], cca_from: places[:cca_from], start_on: on, agreed:)[:amount] ||
+          agreed.amount
       end
 
       def initialize(member:, params:)
@@ -79,10 +89,17 @@ module ConvoyApp
         { address: a.address, postal: a.postal, lat: a.lat, lng: a.lng, dropoff_address: b.address, dropoff_postal: b.postal, dropoff_lat: b.lat, dropoff_lng: b.lng }
       end
 
-      # The monthly fare at the rider's place(s) for a service (nil without Bus Fares).
-      def fare(kid, year, service, cca, start_on)
-        point, dropoff = SchoolFares::RiderPlaces.of(kid.rider).values_at(:pickup, :dropoff)
-        Estimate.call(school: kid.school, year:, point:, dropoff:, am: service != "pm", pm: service != "am", cca:, start_on:)[:amount]
+      # What the rider pays now: the fare agreed, else Bus Fares for the service they have.
+      def fare_now(kid, year, on)
+        RiderRequest.agreed_fare(kid.rider, SchoolFares::RiderPlaces.of(kid.rider), kid.school, year, on) || fare(kid, year, kid.service, kid.cca?, on)
+      end
+
+      # The fare of a bill at the rider's place(s) for a service (nil without Bus Fares). kept: only the CCA bus changes, so the rest of
+      # a fare agreed with the parent stays (as BusRequests::Fare suggests it to the office).
+      def fare(kid, year, service, cca, start_on, kept: false)
+        places = SchoolFares::RiderPlaces.of(kid.rider)
+        Estimate.call(school: kid.school, year:, point: places[:pickup], dropoff: places[:dropoff], am: service != "pm", pm: service != "am", cca:, start_on:,
+                      agreed: (places[:agreed]&.without_cca if kept))[:amount]
       end
 
       # The year has its own Bus Fares (not the latest earlier table OS falls back to).

@@ -83,6 +83,10 @@
 #  student_no           :string
 #  submitted_at         :timestamptz      not null
 #  tags                 :string           default([]), not null, is an Array
+#  tell_driver_at       :datetime
+#  tell_driver_mode     :string
+#  tell_others_at       :datetime
+#  tell_others_mode     :string
 #  terms_agreed_at      :timestamptz
 #  created_at           :datetime         not null
 #  updated_at           :datetime         not null
@@ -155,8 +159,9 @@ class BusRequest < ApplicationRecord
   belongs_to :ended_by, class_name: "User", optional: true
   has_many :plan_changes, class_name: "SchoolPlanChange", dependent: :nullify
   has_one :first_bill, -> { where(kind: "first") }, class_name: "SchoolBill", dependent: :nullify, inverse_of: :bus_request
-  has_many :places, -> { order(:session) }, class_name: "BusRequestPlace", dependent: :delete_all, inverse_of: :bus_request
   has_many :sessions, class_name: "BusRequestSession", dependent: :delete_all, inverse_of: :bus_request
+  # What it changed on the routes and who was told (a route change can hold several requests from the same date).
+  has_and_belongs_to_many :route_changes, join_table: :bus_request_route_changes
   has_many :events, -> { order(:at, :id) }, class_name: "BusRequestEvent", dependent: :delete_all, inverse_of: :bus_request
   # The fares offered, oldest first; the company's latest one is the request's offer.
   has_many :fare_offers, -> { order(:id) }, class_name: "BusRequestFareOffer", dependent: :delete_all, inverse_of: :bus_request

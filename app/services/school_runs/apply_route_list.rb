@@ -1,6 +1,6 @@
 # Apply From (Import Route List onto a saved School Run): from the date on, the stops and students are the reviewed ones
 # (Trips::SaveFrom, V9-R2); the list before stays on its own dates and shows as an Earlier List. Students already on the trip keep their key,
-# so their attendance history follows them.
+# so their attendance history follows them. The driver hears about it as for Edit Trip (a route change, V9-R3), at the default time.
 module SchoolRuns
   class ApplyRouteList < ApplicationService
     def initialize(trip:, review:, apply_from:, user:, file_name: nil)
@@ -21,7 +21,7 @@ module SchoolRuns
                                    @review[:trip_attributes][:stops_attributes].map { |s| with_spot(with_keys(s, keys), spots) }
         attrs[:route_list_name] = @name
         attrs[:route_list_imported_at] = Time.current
-        Trips::SaveFrom.call(trip: @trip, attributes: attrs, from: @from, user: @user).trip
+        Trips::SaveFrom.call(trip: @trip, attributes: attrs, from: @from, user: @user, tell: {}).trip
       end
     end
 

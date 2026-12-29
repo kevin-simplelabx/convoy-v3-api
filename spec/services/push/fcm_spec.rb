@@ -33,9 +33,11 @@ RSpec.describe Push::Fcm do
     client = described_class.new({ type: "service_account", project_id: "convoy-test" }.to_json)
     client.deliver(token: "fcm-1", title: "New trip", body: "Today 08:00.", data: {}, alert: true)
     client.deliver(token: "fcm-1", title: "Bus is near", body: "2 stops away.", data: {}, silent: true)
+    client.deliver(token: "fcm-1", title: "Next stop moved", body: "Blk 63.", data: {}, alert: :route)
     expect(sent.map { [ it.dig("android", "notification"), it.dig("apns", "payload", "aps") ] }).to eq([
       [ { "channel_id" => "trip_alerts", "sound" => "alert_new_trip" }, { "sound" => "alert_new_trip.caf" } ],
-      [ { "channel_id" => "quiet" }, {} ]
+      [ { "channel_id" => "quiet" }, {} ],
+      [ { "channel_id" => "route_alerts", "sound" => "alert_stop_moved" }, { "sound" => "alert_stop_moved.caf" } ]
     ])
   end
 

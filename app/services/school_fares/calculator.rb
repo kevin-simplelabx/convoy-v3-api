@@ -5,18 +5,24 @@
 #   2-way fare (default), half of each 2-way fare added up (each half to the cent), or two 1-way fares added up; the higher
 #   2-way fare when a fare it needs is missing. AM and PM priced separately: the AM fare of the pick-up place plus the PM
 #   fare of the drop-off place. 1-way only tables: the higher of the two.
+# - The CCA bus, when the school charges it per billing period (one annual fee, or one per tier): shared over the bills equally or by
+#   their CCA days, with the school's own price for a rider who only takes the morning or the afternoon bus. Charged per ride it is
+#   not a fare: rides are booked and paid one by one (CcaRides).
 module SchoolFares
   class Calculator
     # tier_index: the tier Extra Charges follow (of two places: the one with the higher fare); indexes: a tier per place.
     # std / small / sizes[]: { annual:, periods: [per bill] }, and when two fares are added up { parts: [[per bill], [per bill]],
     # how: half_each | two_one_way | am_pm }.
-    # rule: the table's rule when there are two places, else nil.
-    Fare = Data.define(:tier_index, :indexes, :label, :std, :small, :sizes, :rule)
+    # rule: the table's rule when there are two places, else nil. cca: the CCA bus on each bill, on top of the fare (nil = none).
+    Fare = Data.define(:tier_index, :indexes, :label, :std, :small, :sizes, :rule, :cca) do
+      def initialize(cca: nil, **) = super
+    end
 
     HOW = { "half_each" => "Half of each fare", "two_one_way" => "Two 1-way trips", "am_pm" => "Morning and afternoon fares" }.freeze
 
-    # A fare for one bill. places: what each place costs; parts: the two amounts added up (nil when the higher fare applies).
-    Quote = Data.define(:amount, :unit, :km, :tier_index, :label, :parts, :how, :rule, :places) do
+    # A fare for one bill: amount = fare + cca (nil without the CCA bus; 0 when it starts after this bill). places: what each place
+    # costs; parts: the two amounts of the fare added up (nil when the higher fare applies).
+    Quote = Data.define(:amount, :fare, :cca, :unit, :km, :tier_index, :label, :parts, :how, :rule, :places) do
       # How two places are charged, in the Convoy App's words; nil with one place.
       def rule_text
         return unless rule
@@ -38,8 +44,8 @@ module SchoolFares
     def rows = @rows ||= FareTables::Calc.call(table, periods)
     def tiers = @tiers ||= table.tiers.includes(:areas).to_a
 
-    # The bill a date falls in (the first one otherwise).
-    def period_index(on) = periods.index { on && it[:starts_on] && it[:starts_on] <= on && on <= it[:ends_on] } || 0
+    # The bill a date falls in; between two bills (June holidays) the next one; the first without a date or after the last bill.
+    def period_index(on) = (on && periods.index { it[:ends_on] && on <= it[:ends_on] }) || 0
 
     # The tier of a place. Without a match (a home not on the map, outside every zone): the last tier, as bills charge it;
     # strict (a quote) → nil, so a person enters the fare.
@@ -55,8 +61,59 @@ module SchoolFares
     def km(place) = (Geo.fare_km([ school.lat, school.lng ], [ place.lat, place.lng ]) if place.lat && school.lat)
 
     # A child's fare on every bill for each bus column, or nil when the table has none for them (the school pays per bus).
-    # different_stops: the rule agreed with the parent, else the table's.
-    def fare(pickup:, dropoff:, sessions:, different_stops: nil, strict: false)
+    # different_stops: the rule agreed with the parent, else the table's. agreed: the fare agreed instead of the table's
+    # (RiderPlaces::Agreed): that amount on every bill the table charges, whatever the bus size; the CCA fee comes on top
+    # only when the offer says it was not part of the amount.
+    # cca: takes the CCA bus, from cca_from on.
+    def fare(pickup:, dropoff:, sessions:, different_stops: nil, agreed: nil, cca: false, cca_from: nil, strict: false)
+      child = table_fare(pickup:, dropoff:, sessions:, different_stops:, strict:) or return
+      agreed = nil unless agreed&.fits?(table)
+      child = child.with(cca: cca_fee(child.tier_index, sessions, from: cca_from)) if cca && (agreed.nil? || agreed.adds_cca?)
+      return child unless agreed
+
+      periods = child.std[:periods].map { it.to_d.zero? ? it : agreed.amount }
+      child.with(std: { annual: periods.sum(0.to_d), periods: }, small: nil, sizes: [])
+    end
+
+    # The CCA bus on every bill for a rider of a tier; nil when it is not charged per billing period.
+    def cca_fee(tier_index, sessions, from: nil)
+      return unless table.cca_on && table.cca_per == "period"
+
+      annual = cca_annual(tier_index, sessions)
+      days = periods.map { it[:cca_days].to_i }
+      fees = FareTables::Calc.new(table, periods).fdist(annual, table.cca_split == "days" && days.sum.positive? ? days : days.map { 1 })
+      fees.zip(periods).map { |fee, p| from && p[:ends_on] && p[:ends_on] < from ? 0.to_d : fee } if annual.positive?
+    end
+
+    # The fare of the bill the start falls in, for the App estimate and a request's quote; nil when a person has to enter it.
+    def quote(pickup:, dropoff:, sessions:, on:, year: table.academic_year, cca: false, cca_from: nil, agreed: nil)
+      f = fare(pickup:, dropoff:, sessions:, cca:, cca_from:, agreed:, strict: true) or return
+      k = period_index(on)
+      parts = f.std[:parts]&.map { it[k] }
+      used = f.rule ? [ [ "am", pickup ], [ "pm", dropoff ] ] : [ [ sessions.first, sessions.include?("am") ? pickup : dropoff ] ]
+      base = f.std[:periods][k]
+      Quote.new(amount: base + (f.cca ? f.cca[k] : 0), fare: base, cca: f.cca && f.cca[k], unit: SchoolFares.unit(table, year), km: km(used.first.last), tier_index: f.tier_index, label: f.label, parts:,
+                how: f.std[:how], rule: f.rule,
+                places: used.zip(f.indexes).map { |(session, place), i| place_json(session, place, i, k) })
+    end
+
+    private
+
+    # The annual fee, by the school's rule for a rider with one regular session: an extra %, an extra amount, or a fee of its own.
+    def cca_annual(tier_index, sessions)
+      annual = (table.cca_price == "tier" ? tiers[tier_index].cca_fare : table.cca_fixed).to_d
+      only = sessions.first if sessions.size == 1
+      return annual unless only && table[:"cca_#{only}_on"]
+
+      extra = table[:"cca_#{only}_amount"].to_d
+      case table[:"cca_#{only}_type"]
+      when "fixed" then extra
+      when "flat" then annual + extra
+      else annual * (1 + (extra / 100))
+      end
+    end
+
+    def table_fare(pickup:, dropoff:, sessions:, different_stops:, strict:)
       return if table.per_bus? || tiers.empty? || sessions.empty?
 
       two = sessions.include?("am") && sessions.include?("pm")
@@ -68,19 +125,6 @@ module SchoolFares
       Fare.new(tier_index: i, indexes: [ i ], label: row[:label], std:, small: pick(row[:small], sessions),
                sizes: row[:sizes].map { pick(it[:fares], sessions) }, rule: nil)
     end
-
-    # The fare of the bill the start falls in, for the App estimate and a request's quote; nil when a person has to enter it.
-    def quote(pickup:, dropoff:, sessions:, on:, year: table.academic_year)
-      f = fare(pickup:, dropoff:, sessions:, strict: true) or return
-      k = period_index(on)
-      parts = f.std[:parts]&.map { it[k] }
-      used = f.rule ? [ [ "am", pickup ], [ "pm", dropoff ] ] : [ [ sessions.first, sessions.include?("am") ? pickup : dropoff ] ]
-      Quote.new(amount: f.std[:periods][k], unit: SchoolFares.unit(table, year), km: km(used.first.last), tier_index: f.tier_index, label: f.label, parts:,
-                how: f.std[:how], rule: f.rule,
-                places: used.zip(f.indexes).map { |(session, place), i| place_json(session, place, i, k) })
-    end
-
-    private
 
     def place_json(session, place, index, k)
       std = rows[index][:std]

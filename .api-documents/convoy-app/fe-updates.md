@@ -2,6 +2,38 @@
 
 Changes to calls the app already uses. Newest first.
 
+## 29/12/2026 — School Bus: the CCA fee on top of an agreed fare
+
+| # | Endpoint / field | Before → after | App |
+| --- | --- | --- | --- |
+| 1 | Change Service: `fares` of the service the child has, `current_fare`; Change of Address: `current_fare` | an agreed fare without the CCA fee → `fares.<service>` is without it, `fares.cca` is the fee; `current_fare` has it when the child takes the CCA bus | None: now = `fares.<service>` + `fares.cca` when `cca` is on |
+
+## 29/12/2026 — School Bus: CCA fee, the school pays
+
+| # | Endpoint / field | Before → after | App |
+| --- | --- | --- | --- |
+| 1 | `POST /app/school/address_change/review`: `children[].school_pays` (new) | — → `true` = the school pays: `must_accept` is `false`, Send needs no `accepted_fare` | No accept switch; the fare lines can be hidden |
+| 2 | Agree to New Fare | also asked when the school pays → never then (Agree to New Date still is) | None |
+| 3 | Estimates: `cca_later` (new) | the CCA bus was in `amount` from the first bill → left out when it starts after that bill | "+ CCA bus S$60.00 a month from <cca_from>" when `true` |
+| 4 | `current_fare`, `new_fare` of a move; a period bill's lines | without the CCA bus → with it when charged per billing period; the bill has a line "<child> \| CCA bus" | None |
+
+## 29/12/2026 — Change of Address: I accept the new fare (V9-E2)
+
+| # | Endpoint / field | Before → after | App |
+| --- | --- | --- | --- |
+| 1 | `POST /app/school/address_change/review`: per child `difference`, `unit`, `must_accept`; `must_accept` for all (new) | — | "Up S$60.00 a month from 18 Jan 2027"; the switch **I accept the new fare** when `must_accept` ([school § 7.2](school.md#72-step-2--3-post-appschooladdress_changereview)) |
+| 2 | `POST /app/school/address_change`: `children[].accepted_fare` (new) | a higher fare was sent without a question and asked about later → **required** (the `new_fare` shown) for a child whose fare goes up: `422` `must_accept`, or `fare_changed` when the fare changed since the review | Send it; on `fare_changed` call the review again. A build without it cannot send a move with a higher fare |
+| 3 | Agree to New Fare | asked for every higher fare → only when the company goes above the accepted fare or moves the date | None |
+| 4 | `current_fare` (Change of Address), `fares` / `current_fare` (Change Service, Stop) | Bus Fares → the fare agreed with the company when there is one | None |
+| 5 | `fare.unit` and the lines of a request | always "a month" → the school's unit ("a semester") | Show `fare.unit` |
+| 6 | Alert `route_change` with `dependant_id` (documented 29/12) | not sent yet → sent when another child's request changes this child's pick-up or drop-off | None |
+
+## 29/12/2026 — Route changes (V9-R3)
+
+| # | Endpoint / field | Before → after | App |
+| --- | --- | --- | --- |
+| 1 | Alerts / push `kind: "route_change"` (new, icon `edit_road`, tone `warning`) | — → the company changed a shuttle's timetable or stops from a date: "MBC Campus Shuttle changes from Wed 25 Nov", one line per change; `target: "shuttle_route"`. For riders whose alerts for the route are on. A child's School Bus: "Ethan's bus changes from Mon 4 Jan", "From Mon 4 Jan, Ethan is picked up at 6:40 AM (was 6:45 AM) at Blk 12."; `target: null`, `dependant_id` set (sent since V9-E2, above) | Show it as the other alerts; `target: null` = no tap |
+
 ## 28/12/2026 — A shuttle's timetable can change from a date (V9-R2)
 
 | # | Endpoint / field | Before → after | App |

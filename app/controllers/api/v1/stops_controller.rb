@@ -112,7 +112,7 @@ module Api
         @context_school = params[:school_id].present? ? policy_scope(School).find(params[:school_id]) : nil
       end
 
-      def subzones = @subzones ||= UraSubzone.pluck(:code, :name, :planning_area).to_h { |c, n, a| [ c, { code: c, name: n, planning_area: a } ] }
+      def subzones = @subzones ||= MapZone.subzone_index
 
       def stop_params
         params.require(:stop).permit(:name, points: [ :id, :description, :usage, :primary, :lat, :lng, :street_view_url, { sizes: [] } ])

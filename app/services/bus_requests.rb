@@ -36,6 +36,24 @@ module BusRequests
 
   module_function
 
+  # One decision at a time on a school's requests: they take seats on the same buses and change the same plans. Inside the
+  # caller's transaction. A request answered since it was read is refused.
+  def lock!(school, reqs)
+    lock_school!(school)
+    now = BusRequest.where(id: reqs.map(&:id)).pluck(:id, :status).to_h
+    changed = reqs.find { now[it.id] != it.status } or return
+    raise ApplicationService::Error.new("#{changed.child_name}'s request was changed a moment ago. Open it again", code: "changed")
+  end
+
+  def lock_school!(school) = School.where(id: school.id).lock("FOR NO KEY UPDATE").pick(:id)
+
+  # The weekdays a child takes the CCA bus: as asked, else the days the school's CCA bus runs (the Convoy App only asks yes or no).
+  def cca_days(req)
+    return [] unless req.cca || req.cca_days.any?
+
+    req.cca_days.presence || req.academic_year&.bus_sessions&.find(&:cca)&.days.presence || (1..5).to_a
+  end
+
   # The year's registration: when service starts, days to acknowledge, weeks to answer (first school day, 3, 3 by default).
   def mid_settings(year)
     return Mid.new(start: nil, ack_days: 3, plan_weeks: 3) unless year
@@ -104,7 +122,8 @@ module BusRequests
     (i && years[i + 1]) || years.last
   end
 
-  def row(req, set, clock, check = nil)
+  # book: Fare::Book of the school, shared by the rows of a list.
+  def row(req, set, clock, check = nil, book: Fare::Book.new(req.school))
     last = req.events.last
     { id: req.id, code: req.code, kind: req.kind, source: req.source, status: req.live_status, tone: BusRequest::TONES[req.live_status],
       child_name: req.child_name, level: req.level, am: req.am, pm: req.pm, cca: req.cca, parent_name: req.parent_name,
@@ -114,7 +133,7 @@ module BusRequests
       deadline: clock, check: check&.except(:sessions), offer_by: req.offer&.answer_by, quote_amount: req.offer&.amount,
       hours_left: (req.live_status == "Accepted" && (by = req.offer&.answer_by) ? [ ((by - Time.current) / 3600).ceil, 0 ].max : nil),
       status_label: req.waiting_for_parent? ? "Waiting for Parent" : req.live_status, end_action: end_of(req),
-      change: (change(req) unless req.kind == "new"),
+      change: (change(req) unless req.kind == "new"), fare: Fare.change(req, book:), places: places(req), on_plan: on_plan(req), tell: Telling.json(req),
       rider: req.school_rider && { id: req.school_rider.id, rid: req.school_rider.rid },
       family: req.family && { id: req.family.id, code: req.family.code, name: req.family.name },
       last_event: last && { at: last.at, by: last.by_name, text: last.text }, can: can(req, set) }
@@ -131,7 +150,25 @@ module BusRequests
       accept:, reoffer: req.kind == "new" && st == "Lapsed",
       record_payment: %w[Accepted Lapsed].include?(st) && req.first_bill.present? && !req.first_bill.paid?,
       confirm_change: %w[adr svc].include?(req.kind) && OPEN.include?(st), confirm_stop: req.kind == "stop" && st == "Requested",
-      not_agreed: req.kind == "adr" && st == "Not Agreed", end_rider: end_of(req).present? }
+      not_agreed: req.kind == "adr" && st == "Not Agreed", end_rider: end_of(req).present?, tell_now: Telling.json(req)&.dig(:can_tell_now) || false }
+  end
+
+  # The bus of each session once accepted or confirmed (BusRequestSession picked_*): the seat held, then where the plan put the child.
+  # kind: fits (joins a stop) | new (a new stop) | off (comes off this bus).
+  def places(req)
+    req.sessions.select(&:picked?).sort_by(&:session).map do |s|
+      off = s.operation == "leave"
+      { session: s.session, operation: s.operation, route_id: s.picked_route_id, route: s.picked_route_label, kind: off ? "off" : s.picked_joins_stop ? "fits" : "new",
+        stop: off ? nil : s.picked_stop_name || Sessions.stop_name(req, s.session), place: s.picked_place, delta_minutes: s.picked_net_minutes }
+    end
+  end
+
+  # See on Route Plans: the plan and route to open once the change is written, for its first session.
+  def on_plan(req)
+    return unless req.planned_ok
+
+    s = req.sessions.select { it.picked? && it.picked_route }.min_by(&:session) or return
+    { session: s.session, date: Sessions.starts(req, Sessions.date(req)), plan_id: s.picked_route.school_plan_id, route_id: s.picked_route_id }
   end
 
   def detail(req, today = Date.current)
@@ -156,7 +193,6 @@ module BusRequests
       fare_offers: req.fare_offers.map { offer_json(it) },
       fare_check: (fare_check(base) if base),
       quote_default: (quote_default(req, set, check, today, days, base) if can_accept),
-      places: req.places.map { { session: it.session, route_id: it.school_route_id, route: it.route_label, kind: it.kind, stop: it.stop_name, delta_minutes: it.delta_minutes } },
       first_bill: (b = req.first_bill) && { id: b.id, number: b.number, period: b.period_label, subtotal: b.subtotal, gst: b.gst_amount, total: b.total,
                                             status: b.paid? ? "paid" : "open", issued_on: b.issued_on, due_at: b.due_at,
                                             paid_at: (p = b.payments.reject(&:voided?).last)&.created_at, method: p&.method },
@@ -167,7 +203,7 @@ module BusRequests
 
   # A fare of the request's log: what was offered (source office) or accepted with the request (source app), and the answer.
   def offer_json(o)
-    { id: o.id, source: o.source, amount: o.amount, base: o.base, unit: o.unit, reason: o.reason, note: o.note, from_on: o.from_on, by: o.offered_by&.name,
+    { id: o.id, source: o.source, amount: o.amount, base: o.base, cca_amount: o.cca_amount, unit: o.unit, reason: o.reason, note: o.note, from_on: o.from_on, by: o.offered_by&.name,
       at: o.offered_at, answer_by: o.answer_by, accepted_amount: o.accepted_amount, accepted_at: o.accepted_at, declined_at: o.declined_at,
       different_stops: o.different_stops }
   end
@@ -176,7 +212,7 @@ module BusRequests
   # places add up. `text` alone when there is none (staff enter the fare).
   def fare_check(base)
     q = base[:quote]
-    { amount: q&.amount, unit: base[:unit], different_stops: q&.rule, parts: q&.parts, rule_text: q&.rule_text, places: q&.places || [], text: base[:text] }
+    { suggested: base[:amount], amount: q&.amount, fare: q&.fare, cca: q&.cca, unit: base[:unit], different_stops: q&.rule, parts: q&.parts, rule_text: q&.rule_text, places: q&.places || [], text: base[:text] }
   end
 
   # Change of Address / Service / Stop Service: what changes and when.

@@ -72,11 +72,11 @@ module ConvoyApp
           b = Present.badge(req)
           line, action = case st
           when "Accepted"
-                           [ "#{tc} accepted at #{Present.money(req.offer&.amount)} a month. Pay the first invoice to confirm",
+                           [ "#{tc} accepted at #{Present.money(req.offer&.amount)} a #{Present.unit(req)}. Pay the first invoice to confirm",
                              @billing && req.first_bill ? { kind: "first_invoice", label: "View First Invoice", bill_id: req.first_bill.id } : nil ]
           when "Active" then [ "Service confirmed from #{Parents.long(req.start_on)}", nil ]
           when "Requested", "Under Review"
-                           [ "Requested #{Parents.long(req.submitted_at.to_date)} for AY#{req.academic_year&.key}#{", est. #{Present.money(req.estimate)} a month" if req.estimate}. " \
+                           [ "Requested #{Parents.long(req.submitted_at.to_date)} for AY#{req.academic_year&.key}#{", est. #{Present.money(req.estimate)} a #{Present.unit(req)}" if req.estimate}. " \
                              "#{tc} replies within 1 to 2 weeks", nil ]
           else [ Present.line(req, st, tc), nil ]
           end

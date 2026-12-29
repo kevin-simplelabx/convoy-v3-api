@@ -175,6 +175,10 @@ Rails.application.routes.draw do
         resources :notices, only: :show do
           post :acknowledge, on: :member
         end
+        # Got It on a route change (V9-D1)
+        resources :route_changes, only: [] do
+          post :seen, on: :member
+        end
         resource :config, only: :show, controller: :config
         resource :earnings, only: :show
       end
@@ -508,6 +512,7 @@ Rails.application.routes.draw do
           get :digest
         end
         member do
+          get :move_check
           post :open
           post :acknowledge
           post :move_answer
@@ -518,6 +523,7 @@ Rails.application.routes.draw do
           post :confirm_stop
           post :not_agreed
           post :end_rider
+          post :tell_now
         end
       end
       resources :families, only: %i[show update destroy] do
@@ -604,6 +610,7 @@ Rails.application.routes.draw do
           match "points/:point_id/photo", action: :photo, via: %i[post delete], as: :point_photo
         end
       end
+      resources :map_zones, only: :index
       resources :academic_years, only: %i[show destroy] do
         resource :fares, controller: :fare_tables, only: %i[show update] do
           get :copy
@@ -972,6 +979,8 @@ Rails.application.routes.draw do
       resources :trips do
         get :next_number, on: :collection
         get :prices, on: :member
+        # The Changes box of Edit Trip (V9-C2)
+        post :changes_preview, on: :member
         # Create Dry Run (V4-D1): a one-off Dry Run trip copied from this trip
         post :dry_run, on: :member
         resources :attachments, controller: :trip_attachments, only: %i[create destroy]
@@ -983,6 +992,11 @@ Rails.application.routes.draw do
         resources :stops, only: [] do
           resources :photos, controller: :trip_stop_photos, only: %i[create destroy]
         end
+      end
+      # Route changes (V9-R3): Tell Now / Change Time; who has seen it, Mark as Told (V9-D2)
+      resources :route_changes, only: :show do
+        patch :tell, on: :member
+        post :told, on: :member
       end
       post "rate_cards/quote", to: "rate_cards#quote", as: :rate_card_quote
 

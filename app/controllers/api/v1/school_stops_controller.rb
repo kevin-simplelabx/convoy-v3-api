@@ -83,7 +83,7 @@ module Api
 
       def find_school = policy_scope(School).find(params[:school_id])
 
-      def subzones = @subzones ||= UraSubzone.pluck(:code, :name, :planning_area).to_h { |c, n, a| [ c, { code: c, name: n, planning_area: a } ] }
+      def subzones = @subzones ||= MapZone.subzone_index
 
       def catchment_params
         p = params.permit(:postal_codes, postal_codes: [], off_point_ids: [], areas: [ :name, :exclude, :how, { latlngs: [] } ]).to_h.deep_symbolize_keys

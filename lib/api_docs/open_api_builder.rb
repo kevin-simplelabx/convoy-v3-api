@@ -180,13 +180,14 @@ module ApiDocs
       return [] unless route[:verb] == "GET"
 
       found = {}
-      examples.each { |ex| flatten_params(ex[:query]).each { |name, value| found[name] ||= value } }
+      # A key that is a record id reads `at[<id>]`, as the docs write it.
+      examples.each { |ex| flatten_params(ex[:query]).each { |name, value| found[name.sub(/\[\d+\].*/, "[<id>]")] ||= value } }
       doc = mention ? doc_params(mention[:section][:body]) : {}
       if examples.any? { it.dig(:response, "meta", "page") }
         found["page"] ||= 1
         found["limit"] ||= 50
       end
-      names = (found.keys + doc.keys).uniq
+      names = (found.keys + doc.keys).uniq.reject { doc.key?("#{it}[<id>]") }
       names.map do |name|
         { name:, in: "query", required: false, description: doc[name].to_s, example: found[name],
           schema: { type: "string" } }.compact

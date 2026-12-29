@@ -17,7 +17,7 @@ module Api
           recipients = notice_recipients(list)
           openable = current_membership ? ::DriverApp::Runs.openable_ids(current_membership, list.filter_map { [ it.occurrence_id, it.occurrence_date ] if it.occurrence_id }.uniq) : []
           requests = requests_of(list)
-          lines = DriverNotificationBlueprint.render_as_hash(list, recipients:, openable:, requests:)
+          lines = DriverNotificationBlueprint.render_as_hash(list, recipients:, openable:, requests:, changes: changes_of(list))
           render json: { data: lines, meta: { unread: recent.unread.count, important: lines.count { it[:important] } } }
         end
 
@@ -56,6 +56,12 @@ module Api
             managed = OperatorDriver.unscoped.where(id: lines.filter_map(&:operator_driver_id)).includes(:company, :requested_by).index_by(&:id)
             lines.to_h { [ it.id, it.driver_id ? own[it.driver_id] : managed[it.operator_driver_id] ] }.compact
           end
+        end
+
+        # { route change id => { seen_at:, open: } } (V9-D1).
+        def changes_of(list)
+          ids = list.select { it.kind == "route.changed" || it.kind == "route.changed_now" }.flat_map { |n| n.params["changes"].filter_map { it["id"] } }.uniq
+          current_membership && ids.any? ? ::DriverApp::ChangeMarks.new(current_membership).states(ids) : {}
         end
 
         # Not the Acknowledge notices: those are read when acknowledged.

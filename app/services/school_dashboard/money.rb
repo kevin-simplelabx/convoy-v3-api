@@ -154,7 +154,7 @@ module SchoolDashboard
           end
         end
       end
-      check = @school.route_charges.where(status: "check").count
+      check = @school.route_charges.to_check.count
       if check.positive?
         out << { kind: "route_charges", title: "#{SchoolDashboard.plural(check, 'route charge')} to check",
                  detail: "Moved to a new route plan. An Admin confirms the matched run in Bus Fares" }

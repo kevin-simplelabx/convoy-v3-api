@@ -1,6 +1,6 @@
 # The running routes a bus answer is worked out on (Convoy OS rfRoutes): the session's route plan in use on a date, each
-# route's stops with times, riders and their postal codes, and its free seats — seats less riders, less seats held for
-# accepted requests not in the plan yet, plus riders gone by then. The arrival window and max journey come from the
+# route's stops with times, riders and their postal codes, and its free seats — seats less riders, less seats held (`held`),
+# plus riders gone by then. The arrival window and max journey come from the
 # year's Bus Sessions, else the plan's own settings. One instance per page or job: plans and riders are read once.
 module RouteFit
   class Routes
@@ -26,9 +26,7 @@ module RouteFit
       return unless @school.lat
 
       full = load(plan)
-      in_plan = full.routes.flat_map { |r| r.riders.map(&:rid) }.to_set
-      # Held by label: a plan split on a date is a copy, so the held seat's route id is the one of the plan before it.
-      held = holds.select { it.session == session && it.bus_request_id != except&.id && !in_plan.include?(it.bus_request.school_rider&.rid) }.map(&:route_label).tally
+      held = held_on(full, session, except)
       routes = full.routes.reject(&:hidden).filter_map do |r|
         stops = r.stops.select { it.riders.any? && it.scheduled_time && it.lat }
         next if stops.empty?
@@ -53,6 +51,9 @@ module RouteFit
       (@riding ||= {})[plan.id] ||= load(plan).routes.flat_map { |r| r.riders.map { [ it.rid, r.label ] } }.to_h
     end
 
+    # The route holding a seat for the request on the session, or nil.
+    def held(req, session) = holds.find { it.bus_request_id == req.id && it.session == session }&.picked_route_label
+
     # Forget the held seats: another request was accepted since.
     def holds_changed!
       @holds = nil
@@ -60,6 +61,16 @@ module RouteFit
     end
 
     private
+
+    # { route label => seats held }. By label: a plan split on a date is a copy, so the held seat's route id is the one of the
+    # plan before it. A child already on that bus takes a seat as its rider.
+    def held_on(plan, session, except)
+      on_board = plan.routes.flat_map { |r| r.riders.map { [ it.rid, r.label ] } }.to_h
+      holds.select { it.session == session && it.bus_request_id != except&.id }.reject do |h|
+        now = on_board[h.bus_request.school_rider&.rid]
+        h.operation == "move" ? now == h.picked_route_label : now
+      end.map(&:picked_route_label).tally
+    end
 
     def list(session)
       @list ||= {}
@@ -72,10 +83,13 @@ module RouteFit
 
     def riders = @riders ||= SchoolRider.where(school: @school).pluck(:rid, :postal, :ends_on).to_h { [ it[0], it[1..] ] }
 
+    # The buses picked for accepted and confirmed requests that are not in the route plans yet: the first invoice or the
+    # parent's answer is still to come, or there was no plan to write to.
     def holds
-      @holds ||= BusRequestPlace.joins(:bus_request).where(bus_requests: { school_id: @school.id, status: %w[Accepted Active] })
-                                .includes(bus_request: [ :school_rider, { first_bill: :payments } ]).to_a
-                                .select { %w[Accepted Active].include?(it.bus_request.live_status) }
+      @holds ||= BusRequestSession.picked.where(operation: %w[join move]).joins(:bus_request)
+                                  .where(bus_requests: { school_id: @school.id, status: %w[Accepted Active] }).where("bus_requests.planned_ok IS NOT TRUE")
+                                  .includes(bus_request: [ :school_rider, { first_bill: :payments } ]).to_a
+                                  .select { %w[Accepted Active].include?(it.bus_request.live_status) }
     end
 
     def years = @years ||= @school.academic_years.includes(:bus_sessions).to_a

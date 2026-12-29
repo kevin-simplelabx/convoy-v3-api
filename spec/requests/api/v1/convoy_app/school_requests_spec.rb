@@ -117,7 +117,7 @@ RSpec.describe "Convoy App school bus requests" do
     expect(json.dig(:data, :children).map { it[:status][:label] }).to eq([ "Fee Unpaid", "Fee Unpaid" ])
     api(:get, api_v1_convoy_app_school_path)
     card = json.dig(:data, :children).first
-    expect(card[:line]).to eq("Requested 2 Nov 2026 for AY2027, est. S$840.00 a month. SimpleDrive replies within 1 to 2 weeks")
+    expect(card[:line]).to eq("Requested 2 Nov 2026 for AY2027, est. S$840.00 a semester. SimpleDrive replies within 1 to 2 weeks")
     expect(card[:action]).to include(kind: "pay_registration", bill_id: bill.id)
 
     # The same child cannot apply twice; paying the fee in Convoy OS marks it paid
@@ -326,7 +326,8 @@ RSpec.describe "Convoy App school bus requests" do
       api(:post, address_change_api_v1_convoy_app_school_path, address_change: body)
       expect(json.dig(:error, :message)).to eq("Pick the date from the calendar")
       api(:post, address_change_review_api_v1_convoy_app_school_path, address_change: body.merge(move_on: "2027-01-18"))
-      expect(json.dig(:data, :children).sole).to include(current_fare: "840.0", new_fare: "840.0", moves: [ "Morning pick-up moves", "Afternoon drop-off moves" ])
+      expect(json[:data]).to include(must_accept: false)
+      expect(json.dig(:data, :children).sole).to include(current_fare: "840.0", new_fare: "840.0", difference: "0.0", unit: "semester", must_accept: false, moves: [ "Morning pick-up moves", "Afternoon drop-off moves" ])
       api(:post, address_change_api_v1_convoy_app_school_path, address_change: body.merge(move_on: "2027-01-18"))
       req = json[:data].sole
       expect(req[:change]).to include(update_home: true, new_address: "Blk 216 Bedok North St 1, #05-22")
@@ -335,7 +336,7 @@ RSpec.describe "Convoy App school bus requests" do
       api(:get, api_v1_convoy_app_school_path)
       banner = json.dig(:data, :address_change)
       expect(banner).to include(from: "2027-01-18", ask: true, request_ids: [ req[:id] ])
-      expect(banner[:line]).to eq("SimpleDrive confirmed the change. The fare goes from S$840.00 to S$900.00 a month (Longer route). Agree to apply it.")
+      expect(banner[:line]).to eq("SimpleDrive confirmed the change. The fare goes from S$840.00 to S$900.00 a semester (Longer route). Agree to apply it.")
       expect(home.reload.postal).to eq("460412")
 
       api(:post, agree_api_v1_convoy_app_school_request_path(req[:id]), token: david_token, yes: true)
@@ -349,14 +350,63 @@ RSpec.describe "Convoy App school bus requests" do
       tenant { f[:year].fare_table.update!(different_stops: "two_one_way") }
       body = { postal: "520300", block: "300", street: "Tampines St 32", move_on: "2027-01-18", children: [ { dependant_id: ethan.id, am: true, pm: false } ] }
       api(:post, address_change_review_api_v1_convoy_app_school_path, address_change: body)
-      expect(json.dig(:data, :children).sole).to include(current_fare: "840.0", new_fare: "1224.0", rule_text: "Two 1-way trips: S$720.00 + S$504.00",
+      expect(json.dig(:data, :children).sole).to include(current_fare: "840.0", new_fare: "1224.0", difference: "384.0", must_accept: true, rule_text: "Two 1-way trips: S$720.00 + S$504.00",
                                                          moves: [ "Morning pick-up moves" ])
+      send = ->(accepted) { api(:post, address_change_api_v1_convoy_app_school_path, address_change: body.merge(children: [ body[:children].first.merge(accepted_fare: accepted) ])) }
       api(:post, address_change_api_v1_convoy_app_school_path, address_change: body)
+      expect(json.dig(:error, :fields).sole).to eq(field: "children[0].accepted_fare", code: "must_accept", message: "Accept the new fare to send the request")
+      send.("1200")
+      expect(json[:error]).to include(code: "fare_changed", message: "The new fare for Ethan is now S$1224.00 a semester. Check it and accept it again")
+      expect(tenant { BusRequest.of_kind("adr").count }).to eq(0)
+      send.("1224.00")
       tenant do
         req = BusRequest.find(json[:data].sole[:id])
+        expect(req.fare_offers.sole).to have_attributes(source: "app", amount: 1224, unit: "semester", different_stops: "two_one_way", from_on: Date.new(2027, 1, 18), accepted_amount: 1224,
+                                                        accepted_by_app_account: rachel[0])
+        expect(req).to have_attributes(offer: nil, agree: nil, waiting_for_parent?: false)
         expect(req).to have_attributes(am: true, pm: false, postal: "520300", stay_postal: "460412", stay_lat: be_present, estimate: 1224)
         expect(BusRequests::Fare.base(req)).to include(amount: 1224)
+
+        # The company confirms it as accepted: no second question. More than that: asked again.
+        BusRequests::ConfirmChange.call(req, amount: 1224, note: nil, user: staff, stop: "Blk 300 Tampines St 32")
+        expect(req.reload.status).to eq("Active")
+        expect(ConvoyApp::Parents::AddressChange.kids(home).sole.current_fare).to eq(840) # until the move
       end
+    end
+
+    it "shows a fare agreed with the company, and adds the CCA bus on top of it as the office and the bills do" do
+      later(Time.zone.local(2027, 1, 4, 9, 0))
+      tenant do
+        f[:year].fare_table.update!(cca_on: true, cca_per: "period", cca_price: "fixed", cca_fixed: 240, cca_split: "equal") # S$120 a semester
+        BusRequest.where(school_rider: f[:school].riders.find_by!(rid:), status: "Active").sole.offer!(amount: 900, base: 840, cca_amount: 0, unit: "semester", offered_at: Time.current)
+      end
+      monday = "2027-01-18"
+      api(:get, changes_api_v1_convoy_app_school_path, kind: "svc")
+      expect(json.dig(:data, :children).sole).to include(cca: false, fares: hash_including(both: "900.0", am: "504.0", cca: "120.0"))
+      api(:post, service_changes_api_v1_convoy_app_school_path, service_change: { from: monday, children: [ { dependant_id: ethan.id, service: "both", cca: true } ] })
+      tenant do
+        req = BusRequest.find(json[:data].sole[:id])
+        expect(req).to have_attributes(current_fare: 900, estimate: 1020)
+        expect(BusRequests::Fare.base(req)).to include(amount: 1020, cca_amount: 120)
+        req.school_rider.update!(cca_days: [ 2, 4 ])
+      end
+      api(:get, address_change_api_v1_convoy_app_school_path)
+      expect(json.dig(:data, :children).sole[:current_fare]).to eq("1020.0")
+    end
+
+    it "sends a move with a higher fare without accepting it when the school pays" do
+      later(Time.zone.local(2027, 1, 4, 9, 0))
+      fake_one_map.add("520300", 1.36, 103.96, "300 TAMPINES STREET 32")
+      tenant { f[:year].fare_table.update!(payer: "school") }
+      body = { postal: "520300", block: "300", street: "Tampines St 32", move_on: "2027-01-18", children: [ { dependant_id: ethan.id } ] }
+      api(:post, address_change_review_api_v1_convoy_app_school_path, address_change: body)
+      kid = json.dig(:data, :children).sole
+      expect(kid).to include(school_pays: true, must_accept: false)
+      expect(kid[:difference].to_d).to be_positive
+      expect(json.dig(:data, :must_accept)).to be(false)
+      api(:post, address_change_api_v1_convoy_app_school_path, address_change: body)
+      expect(response).to have_http_status(:created)
+      expect(tenant { BusRequest.find(json[:data].sole[:id]).fare_offers.count }).to eq(0)
     end
 
     describe "Agree to New Fare" do

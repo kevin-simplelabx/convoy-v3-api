@@ -52,5 +52,8 @@ class RouteCharge < ApplicationRecord
   validates :value, numericality: { greater_than_or_equal_to: 0 }
   validates :value, numericality: { less_than_or_equal_to: 100 }, if: -> { kind == "pct" }
 
+  # Carried charges an Admin still has to confirm, each once (a plan split before it was confirmed has a copy of it).
+  scope :to_check, -> { where(status: "check").where("NOT EXISTS (SELECT 1 FROM route_charges c WHERE c.carried_from_id = route_charges.id AND c.status = 'check')") }
+
   def amount(rate) = kind == "pct" ? (rate.to_d * value / 100).round(2) : value
 end

@@ -6,7 +6,7 @@
   </mj-head>
   <mj-body>
     <mj-include path="../layout/header.mjml" />
-    <!-- Draft words (V8-B4, prototype data/emails.js busdet) on the shared layout until the design team sends a template. -->
+    <!-- Words agreed 28/12/2026 (prototype data/emails.js busdet, checked word for word in V9-G1) on the shared layout; still no template from the design team. -->
     <mj-section>
       <mj-column>
         <mj-text mj-class="h1" padding="0 0 12px 0">Your Bus</mj-text>

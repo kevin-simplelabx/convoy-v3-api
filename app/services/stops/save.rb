@@ -55,7 +55,7 @@ module Stops
         end
         point.assign_attributes(r.slice(:description, :usage, :lat, :lng, :street_view_url).merge(sizes: Array(r[:sizes]).map(&:to_s).uniq,
                                                                                              primary: !!r[:primary]))
-        point.subzone_code = UraSubzone.at(point.lat, point.lng)&.code if point.lat_changed? || point.lng_changed? || point.new_record?
+        point.subzone_code = MapZone.at(point.lat, point.lng)&.code if point.lat_changed? || point.lng_changed? || point.new_record?
         changed ||= (point.changed & PHYSICAL).any?
         raise Error.new("Point #{point.suffix} needs at least one bus size. Tick one", field: "points[#{rows.index(r)}].sizes") if point.sizes.empty?
         raise Error.new("Point #{point.suffix}: #{ErrorFields.message(point)}", fields: ErrorFields.from(point, prefix: "points[#{rows.index(r)}]")) unless point.valid?
@@ -86,7 +86,7 @@ module Stops
 
     def new_stop!(stop)
       primary = @live.find(&:primary)
-      zone = UraSubzone.at(primary.lat, primary.lng) or raise Error.new("No URA subzone found for Point #{primary.suffix}. Move it inside Singapore", field: :points)
+      zone = MapZone.at(primary.lat, primary.lng) or raise Error.new("No URA subzone found for Point #{primary.suffix}. Move it inside Singapore", field: :points)
       stop.subzone_code = zone.code
       stop.code = next_code(zone.code)
       stop.library_status = @in_library || @school.nil? ? "approved" : "school"

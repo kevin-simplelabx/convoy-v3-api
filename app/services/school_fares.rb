@@ -36,6 +36,9 @@ module SchoolFares
       list.max_by(&:starts_on)&.fare_table
   end
 
+  # The school pays for the bus (per student or per bus): the parent has no fare to accept and no first invoice.
+  def school_pays?(school, year, table: table_for(school, year)) = !table.nil? && table.payer != "parents"
+
   # "month", or the year's own word for a term.
   def unit(table, year) = table.nil? || table.cycle == "month" ? "month" : (year&.period_label || "term").downcase
 

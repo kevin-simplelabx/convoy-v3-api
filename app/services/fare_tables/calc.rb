@@ -55,14 +55,6 @@ module FareTables
       "#{i.zero? ? '0' : km(list[i - 1].max_km)} to #{km(list[i].max_km)} km"
     end
 
-    private
-
-    def km(v) = v.nil? ? "?" : v.to_d.to_s("F").delete_suffix(".0")
-    def r2(x) = x.to_d.round(2)
-    def num(x) = x.nil? ? 0.to_d : x.to_d
-    def mk(amount, w) = { annual: r2(amount), periods: fdist(r2(amount), w) }
-    def from_p(list) = { annual: r2(list.sum(0.to_d)), periods: list }
-
     # Spread an amount over the bills by weight, to the cent; the last bill takes the rounding.
     def fdist(amount, w)
       sw = w.sum
@@ -70,6 +62,14 @@ module FareTables
       out[-1] = r2(amount - out[0...-1].sum(0.to_d)) if out.any?
       out
     end
+
+    private
+
+    def km(v) = v.nil? ? "?" : v.to_d.to_s("F").delete_suffix(".0")
+    def r2(x) = x.to_d.round(2)
+    def num(x) = x.nil? ? 0.to_d : x.to_d
+    def mk(amount, w) = { annual: r2(amount), periods: fdist(r2(amount), w) }
+    def from_p(list) = { annual: r2(list.sum(0.to_d)), periods: list }
 
     # A fixed amount per bill (per bill), or scaled by the bill's school days against the average (per bill by days).
     def per_bill(amount)

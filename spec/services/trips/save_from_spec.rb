@@ -233,7 +233,7 @@ RSpec.describe Trips::SaveFrom do
     it "changes that date only; the day after is as before" do
       trip = series
       extra = stops_of(trip)
-      save(trip, from: feb(10), one_day: true, start_time: "07:00", days: [ 6 ],
+      save(trip, from: feb(10), one_day: true, start_time: "07:00", days: [ 5, 4, 3, 2, 1 ],
                  stops_attributes: [ { id: extra[0].line_id, scheduled_time: "07:00" }, { id: extra[1].line_id, _destroy: true }, { id: extra[2].line_id, position: 1 } ])
       expect(times(trip, 9, 10, 11)).to eq(%w[07:15 07:00 07:15])
       expect([ 9, 10, 11 ].map { points(trip, it).size }).to eq([ 3, 2, 3 ])
@@ -258,12 +258,23 @@ RSpec.describe Trips::SaveFrom do
       expect(TripRevision.where(trip_id: trip.id).count).to eq(1)
     end
 
+    it "never changes the days it runs" do
+      expect { save(series, from: feb(10), one_day: true, days: [ 1, 2 ]) }.to raise_error(ApplicationService::Error, /Pick From Date/)
+    end
+
     it "needs a day the trip runs" do
       expect { save(series, from: feb(13), one_day: true, notes: "x") }.to raise_error(ApplicationService::Error, /does not run on/)
     end
   end
 
   describe "a one-off trip" do
+    it "has no Which Days, also when the edit makes it one" do
+      trip = series(days: [], end_mode: "none", ends_on: nil, price_basis: "trip")
+      expect { save(trip, from: feb(1), one_day: true, notes: "x") }.to raise_error(ApplicationService::Error, /runs once/)
+      expect(save(trip, from: feb(9), notes: "x")).to have_attributes(from: feb(1), split: false)
+      expect { save(series, from: feb(10), days: [], end_mode: "none") }.to raise_error(ApplicationService::Error, /runs once/)
+    end
+
     it "has one revision, moved to another date too (its run goes with it)" do
       trip = series(days: [], end_mode: "none", ends_on: nil, price_basis: "trip")
       save(trip, from: nil, starts_on: feb(9), start_time: "09:00", end_time: "10:00", stop_times_set: false)

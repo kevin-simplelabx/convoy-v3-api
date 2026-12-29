@@ -1,8 +1,9 @@
 # What Convoy would bill for a billing period of a school's academic year (port of billDraft + the family bill charge of
 # fiDraft): the riders on the route plans in use when the period starts, plus those who join before it ends.
 # - Parents pay: each child's fare (SchoolFares::Calculator: tier by straight-line km from school, or the zone they live
-#   in; 2-way, 1-way or AM / PM by the sessions they ride; different morning and afternoon stops as agreed; the small-bus fare or the bus-size column for the days their bus was that size;
-#   the Extra Charges of the bill month) on their family's bill. A child who joins during the period pays by the start
+#   in; 2-way, 1-way or AM / PM by the sessions they ride; different morning and afternoon stops as agreed; a fare the company agreed with the parent instead of Bus Fares until the next offer; the small-bus fare or the bus-size column for the days their bus was that size;
+#   the Extra Charges of the bill month) on their family's bill, and the CCA bus as a line of its own when the school charges it per billing
+#   period (joined, stopped and skipped as the fare). A child who joins during the period pays by the start
 #   rule (prorate by school days, the full period, or half from the 16th); a child whose fees stop during it pays to
 #   that day (prorated when the policy's refund basis is days). The month on a request's first invoice is skipped.
 # - School pays per rider: the same lines on one bill to the school. Per bus: each bus size × its rate, plus route
@@ -12,6 +13,7 @@
 module SchoolBills
   class Draft < ApplicationService
     RULES = %w[prorate full half].freeze
+    CCA = "CCA bus".freeze
 
     # expected: what the period earns (School Dashboard revenue) — every rider, linked to a family or not, first invoice month
     # included, on one bill.
@@ -69,11 +71,13 @@ module SchoolBills
           fare = fare_of(places[r.id], sessions, mix&.dig(rid)) or next
           line = charge(r, fare, reqs, join) or next
           lines << line
+          lines << charge(r, { amount: fare[:cca], tier: CCA }, reqs, join).merge(cca: true) if fare[:cca].to_d.positive?
+          check_agreed(r, places[r.id], sessions)
         end
       end
       return [ bill("school", nil, lines) ].reject { it[:lines].empty? } if @table.payer == "school" || @expected
 
-      @unlinked = lines.count { family_of[it[:rid]].nil? }
+      @unlinked = lines.map { it[:rid] }.uniq.count { family_of[it].nil? }
       lines.select { family_of[it[:rid]] }.group_by { family_of[it[:rid]] }.map { |fam, ls| bill("family", fam, ls) }.sort_by { it[:family].name }
     end
 
@@ -103,6 +107,20 @@ module SchoolBills
       out
     end
 
+    # What a draft cannot decide about an agreed fare, for the office: an offer that did not record whether the CCA bus was in it (billed
+    # as it is), and one that has it while the child no longer takes the CCA bus.
+    def check_agreed(rider, places, sessions)
+      agreed = places[:agreed]
+      return if @expected || agreed.nil? || agreed.adds_cca? || !agreed.fits?(@table)
+
+      known = agreed.cca_amount
+      fee = known || @calc.fare(**places.except(:agreed), sessions:)&.cca&.dig(@i).to_d
+      return if !fee.positive? || (known && places[:cca])
+
+      fare, cca = [ agreed.amount, fee ].map { "S$#{format('%.2f', it)}" }
+      skip("#{rider.name}: #{known ? "the agreed fare #{fare} still has the CCA bus (#{cca}) in it" : "CCA bus #{cca} not added, check if the agreed fare #{fare} includes it"}")
+    end
+
     def fare_of(places, sessions, seats)
       child = @calc.fare(**places, sessions:) or return nil
       two = sessions.include?("am") && sessions.include?("pm")
@@ -124,7 +142,7 @@ module SchoolBills
       end
       tier = @calc.tiers[child.tier_index]
       amount = FareTables.adjusted(base.to_d, @month, tier.id, @adjustments) + FareTables.one_offs(@month, tier.id, @adjustments)
-      { amount: amount.round(2), tier: child.label, trip: two ? "2-way" : (sessions.include?("am") ? "AM only" : "PM only"), bus: }
+      { amount: amount.round(2), cca: child.cca && child.cca[@i], tier: child.label, trip: two ? "2-way" : (sessions.include?("am") ? "AM only" : "PM only"), bus: }
     end
 
     def size_column(cols, seats) = cols.index { it.max_seats && seats <= it.max_seats } || (cols.size - 1)
@@ -133,7 +151,7 @@ module SchoolBills
     # One child's line: the fare, less what is not charged when they join or stop during the period (port of famBills.charge).
     def charge(rider, fare, reqs, join)
       mine = reqs.select { it.school_rider_id == rider.id }
-      first = !@expected && mine.find { it.kind == "new" && it.first_bill && it.start_on&.beginning_of_month == @month }
+      first = !@expected && mine.find { it.kind == "new" && it.first_bill && (it.first_bill.period_starts_on || it.start_on)&.beginning_of_month == @month }
       return skip("#{rider.name}: this month is on the first invoice #{first.first_bill.number}") if first
 
       stop = mine.find { (it.kind == "stop" && %w[Stopping Stopped].include?(it.live_status)) || (it.kind == "adr" && it.status == "Stopped" && it.effective_on) }

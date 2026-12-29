@@ -21,7 +21,7 @@ module SchoolLive
     def call(filter: "all")
       rows = @runs.select { |r| keep?(r, filter) }.map { row(it) }
       { school: { id: @school.id, name: @school.name, lat: @school.lat&.to_f, lng: @school.lng&.to_f }, date: @date, now: @now,
-        sessions: @sessions, session: @session, kpis:, attention: attention,
+        sessions: @sessions, session: @session, kpis:, attention: attention, route_changes:,
         filters: FILTERS.index_with { |f| @runs.count { keep?(it, f) } }, rows: }
     end
 
@@ -48,6 +48,14 @@ module SchoolLive
         riders: c.merge(absent: c["not_required"] + c["no_show"], total: @runs.sum { it.counts[:total] }),
         completion: { at: ends, planned_at: planned, late_minutes: ends && planned ? [ ((ends - planned) / 60).round, 0 ].max : 0 },
         attention: { runs: issues.map { it[:occurrence_id] }.uniq.size, issues: issues.size } }
+    end
+
+    # The line at the top of the page (V9-D2): changes that start today or tomorrow and the driver has not seen, on the school's routes and
+    # the School Runs of its client.
+    def route_changes
+      RouteChanges::NotSeen.call(RouteChanges::NotSeen.of_client(@school.client_id, [ @school.id ]), now: @now).map do |late|
+        { route_change_id: late.id, title: late.message(@now.to_date), message: late.why, from: late.date, drivers: late.drivers }
+      end
     end
 
     # Most severe first: GPS lost / badly late (4), late (3), a child not at the stop (2).

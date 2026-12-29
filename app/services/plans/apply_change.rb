@@ -5,10 +5,13 @@
 # bus and place when it can take the child, else the best bus — the same block's stop, or a new stop with the times
 # around it moved; drop (a session removed) and leave (after the last day) take the child off (an empty stop goes) and
 # keep every time. Nothing changes when no bus of the plan in use that day can take the child. Runs on the Scheduler
-# re-sync.
+# re-sync once everything is committed.
+# Returns { ok:, txt:, impact:, plans:, bus: (where the child is now, as BusRequests::Picks.write takes it), routes: [Changed], later: [plans] }.
 module Plans
   class ApplyChange < ApplicationService
     OPS = %w[join move drop leave].freeze
+    # A route whose riders or times changed: its id now, its id before the split (nil = not split), and how it was (RouteChanges::Shape).
+    Changed = Data.define(:id, :old_id, :base)
 
     # change: { session: "AM" | "PM", from:, rid:, op:, home: { ll: [lat, lng], postal: }, stop_name:, route_id:, place: }
     # route_id / place: the bus picked and the new stop's place in its order (0 = first), as MoveCheck gave them.
@@ -28,15 +31,18 @@ module Plans
       # The copy of a split plan has new route ids; a route keeps its number.
       @number = SchoolRoute.where(id: @c[:route_id]).pick(:number) if @c[:route_id]
       out = nil
-      SchoolPlan.transaction do
+      @bases = {}
+      SchoolPlan.transaction(requires_new: true) do # the caller may hold a transaction: a rollback here is only ours
         tgt = cur.effective_from == d ? cur : split(cur, d)
         later = plans.select { it != cur && it.effective_from > d && it.routes.any? }
         res = nil
         touched = [ cur, tgt ]
         [ tgt, *later ].each do |p|
           if %w[leave drop].include?(@c[:op])
+            keep_bases(p, d) if p == tgt
+            row = SchoolRouteRider.find_by(school_route_id: p.routes.map(&:id), rid: @c[:rid]) if p == tgt
             had = remove(p)
-            res = { kind: had ? "off" : "none" } if p == tgt
+            res = { kind: had ? "off" : "none", bus: row && { id: row.school_route_id, label: row.school_route.label } } if p == tgt
             touched << p if had
             next
           end
@@ -60,7 +66,7 @@ module Plans
         SchoolPlanChange.create!(school_plan: tgt, bus_request: @request, from_date: d, rid: @c[:rid], op: @c[:op], text: txt, created_at: Time.current)
         n = SchoolPlanChange.where(school_plan_id: tgt.id).count
         tgt.update!(name: "#{base(tgt.name)} | from #{fmt(d)} | #{n} #{n == 1 ? 'change' : 'changes'}")
-        out = { ok: true, txt:, impact: res[:impact] || [], plans: touched.uniq }
+        out = { ok: true, txt:, impact: res[:impact] || [], plans: touched.uniq, bus: res[:bus], routes: changed(cur, tgt), later: later & touched }
       end
       if out[:ok]
         Plans.resync(*out[:plans])
@@ -75,12 +81,14 @@ module Plans
     # Also strips the older "·" form of names already saved.
     def base(name) = name.split(/ [|·] from /).first
 
-    # The plan in use from the date: a copy with its routes, stops, riders, vehicles and prices; the original ends the day before.
+    # The plan in use from the date: a copy with its routes, stops, riders, vehicles and prices, and what is booked on its routes from
+    # then on (CarryRoute); the original ends the day before.
     def split(cur, d)
       copy = cur.dup
       copy.assign_attributes(effective_from: d, effective_to: cur.effective_to, adopted_at: Time.current)
       copy.save!
       cur.update!(effective_to: d - 1)
+      Occurrences::Sync.lock!(routes: cur.routes)
       cur.routes.each do |r|
         nr = r.dup
         nr.plan = copy
@@ -93,6 +101,7 @@ module Plans
           ns.save!
           s.riders.each { SchoolRouteRider.create!(school_route: nr, stop: ns, rid: it.rid) }
         end
+        CarryRoute.call(r, nr, d)
       end
       copy.routes.reset
       copy
@@ -106,9 +115,23 @@ module Plans
       answer = RouteFit::MoveCheck.call(**input, at: place && picked ? { picked => place } : {}, road: RouteFit::Road.for(input))
       x = answer[:list].find { it[:id] == picked && it[:ok] } || answer[:list].find { it[:id] == answer[:best] } or return
 
+      keep_bases(plan, @c[:from], x[:id]) if @bases.empty?
       remove(plan)
       write(SchoolRoute.find(x[:id]), x)
-      { kind: x[:joins_stop] ? "fits" : "new", label: x[:label], stop: x[:joins_stop] ? x[:stop] : @c[:stop_name].presence || "a new stop at the child’s block", impact: impact(x, answer) }
+      { kind: x[:joins_stop] ? "fits" : "new", bus: x, label: x[:label], stop: x[:joins_stop] ? x[:stop] : @c[:stop_name].presence || "a new stop at the child’s block", impact: impact(x, answer) }
+    end
+
+    # The routes the change touches, as the people on them know them: the child's own and the one they go to. The first plan
+    # written (from the date) only; the copy of a split plan is still the plan before it.
+    def keep_bases(plan, date, *ids)
+      ids |= SchoolRouteRider.where(school_route_id: plan.routes.map(&:id), rid: @c[:rid]).distinct.pluck(:school_route_id)
+      @bases = SchoolRoute.where(id: ids).includes(plan: :school).to_h { [ it.id, RouteChanges::Shape.of_route(it, date) ] }
+    end
+
+    def changed(cur, tgt)
+      before = cur.routes.to_h { [ it.number, it.id ] } unless tgt == cur
+      numbers = tgt.routes.to_h { [ it.id, it.number ] }
+      @bases.map { |id, base| Changed.new(id:, old_id: before&.dig(numbers[id]), base:) }
     end
 
     def impact(x, answer)

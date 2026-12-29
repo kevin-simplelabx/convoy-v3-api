@@ -491,6 +491,10 @@ completed by the clock (its end time passed) keeps its version. Leaving `lock_ve
 
 `422`: "Pick a different time", "This run has started", "Pick a time on the same day".
 
+**Every Run From on a recurring trip keeps a route change** (as Edit Trip, [7.2](#when-to-tell)): it is in the answer's `trip.changes` (`waiting` / `told`). The
+driver is told on the last working day before at 9:00 AM (now when that has passed). Tell Now / Change Time:
+`PATCH /route_changes/:id/tell`. An Undo before the driver was told takes it away. **Save** on a one-off trip and This Date Only tell the driver at once, as before.
+
 ### 5.3 Passenger List (School Run)
 
 `GET /occurrences/:id/passengers`
@@ -689,7 +693,8 @@ the series are the same on every date.
   form can say "Changes again from Mon 11/1/2027".
 - `id` of a stop and of a run (timing) is the **same in every version**. The other rows' ids (students, photos, vehicle slots, vehicle
   requirements, run slots) are the version's own; a save takes the ids of the version the form was opened on.
-- `PATCH /trips/:id` changes the trip **from today on**: runs before keep what they were. A run on the road gets the new stops, never
+- `PATCH /trips/:id` with `from` changes the trip from that date on, or on that date only (`one_day`), see [Which Days](#which-days). Without
+  `from` it changes the trip **from today on**. Runs before keep what they were. A run on the road gets the new stops, never
   another time or bus. A price, vehicle, attendant or map pin changed alone reaches every date still to run, later versions too.
 - `POST /trips/:trip_id/run_groups` takes `date` (optional): the day the timetable is read on (default today).
 
@@ -698,8 +703,101 @@ the series are the same on every date.
 | Action | Call |
 | --- | --- |
 | Create | `POST /trips` `{ "trip": { ... }, "return_trip": { ... } }` → `201` `{ data: trip, meta: { return_trip: trip or null } }` |
-| Save changes | `PATCH /trips/:id` `{ "trip": { ..., "lock_version": 0 } }` → `200` `{ data: trip }` |
+| Save changes | `PATCH /trips/:id` `{ "from": "2027-02-10", "one_day": false, "trip": { ..., "lock_version": 0 } }` → `200` `{ data: trip, meta: { from, until, one_day, every_date, contact } }`, see [Which Days](#which-days) |
 | Delete | `DELETE /trips/:id` → `204` |
+
+<a id="which-days"></a>**Which Days (V9-C1), repeating trips.** `from` and `one_day` sit next to `trip`, not inside it.
+
+| Picked | Send | Result |
+| --- | --- | --- |
+| From Date | `from` | Every run from that date on. Runs before stay as they were |
+| One Day | `from`, `one_day: true` | That date only; the day after is as before |
+
+- The bus of the day and cancelled dates stay on their dates. The Trip ID stays. A monthly price, commission or operator cost is still charged once.
+- Only the price, client, vehicles or other office details changed: there is no date; every date still to run changes, whatever `from` says
+  (`meta.every_date: true`). In a mixed edit (a new time and a new guest) the office details also change on every date; the price starts with the new time.
+- `meta`: `from` = the first run with the change (the date picked may be a Saturday), `until` = the last date it covers: a later change already saved
+  stays, so say "until 9 Feb" (= the end of the series when nothing follows, `null` when it never ends), `one_day`, `every_date`.
+- `data` is the trip as it runs from that date.
+- Start the date picker on the date the trip was opened on when that is after today, else on its next run; the earliest date is today.
+- A trip that runs once has no Which Days. `from` on it is ignored.
+
+`422` with `fields`: `from` "Tue 2/2/2027 has passed. Pick today or a later date", "The trip does not run on …. Pick a day it runs" (One Day),
+"The trip ends on …. Pick that date or an earlier one"; `one_day` "The days a trip runs on change from a date on, not for one day. Pick From Date",
+"The end of the series is not a change for one day. Pick From Date, or leave the end as it was" (One Day with another `end_mode`, `ends_on` or `occurrence_count`; sending the end the trip has is fine),
+"The start of the series is not a change for one day. Pick From Date, or leave the start as it was" (One Day with another `starts_on`: send the `starts_on` of the trip, not the date picked, or leave it out),
+"This trip runs once, so its changes have no From Date or One Day. Save it without a date" (also `from`, when a repeating trip is made a one-off).
+
+<a id="changes-box"></a>**Changes box (V9-C2).** `POST /trips/:id/changes_preview` takes the body of the save (`from`, `one_day`, `trip`) + `opened_on` (the date
+the trip was opened on). Nothing is saved, and the form may be incomplete. Call it when the person stops typing (300 ms); hide the box while `changes` is empty.
+
+```json
+{ "data": {
+  "changes": [ { "kind": "time", "text": "Start 7:10 AM", "was": "7:15 AM", "note": "5 min earlier" },
+               { "kind": "stop_moved", "text": "Blk 415", "was": "Blk 412", "note": "Stop moved" },
+               { "kind": "joins", "text": "Ivy Tan P1", "was": null, "note": "New student, Blk 230" } ],
+  "which_days": { "from": "2027-02-10", "one_day": false, "min": "2027-02-03", "default_from": "2027-02-04", "one_day_allowed": true,
+                  "first_run": "2027-02-10", "until": "2027-03-31", "back_on": null, "error": null },
+  "tell": { "before": "2027-02-10T07:10:00.000+08:00", "last_working_day_at": "2027-02-09T09:00:00.000+08:00", "at_once": false,
+            "driver": { "count": 1, "names": [ "Ahmad bin Rahman" ] }, "others": { "who": "parents", "families": 2, "messaged": false } },
+  "every_date_fields": [ "requestor_name" ]
+} }
+```
+
+- `changes`: `text`, `was` (struck through, `null` = nothing old), `note`; times are in the company's Time Format, show them as they are. `kind` picks the icon:
+  `date` `days` `time` `hours` `run` `run_times` `run_added` `run_removed` `stop_moved` `stop_added` `stop_removed` `return_stops` `order` `joins` `moves` `leaves`
+  `standby` `flight` `notes`. Never price, client or vehicles.
+- `which_days`: `null` for a trip that runs once. Without `from` in the body it answers for `default_from`. `one_day_allowed: false` = the days it runs on or the start / end of the series changed, From Date only.
+  `back_on` = "Back to normal on ..." (One Day). `error` `{ field, message }` = why the date cannot be used: show it in red (the save would answer the same as a `422`).
+- `tell`: `last_working_day_at` = the choice "Tue 9 Feb, 9:00 AM" (`null` = it has passed: leave it out, start on Now); a picked time must be after now and before
+  `before`. `at_once: true` = a run is on the road and follows the new route: its driver is told now, whatever is picked. `driver.count` 0 = no driver yet, nobody to
+  tell. `others`: `null` = nobody else is concerned; `who` `parents` (`families` = one per family) or `riders`; `messaged: false` = School Run parents: counted
+  only, Convoy cannot message them yet.
+- `every_date_fields`: office fields in the edit; they change on every date, also beside a dated change.
+
+<a id="when-to-tell"></a>**When to Tell Them (V9-R3).** `tell` next to `trip` in the save:
+`{ "driver_mode": "now" | "at", "driver_at": ISO time, "others_mode": "now" | "at" | "none", "others_at": ISO time }`. The last working day = `at` with `last_working_day_at`.
+Left out: the driver on the last working day before (weekends and public holidays skipped) at 9:00 AM, now when that has passed; the others now. `422`
+`tell.driver_at` / `tell.others_at` "Pick a time to tell the driver, after now and before the change"; `tell.driver_mode` / `tell.others_mode` `not_in_list`.
+
+`meta.route_change` of the save, and `changes` (newest first, up to 10) in `GET /trips/:id` and in the drawer's `trip`:
+
+```json
+{ "id": 7, "source": "trip_edit", "from": "2027-02-10", "one_day": false, "show_until": "2027-02-17", "created_at": "...", "by": { "id": 2, "name": "Marcus Lim" },
+  "changes": [ { "kind": "time", "text": "Start 7:10 AM", "was": "7:15 AM", "note": "5 min earlier" } ],
+  "driver": { "state": "waiting", "at": "2027-02-09T09:00:00.000+08:00", "count": 0, "names": [] },
+  "others": { "who": "riders", "state": "told", "at": "2027-02-03T12:00:00.000+08:00", "families": null, "count": 14 } }
+```
+
+- Trip details show the first of `changes` while the run's date is on or after `from` and today is on or before `show_until`: "Changed from Wed 10 Feb" / "Changed on ..." (`one_day`).
+- `driver.state`: `waiting` (`at` = when), `told` (`at`, `count`, `names`), `no_driver`. `others` `null` = nobody else; `others.state`: `waiting`, `told` (`count` = people
+  messaged), `not_told` (Do Not Tell), `recorded` (School Run parents: nobody is messaged).
+- **Tell Now / Change Time** (while a side is `waiting`): `PATCH /route_changes/:id/tell` `{ "tell": { "driver_mode": "now" } }` or `{ "tell": { "others_at": "..." } }` → the change.
+  `422` `not_waiting` when it was told already. Read-only users: `403`.
+- **Edits before the driver was told are one change:** a second save from the same date adds to the first (its `changes` = the difference with how the trip was before
+  the first), and putting everything back removes it (`route_change: null`). Another date, or after the driver was told, is a new change.
+- `route_change: null` = nothing the people on the bus need to hear about.
+
+<a id="route-changes-dialog"></a>**Route Changes dialog, Mark as Told (V9-D2).** `GET /route_changes/:id` (from the bell, Live Ops and School Live Ops; also usable from the trip's `changes`):
+
+```json
+{ "id": 7, "title": "St. Stephen's PM", "from": "2027-01-04", "one_day": false, "client": { "id": 4, "name": "St. Stephen's School" }, "by": { "id": 2, "name": "Marcus Lim" },
+  "at": "2026-12-28T14:50:00.000+08:00", "tell_driver_at": "2026-12-28T14:50:00.000+08:00", "summary": "2 new students, 1 leaves, new times",
+  "changes": [ { "kind": "time", "text": "Start 12:55 PM", "was": "1:00 PM", "note": "5 min earlier" } ],
+  "trips": [ { "trip_id": 9121, "date": "2027-01-04", "start_time": "12:55", "trip_label": "TID260921",
+               "driver": { "kind": "own", "id": 5, "name": "Ahmad bin Rahman", "phone": "+6591234567" }, "plate": "PC8812K",
+               "state": "not_seen", "seen_at": null, "told_at": null, "told_by": null, "late": true, "can_tell": true } ],
+  "late": 1 }
+```
+
+- `trips`: the first run of each driver with the change (one row; more when two buses run it). `trip_id` = the run id. A driver put on the run later needs their own Got It.
+- `state`: `seen` (Got It, `seen_at`), `told` (`told_at`, `told_by { id, name }`), `not_seen`, `waiting` (the driver is told at `tell_driver_at`). `late: true` = being chased now:
+  from 5:00 PM the day before (at once when told later than that) until the trip starts. Header "From `from` | `client.name`". Hint: `late` > 0 "Call the driver. If they
+  know the changes, mark it as told.", else "Nothing to do."
+- One change = one trip or route: a morning and an afternoon trip open two dialogs (the prototype drew them in one).
+- **Mark as Told:** `POST /route_changes/:id/told` `{ "trip_id": 9121 }` (left out = every driver who has not seen it) → the dialog again. Show it when a row has `can_tell`. Again = nothing
+  changes. `422` `not_sent` while the driver was not sent it yet (use Tell Now). Convoy Admin: `403`. The driver's own card stays until they tap Got It.
+- The driver no longer gets "Trip changed" at once for a run whose change waits; a new bus or driver is still told at once.
 
 `return_trip` (Two-Way Trip, new Ad Hoc / Charter only): `{ start_time, end_time, stops_attributes (with their own vias),
 vehicle_slots_attributes, standby_attributes, return_billing }`. The rest is copied from the outbound trip; the return is
@@ -999,6 +1097,7 @@ The old kinds keep working: `trip_message` (text only, result as below) and `rou
    - Saved trip with students: `POST /trips/:trip_id/route_list` `{ document_read_id, joins, apply_from: "2026-11-09" }` →
      the list starts on that date (a new version, 7.1) and the current one becomes an Earlier List until the day before; returns the trip as it
      runs on `apply_from`. `422` "… has passed. Pick today or a later date" for a date before today.
+     The new list is a route change of the trip (`changes`, [7.2](#when-to-tell)): the driver is told on the last working day before at 9:00 AM, parents are counted only.
    - **Update From a New Route List** (saved School Run, V8-E1): read the new list with `trip_fill` (`prefer: "route_list"`, file
      or pasted text), call review with `trip_id` and show `changes` (added / removed / changed) before Apply From. The trip's
      `route_list_name` becomes the file name or "Pasted list <date>", which is the name the list keeps in Earlier Lists.

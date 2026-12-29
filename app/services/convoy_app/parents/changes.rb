@@ -50,14 +50,18 @@ module ConvoyApp
                    fare_note: own ? nil : "The #{win.year.key} fare comes with #{kid.company.name}'s confirmation")
       end
 
-      # Monthly fare per service at the rider's place(s) (nil without Bus Fares); cca = the CCA bus add-on a period.
+      # The fare per service at the rider's place(s) (nil without Bus Fares), the one they have at the fare agreed; cca = the CCA
+      # bus add-on a period.
       def fares(kid, year, start_on)
         @fares ||= {}
         @fares[[ kid.rider.id, year&.id ]] ||= begin
-          point, dropoff = SchoolFares::RiderPlaces.of(kid.rider).values_at(:pickup, :dropoff)
+          places = SchoolFares::RiderPlaces.of(kid.rider)
+          point, dropoff = places.values_at(:pickup, :dropoff)
+          agreed = places[:agreed] if start_on == Date.current && places[:agreed]&.fits?(SchoolFares.table_for(kid.school, year)) # not a renewal's next year
           one = ->(am, pm, cca) { Estimate.call(school: kid.school, year:, point:, dropoff:, am:, pm:, cca:, start_on:) }
           both = one.(true, true, true)
           { "both" => both[:fare], "am" => one.(true, false, false)[:fare], "pm" => one.(false, true, false)[:fare], "cca" => both[:cca] }
+            .merge(agreed ? { kid.service => agreed.without_cca&.amount || (agreed.amount - (places[:cca] ? both[:cca].to_d : 0)) } : {}) # without the CCA bus
         end
       end
 

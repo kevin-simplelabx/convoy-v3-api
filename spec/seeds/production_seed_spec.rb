@@ -15,7 +15,7 @@ RSpec.describe "Production seed" do
 
     2.times { Rails.application.load_seed }
 
-    expect([ VehicleType, MessageTerm, Bank, DirectorySchool, UraSubzone ].map(&:count)).to all(be_positive)
+    expect([ VehicleType, MessageTerm, Bank, DirectorySchool, MapZone ].map(&:count)).to all(be_positive)
     ActsAsTenant.without_tenant do
       expect([ Company, User, Driver, Trip, PortalAccount, AppAccount ].map(&:count)).to all(eq(0))
     end

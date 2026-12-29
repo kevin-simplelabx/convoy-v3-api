@@ -47,7 +47,7 @@ module ConvoyApp
             req = kid.school.bus_requests.create!(
               base(kid, year, now).merge(kind: "stop", am: kid.rider.am, pm: kid.rider.pm, last_on: last, stop_why: why, stop_why_note: why == "other" ? note : nil,
                                          notice_n: n[:n], notice_unit: n[:unit], earliest_on: n[:earliest_on], early: last < n[:earliest_on],
-                                         current_fare: fare(kid, year, kid.service, kid.cca?, today))
+                                         current_fare: fare_now(kid, year, today))
             )
             log(req, "Request to stop", now)
             req

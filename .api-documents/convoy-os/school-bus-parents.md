@@ -314,8 +314,8 @@ start, fee). CCA, the fixed-start reason and the form answers come only from the
 | `POST /bus_requests/:id/move_answer` | `{ answer_by, reason }`. The reason is required (`422` "Add the reason. The parent sees it"); every move is kept |
 | `POST /schools/:school_id/bus_requests/decide` | Waitlist or Decline one or many: `{ ids: [], to: Waitlisted \| Declined, reason, note }`. New Service: both. Change of Address / Service / Stop Service: **Decline only**, while Requested or Under Review. Follow the detail's `can.waitlist` / `can.decline`. A request that cannot take it → `422` "<child names> cannot be waitlisted now" (or "declined"), with `details.ids`; a reason not in the list → "Pick a reason from the list" |
 | `POST /schools/:school_id/bus_requests/message` | `{ ids: [], text }`. Logged on each request (parent accounts are not live) |
-| `POST /bus_requests/:id/accept` | Accept and Send Quote: `{ amount, start_on, note }` |
-| `POST /schools/:school_id/bus_requests/accept` | Accept many at their Bus Fares quotes: `{ ids: [] }`. Also used by the auto-accept and "can now be covered" banners |
+| `POST /bus_requests/:id/accept` | **Accept** in Review on Map: `{ amount, start_on, reason, note, stop, pick, tell }` ([pick and tell](#pick-tell)). A renewal: `{ amount, start_on, note }` |
+| `POST /schools/:school_id/bus_requests/accept` | Accept many at their Bus Fares quotes, each on the best bus: `{ ids: [] }` → `{ updated, no_bus: [{ id, child_name, sessions }] }` (accepted without a bus on these sessions: say so). Also used by the auto-accept and "can now be covered" banners |
 | `POST /bus_requests/:id/reoffer` | A lapsed offer again: the same quote and invoice number, new hours to pay |
 | `POST /bus_requests/:id/record_payment` | Record First Invoice Paid: `{ method }`, required (`422` "Pick how it was paid" when empty or not one of `meta.methods`). The request becomes Active |
 
@@ -352,7 +352,8 @@ live and stores them, so both always say the same.
 | `no_change` | No Change (neutral) | Only the CCA bus changes: the bus stays the same |
 | `checking` | Not Checked (neutral) | Being worked out for the first time |
 | `covered` | Covered (success) | A renewal whose child already rides (`current: true`) |
-| `seat_held` | Seat held (success) | Accepted, seat kept for the child |
+| `seat_held` | Seat held (success) | Accepted, or a change waiting for the parent: the seat is kept on the bus of each session (`places`) |
+| `on_routes` | On the Route Plans (neutral) | Confirmed and written into the route plans: `summary` "AM AM 2, Blk 9 \| PM off PM 1" |
 
 - **Two sessions.** The label is the one that needs the office most: No Bus, Not Checked, No Plan Yet, Different Bus, then the
   rest. `summary` has a part for each session ("AM 2 instead of AM 1 | PM 1").
@@ -396,6 +397,8 @@ App and on Family Bills: straight line + 0.05 km, rounded up to 0.1 km.
 - **Which table.** The year's locked table, or else the latest locked table before it.
 - **Which amount.** The amount of the bill the start date falls in. Both sessions are charged two ways; AM only or PM
   only is charged one way.
+- **CCA bus.** When the school charges it per billing period (`cca.per: "period"` in Bus Fares), the amount includes it for a child who asked for it; `text` says "S$150.00 + CCA bus S$60.00".
+  Charged per ride it is never part of a fare.
 - **Unit.** `month`, `term` or `semester`.
 - **Different drop-off.** A 2-way rider with another drop-off point is charged by the school's
   [`different_stops`](school-bus-money.md) rule; `text` says how it adds up.
@@ -407,7 +410,7 @@ App and on Family Bills: straight line + 0.05 km, rounded up to 0.1 km.
 **Fare check (`fare_check`).** How the fare is worked out, for the Fare part of a request:
 
 ```json
-{ "amount": "195.0", "unit": "month", "different_stops": "half_each", "parts": ["75.0", "120.0"],
+{ "suggested": "195.0", "amount": "195.0", "fare": "195.0", "cca": null, "unit": "month", "different_stops": "half_each", "parts": ["75.0", "120.0"],
   "rule_text": "Half of each fare: S$75.00 + S$120.00",
   "places": [ { "session": "AM", "address": "Blk 101", "postal": "460101", "km": 0.8, "tier": 1, "label": "0 to 2 km", "fares": { "two": "150.0", "one": "95.0" } },
               { "session": "PM", "address": "Blk 300", "postal": "520300", "km": 5.2, "tier": 2, "label": "Above 2 km", "fares": { "two": "240.0", "one": "155.0" } } ],
@@ -416,23 +419,32 @@ App and on Family Bills: straight line + 0.05 km, rounded up to 0.1 km.
 
 - Two `places` only for a 2-way rider with different places (another drop-off, or a move of one session); else one, with
   `different_stops`, `parts` and `rule_text` `null`. `parts` is `null` when the higher fare applies.
+- `suggested`: the amount to start the form with. It is `amount`, except for a change of service that only adds or drops the CCA bus of a child with an agreed fare: the
+  agreed fare stays (S$190.00 + CCA bus S$60.00), and `text` says so. No `reason` is needed for it.
+- `amount` = `fare` + `cca`: the CCA bus a bill (`null` = none, `0` = it starts after the first bill).
 - `amount: null` and `places: []`: staff enter the fare; `text` says why.
 
 **Accept checks.**
 
 - `Enter the monthly fare` and `Pick the start date`.
 - A fixed start cannot be earlier than the family asked: "The family needs the bus from …".
-- A note is required when the fare differs from Bus Fares or the start is later than asked:
-  `Add a note for the parent: …`.
+- The parent is told why: a `reason` (or a `note`) when the fare differs from Bus Fares, a `note` when the start is later than asked:
+  `422` on `note`, `Add a note for the parent: …`.
+- No bus can take the child on a session with a route plan: `422` on `pick.AM` / `pick.PM`, code `no_bus`. Not for renewals.
 
 **On accept.**
 
 - The request becomes Accepted, with `offer_by` = now + the registration's confirm hours (48 by default).
-- The seat is held on the best bus of each session (`places[]`). Accepting many counts each seat before the next request.
+- The seat is held on the bus of each session (`places[]`): the one picked, else the best. Accepting many counts each seat before the next
+  request. **Nothing changes on the route plans until the first invoice is paid**; then the child goes on that bus, at that place (the best bus when it
+  can no longer take them), and the people on it are told (`tell`).
+- **The school pays** (Bus Fares: who pays = the school, per student or per bus): no first invoice and no hours to pay. The request is `Active` at once and on
+  the route plans; `amount` may be left out.
 - **First invoice (`first_bill`).** A real School Bus bill:
   - Numbered from Finance Settings (`INV-2026-000123`).
   - GST as in Finance Settings.
-  - Covers the start's billing period, and is due at `offer_by`.
+  - Covers the start's billing period, and is due at `offer_by`. A start between two periods (the June holidays) is on the next one, and that period is
+    not billed again on Family Bills.
   - Has one line (`lines[]`): the child's first month, `"<child> | First month, <period>"`. `bill_to_code` is the family code; `family_id` the family (also for a renewing child, who is already in one).
 - **A new child** joins the rider list from the start date as Unpaid, and joins a family. The family is the school's
   family with a guardian of the same phone (last 8 digits) or email. Otherwise a new family `<LAST NAME> Family` is
@@ -451,12 +463,114 @@ App and on Family Bills: straight line + 0.05 km, rounded up to 0.1 km.
 - `meta.cover` lists waitlisted requests that can now be covered.
 - Both are accepted with the bulk call.
 
+<a id="move-check"></a>
+### Review on Map: `GET /bus_requests/:id/move_check`
+
+Every bus of one session on a date, with its stops and times, for the Route Plans
+panel. For all four kinds. Worked out live with the same rules as `check`; nothing is saved. Who may read a request may read it.
+
+| Param | |
+| --- | --- |
+| `session` | Required, `AM` or `PM`. One call per tab; the sessions of a request are the `session` of `check.answers[]` |
+| `date` | Optional, `2026-11-16`: the date in the panel (**Starts**, or **Last Day** for Stop Service). Default: the request's own date |
+| `at[<id>]` | Optional, `<id>` = a `route_id`, e.g. `at[32]=0`: the place of the new stop on that route, `0` = first (the arrows). Send it again with every call. Drop it when the date changes: another plan has other route ids (an unknown id is ignored) |
+
+```json
+{ "data": {
+  "date": "2026-11-16", "changes_on": "2026-11-16", "session": "AM", "operation": "move", "answer": "other_bus", "reason": null,
+  "no_plan": false, "plan": { "id": 12, "name": "Term 4 AM" }, "plan_digest": "66092b474eec7ba5db767d1f969f0f9a",
+  "home": { "lat": 1.36, "lng": 103.935, "postal": "560215" },
+  "current": { "route_id": 31, "route_label": "AM 1", "stop_id": 204, "stop_name": "East A", "time": "07:00", "alone": false },
+  "best": 32, "straight_line_legs": 0,
+  "list": [
+    { "route_id": 32, "route_label": "AM 2", "own": false, "ok": true, "why": [], "seats_left": 0, "joins_stop": false, "stop_name": null,
+      "place": 1, "places": 2, "time": "07:03", "start": "06:54", "start_was": "06:55", "end": "07:30", "end_was": "07:30",
+      "span": 36, "net": 0.9, "cost": 1.0, "riders_changed": 1, "largest_change": 1,
+      "rows": [
+        { "stop_id": 210, "name": "North A", "lat": 1.36, "lng": 103.95, "was": "06:55", "now": "06:54", "change": -1, "riders": 1, "tag": null },
+        { "stop_id": null, "name": "Blk 9 New Road", "lat": 1.36, "lng": 103.935, "was": null, "now": "07:03", "change": 0, "riders": 1, "tag": "new" },
+        { "stop_id": 211, "name": "North B", "lat": 1.36, "lng": 103.92, "was": "07:12", "now": "07:12", "change": 0, "riders": 1, "tag": null } ] },
+    { "route_id": 31, "route_label": "AM 1", "own": true, "ok": false, "why": [ { "code": "long", "max": 60, "by": 12, "minutes": 72 } ], "...": "same fields" } ] } }
+```
+
+- **`operation`**: `join` (new to the session), `move` (new address), `leave` (comes off). **`answer`** and `reason`: the codes of `check` (section 4),
+  for this session and date. Pick another bus than `best` → work out Same Bus / Different Bus from its `own`.
+- **`changes_on`**: the first day the routes differ, the day the plan is read for: the day after `date` for Stop Service, today when the date has
+  passed.
+- **`list`**: every bus, best first. `best` = the `route_id` to select, `null` when none can (Confirm off). `leave` has one bus, the one the child comes
+  off, with `time` and `place` `null`; the list is empty when the child is not on a route.
+- **A bus.** `own` = the child's bus now. `ok: false` → `why[]`: `full` = "No free seat"; `long` = "The trip takes 72 min. The limit is 60" (`minutes`,
+  `max`, `by` = over by). `seats_left` is after the child sits down: `0` = takes the last seat, below 0 = full. `riders_changed` children change by up to
+  `largest_change` minutes. `net` = minutes the bus drives more or less; `cost` as above.
+- **Places.** `place` = where the new stop is (`0` = first), `places` = the last place it can take: arrows off at `0` and at `places`. `joins_stop: true` →
+  `stop_name` is the stop of the same block, `place` is `null`: no arrows, `at` is ignored.
+- **Times** are `"HH:MM"` (24-hour, as everywhere). `time` = the child's; `start` / `end` = the first pick-up and the arrival at school (AM), leaving
+  school and the last drop-off (PM); `…_was` = today's.
+- **`rows`**: the stops in the order they become. `now` = the new time, `was` = today's (`null` for a new stop), `change` in minutes (minus =
+  earlier), `riders` = children there afterwards, with this child. `tag`: `new` | `join` (this child gets on here) | `gone` (nobody left:
+  `now` is `null`) | `left` (this child comes off, others stay) | `null`.
+- **Before**, the old route and the bus the child leaves: `current` + the route in `GET /plans/:id` (`plan.id`). The bus that loses the child keeps its
+  times; `current.alone: true` = its stop goes. The old home is the rider's `lat` / `lng`.
+- **`no_plan: true`**: no route plan is in use that day: `list` is empty, and the request can still be confirmed. `answer: "no_location"`: the address is not on
+  the map (`home.lat` is `null`).
+- **`tell_driver_at`**: when the drivers hear about it by default, the last working day before at 9:00 AM (weekends and public holidays skipped); `null` = that
+  has passed: Now.
+- **`straight_line_legs`** above 0 → "Times are straight line estimates".
+- **`plan_digest`** changes when the routes, riders, seats or limits of that day change: the figures shown are then old.
+- **Errors (`422`).** `session` missing or not AM / PM; "This request does not change the morning bus"; a wrong `date` or `at`. Code `not_open`: the request is
+  decided already (Active, Declined, Accepted and waiting for the first invoice…). Code `covered`: a renewal whose child stays on the bus: no Review on Map, just
+  Accept.
+
+<a id="pick-tell"></a>
+### Confirm from Review on Map: `pick`, `tell`
+
+The same two objects on `accept`, `confirm_change` and (only `tell`) `confirm_stop`. Both are optional.
+
+```json
+{ "amount": 240, "stop": "Blk 9 New Road", "reason": "The new stop is on a longer route", "note": "", "from": "2026-11-16",
+  "pick": { "AM": { "route_id": 32, "place": 1 }, "PM": { "route_id": 41 } },
+  "tell": { "driver_mode": "at", "driver_at": "2026-11-13T18:00:00+08:00", "others_mode": "now" } }
+```
+
+- **`pick`**, per session: `route_id` from `list` of the move check, `place` as sent in `at` (leave it out for Convoy's own place, or when the child joins a
+  stop). Without a session, or without `pick`: the best bus. `stop_name` per session is optional: a new child with another drop-off point; else `stop` names
+  the new stop at the request's address, and without it the address does.
+- **`tell`** is the same object as on Edit Trip ([scheduler § 7.2](scheduler.md#when-to-tell)): `driver_mode` `now` \| `at` + `driver_at`; `others_mode` `now` \| `at` \| `none` +
+  `others_at`. Without it: drivers on the last working day before at 9:00 AM (now when that has passed: the move check gives the time as
+  `tell_driver_at`), other parents now. Show When to Tell Them for other parents only when `riders_changed` > 0. When the parent has to agree or pay first, the
+  times count from then: a time that has passed means at once.
+- The request, the route plan and who is told when are saved together, or not at all.
+
+| `422` on | Code | Message |
+| --- | --- | --- |
+| `pick.AM` / `pick.PM` | `no_bus` | No bus can take the morning trip. Pick another date, change the route, or decline |
+| `pick.AM` | `invalid` | This request does not change the morning bus |
+| `pick.AM.route_id` | `full` \| `long` | AM 2 cannot take the child: no free seat. Pick another bus |
+| `pick.AM.route_id` | `not_in_list` | The bus is not on the route plan of that date (the date was changed): ask the move check again |
+| `reason` | `required` | Enter the reason for the different fare. The parent sees it (another amount than Bus Fares, and no `note` either) |
+| `tell.driver_at` / `tell.others_at` | `invalid` | Pick a time to tell them between now and the day before the change |
+| no field, `code: "changed"` | | "<child>'s request was changed a moment ago. Open it again": someone else answered it |
+
+No route plan on the date (`no_plan`): confirming is allowed; the child is added when the routes are planned.
+
+**On every request, in the list and the detail:**
+
+| Field | |
+| --- | --- |
+| `fare` | `{ current, new, difference, unit, accepted }`: "Up S$90.00", "S$150.00 to S$240.00 a month". A new child: `current` = what the app showed. `new` = the offer, else what Bus Fares says. `accepted` = what the parent accepted ("Accepted by the parent"). Amounts can be `null` |
+| `places[]` | The bus of each session once accepted or confirmed: `{ session, operation, route_id, route, kind, stop, place, delta_minutes }`. `kind`: `fits` (joins a stop) \| `new` (a new stop) \| `off` (comes off this bus) |
+| `on_plan` | **See on Route Plans**: `{ session, date, plan_id, route_id }`, `null` until it is on the plans |
+| `tell` | Who has been told, `null` when nobody has to be. `after`: `pay` \| `agree` = it waits for the parent first. `driver` and `others`: `{ state, at, count }`, `state` `waiting` (at = when) \| `told` \| `not_told` (Do Not Tell) \| `no_driver`; `others` is `null` when no other child's time or stop changes (`families` = how many families). `can_tell_now` |
+
+**Tell Now**: `POST /bus_requests/:id/tell_now` (when `can.tell_now`) tells the drivers and parents still waiting. `422` code `not_waiting` when nobody is.
+Two requests that change the same route from the same date are one change: telling one tells both.
+
 ## 5. Change of Address, Change of Service, Stop Service
 
 | Call | What it does |
 | --- | --- |
-| `POST /bus_requests/:id/confirm_change` | Change of Address: `{ amount, stop, note }` (the new pick-up point is required). Change of Service: `{ amount, note }`. Optional: `reason` (why the fare differs; the parent sees it), `from` (another start date, today or later). From Not Agreed, this is Change the Fare |
-| `POST /bus_requests/:id/confirm_stop` | `{ last_on, note }`. Stopping. A last day before the notice ends stops the bus earlier, but fees run to `pay_to` (the earliest last day) |
+| `POST /bus_requests/:id/confirm_change` | Change of Address: `{ amount, stop, note }` (the new pick-up point is required). Change of Service: `{ amount, note }`. Optional: `reason` (why the fare differs; the parent sees it), `from` (another start date, today or later), [`pick`, `tell`](#pick-tell). From Not Agreed, this is Change the Fare |
+| `POST /bus_requests/:id/confirm_stop` | `{ last_on, note, tell }`. Stopping. The route changes the day after the last day. A last day before the notice ends stops the bus earlier, but fees run to `pay_to` (the earliest last day) |
 | `POST /bus_requests/:id/not_agreed` | `{ choice: keep \| stop }`. Keep the old pick-up (Declined), or stop the service from the move date (Stopped) |
 | `POST /bus_requests/:id/end_rider` | End Rider / Remove from Rider List, on the day in `end_action.end` |
 
@@ -464,6 +578,11 @@ App and on Family Bills: straight line + 0.05 km, rounded up to 0.1 km.
 
 - the fare is above what they pay now (`current_fare`) **and** above the last fare they accepted for this request; or
 - a change of address starts on another date (`from`) than the one they asked for or accepted.
+
+When the **school pays**, a higher fare is not asked: the change is Active at once (another date still is).
+
+The Convoy App sends a change of address with the fare the parent accepted, so confirming at that fare (or less) and date is Active at once.
+While it waits nothing changes on the route plans, and the seat is held on the bus picked.
 
 Otherwise it is Active from its date. While waiting, `change.effective_on` stays the date asked for; the new date is `quote.from_on`, applied once the
 parent agrees. The answer is on the offer (`quote.accepted_at` / `declined_at`).
@@ -490,13 +609,21 @@ parent agrees. The answer is on the offer (`quote.accepted_at` / `declined_at`).
 How it works:
 
 - **Split.** The plan in use that day is split. The old version ends the day before; a copy with the change runs from the date.
+- **What is booked on the routes goes on.** Cover buses, covers of one run, Route Charges and the runs themselves (their ids, and what was changed by hand on them) go
+  to the new version from the date. A cover bus from the 10th to the 30th with a split on the 16th shows as 10–15 on the old version and 16–30 on the new one.
 - **Later plans.** Every later adopted plan of the session gets the change too.
-- **Name.** The new version is named `<plan> · from dd/mm/yyyy · N changes`.
-- **Placing the child.** On the bus the answer shows (section 4): the held seat's bus for a new child while it can still take
-  them, else the best bus. The child joins the same block's stop, or gets a new stop (named after `stop`, else the address) with the
+- **Name.** The new version is named `<plan> | from dd/mm/yyyy | N changes`.
+- **Placing the child.** On the bus picked, at its place, while it can still take them, else the best bus. The child joins the same block's stop, or gets a new stop (named after `stop`, else the address) with the
   times around it moved. Only the sessions the request asks about change.
-- **No bus.** When no bus can take the child, nothing changes. The line says why.
-- **Result.** `planned: { at, ok, lines[] }`. The Scheduler runs are re-synced.
+- **No bus any more** (the plan changed while the parent decided or paid): nothing changes on the plan. The line says why.
+- **Result.** `planned: { at, ok, lines[] }`. The Scheduler runs follow.
+- **One session moves** (`change` with `am` or `pm` false): the other session keeps its stop. The rider record keeps the morning's address.
+
+**The fare on Family Bills.** An amount that is not what Bus Fares said (`quote.amount` ≠ `quote.base`) is billed on every Family Bill from its date until the next offer:
+a new child, a change of address or of service. Extra Charges still apply; the CCA bus charged per billing period is added on top when it was not part of what was agreed
+(`quote.cca_amount` `0`): agreed S$190.00, the child starts the CCA bus at S$60.00 → S$250.00 from the bill of its start date. `cca_amount` above 0: it is in the amount already.
+`null` (offers before 29/12/2026): not known, so not added, and the draft's `skipped` asks the office to check. An offer at the Bus Fares amount puts the child back on the table.
+`quote.base` is `null` when Bus Fares had no fare for the child.
 
 **`end_action`.** It is `{ end, why, button, label, text }`, and set when the child should come off the rider list:
 

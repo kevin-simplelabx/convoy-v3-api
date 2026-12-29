@@ -4,6 +4,103 @@ Changes to existing Convoy OS endpoints made while building other apps (Convoy D
 on (renamed, removed or changed fields and endpoints). New optional fields are not listed here; they are in the menu
 documents. Newest first. Each item: what changed, before → after, and what the front-end has to do.
 
+## 29/12/2026 — Map zones for all of Singapore (V9-F1): `GET /map_zones` (new)
+
+| # | Endpoint / field | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `GET /map_zones` (new) | the FE drew its own URA Zones layer from its own data (only 32 subzones, east / north-east) → the server now has all of Singapore (5 regions, 55 planning areas, 332 subzones) and serves the light outlines | Draw Layers > URA Zones from this call instead of a bundled file; cache it (long TTL + ETag) and show the `credit` text while zones are on screen |
+| 2 | Stop Library / Stop Assignment: a stop's Stop ID (`subzone_code`, `subzone`) | "No URA subzone found" for any point outside the old 32 subzones (east / north-east only) → every point in Singapore resolves to a subzone | None; a west-side stop that used to fail now gets a Stop ID |
+
+Details: [school-bus-stops.md § 6](school-bus-stops.md#6-map-zones-the-ura-zones-layer).
+
+## 29/12/2026 — School Bus: the CCA fee on top of an agreed fare
+
+| # | Endpoint / field | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `fare_check.suggested` (new), `fare.new` of a change of service that only adds or drops the CCA bus | Bus Fares → the fare agreed with the parent stays, the CCA fee is added or taken off | Start the fare field with `suggested`, not `amount` |
+| 2 | `quote.cca_amount`, `fare_offers[].cca_amount` (new) | — → the CCA bus in the amount: `0` = not part of it, `null` = not recorded (older offers) | Optional |
+| 3 | Family Bills of a child with an agreed fare who starts the CCA bus later | the agreed fare only, with a note in `skipped` → agreed fare + "CCA bus" line. `skipped` speaks up only when the offer did not record it, or when the child stopped the CCA bus and the agreed fare still has it in | None |
+
+## 29/12/2026 — School Bus: split plans, CCA fee, the school pays (follow-ups of V9-E2 / E3)
+
+| # | Endpoint / field | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | A confirmed request that splits a route plan | from the date the route lost its cover buses, covers of one run, Route Charges and what was changed by hand on its runs; the runs got new ids → they go on; a run keeps its `id` (its `route_id` is the new version's) | None. A cover bus across the date is two rows, one per version |
+| 2 | Suggested fare (`quote_default`, `fare_check`), `fare` on a request | without the CCA bus → with it when Bus Fares charge it per billing period. `fare_check` has `fare` and `cca` (new); `amount` is the sum | Show "S$150.00 + CCA bus S$60.00" when `cca` is set |
+| 3 | Family Bills, a bill to a school per student, Dashboard, Plan Estimate | no CCA bus → a line "<child> \| CCA bus" on the next drafts for riders with CCA days. Bills issued do not change and get no Billing Difference for it. A fare agreed as one amount before the child took the CCA bus: not added, said in `skipped` | None |
+| 4 | Rider record, `cca_days` | empty for a child who asked for the CCA bus in the app → the school's CCA bus days | None |
+| 5 | `confirm_change` when the school pays | a higher fare waited for the parent → Active at once | "Send to the Parent" → "Confirm Change" when Bus Fares `payer` is `school` / `bus` and the date is the one asked for |
+
+## 29/12/2026 — Bus Service Requests confirmed on the map (V9-E2, V9-E3)
+
+Details: [school-bus-parents § 4 Confirm from Review on Map](school-bus-parents.md#pick-tell).
+
+| # | Endpoint / field | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `POST /bus_requests/:id/accept`, `/confirm_change`: `pick` per session, `tell`, `stop`, `reason` (new, optional); `/confirm_stop`: `tell` | Convoy used its own best bus; nobody was told → the bus and place picked; drivers and other parents told at the time picked. Without them: the best bus, drivers the last working day before at 9:00 AM, parents now | Send what the panel shows |
+| 2 | the same calls when **no bus** can take the child on a session with a plan | saved, the child was not on a bus → `422` on `pick.AM` / `pick.PM`, code `no_bus`. Accept many still accepts them and lists them in `no_bus` | Confirm off when `best` is `null`; say who has no bus after accepting many |
+| 3 | `confirm_change`: another amount than Bus Fares | no reason needed → `reason` (or `note`) required, `422` on `reason` | Change Fare asks for the reason |
+| 4 | A **new student** and the route plans | as before after paying; new: the bus **picked**, and `tell` counts from the payment. When the **school pays**: no first invoice, `Active` at once (`first_bill`, `offer_by` `null`) | No "hours to pay" when `status` is `Active` after Accept |
+| 5 | Rows and detail: `fare`, `on_plan`, `tell`, `can.tell_now` (new); `places` now also on rows, for every kind, with `operation`, `place` and `kind: "off"` | — | Fare difference, See on Route Plans, who has been told |
+| 6 | `check.code` `on_routes` "On the Route Plans" (new) | an active new child stayed `seat_held`; confirmed changes had `check: null` → `on_routes` once written into the plans | Treat it as neutral text |
+| 7 | `places[].stop` of a new stop | "New stop at the child's block, after …" → the stop's name | None |
+| 8 | `POST /bus_requests/:id/tell_now` (new) | — | Tell Now |
+| 9 | `GET /bus_requests/:id/move_check`: `tell_driver_at` (new) | — | The first choice of When to Tell Them |
+| 10 | `quote.unit`, history texts of a confirmed change | always "a month" → the school's own unit ("a semester") | Show `fare.unit` / `quote.unit`, not "a month" |
+| 11 | `quote.base` | the estimate when Bus Fares had no fare → `null` | None |
+| 12 | Family Bills, Dashboard, Plan Estimate | always Bus Fares → an amount agreed with the parent that differs from Bus Fares is billed until the next offer | None; explain it next to Change Fare if useful |
+| 13 | First invoice of a start between two terms | the year's first bill → the next one; its month is no longer billed twice | None |
+| 14 | `code: "changed"` on accept / confirm / agree | the second save won → refused when someone else answered the request | Load the request again |
+
+## 29/12/2026 — Route changes the driver has not seen (V9-D2)
+
+Nothing was renamed or removed. From 5:00 PM the day before a route change starts until the trip starts, while the driver has not tapped Got It.
+
+| # | Endpoint / field | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `GET /trip_notifications` | — → kind `route_change_not_seen` for the user who made the change, counted in `unseen_count` | Show it in the bell's Trips list; click opens Route Changes ([trips](trips.md#trips-section-start-trip-early-v3-g3)) |
+| 2 | `GET /live_views/:id/board` `attention` | today's runs only → also items with the reason `route_change_not_seen` (first in the list, counted in the KPI) | **Open Route Changes, not the trip drawer,** for that code: the run may be tomorrow's ([live-ops § 2](live-ops.md#2-board)) |
+| 3 | `GET /schools/:id/live` | + `route_changes` | The line at the top of School Live Ops ([live § 1](school-bus-live.md#1-live-ops-the-session)) |
+| 4 | `GET /route_changes/:id`, `POST /route_changes/:id/told { trip_id }` (new) | — | The Route Changes dialog, Call, Mark as Told ([scheduler § 7.2](scheduler.md#route-changes-dialog)) |
+
+## 29/12/2026 — Every Run From, Import Route List: told as Edit Trip; One Day and the start / end of the series
+
+| # | Endpoint / field | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `PATCH /occurrences/:id/time` `scope: "from_here"` on a recurring trip | the driver heard "Trip changed" at once, for today and tomorrow only → a route change: told on the last working day before at 9:00 AM (now when that has passed), any date | It shows in the trip's `changes`, with Tell Now / Change Time ([scheduler § 5.2](scheduler.md#52-drawer-actions)) |
+| 2 | `POST /trips/:trip_id/route_list` (Apply From on a saved School Run) | the same | the same |
+| 3 | `PATCH /trips/:id` with `one_day: true` and another `starts_on` / `end_mode` / `ends_on` / `occurrence_count` | the new start or end was left out without a word → `422` on `one_day`; `changes_preview` gives `one_day_allowed: false` and the `error` | Offer From Date only when the start or end was changed. `starts_on` is the start of the series, never the date picked |
+
+## 29/12/2026 — Bus Service Requests: Review on Map (V9-E1)
+
+Nothing was renamed or removed. Confirm / Accept with a picked bus, and When to Tell: see V9-E2 / E3 above (built 29/12).
+
+| # | Endpoint / field | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `GET /bus_requests/:id/move_check?session=AM\|PM&date=&at[route_id]=` (new) | — → every bus of the session on that date: stops with old and new times, seats left, why it cannot, cost, the best one | The panel beside the map in Route Plans, one call per session, again when the date or the place of the new stop changes ([school-bus-parents § 4](school-bus-parents.md#move-check)) |
+| 2 | Requests with nothing to review | `422` code `covered` (a renewal that stays on its bus) or `not_open` (decided already) | Do not show Review on Map for them |
+
+## 29/12/2026 — Edit Trip: From Date / One Day (V9-C1)
+
+Details: [scheduler § 7.2 Which Days](scheduler.md#which-days).
+
+| # | Endpoint / field | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `PATCH /trips/:id` body: `from`, `one_day` (new, optional, next to `trip`) | always from today → from the date picked, or that date only | Send them for a repeating trip. Without them the save still starts today |
+| 2 | `PATCH /trips/:id` `meta`: `from`, `until`, `one_day`, `every_date` (new) | — | Toast "Saved from Wed 10 Feb"; say `until` when a later change follows; `every_date: true` = no date in the text |
+| 3 | `data` of that save | the trip as it is today → with `from`, the trip as it runs from that date | Take the form's ids from it when the form stays open |
+
+## 29/12/2026 — Edit Trip: Changes box, When to Tell Them (V9-C2, V9-R3)
+
+Details: [scheduler § 7.2 Changes box](scheduler.md#changes-box), [When to Tell Them](scheduler.md#when-to-tell).
+
+| # | Endpoint / field | Before → after | Front-end |
+| --- | --- | --- | --- |
+| 1 | `POST /trips/:id/changes_preview` (new) | — → the change list, the date and tell choices with their defaults, what is wrong with the date | The Changes box asks it; do not port `trip-changes.js` |
+| 2 | `PATCH /trips/:id` body: `tell` (new, optional) | the driver heard "Trip changed" at once, for today and tomorrow only → at the time picked, any date. **Without `tell` the defaults apply** (last working day before at 9:00 AM) | Send When to Tell Them |
+| 3 | `PATCH /trips/:id` `meta.route_change`, trip `changes` (new; also in the drawer's `trip`) | — | The Changes section of the trip details: who has been told |
+| 4 | `PATCH /route_changes/:id/tell` (new) | — | Tell Now, Change Time |
+
 ## 28/12/2026 — Trips have versions (V9-R2)
 
 Nothing was renamed or removed. Edit Trip "From Date" / "One Day" itself (`PATCH /trips/:id { from, one_day }`) comes with V9-C1; this is what

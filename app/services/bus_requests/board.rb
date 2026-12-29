@@ -24,9 +24,10 @@ module BusRequests
       BusRequestAnswersJob.later(@school.id) if @check.stale?
       rows = @kind == "new" ? sort_new(all, clocks) : all.sort_by { [ -it.submitted_at.to_f, -it.id ] }
       rows = rows.select { match?(it, clocks[it.id]) }
+      book = Fare::Book.new(@school, all)
       page = [ @f[:page].to_i, 1 ].max
       limit = (@f[:limit].presence || 150).to_i.clamp(1, MAX)
-      { rows: rows.slice((page - 1) * limit, limit).to_a.map { BusRequests.row(it, @set, clocks[it.id], @checks[it.id]) },
+      { rows: rows.slice((page - 1) * limit, limit).to_a.map { BusRequests.row(it, @set, clocks[it.id], @checks[it.id], book:) },
         meta: { page:, limit:, count: rows.size, pages: (rows.size.to_f / limit).ceil, kind: @kind, year: @year&.key,
                 academic_year_id: @year&.id, tiles: (tiles(all, clocks) if @kind == "new"), tabs:, windows:, years:, levels: levels(all),
                 mid: { ack_days: @set.ack_days, plan_weeks: @set.plan_weeks, service_starts_on: @set.start },
@@ -38,7 +39,7 @@ module BusRequests
     private
 
     def scope(kind)
-      rel = @school.bus_requests.of_kind(kind).not_withdrawn.includes(:family, :school_rider, :events, :places, :sessions, :offer, first_bill: :payments)
+      rel = @school.bus_requests.of_kind(kind).not_withdrawn.includes(:family, :school_rider, :events, :offer, :fare_offers, :academic_year, :route_changes, sessions: :picked_route, first_bill: :payments)
       kind == "new" ? rel.where(academic_year: @year) : rel
     end
 

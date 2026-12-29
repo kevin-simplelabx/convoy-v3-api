@@ -898,6 +898,10 @@ only.
   Red Swastika AM 13", `detail` "Kumar. PD3318K. Mdm Siti was not on the bus at 06:58. Call the driver or the attendant", plus
   `driver_name`, `plate`, `attendant_name`, `occurrence_id`, `date`, `occurred_at` (the driver's answer). It shows as soon as
   the driver answers Not Here and goes when the answer changes to On Board. No Ops Control alert, no email.
+- **Route change not seen** (V9-D2): `kind: "route_change_not_seen"`, only for the user who made the change (everybody when that user is gone), `message` "St. Stephen's PM changes
+  tomorrow", `detail` "Ahmad bin Rahman has not seen the changes. Call the driver | St. Stephen's School", plus `route_change_id`, `from`, `drivers [{ kind, id, name, phone }]`,
+  `driver_name`, `plate`, `client_name`, `occurrence_id`, `date`, `occurred_at` (when the chase began: "Since 5:00 PM"). Listed from 5:00 PM the day before until Got It, Mark as Told or the
+  start. Click opens [Route Changes](scheduler.md#route-changes-dialog).
 - Convoy OS has no WebSocket: poll it with the bell (the same interval as `GET /booking_notifications`).
 - **Dry run results (V4-D3):** the same list also has items with `kind: "dry_run_results"` (a driver sent a dry run to the office, or
   added a note / photo after sending). They are not tied to a run: no `occurrence_id`, but `dry_run_id` and `trip_id`; click opens

@@ -213,8 +213,9 @@ with_company("SD") do
   usable = ->(scope) { scope.where.not(status: "cancelled").or(scope.where(driver_end: "skipped")) }
 
   # AM 1 is Siti's from the day 45_school_bus put it on her bus; on a database seeded before that, the run of the chosen
-  # day may still be another driver's, never driven in the app: it becomes hers.
-  am1 = School.find_by!(name: "St. Stephen's School").plans.find_by!(session: "am", in_use: true).routes.find_by!(number: 1)
+  # day may still be another driver's, never driven in the app: it becomes hers. `in_use` alone is ambiguous once a later
+  # plan is scheduled ahead (also in_use, but not running yet): running_between picks the one actually running today.
+  am1 = School.find_by!(name: "St. Stephen's School").plans.where(session: "am").running_between(Date.current, Date.current).sole.routes.find_by!(number: 1)
   bus = usable.(past.where(school_route: am1)).order(date: :desc).first
   if bus && bus.driver_id != siti.id && bus.started_at.nil?
     bus.update_columns(driver_id: siti.id, vehicle_id: Vehicle.kept.find_by!(plate: "PC8841T").id) # rubocop:disable Rails/SkipsModelValidations

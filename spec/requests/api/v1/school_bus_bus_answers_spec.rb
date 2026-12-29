@@ -4,56 +4,12 @@ require "rails_helper"
 # RouteFit::MoveCheck, stored per session (bus_request_sessions) so the list makes no road call, worked out again when
 # the request or the plan in use changes; and the plan change that puts the child on that bus.
 RSpec.describe "School Bus request bus answers" do
-  let(:company) { create(:company) }
-  let(:user) { create(:user, company:, permissions: %w[plans]) }
-  # AM: bus 1 along 1.33 (R1, R2 | R3), bus 2 along 1.36 (R4 | R5). PM: bus 1 only (R1, R3).
-  let!(:f) do
-    within_tenant(company) do
-      school = School.create!(name: "Hill School", lat: 1.33, lng: 103.90)
-      year = AcademicYears::Create.call(school:, start_year: 2026, start_month: 1)
-      riders = { "R1" => [ "460101", 1.33, 103.95 ], "R2" => [ "460101", 1.33, 103.95 ], "R3" => [ "460130", 1.33, 103.93 ], "R4" => [ "560201", 1.36, 103.95 ], "R5" => [ "560230", 1.36, 103.92 ] }
-               .to_h { |rid, (postal, lat, lng)| [ rid, school.riders.create!(rid:, name: "Child #{rid}", grade: "P3", postal:, lat:, lng:, source: "manual", address: "Blk #{postal[3..]}", am: true, pm: %w[R1 R3].include?(rid)) ] }
-      am = plan(school, "am", [ [ "07:00", "07:30", 4, [ [ "East A", "07:00", 1.33, 103.95, %w[R1 R2] ], [ "East B", "07:15", 1.33, 103.93, %w[R3] ] ] ],
-                                [ "06:55", "07:30", 3, [ [ "North A", "06:55", 1.36, 103.95, %w[R4] ], [ "North B", "07:12", 1.36, 103.92, %w[R5] ] ] ] ])
-      pm = plan(school, "pm", [ [ "14:00", "14:30", 4, [ [ "East B", "14:14", 1.33, 103.93, %w[R3] ], [ "East A", "14:28", 1.33, 103.95, %w[R1] ] ] ] ])
-      { school:, year:, riders:, am:, pm: }
-    end
-  end
-
-  before do
-    travel_to Time.zone.local(2026, 11, 2, 9, 0)
-    sign_in_as(user)
-    allow(Roads).to receive(:pairs).and_wrap_original do |_, pairs| # 2.5 min a km everywhere
-      pairs.map { |a, b| [ Roads.round(a), Roads.round(b) ] }.uniq.to_h { |a, b| [ [ a, b ], { min: (Roads.straight_km(a, b) * 2.5).round(1), straight_line: false } ] }
-    end
-  end
-
-  def plan(school, session, routes)
-    p = school.plans.create!(name: "#{session.upcase} Plan 1", session:, effective_from: Date.new(2026, 10, 1), params: { "hardCap" => 60 })
-    routes.each_with_index do |(from, to, seats, stops), i|
-      r = p.routes.create!(number: i + 1, label: "#{session.upcase} #{i + 1}", start_time: from, end_time: to, student_seats: seats)
-      stops.each_with_index do |(name, at, lat, lng, rids), n|
-        stop = r.stops.create!(position: n, name:, scheduled_time: at, lat:, lng:, riders_count: rids.size)
-        rids.each { SchoolRouteRider.create!(school_route: r, stop:, rid: it) }
-      end
-    end
-    p
-  end
-
-  def request!(kind, rid = nil, **attrs)
-    within_tenant(company) do
-      rider = f[:riders][rid]
-      f[:school].bus_requests.create!({ kind:, child_name: rider&.name || "New Child", parent_name: "Parent", submitted_at: 1.day.ago, school_rider: rider, source: "app",
-                                        academic_year: f[:year], current_fare: 200 }.merge(attrs))
-    end
-  end
+  include_context "with bus request plans"
 
   def answers! = within_tenant(company) { BusRequestAnswersJob.perform_now(f[:school].id) }
   def rows(req) = within_tenant(company) { req.sessions.reload.to_a }
-  def bus(n) = within_tenant(company) { f[:am].routes.find_by!(number: n).id }
   def list(kind, **) = get(api_v1_school_bus_requests_path(f[:school]), params: { kind:, academic_year_id: f[:year].id, ** }).then { json[:data] }
   def check(req, kind = req.kind) = list(kind).find { it[:id] == req.id }[:check]
-  def move(rid, lat, lng, postal = "999999", **) = request!("adr", rid, address: "Blk 9 New Road", postal:, lat:, lng:, effective_on: "2026-11-16", **)
   def on_plan(session, date = Date.new(2026, 11, 16)) # { route => [[stop, time, riders]] } of the plan in use on the date
     within_tenant(company) do
       p = f[:school].plans.where(session:, in_use: true).find { it.effective_from <= date && (it.effective_to.nil? || it.effective_to >= date) }
@@ -149,7 +105,8 @@ RSpec.describe "School Bus request bus answers" do
     within_tenant(company) { f[:am].routes.second.update!(hidden: true) } # one free seat, on AM 1
     one, two = [ "One", "Two" ].map { |n| request!("new", child_name: n, address: "Blk 101", postal: "460101", lat: 1.33, lng: 103.95, pm: false, start_on: "2026-11-23") }
     [ one, two ].each { post accept_api_v1_bus_request_path(it), params: { amount: 200, start_on: "2026-11-23", note: "No Bus Fares yet" }, as: :json }
-    expect(within_tenant(company) { [ one, two ].map { |r| r.reload.places.map(&:route_label) } }).to eq([ [ "AM 1" ], [] ])
+    expect(json[:error]).to include(message: "No bus can take the morning trip. Pick another date, change the route, or decline", fields: [ hash_including(field: "pick.AM", code: "no_bus") ])
+    expect(within_tenant(company) { [ one, two ].map { |r| [ r.reload.status, r.sessions.map(&:picked_route_label) ] } }).to eq([ [ "Accepted", [ "AM 1" ] ], [ "Requested", [] ] ])
 
     within_tenant(company) { Plans::ApplyChange.call(f[:school], { session: "AM", from: Date.new(2026, 11, 16), rid: "R5", op: "leave" }) }
     three = request!("new", child_name: "Three", address: "Blk 101", postal: "460101", lat: 1.33, lng: 103.95, pm: false, start_on: "2026-11-23")

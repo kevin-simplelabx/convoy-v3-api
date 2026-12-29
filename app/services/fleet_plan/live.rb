@@ -8,7 +8,8 @@
 module FleetPlan
   class Live < ApplicationService
     TRIP_INCLUDES = [ *Occurrences::Sync::TRIP_INCLUDES, Trip.shape(:stops), :client, { parties: :client }, :company ].freeze # company: end dates by run count
-    ROUTE_INCLUDES = [ :vehicle_changes, { plan: :school }, :stops, :attendant ].freeze # no replacements: not Live
+    SCHOOL_INCLUDES = [ :operator_pay, :bus_size_rates, :attendant_policy ].freeze # SchoolPay::Cost reads all three off route.plan.school
+    ROUTE_INCLUDES = [ :vehicle_changes, { plan: { school: SCHOOL_INCLUDES } }, :stops, :attendant ].freeze # no replacements: not Live
 
     # row: the generator's row on the date. today_only: the stored run is on another bus that day (today_vehicle_id, nil = none).
     # month: { revenue:, runs:, run_days:, operator_pay: (nil = not set) } or nil (one-off, or money off).

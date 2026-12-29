@@ -38,7 +38,7 @@ module ConvoyApp
             req = kid.school.bus_requests.create!(
               base(kid, year, now).merge(kind: "svc", old_am: kid.rider.am, old_pm: kid.rider.pm, old_cca: kid.cca?, am: r[:service] != "pm",
                                          pm: r[:service] != "am", cca: r[:cca], effective_on: from, start_on: from, adds:, mid: adds && Parents.mid?(win, Date.current),
-                                         current_fare: fare(kid, year, kid.service, kid.cca?, from), estimate: fare(kid, year, r[:service], r[:cca], from))
+                                         current_fare: fare_now(kid, year, from), estimate: fare(kid, year, r[:service], r[:cca], from, kept: r[:service] == kid.service))
             )
             log(req, "Change of service", now)
             req

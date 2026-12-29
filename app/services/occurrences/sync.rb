@@ -28,7 +28,9 @@ module Occurrences
     ROUTE_INCLUDES = [ :vehicle_changes, :replacements, { plan: :school } ].freeze
 
     # routes: School Bus routes (SchoolRoute records or ids) to sync as well. Dates past the horizon are never stored.
-    def initialize(trips: [], routes: [], from: nil, to: nil, now: Time.current)
+    # bell: the caller's DriverApp::RunNotifications, which it flushes itself (Trips::SaveFrom: once the route change is written).
+    def initialize(trips: [], routes: [], from: nil, to: nil, now: Time.current, bell: nil)
+      @given_bell = bell
       @trips = trips
       @routes = routes
       @from = from
@@ -55,11 +57,11 @@ module Occurrences
       index = ReplacementIndex.new(from, to)
       @generator = Generator.new(context: ctx, fleet: @fleet, replacements: index)
       @route_generator = RouteGenerator.new(context: ctx, fleet: @fleet, replacements: index)
-      @bell = DriverApp::RunNotifications.new(now: @now)
+      @bell = @given_bell || DriverApp::RunNotifications.new(now: @now)
       @touched = []
       TripOccurrence.transaction do
         ids = trips.flat_map { |trip| sync_trip(trip, from, to) } + routes.flat_map { |route| sync_route(route, from, to) }
-        @bell.flush
+        @bell.flush unless @given_bell
         Realtime.runs_changed(@touched)
         ids
       end
@@ -77,8 +79,20 @@ module Occurrences
 
     def sync_route(route, from, to)
       write(route, TripOccurrence.where(school_route_id: route.id), from, to) do |existing|
-        @route_generator.rows(route, from, to, existing:)
+        driven_before(route, @route_generator.rows(route, from, to, existing:), existing)
       end
+    end
+
+    # A plan split on a day some of its runs had started: they stay with the version they were driven on (Plans::CarryRoute), so
+    # this version does not make them again.
+    def driven_before(route, rows, existing)
+      late = rows.select { it.date <= @now.to_date && !existing.key?(it.identity) }
+      return rows if late.empty? || !SchoolPlanChange.exists?(school_plan_id: route.school_plan_id)
+
+      plan = route.plan
+      others = SchoolRoute.joins(:plan).where(number: route.number, school_plans: { school_id: plan.school_id, session: plan.session }).where.not(id: route.id)
+      driven = TripOccurrence.where(school_route_id: others.select(:id), date: late.map(&:date)).where.not(status: %w[removed skipped]).pluck(:date).to_set
+      rows - late.select { driven.include?(it.date) }
     end
 
     # Compare the stored rows of one trip or route with what its generator says (the block) and write the difference.

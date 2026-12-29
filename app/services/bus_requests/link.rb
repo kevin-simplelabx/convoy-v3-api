@@ -15,14 +15,14 @@ module BusRequests
       rider = SchoolRiders::Add.call(school:, user: @user, params: {
                                        first_name: first.join(" ").presence, last_name: last, name_order: "last", grade: @req.level, address: @req.address,
                                        postal: @req.postal, am: @req.am, pm: @req.pm, starts_on: @req.start_on, parent_name: @req.parent_name,
-                                       parent_contact: @req.parent_phone, cca_days: @req.cca_days.map { Date::ABBR_DAYNAMES[it] },
+                                       parent_contact: @req.parent_phone, cca_days: BusRequests.cca_days(@req).map { Date::ABBR_DAYNAMES[it] },
                                        remarks: "#{@req.source == 'app' ? 'From the Convoy App' : 'Added in Convoy OS'}, #{@req.code}"
                                      })
       rider.update!(lat: @req.lat, lng: @req.lng) if rider.lat.nil? && @req.lat
       family = @req.family || ConvoyApp::Parents::LinkFamily.family(@req) || match(school) || create_family(school)
       Families.link(family, school, [ rider.rid ])
       ConvoyApp::Parents::LinkFamily.rider(@req, rider)
-      @req.update!(school_rider: rider, family:)
+      @req.update!(school_rider: rider, family:, rider_patched_on: Date.current)
       if (bill = @req.first_bill)
         bill.update!(school_rider: rider, family:, bill_to_code: family.code)
         bill.lines.update_all(rid: rider.rid)

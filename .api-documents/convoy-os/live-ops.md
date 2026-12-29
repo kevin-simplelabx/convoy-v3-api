@@ -174,6 +174,11 @@ run with a bus, status `not_started`), `no_vehicle` "No vehicle assigned", or `n
 on {plate}"; `time_changed` "Time changed today (+15 min)" (`minutes`); `starts_soon` "Starts in 45 min" (`minutes`; scheduled,
 no vehicle, ≤ 60 min). Show `message`.
 
+**Route changes the driver has not seen (V9-D2)** come first in the board's `attention`, whatever the filters and tab: `title` "St. Stephen's PM changes tomorrow", one reason
+`{ "code": "route_change_not_seen", "message": "Ahmad bin Rahman has not seen the changes", "route_change_id": 7, "from": "2027-01-04", "drivers": [{ "kind", "id", "name", "phone" }] }`.
+`id` / `key` / `start_time_hm` are the first run with the change, maybe tomorrow's: a click opens [Route Changes](scheduler.md#route-changes-dialog) with `route_change_id`, **not the
+trip drawer**, and the same run may be in the list a second time for another reason. Counted in the KPI `needs_attention`, not in the tab counts (`rows` are today's trips).
+
 KPIs: Trips Today = not cancelled (sub "With the filters" when `filters_on`, else "For this client"); Running Now = `running`;
 Next 2 Hours = scheduled / on the way starting within 2 hours; Needs Attention = runs with attention (orange when > 0);
 Ended = `ended` (missed runs are not counted).

@@ -96,4 +96,19 @@ RSpec.describe SchoolFares::Calculator do
     c.table.payer = "bus"
     expect(quote(c)).to be_nil
   end
+
+  it "takes the bill a date falls in, the next one between two bills, the first before and after them all" do
+    terms = calc.then { |c| described_class.new(c.table.tap { it.cycle = "period" }, school) }
+    expect([ "2026-12-01", "2027-03-01", "2027-06-10", "2027-07-01", "2027-12-01" ].map { terms.period_index(Date.parse(it)) }).to eq([ 0, 0, 1, 1, 0 ])
+    months = described_class.new(terms.table.tap { it.assign_attributes(cycle: "month", months: [ 1, 2, 7 ]) }, school)
+    expect(months.period_index(Date.new(2027, 6, 1))).to eq(2) # no bill in June: July's
+  end
+
+  it "charges a fare agreed with the parent on every bill the table charges, whatever the bus" do
+    c = calc
+    agreed = SchoolFares::RiderPlaces::Agreed.new(amount: 460.to_d, month: true)
+    f = c.fare(pickup: near, dropoff: near, sessions: %w[am pm], agreed:)
+    expect([ f.std[:periods].uniq, f.small, f.sizes, f.label ]).to eq([ [ 460 ], nil, [], "0 to 2 km" ])
+    expect(c.fare(pickup: near, dropoff: near, sessions: %w[am pm], agreed: agreed.with(month: false)).std[:periods].uniq).to eq([ 150 ]) # agreed a term
+  end
 end

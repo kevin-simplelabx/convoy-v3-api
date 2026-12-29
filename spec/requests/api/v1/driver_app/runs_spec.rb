@@ -105,7 +105,7 @@ RSpec.describe "Driver app runs" do
     trip = create_trip
     kumar = driver_token("91234567")
     get schedule_api_v1_driver_app_runs_path, params: { month: "2026-11" }, headers: as(kumar)
-    expect(json.dig(:data, :days).first(3)).to eq([ { date: "2026-11-02", runs: 1 }, { date: "2026-11-03", runs: 1 }, { date: "2026-11-04", runs: 1 } ])
+    expect(json.dig(:data, :days).first(3)).to eq([ { date: "2026-11-02", runs: 1, route_change: false }, { date: "2026-11-03", runs: 1, route_change: false }, { date: "2026-11-04", runs: 1, route_change: false } ])
     get schedule_api_v1_driver_app_runs_path, params: { month: "11/2026" }, headers: as(kumar)
     expect(json.dig(:error, :message)).to eq("11/2026 is not a month. Pick a month like 2026-11")
 

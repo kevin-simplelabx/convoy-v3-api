@@ -23,7 +23,7 @@ RSpec.describe "Plan board on the SimpleDrive seed", type: :request do
     get api_v1_fleet_plan_board_path, params: { date: monday.iso8601, one_off: 1 }
     ActiveSupport::Notifications.unsubscribe(sub)
     expect(response).to have_http_status(:ok), json.inspect
-    expect(queries).to be < 150 # ~100 on the seed: about 7 a default driver (pay scheme), the rest fixed
+    expect(queries).to be < 200 # ~166 on the seed (4 schools now): about 7 a default driver (pay scheme), ~6-9 a school (academic year + holidays), the rest fixed
 
     data = json[:data]
     own = ActsAsTenant.with_tenant(company) { Vehicle.kept.own.pluck(:id) }

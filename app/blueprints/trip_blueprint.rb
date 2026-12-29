@@ -31,6 +31,8 @@ class TripBlueprint < ApplicationBlueprint
     # V9-R2: the dates this version of the trip covers { from, until (null = as long as the trip runs), one_day, changes_on (the
     # first later change, null = none) }.
     field(:version) { |t| t.version_info }
+    # V9-C2: what Edit Trip changed for the people on the bus, newest first: lines, from when, who has been told.
+    field(:changes) { |t| RouteChangeBlueprint.render_as_hash(RouteChanges.of_trip(t.id)) }
     field(:partner_app) { |t| t.partner_app && PartnerAppBlueprint.render_as_hash(t.partner_app) }
     # Dry Run (V4-D1): null on other kinds.
     field(:dry_run) { |t| t.dry_run_info }

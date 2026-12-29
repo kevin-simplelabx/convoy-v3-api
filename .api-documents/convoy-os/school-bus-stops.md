@@ -18,8 +18,10 @@ A Convoy Admin can read but change nothing.
 
 - A new stop is named `<URA subzone code>-NNNN` after the subzone of its primary point, for example `BDSZ03-0001`.
 - PUDO points add a letter A–P: `BDSZ03-0001A`.
-- The subzone is worked out on the server from the URA Master Plan 2019 subzones.
-- A stop keeps its ID when its points move.
+- The subzone is worked out on the server from the URA Master Plan 2019 subzones (`map_zones`, § 6): every point in
+  Singapore now resolves to a subzone (5 regions, 55 planning areas, 332 subzones; before, only the east and
+  north-east had data). A point outside Singapore still gets "No URA subzone found".
+- A stop keeps its ID when its points move; codes already given never change.
 - A removed point's letter is never used again on that stop.
 
 ## Contents
@@ -29,7 +31,8 @@ A Convoy Admin can read but change nothing.
 3. [A school's stops and catchments](#3-a-schools-stops-and-catchments)
 4. [Stop Assignment](#4-stop-assignment)
 5. [Photos and photo requests](#5-photos-and-photo-requests)
-6. [Front-end only and not built yet](#6-front-end-only-and-not-built-yet)
+6. [Map zones (the URA Zones layer)](#6-map-zones-the-ura-zones-layer)
+7. [Front-end only and not built yet](#7-front-end-only-and-not-built-yet)
 
 ---
 
@@ -271,11 +274,35 @@ Sent By "Driver" for a driver request, else "Parent of <rider>" / "Parent"; Role
 **Automatic requests:** points of stops that schools use and that have no photo get an open request (driver, parents or
 both). When turned off, automatic requests nobody answered are removed.
 
-## 6. Front-end only and not built yet
+## 6. Map zones (the URA Zones layer)
+
+`GET /map_zones` → the light outlines of every map zone (5 regions, 55 planning areas, 332 subzones), for the Layers
+> URA Zones layer on Stop Library, Stop Assignment and Route Plans. The same data for every company; cache it (long
+TTL + ETag):
+
+```json
+{ "data": [
+  { "level": "subzone", "code": "BDSZ03", "name": "Kembangan", "planning_area_code": "BD", "region_code": "ER",
+    "centre": [1.3248, 103.91561], "km2": "2.388", "outline": [[[1.32, 103.91], ...]] }
+], "meta": { "count": 392, "credit": "Zones: URA, data.gov.sg" } }
+```
+
+- `level` is `region`, `planning_area` or `subzone`; `planning_area_code` and `region_code` are the parent zone's code
+  (both blank on a region row, `planning_area_code` blank on a planning area row).
+- `outline` is a light (simplified) version, for drawing; a zone can have several parts and holes (another zone
+  inside it), shown as separate rings in no particular order — draw every ring of a zone with the same even-odd fill
+  rule so a hole shows as a hole.
+- `centre` is `[lat, lng]`; `km2` lets the map decide which zone keeps its name when two would overlap (the bigger
+  zone wins), per the change note.
+- Not paged (392 rows, one request); send `If-None-Match` to skip the body when nothing changed. Show the `credit`
+  text while zones are on screen (Singapore Open Data Licence).
+- Requires sign-in like every other call, but the response is the same for every company.
+
+## 7. Front-end only and not built yet
 
 FE only:
 
-- The map: layers, URA zones display, rider clusters.
+- The map: layers (drawing the `/map_zones` outlines, label collision), rider clusters.
 - Drawing areas and tracing land lots.
 - The photo editor (arrows, crop).
 - Undo / redo, the Convoy AI panel and collaborator presence.

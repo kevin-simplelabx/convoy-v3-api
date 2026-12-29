@@ -114,7 +114,7 @@ module Api
                             .includes(:plan, :charges).order("school_plans.session", :number)
         render json: { data: { per_bus: true, runs: routes.map { run_row(it, bill[:rates], date) },
                                unmatched: school.route_charges_without_route.map { charge_row(it) },
-                               to_check: RouteCharge.where(school:, status: "check").count } }
+                               to_check: RouteCharge.where(school:).to_check.count } }
       end
 
       # POST /routes/:id/charges { starts_on, kind: amt|pct, value, reason, note } — value 0 ends the charge.

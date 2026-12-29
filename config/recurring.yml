@@ -49,6 +49,9 @@ production:
   bus_change_notices:
     class: BusChangeNoticesJob
     schedule: every minute
+  route_change_tell:
+    class: RouteChangeTellJob
+    schedule: every minute
   booking_bus_details:
     class: BookingBusDetailsJob
     schedule: every 15 minutes

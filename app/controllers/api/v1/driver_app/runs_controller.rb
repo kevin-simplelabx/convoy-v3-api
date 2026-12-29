@@ -13,14 +13,17 @@ module Api
         def index
           from, to = range
           runs = ::DriverApp::Runs.scope(current_membership).where(date: from..to).includes(::DriverApp::Runs::INCLUDES).order(:starts_at, :id).to_a
-          render json: { data: ::DriverApp::RunList.call(member: current_membership, runs:), meta: { from:, to:, vehicle_switches: switches(from, to) } }
+          marks = ::DriverApp::ChangeMarks.new(current_membership)
+          render json: { data: ::DriverApp::RunList.call(member: current_membership, runs:, marks:),
+                         meta: { from:, to:, vehicle_switches: switches(from, to), route_changes: marks.upcoming } }
         end
 
-        # GET /driver/runs/schedule?month=YYYY-MM → the days of the month with runs (Plan calendar dots)
+        # GET /driver/runs/schedule?month=YYYY-MM → the days of the month with runs (Plan calendar dots; route_change = a route change starts that day)
         def schedule
           month = parse_month(params[:month])
           counts = ::DriverApp::Runs.scope(current_membership).where(date: month..month.end_of_month).group(:date).count
-          render json: { data: { month: month.strftime("%Y-%m"), days: counts.sort.map { |date, runs| { date:, runs: } } } }
+          changes = ::DriverApp::ChangeMarks.new(current_membership).dates
+          render json: { data: { month: month.strftime("%Y-%m"), days: counts.sort.map { |date, runs| { date:, runs:, route_change: changes.include?(date) } } } }
         end
 
         # GET /driver/runs/on_going → the run being driven (started, not ended), or null

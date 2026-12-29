@@ -5,8 +5,12 @@ require "rails_helper"
 RSpec.describe "School Bus stop library" do
   let(:company) { create(:company) }
   let!(:f) do
-    UraSubzone.create!(code: "BDSZ03", name: "Bedok North", planning_area: "Bedok", planning_area_code: "BD", region: "East Region",
-                       rings: [ [ [ 1.32, 103.92 ], [ 1.32, 103.94 ], [ 1.34, 103.94 ], [ 1.34, 103.92 ] ] ], min_lat: 1.32, max_lat: 1.34, min_lng: 103.92, max_lng: 103.94)
+    ring = [ [ 1.32, 103.92 ], [ 1.32, 103.94 ], [ 1.34, 103.94 ], [ 1.34, 103.92 ] ]
+    MapZone.create!(level: "planning_area", code: "BD", name: "Bedok", region_code: "ER", centre_lat: 1.33, centre_lng: 103.93, km2: 1,
+                     rings: [ ring ], outline: [ ring ], min_lat: 1.32, max_lat: 1.34, min_lng: 103.92, max_lng: 103.94)
+    MapZone.create!(code: "BDSZ03", name: "Bedok North", level: "subzone", planning_area_code: "BD", region_code: "ER",
+                     centre_lat: 1.33, centre_lng: 103.93, km2: 1, rings: [ ring ], outline: [ ring ],
+                     min_lat: 1.32, max_lat: 1.34, min_lng: 103.92, max_lng: 103.94)
     within_tenant(company) do
       { sss: School.create!(name: "St. Stephen's School"), opera: School.create!(name: "Opera Estate Primary") }
     end

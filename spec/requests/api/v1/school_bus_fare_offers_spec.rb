@@ -94,10 +94,82 @@ RSpec.describe "School Bus fares of a request" do
 
       travel_to Time.zone.local(2027, 2, 1, 1, 0)
       tenant { BusRequests::RiderSync.call }
+      expect(f[:rider].reload).to have_attributes(address: "Blk 101", postal: "460101") # the morning's place
+      expect(detail(req)[:events].first[:text]).to eq("Rider record keeps Blk 101: only the afternoon moves, from 01/02/2027")
       expect(bill_line(3)[:amount]).to eq(195)
       tenant { f[:rider].reload.update!(address: "Blk 9", postal: "460009", lat: 1.321, lng: 103.9283) }
       expect(bill_line(3)[:amount]).to eq(150)
     end
+  end
+
+  describe "a fare the company agreed instead of Bus Fares (V9-E2)" do
+    def active!(amount:, base:, from:, kind: "adr", **attrs)
+      req = request!(kind:, status: "Active", effective_on: from, start_on: from, current_fare: 150, **attrs)
+      tenant { req.offer!(amount:, base:, unit: "month", from_on: from, offered_at: 1.day.ago) }
+    end
+
+    it "is what a new child pays on Family Bills until the next offer, Extra Charges on top" do
+      req = request!(kind: "new", start_on: "2027-01-18")
+      post accept_api_v1_bus_request_path(req), params: { amount: 460, start_on: "2027-01-18", reason: "Longer route" }, as: :json
+      expect(json[:data][:quote]).to include(amount: "460.0", base: "150.0", reason: "Longer route", note: nil)
+      expect(bill_line(2)[:amount]).to eq(150) # an offer is not a fare yet
+      post record_payment_api_v1_bus_request_path(req), params: { method: "PayNow" }, as: :json
+      expect((2..11).map { bill_line(it)[:amount] }.uniq).to eq([ 460 ])
+      expect(tenant { SchoolBills::Draft.call(f[:year], 0)[:skipped] }).to include(start_with("Lim Kai: this month is on the first invoice"))
+      tenant { f[:school].fare_adjustments.create!(academic_year: f[:year], kind: "pct", value: 10, name: "Fuel", from_month: "2027-04-01", to_month: "2027-04-01") }
+      expect([ bill_line(3)[:amount], bill_line(4)[:amount] ]).to eq([ 460, 506 ])
+
+      svc = request!(kind: "svc", effective_on: "2027-06-01", old_am: true, old_pm: true, pm: false, current_fare: 460)
+      post confirm_change_api_v1_bus_request_path(svc), params: { amount: 95 }, as: :json # Bus Fares again
+      expect(json[:data][:status]).to eq("Active")
+      expect([ bill_line(5)[:amount], bill_line(6)[:amount] ]).to eq([ 460, 95 ]) # morning only
+    end
+
+    it "is billed after a change of address and a change of service, from their dates" do
+      active!(amount: 300, base: 240, from: "2027-03-01", **far)
+      active!(amount: 280, base: 240, from: "2027-05-01", kind: "svc", old_am: true, old_pm: false)
+      expect([ 2, 3, 4, 5 ].map { bill_line(it)[:amount] }).to eq([ 150, 300, 300, 280 ])
+      expect(tenant { SchoolFares::RiderPlaces.of(f[:rider], on: Date.new(2027, 5, 1))[:agreed].amount }).to eq(280)
+    end
+
+    it "is left when the amount is what Bus Fares said, when the parent said no, or when the school now bills another way" do
+      active!(amount: 240, base: 240, from: "2027-03-01")
+      request!(kind: "adr", status: "Not Agreed", effective_on: "2027-04-01").then { |r| tenant { r.offer!(amount: 500, base: 240, unit: "month", offered_at: 1.day.ago, declined_at: Time.current) } }
+      expect(bill_line(4)[:amount]).to eq(150)
+      agreed = SchoolFares::RiderPlaces::Agreed.new(amount: 460.to_d, month: true)
+      expect(tenant { [ agreed.fits?(FareTable.new(cycle: "month")), agreed.fits?(FareTable.new(cycle: "period")), agreed.fits?(nil) ] }).to eq([ true, false, true ])
+    end
+
+    it "needs the reason when the office changes the fare of a move" do
+      post confirm_change_api_v1_bus_request_path(move!), params: { amount: 120, stop: "Blk 300" }, as: :json
+      expect(json.dig(:error, :fields).sole).to eq(field: "reason", code: "required", message: "Enter the reason for the different fare. The parent sees it")
+    end
+  end
+
+  it "uses the next bill for a start between two terms: the quote, the first invoice, and no second bill for it" do
+    tenant { f[:year].fare_table.update!(cycle: "period") && f[:year].fare_table.reload }
+    allow(FareTables::Calc).to receive(:call).and_wrap_original do |call, *args| # Semester 1 S$600, Semester 2 S$900
+      call.call(*args).map { |row| row.merge(std: row[:std].transform_values { |v| v.merge(periods: [ 600.to_d, 900.to_d ]) }) }
+    end
+    req = request!(kind: "new", start_on: "2027-06-10", child_name: "Lim Mei", school_rider: nil)
+    expect(detail(req)[:quote_default]).to include(amount: "900.0", unit: "semester")
+    post accept_api_v1_bus_request_path(req), params: { amount: 900, start_on: "2027-06-10" }, as: :json
+    expect(json[:data][:first_bill]).to include(period: "Semester 2", subtotal: "900.0")
+    post record_payment_api_v1_bus_request_path(req), params: { method: "Cash" }, as: :json
+    draft = tenant { SchoolBills::Draft.call(f[:year], 1) }
+    expect(draft[:skipped]).to include(start_with("Lim Mei: this month is on the first invoice"))
+    expect(draft[:bills].flat_map { it[:lines] }.pluck(:child_name)).not_to include("Lim Mei")
+  end
+
+  it "says the unit the school bills in: the offer, the history and the Convoy App" do
+    tenant { f[:year].fare_table.update!(cycle: "period") }
+    req = move!
+    post confirm_change_api_v1_bus_request_path(req), params: { amount: 700, stop: "Blk 300", reason: "Longer route" }, as: :json
+    expect(json[:data][:quote]).to include(unit: "semester")
+    expect(json[:data][:events].first[:text]).to eq("New pick-up Blk 300, S$700.00 a semester from 01/02/2027. Waiting for the parent to agree. Fare changed: Longer route")
+    expect(tenant { ConvoyApp::Parents::Present.line(req.reload, "Accepted", "SimpleDrive") }).to include("The fare goes from S$150.00 to S$700.00 a semester")
+    open = request!(kind: "svc", effective_on: "2027-02-01", old_am: true, old_pm: false, estimate: 600)
+    expect(detail(open)[:fare]).to include(current: nil, new: "150.0", difference: nil, unit: "semester") # Bus Fares, not the old estimate
   end
 
   describe "asking the parent" do
@@ -134,13 +206,13 @@ RSpec.describe "School Bus fares of a request" do
 
       post confirm_change_api_v1_bus_request_path(req), params: { amount: 150, stop: "Blk 300", from: "2027-01-04" }, as: :json
       expect(json.dig(:error, :fields).sole).to include(field: "from", message: "Pick a start date from today")
-      post confirm_change_api_v1_bus_request_path(req), params: { amount: 150, stop: "Blk 300", from: "2027-02-08" }, as: :json
+      post confirm_change_api_v1_bus_request_path(req), params: { amount: 150, stop: "Blk 300", from: "2027-02-08", reason: "Same fare as now" }, as: :json
       expect(json[:data]).to include(status_label: "Waiting for Parent", change: hash_including(effective_on: "2027-02-01", agree: "wait"))
       tenant do
         req.reload
         expect(ConvoyApp::Parents::Present.badge(req)[:label]).to eq("Agree to New Date")
         expect(ConvoyApp::Parents::Present.line(req, "Accepted", "SimpleDrive"))
-          .to eq("SimpleDrive confirmed the change. It can start on 8 Feb 2027, you asked for 1 Feb 2027. Agree to apply it.")
+          .to eq("SimpleDrive confirmed the change. It can start on 8 Feb 2027, you asked for 1 Feb 2027 (Same fare as now). Agree to apply it.")
         BusRequests::Agree.call(req, yes: true)
       end
       d = detail(req)

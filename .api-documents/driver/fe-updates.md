@@ -2,6 +2,28 @@
 
 Things the app does by itself (no server field or call) and changes the app has to act on. Newest first.
 
+## 29/12/2026 — Route changes: What Changed, Got It, "Next stop moved" (V9-D1)
+
+Nothing was renamed or removed. All in [driving § 16](driving.md#16-route-changes-got-it-post-driverroute_changesidseen).
+
+| # | What to change | Doc |
+| --- | --- | --- |
+| 1 | Run card and Trip Details: + `route_change` (the first day with the change) and `next_route_change` (earlier runs of that route). Trip Details: `joins`, `moves`, `leaves`, `last_day`; each point + `was_at`, `was`, `is_new` | [driving § 16.1](driving.md#161-where-it-is) |
+| 2 | `GET /driver/runs` `meta.route_changes` (cards at the top of Drive), `GET /driver/runs/schedule` `days[].route_change` (amber dot) | same |
+| 3 | **Got It:** `POST /driver/route_changes/:id/seen { trip_id, seen_at }`, kept offline and sent later | [driving § 16.2](driving.md#162-got-it) |
+| 4 | Bell: `route.changed` lines are now `important` until Got It; + `route_changes`. New kind **`route.changed_now`** with `stops`: the large card "Next stop moved" | [driving § 16.3](driving.md#163-the-bell-push-and-next-stop-moved) |
+| 5 | **New push channel and sound to ship:** Android channel `route_alerts` with `res/raw/alert_stop_moved`, iOS `alert_stop_moved.caf`. Without them the phone plays its default sound. Push `data` + `route_change_id`, `route_change_from` | [notifications § 5.3](notifications.md#53-the-message) |
+| 6 | Differences with the prototype: points are named by `position` (as everywhere in this API), not `stop_id`; one change per trip, so a morning and an afternoon trip have two (put cards with the same `from` together) | [driving § 16.1](driving.md#161-where-it-is) |
+
+Sample: Eric Pang (`+65 9210 4100`), "St. Stephen's Van AM" on the next school day.
+
+## 29/12/2026 — Route changes are told on their own (V9-R3)
+
+| # | What to change | Doc |
+| --- | --- | --- |
+| 1 | New bell / push kind `route.changed`: the office edited a trip (times, stops, students, days, notes) from a date. Sent at the time the office picked (default: the last working day before, 9:00 AM), and once more at 5:00 PM the day before. `run` = the first run with the change: a tap opens it (the What Changed page: V9-D1, above). Sound as `run_changed` | [notifications § 6](notifications.md#6-values-reference) |
+| 2 | "Trip changed" (`run_changed`, a new time), "New trip assigned" for a run added to a trip, and "Trip removed" for one taken off are not sent for a run whose route change still waits (told once, in the route change) | same |
+
 ## 28/12/2026 — Times with AM / PM (V9-A1), bell texts in the driver's format (V9-R6)
 
 | # | What to change | Doc |

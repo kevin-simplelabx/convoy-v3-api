@@ -39,13 +39,30 @@ module Api
         }, status: :created
       end
 
+      # PATCH { from, one_day, tell: {...}, trip: {...} } (V9-C1, V9-R3). from: the first date the edit is for (today when not sent); one_day: that
+      # date only. A change of price, client or other office details alone is for every date (meta.every_date). meta.from: the
+      # first run with the change; meta.until: the last date it covers when a later change follows. The trip comes back as it
+      # runs from that date. tell: when the driver and the riders / parents hear about it; meta.route_change: what was recorded
+      # (null = nothing on the route changed).
       def update
         trip = authorize kept.includes(*FULL).find(params[:id])
         ensure_school_run_on! if trip.school_run? || trip_params[:kind] == "school_run"
         ensure_corporate_shuttle_on! if trip_params[:kind] == "corporate_shuttle" && !trip.corporate_shuttle?
-        result = Trips::SaveFrom.call(trip:, attributes: trip_params, user: current_user, save_contact:)
-        render json: { data: TripBlueprint.render_as_hash(present(reload(trip)), view: :full),
-                       meta: { contact: result.contact && ClientContactBlueprint.render_as_hash(result.contact) } }
+        from = iso_date(params[:from], field: :from) if params[:from].present?
+        result = Trips::SaveFrom.call(trip:, attributes: trip_params, user: current_user, save_contact:, from:, one_day: one_day?, tell: tell_params)
+        saved = reload(trip)
+        saved = saved.on(result.first_run) if from && result.route
+        render json: { data: TripBlueprint.render_as_hash(present(saved), view: :full),
+                       meta: { contact: result.contact && ClientContactBlueprint.render_as_hash(result.contact), **saved_dates(result),
+                               route_change: route_change_json(result.route_change) } }
+      end
+
+      # POST /trips/:id/changes_preview — the Changes box of Edit Trip (V9-C2): the body of the PATCH, + opened_on (the date the trip
+      # was opened on). Nothing is saved; a date that cannot be used is in which_days.error, not a 422.
+      def changes_preview
+        trip = authorize kept.includes(*FULL).find(params[:id]), :update?
+        dates = %i[from opened_on].index_with { |key| iso_date(params[key], field: key) if params[key].present? }
+        render json: { data: Trips::ChangesPreview.call(trip:, attributes: trip_params, one_day: one_day?, **dates) }
       end
 
       # Soft delete: future runs go (or are marked removed when something hangs on them); past runs stay.
@@ -112,10 +129,23 @@ module Api
 
       def kept = policy_scope(Trip).kept
 
-      def iso_date(value)
+      # Read again: whoever was due has been told by now.
+      def route_change_json(change) = change && RouteChange.find_by(id: change.id)&.then { RouteChangeBlueprint.render_as_hash(it) }
+
+      def tell_params = (params[:tell].presence || ActionController::Parameters.new).permit(TripPolicy::TELL)
+
+      def one_day? = ActiveModel::Type::Boolean.new.cast(params[:one_day]) || false
+
+      # Which runs the save changed: none of the dates when it is for every date (office details, price, a pin).
+      def saved_dates(result)
+        dates = result.route ? { from: result.first_run, until: result.until, one_day: result.one_day } : { from: nil, until: nil, one_day: false }
+        dates.merge(every_date: !result.route)
+      end
+
+      def iso_date(value, field: :date)
         Date.iso8601(value.to_s)
       rescue Date::Error
-        raise ApplicationService::Error.new("Enter the date like 2026-11-02", field: :date)
+        raise ApplicationService::Error.new("Enter the date like 2026-11-02", field:)
       end
 
       def reload(trip) = kept.includes(*FULL).find(trip.id)

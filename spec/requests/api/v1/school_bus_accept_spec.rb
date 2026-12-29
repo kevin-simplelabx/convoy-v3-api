@@ -53,7 +53,7 @@ RSpec.describe "School Bus request accept" do
     expect(d).to include(status: "Accepted", offer_by: "2026-11-04T09:00:00.000+08:00", hours_left: 48)
     expect(d[:quote]).to include(amount: "504.0", base: "504.0", unit: "semester", by: user.name)
     expect(d[:first_bill]).to include(number: "INV-2026-000001", period: "Semester 1", total: "504.0", status: "open")
-    expect(d[:places]).to eq([ { session: "AM", route_id: f[:route].id, route: "AM 1", kind: "fits", stop: "Blk 101 Bedok North", delta_minutes: "0.0" } ])
+    expect(d[:places]).to eq([ { session: "AM", operation: "join", route_id: f[:route].id, route: "AM 1", kind: "fits", stop: "Blk 101 Bedok North", place: nil, delta_minutes: "0.0" } ])
     expect(d[:rider]).to include(rid: "M-0001")
     expect(d[:family]).to include(code: "FAM-0001", name: "NG Family")
     family = d[:family][:id]
@@ -92,7 +92,7 @@ RSpec.describe "School Bus request accept" do
 
     # Bulk: the sibling of the first child (same phone) joins the same family
     post accept_api_v1_school_bus_requests_path(f[:school]), params: { ids: [ f[:near].id ] }, as: :json
-    expect(json[:data]).to eq(updated: 1)
+    expect(json[:data]).to eq(updated: 1, no_bus: [ { id: f[:near].id, child_name: "Ng Xin Yi", sessions: [ "AM" ] } ]) # AM 1 is full
     expect(detail(f[:near])).to include(status: "Accepted", family: hash_including(code: "FAM-0001"))
     expect(within_tenant(company) { SchoolBill.pluck(:number).sort }).to eq(%w[INV-2026-000001 INV-2026-000002])
   end

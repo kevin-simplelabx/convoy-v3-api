@@ -3,7 +3,8 @@
 # (a driver sent a dry run to the office, or added a note / photo after sending it), bus_change_pending ("Bus Changes to Tell":
 # every pending Bus Change Notice, with Send and the time left; V4-E1) and bus_change_auto ("Sent automatically": notices Convoy
 # sent by itself), attendant_not_boarded ("Left without the bus attendant", V8-D4: the driver answered Not Here; the line
-# goes when the answer changes to On Board). meta.plan_requests_waiting = Plan changes waiting for this user's approval (V4-F3, Plan (n)). Same permission as Ops Control. The office polls it with the bell (Convoy OS has no WebSocket yet).
+# goes when the answer changes to On Board), route_change_not_seen (V9-D2: a change this user made starts
+# tomorrow or today and the driver has not tapped Got It; from 5 PM the day before until Got It, Mark as Told or the start). meta.plan_requests_waiting = Plan changes waiting for this user's approval (V4-F3, Plan (n)). Same permission as Ops Control. The office polls it with the bell (Convoy OS has no WebSocket yet).
 module Api
   module V1
     class TripNotificationsController < BaseController
@@ -22,13 +23,15 @@ module Api
         auto = BusChangeNotice.listed.where(status: "auto").where(sent_at: WINDOW.ago..).order(sent_at: :desc)
         seen = @pref.trips_seen_at
         left = not_boarded
-        unseen = (seen ? left.where("boarded_at > ?", seen) : left).count +
+        changes = RouteChanges::NotSeen.call(RouteChanges::NotSeen.of_user(current_user))
+        unseen = changes.count { seen.nil? || it.since > seen } + (seen ? left.where("boarded_at > ?", seen) : left).count +
                  (seen ? runs.where("started_at > ?", seen) : runs).count + (seen ? dry.where("#{RESULT_AT} > ?", seen) : dry).count +
                  (seen ? pending.where("created_at > ?", seen) : pending).count + (seen ? auto.where("sent_at > ?", seen) : auto).count
         list = runs.includes(:client, :vehicle, :driver, :operator_driver, :trip, :school_route).limit(LIMIT).map { item(it) }
         list += dry_run_items(dry.limit(LIMIT))
         list += not_boarded_items(left.limit(LIMIT))
         list += (pending.limit(LIMIT).to_a + auto.limit(LIMIT).to_a).map { bus_change_item(it.decorate) }
+        list += changes.map { route_change_item(it) }
         render json: { data: list.sort_by { it[:occurred_at] }.reverse.first(LIMIT), meta: { unseen_count: unseen, seen_at: seen, bus_changes_pending: pending.count,
                                                                                           plan_requests_waiting: FleetPlanRequest.pending.where(kind: FleetPlan.approver_kinds(current_user)).count } }
       end
@@ -45,6 +48,15 @@ module Api
       def set_preference
         @pref = UserNotificationPreference.for(current_user)
         @pref.company ||= current_user.company || ActsAsTenant.current_tenant
+      end
+
+      # "St. Stephen's PM changes tomorrow": opens Route Changes (GET /route_changes/:id).
+      def route_change_item(late)
+        first = late.runs.first
+        { id: "route_change-#{late.id}", kind: "route_change_not_seen", message: late.message, detail: [ "#{late.why}. Call the driver", late.client[:name] ].compact.join(" | "),
+          client_name: late.client[:name], drivers: late.drivers, driver_name: late.drivers.first[:name], plate: first.vehicle&.plate,
+          occurred_at: late.since, unseen: @pref.trips_seen_at.nil? || late.since > @pref.trips_seen_at, route_change_id: late.id, from: late.date,
+          occurrence_id: first.id, date: first.date }
       end
 
       def early_runs
