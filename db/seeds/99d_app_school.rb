@@ -12,6 +12,20 @@ member = household.members.find_by!(app_account: rachel)
 ethan = household.dependants.find_by!(name: "Ethan Tan")
 lucas = household.dependants.find_by!(name: "Lucas Tan")
 
+# Ethan rides AM 1 (Siti's PC8841T in the Driver app samples), which seed 55 fills to its 23 seats: the last child of its
+# last stop moves to the last stop of the route with the most free seats, so Ethan does not put the bus over.
+make_room = lambda do |plan, route|
+  next if route.student_seats.to_i.zero? || route.riders.count < route.student_seats
+
+  to = plan.routes.where.not(id: route.id).max_by { it.student_seats.to_i - it.riders.count } or next
+  row = route.stops.order(:position).last.riders.order(:rid).last or next
+  from = row.stop
+  dest = to.stops.order(:position).last
+  row.update!(school_route: to, stop: dest)
+  [ from, dest ].each { it.update!(riders_count: it.riders.count) }
+  [ route, to ].each(&:recount!)
+end
+
 with_company("SD") do
   admin = User.find_by!(email: "ops@simpledrive.sg")
   school = School.find_by!(name: "St. Stephen's School")
@@ -41,10 +55,12 @@ with_company("SD") do
       plan = school.plans.where(session:, in_use: true).order(:effective_from).last or next
       route = plan.routes.order(:number).first or next
       stop = route.stops.order(:position).first or next
+      make_room.(plan, route) unless SchoolRouteRider.exists?(school_route: route, rid: rider.rid)
       SchoolRouteRider.find_or_create_by!(school_route: route, stop:, rid: rider.rid)
       stop.update!(riders_count: stop.riders.count)
       route.recount!
       plan.update!(summary: Plans.summary(plan.reload, plan.unassigned)) if plan.summary
+      Occurrences::Sync.call(routes: plan.routes.pluck(:id), from: Date.current) # a run's pax is its route's riders_count
     end
   end
 

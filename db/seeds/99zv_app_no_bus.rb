@@ -32,6 +32,7 @@ with_company("SD") do
     stop.update!(riders_count: stop.riders.count)
     route.recount!
     plan.update!(summary: Plans.summary(plan.reload, plan.unassigned)) if plan.summary
+    Occurrences::Sync.call(routes: [ route.id ], from: Date.current) # a run's pax is its route's riders_count
   end
 
   puts "Convoy App with no bus: #{household.name} (Dylan rides home only, Emma not on a route yet)"
