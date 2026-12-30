@@ -143,9 +143,7 @@ class Trip < ApplicationRecord
   has_one :dry_run, class_name: "TripDryRun", dependent: :destroy, inverse_of: :trip
   has_attachments :attachments, profile: :document, limit: MAX_ATTACHMENTS, index_errors: :nested_attributes_order,
                                 limit_message: "A trip takes up to #{MAX_ATTACHMENTS} files. Remove one, then add this file"
-  has_many :route_list_versions, -> { order(:valid_until) }, dependent: :destroy
   has_many :assignments, -> { order(:effective_from, :id) }, class_name: "TripAssignment", dependent: :destroy
-  has_many :time_changes, -> { order(:effective_from, :id) }, class_name: "TripTimeChange", dependent: :destroy
   has_many :occurrences, class_name: "TripOccurrence", dependent: :delete_all
 
   enum :kind, KIND_NAMES.keys.index_by(&:itself), validate: true

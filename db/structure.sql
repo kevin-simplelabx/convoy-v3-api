@@ -11093,118 +11093,6 @@ ALTER SEQUENCE public.route_charges_id_seq OWNED BY public.route_charges.id;
 
 
 --
--- Name: route_list_version_stops; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.route_list_version_stops (
-    id bigint NOT NULL,
-    company_id bigint NOT NULL,
-    route_list_version_id bigint NOT NULL,
-    "position" integer NOT NULL,
-    name character varying NOT NULL,
-    scheduled_time integer,
-    address text,
-    driver_note text,
-    created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
-);
-
-
---
--- Name: route_list_version_stops_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.route_list_version_stops_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: route_list_version_stops_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.route_list_version_stops_id_seq OWNED BY public.route_list_version_stops.id;
-
-
---
--- Name: route_list_version_students; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.route_list_version_students (
-    id bigint NOT NULL,
-    company_id bigint NOT NULL,
-    route_list_version_stop_id bigint NOT NULL,
-    key uuid NOT NULL,
-    "position" integer DEFAULT 0 NOT NULL,
-    name character varying NOT NULL,
-    class_name character varying,
-    parent_name character varying,
-    phone character varying,
-    phone2 character varying,
-    note text,
-    created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL,
-    phone2_name character varying
-);
-
-
---
--- Name: route_list_version_students_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.route_list_version_students_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: route_list_version_students_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.route_list_version_students_id_seq OWNED BY public.route_list_version_students.id;
-
-
---
--- Name: route_list_versions; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.route_list_versions (
-    id bigint NOT NULL,
-    company_id bigint NOT NULL,
-    trip_id bigint NOT NULL,
-    name character varying NOT NULL,
-    valid_until date NOT NULL,
-    created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
-);
-
-
---
--- Name: route_list_versions_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.route_list_versions_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: route_list_versions_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.route_list_versions_id_seq OWNED BY public.route_list_versions.id;
-
-
---
 -- Name: routing_runs; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -15584,42 +15472,6 @@ ALTER SEQUENCE public.trip_stops_id_seq OWNED BY public.trip_stops.id;
 
 
 --
--- Name: trip_time_changes; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.trip_time_changes (
-    id bigint NOT NULL,
-    company_id bigint NOT NULL,
-    trip_id bigint NOT NULL,
-    effective_from date NOT NULL,
-    minutes integer NOT NULL,
-    trip_run_id bigint,
-    created_by_id bigint,
-    created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
-);
-
-
---
--- Name: trip_time_changes_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.trip_time_changes_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: trip_time_changes_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.trip_time_changes_id_seq OWNED BY public.trip_time_changes.id;
-
-
---
 -- Name: trip_vehicle_requirements; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -15706,50 +15558,20 @@ CREATE TABLE public.trips (
     trip_no_from date NOT NULL,
     trip_no_count integer DEFAULT 1 NOT NULL,
     starts_on date NOT NULL,
-    start_time integer,
-    end_time integer,
-    hours numeric(5,2),
-    days integer[] DEFAULT '{}'::integer[] NOT NULL,
     end_mode character varying DEFAULT 'none'::character varying NOT NULL,
     ends_on date,
     occurrence_count integer,
     skip_public_holidays boolean DEFAULT true NOT NULL,
     calendar_id bigint,
-    pax integer DEFAULT 0 NOT NULL,
-    luggage_on boolean DEFAULT false NOT NULL,
-    luggage_cabin integer DEFAULT 0 NOT NULL,
-    luggage_medium integer DEFAULT 0 NOT NULL,
-    luggage_large integer DEFAULT 0 NOT NULL,
-    luggage_extra_large integer DEFAULT 0 NOT NULL,
-    luggage_oversized integer DEFAULT 0 NOT NULL,
-    vehicles_count integer DEFAULT 1 NOT NULL,
     requestor_name character varying,
     requestor_email character varying,
     requestor_phone character varying,
     guest_is_requestor boolean DEFAULT true NOT NULL,
     guest_name character varying,
     guest_phone character varying,
-    notes text,
     business_unit character varying,
     project character varying,
     booking_ref character varying,
-    airport_direction character varying,
-    flight_number character varying,
-    flight_time integer,
-    terminal character varying,
-    wait_minutes integer DEFAULT 0 NOT NULL,
-    meet_and_greet boolean DEFAULT false NOT NULL,
-    signboard_name character varying,
-    meet_and_greet_fee numeric(12,2) DEFAULT 0.0 NOT NULL,
-    price numeric(12,2) DEFAULT 0.0 NOT NULL,
-    price_per character varying DEFAULT 'route'::character varying NOT NULL,
-    price_set character varying DEFAULT 'same'::character varying NOT NULL,
-    price_basis character varying DEFAULT 'trip'::character varying NOT NULL,
-    hourly_rate boolean DEFAULT false NOT NULL,
-    trip_value numeric(10,2) DEFAULT 1.0 NOT NULL,
-    trip_value_mode character varying DEFAULT 'trips'::character varying NOT NULL,
-    trip_value_rounding character varying DEFAULT 'up'::character varying NOT NULL,
-    operator_cost numeric(12,2),
     operator_cancel_rule character varying DEFAULT 'done'::character varying NOT NULL,
     subcontracted boolean DEFAULT false NOT NULL,
     service_for character varying,
@@ -15764,49 +15586,32 @@ CREATE TABLE public.trips (
     discarded_at timestamp(6) without time zone,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
-    shuttle_return boolean DEFAULT false NOT NULL,
-    shuttle_separate_return boolean DEFAULT false NOT NULL,
-    price_by character varying DEFAULT 'all'::character varying NOT NULL,
-    trip_value_per character varying DEFAULT 'run'::character varying NOT NULL,
-    trip_value_return numeric(10,2),
     route_tags character varying[] DEFAULT '{}'::character varying[] NOT NULL,
     color character varying,
     approved_riders_only boolean DEFAULT false NOT NULL,
     seat_reservation boolean DEFAULT false NOT NULL,
     head_count boolean DEFAULT false NOT NULL,
     no_fixed_bus boolean DEFAULT false NOT NULL,
-    direction character varying,
     paid_months_mode character varying DEFAULT 'all'::character varying NOT NULL,
     unpaid_months integer[] DEFAULT '{}'::integer[] NOT NULL,
     unpaid_month_share integer DEFAULT 50 NOT NULL,
     charge_no_school_days boolean DEFAULT true NOT NULL,
-    school_time_estimated boolean DEFAULT false NOT NULL,
-    route_list_name character varying,
-    route_list_imported_at timestamp(6) without time zone,
     students_purged_at timestamp(6) without time zone,
     booking_trip_id bigint,
-    flight_city character varying,
     route_label character varying(32),
     route_color character varying(7),
     partner_app_id bigint,
-    operator_cost_basis character varying DEFAULT 'run'::character varying NOT NULL,
     contractor_app_name character varying,
     contractor_app_android character varying,
     contractor_app_ios character varying,
-    operator_cost_way character varying DEFAULT 'one'::character varying NOT NULL,
     commission_kind character varying,
     commission_value numeric(12,2),
     payer_split_by character varying,
-    stop_times_set boolean DEFAULT false NOT NULL,
-    end_source character varying,
     CONSTRAINT trips_client_unless_dry_run CHECK (((client_id IS NOT NULL) OR ((kind)::text = 'dry_run'::text))),
     CONSTRAINT trips_commission_kind CHECK (((commission_kind IS NULL) OR ((commission_kind)::text = ANY ((ARRAY['amount'::character varying, 'percent'::character varying])::text[])))),
     CONSTRAINT trips_commission_value CHECK ((((commission_kind IS NULL) = (commission_value IS NULL)) AND ((commission_value IS NULL) OR (commission_value > (0)::numeric)) AND (((commission_kind)::text IS DISTINCT FROM 'percent'::text) OR (commission_value <= (100)::numeric)))),
     CONSTRAINT trips_end_mode CHECK (((end_mode)::text = ANY (ARRAY[('none'::character varying)::text, ('never'::character varying)::text, ('date'::character varying)::text, ('count'::character varying)::text]))),
-    CONSTRAINT trips_end_source CHECK (((end_source)::text = ANY ((ARRAY['set'::character varying, 'road'::character varying, 'guess'::character varying])::text[]))),
     CONSTRAINT trips_kind CHECK (((kind)::text = ANY ((ARRAY['ad_hoc'::character varying, 'corporate_shuttle'::character varying, 'airport_transfer'::character varying, 'disposal'::character varying, 'school_run'::character varying, 'dry_run'::character varying])::text[]))),
-    CONSTRAINT trips_operator_cost_basis CHECK (((operator_cost_basis)::text = ANY ((ARRAY['run'::character varying, 'day'::character varying, 'month'::character varying, 'hour'::character varying, 'trip'::character varying])::text[]))),
-    CONSTRAINT trips_operator_cost_way CHECK (((operator_cost_way)::text = ANY ((ARRAY['one'::character varying, 'both'::character varying])::text[]))),
     CONSTRAINT trips_payer_split_by CHECK (((payer_split_by IS NULL) OR ((payer_split_by)::text = ANY ((ARRAY['amount'::character varying, 'percent'::character varying])::text[])))),
     CONSTRAINT trips_route_color_hex CHECK (((route_color IS NULL) OR ((route_color)::text ~ '^#[0-9A-F]{6}$'::text)))
 );
@@ -18806,27 +18611,6 @@ ALTER TABLE ONLY public.route_charges ALTER COLUMN id SET DEFAULT nextval('publi
 
 
 --
--- Name: route_list_version_stops id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.route_list_version_stops ALTER COLUMN id SET DEFAULT nextval('public.route_list_version_stops_id_seq'::regclass);
-
-
---
--- Name: route_list_version_students id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.route_list_version_students ALTER COLUMN id SET DEFAULT nextval('public.route_list_version_students_id_seq'::regclass);
-
-
---
--- Name: route_list_versions id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.route_list_versions ALTER COLUMN id SET DEFAULT nextval('public.route_list_versions_id_seq'::regclass);
-
-
---
 -- Name: routing_runs id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -19272,13 +19056,6 @@ ALTER TABLE ONLY public.trip_stop_students ALTER COLUMN id SET DEFAULT nextval('
 --
 
 ALTER TABLE ONLY public.trip_stops ALTER COLUMN id SET DEFAULT nextval('public.trip_stops_id_seq'::regclass);
-
-
---
--- Name: trip_time_changes id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.trip_time_changes ALTER COLUMN id SET DEFAULT nextval('public.trip_time_changes_id_seq'::regclass);
 
 
 --
@@ -21738,30 +21515,6 @@ ALTER TABLE ONLY public.route_charges
 
 
 --
--- Name: route_list_version_stops route_list_version_stops_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.route_list_version_stops
-    ADD CONSTRAINT route_list_version_stops_pkey PRIMARY KEY (id);
-
-
---
--- Name: route_list_version_students route_list_version_students_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.route_list_version_students
-    ADD CONSTRAINT route_list_version_students_pkey PRIMARY KEY (id);
-
-
---
--- Name: route_list_versions route_list_versions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.route_list_versions
-    ADD CONSTRAINT route_list_versions_pkey PRIMARY KEY (id);
-
-
---
 -- Name: routing_runs routing_runs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -22498,14 +22251,6 @@ ALTER TABLE ONLY public.trip_stops
 
 
 --
--- Name: trip_time_changes trip_time_changes_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.trip_time_changes
-    ADD CONSTRAINT trip_time_changes_pkey PRIMARY KEY (id);
-
-
---
 -- Name: trip_vehicle_requirements trip_vehicle_requirements_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -22941,13 +22686,6 @@ CREATE UNIQUE INDEX idx_on_rate_card_id_vehicle_type_id_a715fca998 ON public.rat
 --
 
 CREATE UNIQUE INDEX idx_on_rate_card_period_id_vehicle_type_id_62c4167068 ON public.rate_card_rates USING btree (rate_card_period_id, vehicle_type_id);
-
-
---
--- Name: idx_on_route_list_version_stop_id_a1ccadebd0; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_on_route_list_version_stop_id_a1ccadebd0 ON public.route_list_version_students USING btree (route_list_version_stop_id);
 
 
 --
@@ -28425,48 +28163,6 @@ CREATE INDEX index_route_charges_on_school_route_id ON public.route_charges USIN
 
 
 --
--- Name: index_route_list_version_stops_on_company_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_route_list_version_stops_on_company_id ON public.route_list_version_stops USING btree (company_id);
-
-
---
--- Name: index_route_list_version_stops_on_route_list_version_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_route_list_version_stops_on_route_list_version_id ON public.route_list_version_stops USING btree (route_list_version_id);
-
-
---
--- Name: index_route_list_version_students_on_company_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_route_list_version_students_on_company_id ON public.route_list_version_students USING btree (company_id);
-
-
---
--- Name: index_route_list_versions_on_company_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_route_list_versions_on_company_id ON public.route_list_versions USING btree (company_id);
-
-
---
--- Name: index_route_list_versions_on_trip_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_route_list_versions_on_trip_id ON public.route_list_versions USING btree (trip_id);
-
-
---
--- Name: index_route_list_versions_on_trip_id_and_valid_until; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_route_list_versions_on_trip_id_and_valid_until ON public.route_list_versions USING btree (trip_id, valid_until);
-
-
---
 -- Name: index_route_replacements_dates; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -30039,41 +29735,6 @@ CREATE INDEX index_trip_stops_on_trip_revision_id ON public.trip_stops USING btr
 --
 
 CREATE UNIQUE INDEX index_trip_stops_on_trip_revision_id_and_line_id ON public.trip_stops USING btree (trip_revision_id, line_id);
-
-
---
--- Name: index_trip_time_changes_on_company_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_trip_time_changes_on_company_id ON public.trip_time_changes USING btree (company_id);
-
-
---
--- Name: index_trip_time_changes_on_created_by_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_trip_time_changes_on_created_by_id ON public.trip_time_changes USING btree (created_by_id);
-
-
---
--- Name: index_trip_time_changes_on_trip_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_trip_time_changes_on_trip_id ON public.trip_time_changes USING btree (trip_id);
-
-
---
--- Name: index_trip_time_changes_on_trip_id_and_effective_from; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_trip_time_changes_on_trip_id_and_effective_from ON public.trip_time_changes USING btree (trip_id, effective_from);
-
-
---
--- Name: index_trip_time_changes_on_trip_run_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_trip_time_changes_on_trip_run_id ON public.trip_time_changes USING btree (trip_run_id);
 
 
 --
@@ -35378,14 +35039,6 @@ ALTER TABLE ONLY public.booking_approval_acts
 
 
 --
--- Name: trip_time_changes fk_rails_08f1eec076; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.trip_time_changes
-    ADD CONSTRAINT fk_rails_08f1eec076 FOREIGN KEY (trip_id) REFERENCES public.trips(id);
-
-
---
 -- Name: family_riders fk_rails_092ea116b3; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -37354,14 +37007,6 @@ ALTER TABLE ONLY public.bus_request_answer_moves
 
 
 --
--- Name: route_list_version_stops fk_rails_45b437b78c; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.route_list_version_stops
-    ADD CONSTRAINT fk_rails_45b437b78c FOREIGN KEY (company_id) REFERENCES public.companies(id);
-
-
---
 -- Name: trips fk_rails_45cc0c7a87; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -37407,14 +37052,6 @@ ALTER TABLE ONLY public.stop_photo_requests
 
 ALTER TABLE ONLY public.shuttle_alert_settings
     ADD CONSTRAINT fk_rails_47449fb935 FOREIGN KEY (company_id) REFERENCES public.companies(id);
-
-
---
--- Name: trip_time_changes fk_rails_474b871dfa; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.trip_time_changes
-    ADD CONSTRAINT fk_rails_474b871dfa FOREIGN KEY (created_by_id) REFERENCES public.users(id);
 
 
 --
@@ -39234,14 +38871,6 @@ ALTER TABLE ONLY public.booking_trip_changes
 
 
 --
--- Name: trip_time_changes fk_rails_8074f3425b; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.trip_time_changes
-    ADD CONSTRAINT fk_rails_8074f3425b FOREIGN KEY (trip_run_id) REFERENCES public.trip_run_lines(id);
-
-
---
 -- Name: trip_run_lines fk_rails_8095a1878f; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -40794,14 +40423,6 @@ ALTER TABLE ONLY public.stop_photo_requests
 
 
 --
--- Name: route_list_versions fk_rails_b41fef6b45; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.route_list_versions
-    ADD CONSTRAINT fk_rails_b41fef6b45 FOREIGN KEY (trip_id) REFERENCES public.trips(id);
-
-
---
 -- Name: bus_request_events fk_rails_b4e716e28d; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -41986,14 +41607,6 @@ ALTER TABLE ONLY public.driver_licences
 
 
 --
--- Name: route_list_version_stops fk_rails_db97e3e992; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.route_list_version_stops
-    ADD CONSTRAINT fk_rails_db97e3e992 FOREIGN KEY (route_list_version_id) REFERENCES public.route_list_versions(id);
-
-
---
 -- Name: client_email_domains fk_rails_dc2f176ad0; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -42103,14 +41716,6 @@ ALTER TABLE ONLY public.trip_dry_runs
 
 ALTER TABLE ONLY public.school_rider_absences
     ADD CONSTRAINT fk_rails_de52047bcc FOREIGN KEY (company_id) REFERENCES public.companies(id);
-
-
---
--- Name: route_list_version_students fk_rails_de6ce64979; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.route_list_version_students
-    ADD CONSTRAINT fk_rails_de6ce64979 FOREIGN KEY (route_list_version_stop_id) REFERENCES public.route_list_version_stops(id);
 
 
 --
@@ -42383,14 +41988,6 @@ ALTER TABLE ONLY public.pay_bonuses
 
 ALTER TABLE ONLY public.fleet_plan_versions
     ADD CONSTRAINT fk_rails_e8100a67a7 FOREIGN KEY (fleet_plan_draft_id) REFERENCES public.fleet_plan_drafts(id) ON DELETE SET NULL;
-
-
---
--- Name: route_list_versions fk_rails_e82636ad7e; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.route_list_versions
-    ADD CONSTRAINT fk_rails_e82636ad7e FOREIGN KEY (company_id) REFERENCES public.companies(id);
 
 
 --
@@ -42826,14 +42423,6 @@ ALTER TABLE ONLY public.bus_request_sessions
 
 
 --
--- Name: route_list_version_students fk_rails_f382665b51; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.route_list_version_students
-    ADD CONSTRAINT fk_rails_f382665b51 FOREIGN KEY (company_id) REFERENCES public.companies(id);
-
-
---
 -- Name: driver_parkings fk_rails_f3890f421a; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -43007,14 +42596,6 @@ ALTER TABLE ONLY public.trip_stop_students
 
 ALTER TABLE ONLY public.school_plan_steps
     ADD CONSTRAINT fk_rails_f9ba708f34 FOREIGN KEY (company_id) REFERENCES public.companies(id);
-
-
---
--- Name: trip_time_changes fk_rails_f9d4691e24; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.trip_time_changes
-    ADD CONSTRAINT fk_rails_f9d4691e24 FOREIGN KEY (company_id) REFERENCES public.companies(id);
 
 
 --
@@ -43312,6 +42893,7 @@ ALTER TABLE public.trip_occurrences
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261230100000'),
 ('20261229130100'),
 ('20261229130000'),
 ('20261229120000'),

@@ -17,9 +17,7 @@ class PointAtTripLines < ActiveRecord::Migration[8.1]
              trip_vehicle_slots: [ "trip_vehicle_slots_order", "(trip_revision_id, slot_no)" ] }.freeze
 
   def up
-    # Rows written between the data step and now (a second run fills only what is missing).
-    TripRevisions::Fill.call
-
+    # (It first filled rows written since the data step, TripRevisions::Fill: gone with V9-R2 step 4, after this ran everywhere.)
     SHAPE_TABLES.each do |table|
       add_index table, :trip_revision_id, algorithm: :concurrently, if_not_exists: true
       swap_key table, :trip_revision_id, :trip_revisions, nil, drop: false
@@ -57,7 +55,7 @@ class PointAtTripLines < ActiveRecord::Migration[8.1]
   end
 
   def down
-    raise ActiveRecord::IrreversibleMigration, "Run `rake trip_revisions:copy_back` (while every trip has one revision), then deploy the version before"
+    raise ActiveRecord::IrreversibleMigration
   end
 
   private

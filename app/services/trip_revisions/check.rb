@@ -1,12 +1,11 @@
-# What `rake trip_revisions:check` says before and after the move to revisions (V9-R2), for the current company: problems as
+# What `rake trip_revisions:check` says (V9-R2: every trip and run has its revision), for the current company: problems as
 # lines of text, [] when all is well. Reads only.
 module TripRevisions
   class Check < ApplicationService
     def call
       [ *rows("trips without a revision", Trip.with_discarded.where.missing(:trip_revisions)),
         *rows("runs without a revision of their own trip", stray_runs),
-        *rows("runs whose timing is not in their revision", lost_timings),
-        *rows("Every Run From changes not turned into a revision", TripTimeChange.all) ]
+        *rows("runs whose timing is not in their revision", lost_timings) ]
     end
 
     private

@@ -3,13 +3,8 @@
 class TurnTimeChangesIntoRevisions < ActiveRecord::Migration[8.1]
   disable_ddl_transaction!
 
-  def up
-    Company.find_each do |company|
-      ActsAsTenant.with_tenant(company) do
-        Time.use_zone(company.timezone) { say "#{company.code}: #{TripRevisions::FromTimeChanges.call} revisions" }
-      end
-    end
-  end
+  # Ran everywhere on 28-29/12/2026; its service (TripRevisions::FromTimeChanges) went with the table (V9-R2 step 4, 20261230100000).
+  def up; end
 
   def down
     raise ActiveRecord::IrreversibleMigration

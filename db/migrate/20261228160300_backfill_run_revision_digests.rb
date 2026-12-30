@@ -11,7 +11,7 @@ class BackfillRunRevisionDigests < ActiveRecord::Migration[8.1]
         Time.use_zone(company.timezone) do
           # A database still without usual_start_time values skipped 20261226000300 (its generators need the revisions).
           Occurrences::UsualStartBackfill.call
-          say "#{company.code}: #{TripRevisions::Digests.call} digests"
+          # The digests were written here by TripRevisions::Digests (ran everywhere 28-29/12/2026, gone with V9-R2 step 4).
         end
       end
     end

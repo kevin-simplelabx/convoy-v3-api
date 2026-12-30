@@ -22,9 +22,6 @@ module TripShape
                budget_as_agreed_pay].freeze
 
   included do
-    # The old columns stay in the table until the revisions have run in production (V9-R2 step 4 drops them).
-    self.ignored_columns += TripRevision::COLUMNS
-
     has_many :trip_revisions, -> { order(:valid_from, :one_day, :id) }, class_name: "TripRevision", dependent: :destroy, inverse_of: :trip,
                          autosave: false, validate: false # save_revision, revision_rows
 

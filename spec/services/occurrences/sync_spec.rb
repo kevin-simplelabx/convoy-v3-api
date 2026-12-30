@@ -99,8 +99,8 @@ RSpec.describe Occurrences::Sync, :tenant do
     cal = create(:calendar, kind: :general)
     cal.days.create!(kind: :shift, starts_on: "2026-11-03", shift_minutes: -30)
     trip = weekday_trip(calendar: cal)
-    trip.time_changes.create!(effective_from: Date.new(2026, 11, 4), minutes: 15)
-    TripRevisions::FromTimeChanges.call
+    moved = Trip.includes(*Trip::FULL_INCLUDES).find(trip.id) # Every Run From (Occurrences::Edit#move_from_here!)
+    Trips::SaveFrom.call(trip: moved, from: Date.new(2026, 11, 4), user: create(:user, :admin, company:), attributes: Trips::MoveTime.attributes(moved, 15))
     described_class.call(trips: [ trip.reload ])
 
     expect(runs(trip).where(date: [ Date.new(2026, 11, 2), Date.new(2026, 11, 3), Date.new(2026, 11, 4) ]).map(&:start_time_hm))

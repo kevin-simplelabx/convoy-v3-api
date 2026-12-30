@@ -31,8 +31,8 @@ RSpec.describe "Run usual start time", :tenant do
     expect(occ.reload).to have_attributes(start_time_hm: "08:20", usual_start_time_hm: "08:00")
     expect(occ.decorate.time_change_info).to include(from: "08:00", to: "08:20", minutes: 20)
 
-    trip.time_changes.create!(effective_from: Date.new(2026, 11, 9), minutes: 30, created_by: user)
-    TripRevisions::FromTimeChanges.call
+    moved = Trip.includes(*Trip::FULL_INCLUDES).find(trip.id) # Every Run From (Occurrences::Edit#move_from_here!)
+    Trips::SaveFrom.call(trip: moved, from: Date.new(2026, 11, 9), user: user, attributes: Trips::MoveTime.attributes(moved, 30))
     Occurrences::Sync.call(trips: [ trip.reload ])
     expect(run_on(Date.new(2026, 11, 6))).to have_attributes(usual_start_time_hm: "08:00")
     expect(run_on(Date.new(2026, 11, 9))).to have_attributes(start_time_hm: "08:30", usual_start_time_hm: "08:30")
