@@ -19,7 +19,11 @@ module Plans
       return [] if pairs.empty?
 
       plans = pairs.flat_map { |school_id, session| SchoolPlan.where(school_id:, session:, in_use: true).where.not(summary: nil).to_a }
-      SchoolPlan.where(id: plans.map(&:id)).includes(:school, routes: [ :riders, { stops: :riders } ]).order(:school_id, :session, :effective_from).filter_map { check(it) }
+      @recounted = []
+      rows = SchoolPlan.where(id: plans.map(&:id)).includes(:school, routes: [ :riders, { stops: :riders } ]).order(:school_id, :session, :effective_from).filter_map { check(it) }
+      # A run's pax is its route's riders_count: the runs of a recounted route are synced again, from today.
+      Occurrences::Sync.call(routes: @recounted, from: Date.current) if @apply && @recounted.any?
+      rows
     end
 
     private
@@ -36,6 +40,7 @@ module Plans
         what << "#{r.label}: #{diff.map { |k, v| "#{k} #{r[k].to_f} → #{v.to_f}" }.join(', ')}"
         r.assign_attributes(diff) # the Summary below counts the corrected route, also when nothing is written
         r.save! if @apply
+        @recounted << r.id if diff.key?(:riders_count)
       end
       plan.routes.flat_map(&:stops).each do |s|
         next if s.riders_count == s.riders.size
