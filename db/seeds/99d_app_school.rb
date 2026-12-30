@@ -42,6 +42,9 @@ with_company("SD") do
       route = plan.routes.order(:number).first or next
       stop = route.stops.order(:position).first or next
       SchoolRouteRider.find_or_create_by!(school_route: route, stop:, rid: rider.rid)
+      stop.update!(riders_count: stop.riders.count)
+      route.recount!
+      plan.update!(summary: Plans.summary(plan.reload, plan.unassigned)) if plan.summary
     end
   end
 

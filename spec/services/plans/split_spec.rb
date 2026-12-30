@@ -82,6 +82,17 @@ RSpec.describe "Plans split on a date", type: :request do
     expect(losses).to eq([])
   end
 
+  it "works the copy's fill and Summary out again from its routes (WIP 7: a reseed found them stale)" do
+    f[:am].routes.each { it.update!(riders_count: it.riders.count, fill: (it.riders.count.to_f / it.student_seats).round(4), span_seconds: (it.end_time - it.start_time) * 60) }
+    f[:am].update!(summary: Plans.summary(f[:am].reload, []))
+    split
+    copy = versions.last.plan.reload
+    expect(copy).not_to eq(f[:am])
+    expect(copy.routes.map { [ it.number, it.riders_count, it.fill.to_f ] }).to eq([ [ 1, 3, 0.75 ], [ 2, 1, 0.3333 ] ])
+    expect(copy.summary).to eq(JSON.parse(Plans.summary(copy, copy.unassigned).to_json))
+    expect(copy.summary["avgFill"]).not_to eq(f[:am].reload.summary["avgFill"])
+  end
+
   it "lists what a split before this lost, with days and amount, and nothing that was put back" do
     cover = cover!
     RouteCharge.create!(school: f[:school], school_route: route, starts_on: "2026-10-01", kind: "amt", value: 90, reason: "Long route")

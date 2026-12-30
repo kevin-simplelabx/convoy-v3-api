@@ -94,4 +94,11 @@ class SchoolRoute < ApplicationRecord
 
   # The badges shown: a route drawn by hand leads with "Manual" instead of "Edited" (Convoy OS res()).
   def shown_badges = manual ? [ "Manual", *(badges - %w[Edited Manual]) ] : badges
+
+  # Riders on the route now, and its fill on the student seats (as 57_school_plan_summary works it out), after riders were
+  # added or taken off outside the engine; the plan's Summary is the caller's.
+  def recount!
+    n = riders.count
+    update!(riders_count: n, fill: student_seats.to_i.positive? ? (n.to_f / student_seats).round(4) : fill)
+  end
 end

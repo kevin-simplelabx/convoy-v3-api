@@ -156,7 +156,7 @@ module Plans
     end
 
     def on_stop(stop) = SchoolRouteRider.where(school_route_stop_id: stop.id).count
-    def count(route) = route.update!(riders_count: SchoolRouteRider.where(school_route: route).count)
+    def count(route) = route.recount!
 
     # The route as the answer shows it: the child on the stop, and only the times that change.
     def write(route, x)

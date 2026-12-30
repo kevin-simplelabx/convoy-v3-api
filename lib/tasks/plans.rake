@@ -17,4 +17,18 @@ namespace :plans do
     end
     puts "Total: #{total}"
   end
+
+  desc "List School Bus plans whose riders, fill, span or Summary a confirmed bus request (or an old seed) left stale (COMPANY=code to limit); APPLY=1 corrects them"
+  task stale_figures: :environment do
+    scope = ENV["COMPANY"] ? Company.where(code: ENV["COMPANY"]) : Company.all
+    apply = ENV["APPLY"] == "1"
+    total = 0
+    scope.order(:id).each do |company|
+      list = ActsAsTenant.with_tenant(company) { Time.use_zone(company.timezone) { SchoolPlan.transaction { Plans::StaleFigures.call(apply:) } } }
+      total += list.size
+      list.each { puts "#{company.code} | #{it}" }
+      puts "#{company.code}: #{list.empty? ? 'all up to date' : "#{list.size} #{apply ? 'corrected' : 'stale'}"}"
+    end
+    puts "Total: #{total}#{' (nothing written: APPLY=1 to correct)' if !apply && total.positive?}"
+  end
 end
